@@ -1,6 +1,7 @@
 ///|
 /// The environment of a process of conversation `thread` (Codex's, or
-/// Claude Code's with `engine`) in the Rex block `block`.
+/// Claude Code's or agy's with `engine`) in the Rex block `block`, each
+/// client's state in a home of the trial's.
 fn Trial::in_rex(
   self : Trial,
   block : String,
@@ -11,12 +12,14 @@ fn Trial::in_rex(
     "PATH": self.path,
     "TRIAL": self.db,
     "REX_BLOCK": block,
+    "HOME": self.db + ".home",
     "CODEX_HOME": self.db + ".codex-home",
+    "CLAUDE_CONFIG_DIR": self.db + ".claude",
   })
-  env[if engine == "codex" {
-    "CODEX_THREAD_ID"
-  } else {
-    "CLAUDE_CODE_SESSION_ID"
+  env[match engine {
+    "codex" => "CODEX_THREAD_ID"
+    "agy" => "ANTIGRAVITY_CONVERSATION_ID"
+    _ => "CLAUDE_CODE_SESSION_ID"
   }] = thread
   env
 }
@@ -44,26 +47,57 @@ async fn Trial::from(
 }
 
 ///|
-/// A live Codex conversation `thread` in the live block `block`, the one
-/// it shows.
+/// A live conversation `thread` of `engine` in the live block `block`, the
+/// one it shows.
 async fn Trial::conversation(
   self : Trial,
   block : String,
   thread : String,
+  engine~ : String = "codex",
 ) -> Unit {
-  for pair in [(".rex-blocks", block), (".threads", thread)] {
+  for pair in [(".rex-blocks", block)] {
     let path = self.db + pair.0
     let kept = if @fs.exists(path) { @fs.read_text(path) } else { "" }
     @fs.write_text(path, kept + pair.1 + "\n")
   }
-  self.shows(block, thread)
+  self.shows(block, thread, engine~)
 }
 
 ///|
-/// Codex in block `block` shows `thread` now, as after `/new` or a resume
-/// there: the engine still holds every thread it held.
-async fn Trial::shows(self : Trial, block : String, thread : String) -> Unit {
+/// The client of `engine` in block `block` shows `thread` now, as after
+/// `/new`, `/clear` or a resume there, by its own signal: Codex's title;
+/// Claude Code's `sessions/<pid>.json` of the block's foreground process
+/// (its pid, `.rex-pid.<block>`, 100 unless set); agy's conversation file
+/// that process holds open. What the block is typed lands there.
+async fn Trial::shows(
+  self : Trial,
+  block : String,
+  thread : String,
+  engine~ : String = "codex",
+) -> Unit {
   @fs.write_text(self.db + ".rex-thread." + block, thread)
+  let pid = if @fs.exists(self.db + ".rex-pid." + block) {
+    @fs.read_text(self.db + ".rex-pid." + block).trim().to_owned()
+  } else {
+    "100"
+  }
+  match engine {
+    "claude-code" => {
+      let dir = self.db + ".claude/sessions"
+      @fs.mkdir(dir, recursive=true, allow_existing=true)
+      @fs.write_text(
+        dir + "/" + pid + ".json",
+        ({ "pid": pid, "sessionId": thread, "kind": "interactive" } : Json).stringify(),
+      )
+      @fs.write_text(self.db + ".lsof." + pid, "p\{pid}\nfcwd\nn/\n")
+    }
+    "agy" =>
+      @fs.write_text(
+        self.db + ".lsof." + pid,
+        "p\{pid}\nfcwd\nn/\nf12\nn\{self.db}.home/.gemini/antigravity-cli/conversations/\{thread}.db\n",
+      )
+    _ => ()
+  }
 }
 
 ///|
@@ -258,8 +292,10 @@ async test "two wakes reach the creator's conversation once each and its answers
       how.contains("runner answer index --turn 1 --report"),
       msg=details.stringify(),
     )
-    assert_true(
-      @fs.read_text(t.db + ".queue-calls") == "thread-a \{t.db}.codex-home\n",
+    // Typed into its block, on the server bound, named explicitly.
+    assert_eq(
+      @fs.read_text(t.db + ".deliver-calls"),
+      "unix:///trial/rex.sock block:a\n",
     )
     // Held until its report: no second delivery, no engine of the runner's.
     t.once("idle") |> ignore
@@ -383,7 +419,7 @@ async test "mandates sharing an origin take turns, and a lost receipt stays visi
 }
 
 ///|
-async test "a shell in the block or an unverifiable server defers delivery, and a refused one says why" {
+async test "a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why" {
   trial(t => {
     t.conversation("block:a", "thread-a")
     t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
@@ -397,15 +433,28 @@ async test "a shell in the block or an unverifiable server defers delivery, and 
     @fs.remove(t.db + ".rex-down")
     t.clock(1200000L)
     t.once("deferred") |> ignore
-    assert_false(@fs.exists(t.db + ".queue-calls"))
+    assert_false(@fs.exists(t.db + ".deliver-calls"))
     assert_eq(t.shown("index"), "ready")
     @fs.remove(t.db + ".rex-host")
-    // The engine no longer holds the thread: refused, shown, not retried.
-    @fs.write_text(t.db + ".threads", "")
+    // Rex refuses the delivery, nothing typed: the update is kept and tried
+    // again after 1, then 2 minutes; refused a third time in a row, it waits
+    // for a signal, saying why.
+    @fs.write_text(t.db + ".deliver-fail", "")
     t.clock(1300000L)
     assert_true(t.once("undelivered") is { "refused": String(_), .. })
-    t.clock(1400000L)
+    t.clock(1330000L)
     t.once("idle") |> ignore
+    t.clock(1360000L)
+    assert_true(t.once("undelivered") is { "refused": String(_), .. })
+    t.clock(1470000L)
+    t.once("idle") |> ignore
+    t.clock(1480000L)
+    assert_true(t.once("undelivered") is { "refused": String(_), .. })
+    @fs.remove(t.db + ".deliver-fail")
+    t.clock(2400000L)
+    t.once("idle") |> ignore
+    assert_eq(t.queued("thread-a").length(), 0)
+    assert_eq(@fs.read_text(t.db + ".deliver-calls").split("\n").count() - 1, 3)
     let state = t.runner(["status"]).stringify()
     assert_true(state.contains("its origin refused the delivery"), msg=state)
     assert_false(@fs.exists(t.db + ".effects"))
@@ -532,37 +581,74 @@ async test "server loss, a shell and a moved conversation do not close an origin
 }
 
 ///|
-async test "a Claude Code origin is never typed into and nothing starts in its place: it waits, saying so, until bound from Codex" {
-  trial(t => {
-    @fs.write_text(t.db + ".rex-blocks", "block:c\n")
-    t.create_in(t.in_rex("block:c", "session-c", engine="claude-code"), "index")
-    |> ignore
-    t.once("idle") |> ignore
-    let state = t.runner(["status"]).stringify()
-    assert_true(state.contains("no supported path delivers"), msg=state)
-    assert_true(
-      t.origin(0)
-      is { "delivers": false, "shown": false, "warning": String(_), .. },
-    )
-    assert_false(@fs.exists(t.db + ".effects"))
-    assert_false(@fs.exists(t.db + ".queue-calls"))
-    t.runner(["unbind", "index"]) |> ignore
-    // Ended, it warns of nothing: no wake waits on it.
-    let ended = t.origin(0)
-    assert_true(
-      ended is { "state": "unbound", "warning": Null, .. },
-      msg=ended.stringify(),
-    )
-    t.reply({ "fact": "elsewhere", "next": "n", "status": "waiting" })
-    t.once("idle") |> ignore
-    // Its review waits the same way: no reviewer for an origin nothing
-    // reaches.
-    t.conversation("block:a", "thread-a")
-    t.from(t.in_rex("block:a", "thread-a"), ["runner", "bind", "index"])
-    |> ignore
-    assert_true(t.once("waiting") is { "id": "index", .. })
-    assert_eq(t.queued("thread-a").length(), 1)
-  })
+async test "Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it" {
+  for engine in ["claude-code", "agy"] {
+    trial(t => {
+      let block = "block:\{engine}"
+      @fs.write_text(t.db + ".rex-pid." + block, "300")
+      t.conversation(block, "conversation-1", engine~)
+      let here = t.in_rex(block, "conversation-1", engine~)
+      let created = t.create_in(here, "index")
+      assert_true(
+        created
+        is { "origin": { "engine": e, "shown": true, "warning": Null, .. }, .. } &&
+        e == Json::string(engine),
+        msg=created.stringify(),
+      )
+      assert_true(t.origin(0) is { "delivers": true, "shown": true, .. })
+      // Idle: typed once into its block, on its bound server.
+      assert_true(t.once("delivered") is { "transport": "queued", .. })
+      let first = t.queued("conversation-1")
+      assert_eq(first.length(), 1)
+      assert_eq(
+        @fs.read_text(t.db + ".deliver-calls"),
+        "unix:///trial/rex.sock \{block}\n",
+      )
+      // An answer from another engine, or another conversation, in the same
+      // block is refused; its own is applied once.
+      let report : Json = { "fact": "f", "next": "n", "status": "ready" }
+      let codex = t.in_rex(block, "conversation-1")
+      t.reply_to(codex, "index", first[0], report, exit=20) |> ignore
+      let stranger = t.in_rex(block, "conversation-2", engine~)
+      t.reply_to(stranger, "index", first[0], report, exit=20) |> ignore
+      t.reply_to(here, "index", first[0], report) |> ignore
+      t.once("progress") |> ignore
+      t.reply_to(here, "index", first[0], report, exit=20) |> ignore
+      // A conversation switched in the block (`/clear`, `/new`, a resume of
+      // another): deferred, nothing typed to either.
+      t.shows(block, "conversation-2", engine~)
+      t.clock(1100000L)
+      let deferred = t.once("deferred")
+      assert_true(
+        deferred is { "deferred": String(why), .. } &&
+        why.contains("conversation-2") &&
+        why.contains("runner bind index"),
+        msg=deferred.stringify(),
+      )
+      // A shell in front, the agent gone from the foreground: deferred.
+      t.shows(block, "conversation-1", engine~)
+      @fs.write_text(t.db + ".rex-app." + block, "none")
+      t.clock(1200000L)
+      t.once("deferred") |> ignore
+      assert_eq(t.queued("conversation-2").length(), 0)
+      assert_eq(t.queued("conversation-1").length(), 1)
+      // Shown again and busy with the owner's turn: typed, submitted, once.
+      @fs.write_text(t.db + ".rex-app." + block, engine)
+      @fs.write_text(t.db + ".rex-state." + block, "working")
+      t.clock(1300000L)
+      assert_true(t.once("delivered") is { "transport": "submitted", .. })
+      t.once("idle") |> ignore
+      assert_eq(t.queued("conversation-1").length(), 2)
+      // No engine started, no model of the runner's.
+      assert_false(@fs.exists(t.db + ".launches"))
+      assert_false(@fs.exists(t.db + ".effects"))
+      // Closed: stopped.
+      t.close_block(block)
+      t.clock(1400000L)
+      t.once("idle") |> ignore
+      assert_eq(t.shown("index"), "stopped")
+    })
+  }
 }
 
 ///|
@@ -752,23 +838,20 @@ async test "a watching runner applies an origin's answer at once, with nothing e
 }
 
 ///|
-async test "a queue call that ends without saying it queued is held uncertain, never refused or sent again" {
+async test "a delivery that ends without saying it was typed is held uncertain, never refused or sent again" {
   trial(t => {
-    // A codex that exits 0 and says nothing: it may have queued.
-    let dir = t.db + ".silent"
-    @fs.mkdir(dir)
-    @fs.write_text(
-      dir + "/codex",
-      "#!/bin/sh\necho \"$3\" >> \"$TRIAL.silent-calls\"\n",
-    )
-    @process.run("chmod", ["+x", dir + "/codex"]) |> ignore
-    let t = { ..t, path: dir + ":" + t.path, }
+    // factorium-rex types it and says nothing: it may have reached the agent.
+    @fs.write_text(t.db + ".deliver-silent", "")
     t.conversation("block:a", "thread-a")
     t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
     t.once("uncertain") |> ignore
     t.clock(1100000L)
     t.once("idle") |> ignore
-    assert_eq(@fs.read_text(t.db + ".silent-calls"), "thread-a\n")
+    assert_eq(
+      @fs.read_text(t.db + ".deliver-calls"),
+      "unix:///trial/rex.sock block:a\n",
+    )
+    assert_eq(t.queued("thread-a").length(), 1)
     let state = t.runner(["status"]).stringify()
     assert_false(state.contains("refused"), msg=state)
     assert_false(@fs.exists(t.db + ".effects"))
@@ -820,7 +903,6 @@ async test "a thread switched in its block defers a wake, sending nothing, until
     let bound = "01a288fd-d61d-74b0-b7d5-790570000001"
     let other = "01a288fe-2195-7462-94bb-e70ef0000002"
     t.conversation("block:a", bound)
-    @fs.write_text(t.db + ".threads", bound + "\n" + other + "\n")
     let here = t.in_rex("block:a", bound)
     t.create_in(here, "index") |> ignore
     // `/new` in the same block: the same engine and process, another thread.
@@ -835,7 +917,7 @@ async test "a thread switched in its block defers a wake, sending nothing, until
     )
     // Nothing queued to either thread, no engine started, the mandate and
     // its history kept, and the owner told how to continue.
-    assert_false(@fs.exists(t.db + ".queue-calls"))
+    assert_false(@fs.exists(t.db + ".deliver-calls"))
     assert_false(@fs.exists(t.db + ".effects"))
     assert_eq(t.shown("index"), "ready")
     let state = t.runner(["status"]).stringify()
@@ -853,7 +935,7 @@ async test "a thread switched in its block defers a wake, sending nothing, until
     @fs.remove(t.db + ".rex-thread.block:a")
     t.clock(1200000L)
     t.once("deferred") |> ignore
-    assert_false(@fs.exists(t.db + ".queue-calls"))
+    assert_false(@fs.exists(t.db + ".deliver-calls"))
     // The new process resumes the bound thread, busy with a turn of the
     // owner's: one turn, queued behind it, in sight.
     t.shows("block:a", bound)
@@ -917,7 +999,6 @@ async test "a Codex origin whose title names no thread is warned of at create, b
     let bound = "01a288fd-d61d-74b0-b7d5-790570000001"
     let other = "01a288fe-2195-7462-94bb-e70ef0000002"
     t.conversation("block:a", bound)
-    @fs.write_text(t.db + ".threads", bound + "\n" + other + "\n")
     // Codex as the owner configured it: a title with no `thread-id` item.
     @fs.remove(t.db + ".rex-thread.block:a")
     let here = t.in_rex("block:a", bound)
@@ -953,7 +1034,7 @@ async test "a Codex origin whose title names no thread is warned of at create, b
     )
     // The runner checks it before its first wake: nothing queued.
     t.once("deferred") |> ignore
-    assert_false(@fs.exists(t.db + ".queue-calls"))
+    assert_false(@fs.exists(t.db + ".deliver-calls"))
     assert_true(
       t.origin(0) is { "shown": false, "warning": w, .. } && restores(w, bound),
     )

@@ -1,0 +1,39 @@
+#!/bin/sh
+# factorium-rex as the runner calls it, and nothing else: `terminal deliver
+# --handle BLOCK --text=TEXT`, typed into a block of the Rex server
+# FACTORIUM_REX_SERVER names, with one Enter, no interrupt. Live blocks are
+# the lines of $TRIAL.rex-blocks, as the rex stand-in keeps them; another
+# is refused as Rex refuses it. What is typed lands in the conversation the
+# block shows now, $TRIAL.rex-thread.BLOCK (else in $TRIAL.typed.BLOCK):
+# appended to $TRIAL.queued.<it>, ended by a line `-- queued --`. Each call's
+# server and block are kept, a line each, in $TRIAL.deliver-calls.
+# $TRIAL.deliver-hang holds the call until removed; $TRIAL.deliver-silent
+# types and says nothing, as a reply lost after its effect;
+# $TRIAL.deliver-fail refuses it, nothing typed, as a Rex that fails.
+# A block whose $TRIAL.rex-state.BLOCK is `working` answers `submitted`.
+set -eu
+refuse() {
+  said="rex send: Error: block target \\\"$1\\\" not found: session scope: no open block has ID \\\"$1\\\""
+  printf '{"error":"%s","faults":[{"code":"backend","message":"%s","fix":"ensure Rex server and `git` are reachable; run `factorium-rex doctor`"}]}\n' "$said" "$said"
+  exit 1
+}
+[ $# -eq 5 ] && [ "$1 $2 $3" = "terminal deliver --handle" ] || exit 2
+block=$4
+case "$5" in --text=*) text=${5#--text=} ;; *) exit 2 ;; esac
+[ -n "${TRIAL:-}" ] || refuse "$block"
+echo "${FACTORIUM_REX_SERVER:-} $block" >> "$TRIAL.deliver-calls"
+while [ -e "$TRIAL.deliver-hang" ]; do sleep 0.05; done
+[ -e "$TRIAL.rex-blocks" ] && grep -qx "$block" "$TRIAL.rex-blocks" || refuse "$block"
+if [ -e "$TRIAL.deliver-fail" ]; then
+  echo '{"error":"rex send: Error: no Rex server is running, and autostart is disabled","faults":[{"code":"backend","message":"rex send failed","fix":"run `factorium-rex doctor`"}]}'
+  exit 1
+fi
+to=$TRIAL.typed.$block
+[ -e "$TRIAL.rex-thread.$block" ] && to=$TRIAL.queued.$(cat "$TRIAL.rex-thread.$block")
+printf '%s\n-- queued --\n' "$text" >> "$to"
+[ -e "$TRIAL.deliver-silent" ] && exit 0
+if [ "$(cat "$TRIAL.rex-state.$block" 2>/dev/null || true)" = working ]; then
+  echo '{"delivery":"submitted"}'
+else
+  echo '{"delivery":"queued"}'
+fi

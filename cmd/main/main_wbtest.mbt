@@ -54,6 +54,7 @@ fn outside_rex(env : Map[String, String]) -> Map[String, String] {
     "REX_BLOCK": "",
     "CODEX_THREAD_ID": "",
     "CLAUDE_CODE_SESSION_ID": "",
+    "ANTIGRAVITY_CONVERSATION_ID": "",
   }
   for k, v in env {
     all[k] = v

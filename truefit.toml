@@ -364,6 +364,10 @@ name = "a block it never made"
 args = ["--autostart=false", "block", "inspect", "block:00000000-0000-7000-8000-000000000000", "--json"]
 
 [[standin.case]]
+name = "the foreground process of a block it never made"
+args = ["--autostart=false", "block", "call", "-s", "session:00000000-0000-7000-8000-000000000000", "-b", "block:00000000-0000-7000-8000-000000000000", "process", "{}"]
+
+[[standin.case]]
 name = "the title of a block it never made"
 args = ["--autostart=false", "block", "call", "-s", "session:00000000-0000-7000-8000-000000000000", "-b", "block:00000000-0000-7000-8000-000000000000", "title", "{}"]
 
@@ -385,12 +389,33 @@ name = "codex"
 run = ["tests/standins/codex"]
 real = ["codex"]
 version = ["codex", "--version"]
-faults = ["no_thread"]
+no_faults = { why = "The runner calls codex only as an independent reviewer, `codex exec` in a Rex terminal of its own; nothing reaches a conversation through codex (docs/adr/0018), and a reviewer that fails is a terminal closed unanswered, held by the rex stand-in.", sha256 = "3ef2eb41bd8d97f74159dc01d95c49da61d6dfb73484f82d8a9a187a762c5350" }
 
 [[standin.case]]
-name = "queue for a thread it does not hold"
-fault = "no_thread"
-args = ["queue", "--thread", "01a2889d-0000-7000-8000-000000000000", "--message", "x"]
+name = "exec with an option it does not take"
+args = ["exec", "--no-such-flag"]
+
+[[standin]]
+name = "factorium-rex"
+run = ["tests/standins/factorium-rex"]
+real = ["factorium-rex"]
+version = ["factorium-rex", "--version"]
+no_faults = { why = "Each failure of a delivery is one answer, a refusal naming why (a block not found, a Rex that fails): the case below holds it; one with no answer is a timeout the runner holds uncertain, which no case can make the real program give.", sha256 = "ca6e229c5c6fa905db168134a943fd836a28b29e3666ca8b01d27cb5180c3623" }
+
+[[standin.case]]
+name = "deliver to a block it never made"
+args = ["terminal", "deliver", "--handle", "block:00000000-0000-7000-8000-000000000000", "--text=x"]
+
+[[standin]]
+name = "lsof"
+run = ["tests/standins/lsof"]
+real = ["/usr/sbin/lsof"]
+version = ["/usr/sbin/lsof", "-v"]
+no_faults = { why = "A process group it cannot list is one answer, nothing and exit 1, as for a group with no process: the case below holds it.", sha256 = "cbfee5d1bdf1d20ae82954b9e1c0273281b6c9b3da59868a44a6d911f7909c2f" }
+
+[[standin.case]]
+name = "a process group with no process"
+args = ["-a", "-g", "999999999", "-Fpn"]
 
 [[promise]]
 name = "origin-identity"

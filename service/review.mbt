@@ -42,8 +42,9 @@ fn reviewing(tx : @db.Tx, turn : Int32) -> String raise {
 /// its own in the Rex session of origin `o`, a new window that takes no
 /// focus, labelled by mandate and turn (docs/adr/0015). Only with that
 /// origin bound and showing its conversation now, as a delivered turn
-/// needs; else deferred, nothing started. The reviewer is the engine of the
-/// origin (Codex, its home), ephemeral and read-only, with the evidence and
+/// needs; else deferred, nothing started. The reviewer is Codex, whatever
+/// the origin's engine (with the origin's home when that is Codex),
+/// ephemeral and read-only, with the evidence and
 /// the question alone; it writes its answer to a file of the runner's, which
 /// `settle_reviews` applies once and returns to the origin with the
 /// experiment. Kept `reviewing` before it starts, so a lost receipt or a
@@ -178,7 +179,8 @@ fn unlaunched(
 ///|
 /// Start the reviewer in origin `o`'s Rex session: a new window, labelled,
 /// taking no focus, started directly (no shell reads its words), in the
-/// origin's directory and Codex home, with its prompt as one argument and
+/// origin's directory (and Codex home, for a Codex origin), with its prompt
+/// as one argument and
 /// its answer written to `file`. Answers Rex's exit code, its answer and
 /// its words; -1 when it did not answer in time.
 async fn launch_reviewer(
@@ -205,7 +207,9 @@ async fn launch_reviewer(
   if o.dir is Some(d) {
     args.append(["--cwd", d])
   }
-  if o.home is Some(h) {
+  // Codex's home is the origin's only when the origin is Codex: another
+  // client's state is never a reviewer's.
+  if o.engine == "codex" && o.home is Some(h) {
     args.append(["--env", "CODEX_HOME=\{h}"])
   }
   args.append([

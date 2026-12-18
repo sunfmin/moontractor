@@ -1,0 +1,12 @@
+#!/bin/sh
+# lsof as the runner calls it, and nothing else: `lsof -a -g PGID -Fpn`,
+# the processes of a process group and the files each holds open, in
+# lsof's field form. A group the trial set up is $TRIAL.lsof.PGID, its
+# answer as written; any other has no process, and lsof exits 1.
+set -eu
+[ $# -eq 4 ] && [ "$1 $2 $4" = "-a -g -Fpn" ] || exit 2
+if [ -n "${TRIAL:-}" ] && [ -e "$TRIAL.lsof.$3" ]; then
+  cat "$TRIAL.lsof.$3"
+  exit 0
+fi
+exit 1

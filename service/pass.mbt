@@ -423,11 +423,9 @@ fn Turn::refuse(
 /// a review answered to it needs: None when it does. A confirmed closure
 /// stops the mandate (`close_origin`); a block that does not show that very
 /// conversation now (a shell, another program, another thread of the
-/// engine), a Claude Code origin, or a server that cannot be verified
-/// defers the turn a minute, nothing sent or started. Answers the turn's
-/// end otherwise.
+/// engine), or a server that cannot be verified defers the turn a minute,
+/// nothing sent or started. Answers the turn's end otherwise.
 async fn Turn::reach(self : Turn, o : Origin) -> Json? {
-  let id = self.plan.brief.id
   let store = self.job.store
   match showing(o) {
     Live => None
@@ -441,22 +439,10 @@ async fn Turn::reach(self : Turn, o : Origin) -> Json? {
     Unknown(why) =>
       Some(
         store.write(dry_run=false, tx => {
-          // At its revision: the deferral holds, an owner update ends it.
-          tx.execute(
-            "UPDATE enrollment SET revision=?,due=?,why=? WHERE id=?",
-            [
-              Int(self.plan.brief.revision),
-              Int64(@jobs.clock(tx) + 60000L),
-              Text("delivery to its origin deferred, nothing sent: \{why}"),
-              Text(id),
-            ],
-          )
-          // A pending linked wake keeps its evidence and waits out the
-          // same delay: else it is due again at once, and the same
-          // evidence spins deferral on deferral (docs/adr/0014).
-          tx.execute(
-            "UPDATE following SET wake=MAX(wake,?) WHERE id=? AND wake IS NOT NULL",
-            [Int64(@jobs.clock(tx) + 60000L), Text(id)],
+          self.postpone(
+            tx,
+            60000L,
+            "delivery to its origin deferred, nothing sent: \{why}",
           )
           let result = self.end(tx, "deferred")
           if result is Object(fields) {
@@ -469,14 +455,38 @@ async fn Turn::reach(self : Turn, o : Origin) -> Json? {
 }
 
 ///|
+/// Hold this turn's mandate `wait` ms, saying `why`, at its revision: the
+/// deferral holds, an owner update ends it. A pending linked wake keeps its
+/// evidence and waits out the same delay: else it is due again at once,
+/// and the same evidence spins deferral on deferral (docs/adr/0014).
+fn Turn::postpone(
+  self : Turn,
+  tx : @db.Tx,
+  wait : Int64,
+  why : String,
+) -> Unit raise {
+  let id = self.plan.brief.id
+  tx.execute("UPDATE enrollment SET revision=?,due=?,why=? WHERE id=?", [
+    Int(self.plan.brief.revision),
+    Int64(@jobs.clock(tx) + wait),
+    Text(why),
+    Text(id),
+  ])
+  tx.execute(
+    "UPDATE following SET wake=MAX(wake,?) WHERE id=? AND wake IS NOT NULL",
+    [Int64(@jobs.clock(tx) + wait), Text(id)],
+  )
+}
+
+///|
 /// Deliver this turn to origin `o`, the conversation that created the
-/// mandate or was bound to it (docs/adr/0013), by its engine's own path to
-/// that exact conversation, once: never typed into a terminal, never sent
-/// again. It is held, `delivered`, until that conversation answers it
-/// (`runner answer`), the owner resolves it, or the origin ends. A block
-/// that does not show that very conversation now (a shell, another
-/// program, another thread of the engine), or a server that cannot be
-/// verified, defers it, sending nothing; a confirmed closure stops the
+/// mandate or was bound to it (docs/adr/0013), once, by the one Rex
+/// delivery every engine shares (docs/adr/0018): typed into its block,
+/// never sent again. It is held, `delivered`, until that conversation
+/// answers it (`runner answer`), the owner resolves it, or the origin ends.
+/// A block that does not show that very conversation now (a shell, another
+/// program, another conversation of the engine), or a server that cannot
+/// be verified, defers it, sending nothing; a confirmed closure stops the
 /// mandate instead.
 async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
   let id = self.plan.brief.id
@@ -564,61 +574,101 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
       Ok(message)
     }).0
   guard prepared is Ok(message) else { return prepared.unwrap_err() }
-  let (code, out, said) = queue(o, message)
+  let sent = type_in(o, message)
+  // Refused: nothing typed. A block gone is closure, as a watch finds it;
+  // else a failure that may pass, tried again a few times.
+  let closed = sent is Refused(_) && liveness(o) is Closed
   store.write(dry_run=false, tx => {
-    if code == 0 && out.contains("Queued message") && !self.valid(tx) {
-      // Paused, steered, stopped or disabled while it was being queued, or
-      // its runner's lease lost: its answer is refused, nothing of it kept.
-      tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
-        Int(o.serial),
-      ])
-      self.end(tx, "superseded")
-    } else if code == 0 && out.contains("Queued message") {
-      // Queued is not received: the turn stays held until its answer.
-      tx.execute(
-        "UPDATE attempts SET outcome='delivered' WHERE turn=? AND outcome='external'",
-        [Int(self.number)],
-      )
-      // Told the rules that hold now, in this message or before it.
-      tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
-        Int(o.serial),
-      ])
-      let result : Json = {
-        "runner": "delivered",
-        "turn": ToJson::to_json(self.number),
-        "id": Json::string(id),
-        "origin": ToJson::to_json(o.serial),
+    match sent {
+      Typed(_) if !self.valid(tx) => {
+        // Paused, steered, stopped or disabled while it was being typed,
+        // or its runner's lease lost: its answer is refused, nothing of it
+        // kept.
+        tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
+          Int(o.serial),
+        ])
+        self.end(tx, "superseded")
       }
-      tx.change(kind="attempt", id~, from=None, to=Some(result))
-      result
-    } else if code > 0 && out.trim().is_empty() {
-      // Refused, nothing queued: shown, not tried again until a signal.
-      tx.execute(
-        "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-        [Text(id)],
-      )
-      let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
-      tx.execute(
-        "UPDATE enrollment SET revision=?,due=NULL,hold=0,why=? WHERE id=?",
-        [
-          Int(self.plan.brief.revision),
-          Text(
-            "its origin refused the delivery (\{why}): nothing runs until it is bound again from its conversation (runner bind \{id} there)",
-          ),
-          Text(id),
-        ],
-      )
-      let result = self.end(tx, "undelivered")
-      if result is Object(fields) {
-        fields["refused"] = Json::string(why)
+      Typed(how) => {
+        // Typed is not received: the turn stays held until its answer.
+        tx.execute(
+          "UPDATE attempts SET outcome='delivered' WHERE turn=? AND outcome='external'",
+          [Int(self.number)],
+        )
+        // Told the rules that hold now, in this message or before it.
+        tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
+          Int(o.serial),
+        ])
+        let result : Json = {
+          "runner": "delivered",
+          "turn": ToJson::to_json(self.number),
+          "id": Json::string(id),
+          "origin": ToJson::to_json(o.serial),
+          "transport": Json::string(how),
+        }
+        tx.change(kind="attempt", id~, from=None, to=Some(result))
+        result
       }
-      result
-    } else {
-      // No answer: it may have been queued. Held, never sent again.
-      self.end(tx, "uncertain")
+      Refused(_) if closed => {
+        tx.execute(
+          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
+          [Text(id)],
+        )
+        close_origin(tx, o.serial) |> ignore
+        self.end(tx, "superseded")
+      }
+      Refused(said) => {
+        tx.execute(
+          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
+          [Text(id)],
+        )
+        let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
+        // The refusals in a row to this origin, this one among them.
+        let tries = tx
+          .query(
+            "SELECT COUNT(*) FROM attempts WHERE id=? AND origin=? AND outcome='undelivered' AND turn>COALESCE((SELECT MAX(turn) FROM attempts WHERE id=? AND origin=? AND outcome<>'undelivered' AND turn<>?),0)",
+            [Text(id), Int(o.serial), Text(id), Int(o.serial), Int(self.number)],
+          )
+          .get(0)
+          .map_or(0, r => r.int(0)) +
+          1
+        if tries < DELIVERY_TRIES {
+          // The update is kept: the same wake is due again after a while.
+          let wait = 60000L << (tries - 1)
+          self.postpone(
+            tx,
+            wait,
+            "delivery to its origin refused, nothing typed (\{why}); tried again in \{wait / 60000L} min, \{DELIVERY_TRIES - tries} more time(s)",
+          )
+        } else {
+          tx.execute(
+            "UPDATE enrollment SET revision=?,due=NULL,hold=0,why=? WHERE id=?",
+            [
+              Int(self.plan.brief.revision),
+              Text(
+                "its origin refused the delivery \{tries} times in a row (\{why}): nothing runs until a signal, an owner update or a bind again from its conversation (runner bind \{id} there)",
+              ),
+              Text(id),
+            ],
+          )
+        }
+        let result = self.end(tx, "undelivered")
+        if result is Object(fields) {
+          fields["refused"] = Json::string(why)
+        }
+        result
+      }
+      // No answer: it may have been typed. Held, never sent again.
+      Unknown => self.end(tx, "uncertain")
     }
   }).0
 }
+
+///|
+/// How many refusals in a row a pending update survives, each tried again
+/// after twice the wait before (1, 2, 4 minutes), before it waits for a
+/// signal.
+const DELIVERY_TRIES : Int32 = 3
 
 ///|
 /// The runner's own program, from `exe`, how it was invoked: a path, made
