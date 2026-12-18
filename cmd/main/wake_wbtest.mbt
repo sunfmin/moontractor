@@ -146,6 +146,24 @@ async test "new linked evidence comes before a fallback check, and a not-before 
 }
 
 ///|
+async test "a store from before the material baseline wakes on its first changed read" {
+  trial(t => {
+    t.linked_waiter()
+    // As a store from before kept it: the stamps read, no material.
+    let store = @db.open(t.db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute("UPDATE following SET material=NULL", [])
+    })
+    |> ignore
+    store.close()
+    t.comment(1, "build R17 published")
+    t.reply({ "fact": "build published", "next": "verify", "status": "waiting" })
+    t.once("waiting") |> ignore
+    assert_true(@fs.read_text(t.db + ".prompt").contains("R17 published"))
+  })
+}
+
+///|
 async test "a store from before keeps each timed wait as a not-before" {
   with_store(db => {
     let old = @db.open(db, migrations=@core.migrations[:7].to_owned())

@@ -1,0 +1,34 @@
+{
+  "tip": "0fa778324dc6cfa305e48ca547a05064d983c453",
+  "from": "a46c2712b823bb2f813dfe6d8dd21de33aa7b60c",
+  "pool": 118,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/update.mbt:175:6: replace listing with false in details [m-b57d8e624fa107e1]",
+        "outcome": "killed",
+        "at": "175:6"
+      },
+      {
+        "name": "service/await.mbt:9:6: replace named == \"\" with true in awaited_of [m-165c5aec90647a9c]",
+        "outcome": "killed",
+        "at": "9:6"
+      },
+      {
+        "name": "service/update.mbt:110:6: replace moved with false in Turn::message [m-d7b35427f6a62cce]",
+        "outcome": "killed",
+        "at": "110:6"
+      },
+      {
+        "name": "service/await.mbt:85:8: replace g != w with true in reaches [m-124d0a5dce218aa2]",
+        "outcome": "killed",
+        "at": "85:8"
+      },
+      {
+        "name": "service/pass.mbt:247:20: replace review with false in Turn::apply [m-f92fed8ac33a4345]",
+        "outcome": "survived",
+        "at": "247:20"
+      }
+    ]
+  }
+}
