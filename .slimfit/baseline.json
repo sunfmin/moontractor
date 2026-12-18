@@ -35,6 +35,14 @@
       "end": 836,
       "hash": "543cbf16d3d03194",
       "reason": "run through the built program by cmd/main/tracker_wbtest.mbt (\"a granted mandate opens one evidence-backed issue and follows it\" and its siblings), which assert the issues opened, the comments sent and the writes held"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "start": 14,
+      "end": 618,
+      "hash": "6a70ff7511af6a30",
+      "reason": "run through the built program by cmd/main/origin_wbtest.mbt (\"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\" and its siblings) and runner_wbtest.mbt, which assert each turn delivered to its origin, its answer applied once and a refused one corrected"
     }
   ],
   "kept_mutants": [
