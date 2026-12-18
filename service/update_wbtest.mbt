@@ -48,6 +48,16 @@ test "a linked change is each topic that moved past churn, and each new comment 
   )
   assert_eq(spoken(true, 900L), "15 分钟")
   assert_eq(spoken(false, 3600L), "1 hour")
+  assert_eq(spoken(false, 172800L), "2 days")
   assert_eq(sentence(true, "已装好"), "已装好。")
   assert_eq(sentence(false, "done."), "done.")
+  assert_eq(sentence(false, "done"), "done.")
+}
+
+///|
+test "the runner invoked by a bare name is the one on the PATH, a path is made absolute" {
+  assert_eq(invoked("moontractor"), "moontractor")
+  assert_eq(invoked("/opt/bin/moontractor"), "/opt/bin/moontractor")
+  assert_true(invoked("./moontractor").has_suffix("/moontractor"))
+  assert_true(invoked("./moontractor").has_prefix("/"))
 }

@@ -481,8 +481,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
     return result
   }
   let secret = token()
-  let exe = @env.args()[0]
-  let binary = if exe.contains("/") { absolute(exe) } else { @core.binary }
+  let binary = invoked(@env.args()[0])
   // What the conversation is shown: the same command, as short as it runs.
   let short = spelled(
     binary,
@@ -615,6 +614,17 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
       self.end(tx, "uncertain")
     }
   }).0
+}
+
+///|
+/// The runner's own program, from `exe`, how it was invoked: a path, made
+/// absolute; a bare name, found on the PATH, by its name.
+fn invoked(exe : String) -> String {
+  if exe.contains("/") {
+    absolute(exe)
+  } else {
+    @core.binary
+  }
 }
 
 ///|

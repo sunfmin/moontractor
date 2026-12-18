@@ -497,6 +497,8 @@ async fn Trial::story(self : Trial, s : Script, zh : Bool) -> Unit {
   says(9, s.docs_outcome)
   says(10, s.steer)
   says(10, s.steered_outcome)
+  // The last result before the change of direction.
+  says(10, s.observed)
   // Back to the other mandate after this one's turn.
   says(11, s.docs_outcome)
   says(11, s.report)
