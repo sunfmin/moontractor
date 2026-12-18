@@ -700,3 +700,29 @@ async test "a queue call that ends without saying it queued is held uncertain, n
     assert_false(@fs.exists(t.db + ".effects"))
   })
 }
+
+///|
+async test "a granted origin's answer opens its issue from the tracker read again, the message names the binary by path, and a watch asks no program" {
+  trial(t => {
+    t.seed(1, "Old work", status="closed")
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "index") |> ignore
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.once("delivered") |> ignore
+    let message = t.queued("thread-a")[0]
+    assert_true(message.contains("Old work"), msg=message)
+    assert_true(message.contains("/main.exe --db "), msg=message)
+    t.reply_to(here, "index", message, opening()) |> ignore
+    let answer = t.once("waiting")
+    assert_true(
+      answer is { "tracker": { "status": "done", "issue": 2, .. }, .. },
+      msg=answer.stringify(),
+    )
+    assert_eq(t.effects(), "added 2\n")
+    // The foreground program is asked only to deliver, never to watch.
+    let calls = @fs.read_text(t.db + ".rex-calls")
+    assert_eq(calls.split("program_status").count() - 1, 1, msg=calls)
+  })
+}
