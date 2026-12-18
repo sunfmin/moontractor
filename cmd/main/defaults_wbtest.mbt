@@ -223,3 +223,55 @@ async test "no viable engine defers after one pick of each, and a good first pic
     assert_eq(t.kept("runs"), "test\n")
   })
 }
+
+///|
+async test "an old Codex reading is read again before its turn, an old Claude Code one is not" {
+  trial(t => {
+    t.enroll("open")
+    // Codex first, its reading old: read, judged again, run.
+    @fs.write_text(t.db + ".old-test", "")
+    t.reply(step(1))
+    assert_true(t.once("progress") is { "id": "open", .. })
+    assert_eq(t.kept("calls"), "pick\nstatus\nread\nstatus\nrun\n")
+    assert_eq(t.kept("runs"), "test\n")
+    // Claude Code first, its reading old: never read, the other engine run.
+    @fs.write_text(t.db + ".claude", "")
+    @fs.write_text(t.db + ".old-claude", "")
+    t.forget()
+    t.reply(step(2))
+    assert_true(t.once("progress") is { "id": "open", .. })
+    assert_eq(t.kept("calls"), "pick\nstatus\npick\nstatus\nrun\n")
+    assert_eq(t.kept("runs"), "test\n")
+  })
+}
+
+///|
+async test "a reading past the stop defers the pick, as the reserve below the limit and as an exhausted window at it" {
+  trial(t => {
+    t.enroll("open")
+    // The pick judged a reading under the stop; the one read after it is
+    // past the reserve, under the limit.
+    @fs.write_text(t.db + ".status-used", "85")
+    let diagnosis = t.runner(["diagnose"])
+    guard diagnosis is { "capacity": reserve, "unlimited_capacity": limit, .. } else {
+      fail(diagnosis.stringify())
+    }
+    assert_true(
+      reserve.stringify().contains("interactive reserve") &&
+      limit.stringify().contains("Available"),
+      msg=diagnosis.stringify(),
+    )
+    // At the limit, both defer, each saying why.
+    @fs.write_text(t.db + ".status-used", "100")
+    let diagnosis = t.runner(["diagnose"])
+    guard diagnosis is { "capacity": reserve, "unlimited_capacity": limit, .. } else {
+      fail(diagnosis.stringify())
+    }
+    assert_true(
+      reserve.stringify().contains("interactive reserve") &&
+      limit.stringify().contains("window exhausted") &&
+      !limit.stringify().contains("Available"),
+      msg=diagnosis.stringify(),
+    )
+  })
+}

@@ -1,0 +1,28 @@
+{
+  "tree": "1cb1f2c4d4e2f8d99d1ccfd2371fa7e94d128b0f+a198c48d5fd258ca",
+  "picker": "codex:01a28890-5074-7212-b111-d21869c5b64b:default",
+  "author": "claude-code:e70e22be-8c0e-5b30-aa9a-f8c384ee322e:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/agent.mbt:82:12: replace == with != in candidate [m-19f3f7c6d5ebbce4]",
+        "why": "The fallback tests mark windows stale while the account reading stays fresh, leaving which engine gets refreshed on an old reading untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/agent.mbt:99:8: replace percent >= stop_percent.to_double() with false in candidate [m-5a32705e334727b4]",
+        "why": "The stand-in rejects over-limit accounts at pick time, so the tests may miss a selected account whose subsequent status reaches the stop threshold.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/agent.mbt:101:12: replace stop_percent < LIMIT_AT with false in candidate [m-b868de419af2865b]",
+        "why": "The finite-reserve test checks that dispatch defers, leaving room for the status reason to misreport the reserve as an exhausted window.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 107
+}

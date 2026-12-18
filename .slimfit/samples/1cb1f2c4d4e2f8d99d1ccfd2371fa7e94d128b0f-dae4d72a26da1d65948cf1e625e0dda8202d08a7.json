@@ -1,0 +1,34 @@
+{
+  "tip": "1cb1f2c4d4e2f8d99d1ccfd2371fa7e94d128b0f",
+  "from": "dae4d72a26da1d65948cf1e625e0dda8202d08a7",
+  "pool": 21,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/agent.mbt:81:6: replace refresh && engine == \"codex\" && !(reading is { \"accounts\": [{ \"reading\": \"fresh\", .. }], .. }) with true in candidate [m-b61bcfcb32561a77]",
+        "outcome": "killed",
+        "at": "81:6"
+      },
+      {
+        "name": "service/runner.mbt:56:41: replace > with < in control [m-d391f8bcee40951e]",
+        "outcome": "killed",
+        "at": "56:41"
+      },
+      {
+        "name": "service/agent.mbt:81:14: replace && with || in candidate [m-3ccf66f0b607cafb]",
+        "outcome": "killed",
+        "at": "81:14"
+      },
+      {
+        "name": "service/agent.mbt:111:35: replace model is String(m) with true in candidate [m-307cdc0174f141a7]",
+        "outcome": "unviable",
+        "at": "111:35"
+      },
+      {
+        "name": "service/runner.mbt:56:45: replace && with || in control [m-f4cbd18e3fa574cc]",
+        "outcome": "unviable",
+        "at": "56:45"
+      }
+    ]
+  }
+}
