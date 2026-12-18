@@ -68,11 +68,11 @@ async test "an interrupted migration writes once and succeeds only after its reg
       "next": "check release",
       "status": "ready",
     })
-    @fs.write_text(t.db + ".queue-silent", "")
+    @fs.write_text(t.db + ".deliver-silent", "")
     t.goal_done(true)
     t.briefing(["tick"]) |> ignore
     t.once("uncertain") |> ignore
-    @fs.remove(t.db + ".queue-silent")
+    @fs.remove(t.db + ".deliver-silent")
     t.once("idle") |> ignore
     assert_true(
       invoke(t.exe, t.db, ["show", "migrate"])

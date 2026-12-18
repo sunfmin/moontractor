@@ -128,10 +128,15 @@ async fn Trial::origin_env(self : Trial, id : String) -> Map[String, String] {
         "state": "bound",
         "block": String(block),
         "conversation": String(thread),
+        "engine": String(engine),
         ..
       } &&
       i == id {
-      return self.in_rex(block.to_string(), thread.to_string())
+      return self.in_rex(
+        block.to_string(),
+        thread.to_string(),
+        engine=engine.to_string(),
+      )
     }
   }
   fail("no origin of \{id}")
@@ -152,7 +157,13 @@ async fn Trial::answer_turn(self : Trial, id : String, turn : Int32) -> Unit {
     turn.to_string(),
     "--issues",
   ])
-  let thread = env.get("CODEX_THREAD_ID").unwrap()
+  let thread = [
+      "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID",
+    ]
+    .iter()
+    .filter_map(name => env.get(name).filter(v => v != ""))
+    .head()
+    .unwrap()
   @fs.write_text(
     self.db + ".prompt",
     self.queued(thread).last().unwrap() + "\n" + details.stringify(),
@@ -342,10 +353,10 @@ async test "no-ticket exploration backs off across rounds, insists on a review b
 async fn Trial::held(self : Trial) -> String {
   self.enroll("index")
   self.reply(checked)
-  @fs.write_text(self.db + ".queue-hang", "")
+  @fs.write_text(self.db + ".deliver-hang", "")
   let id = queued_id(self.runner(["once"]))
   @async.with_timeout(10000, () => {
-    while !@fs.exists(self.db + ".queue-calls") {
+    while !@fs.exists(self.db + ".deliver-calls") {
       @async.sleep(10)
     }
   })
@@ -364,7 +375,7 @@ async test "simultaneous runners and loss after an effect never dispatch it twic
     })
     @process.run("kill", ["-KILL", pid.to_string()]) |> ignore
     // Its message reaches the conversation after the runner is gone.
-    @fs.remove(t.db + ".queue-hang")
+    @fs.remove(t.db + ".deliver-hang")
     @async.with_timeout(10000, () => {
       while t.queued("thread-main").is_empty() {
         @async.sleep(10)
@@ -395,7 +406,7 @@ async test "pause and redirect fence an in-flight answer" {
       "--outcome", "new", "--scope", "local", "--criterion", "new", "--next", "new",
     ])
     |> ignore
-    @fs.remove(t.db + ".queue-hang")
+    @fs.remove(t.db + ".deliver-hang")
     let (code, _, _) = run(
       ["--db", t.db, "job", "wait", id, "--timeout", "10"],
       exe=t.exe,

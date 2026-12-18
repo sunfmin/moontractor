@@ -136,7 +136,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
         "): " +
         parked(b.id),
       )
-    } else if r.text(15) != "codex" {
+    } else if !delivers(r.text(15)) {
       Some(
         "its origin is a \{r.text(15)} conversation, to which no supported path delivers (docs/adr/0013): " +
         parked(b.id),

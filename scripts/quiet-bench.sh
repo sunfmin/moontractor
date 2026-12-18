@@ -7,9 +7,9 @@
 #   scripts/quiet-bench.sh BINARY STANDINS
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# codex, stablehand and factorium stand-ins (for a binary from before,
+# factorium-rex, codex, stablehand and factorium stand-ins (for a binary from before,
 # `git show <rev>:tests/standins/<name>` of its revision). Prints one JSON
-# object: messages queued to the origin and their bytes, the first and the
+# object: messages typed to the origin and their bytes, the first and the
 # largest resumed one, engine starts, factorium calls and the bytes they
 # answered, Rex calls, the passes' trace, the outcome and the wall seconds.
 #
@@ -85,7 +85,6 @@ pass() {
 }
 start=$(date +%s)
 echo block:a > "$db.rex-blocks"
-echo thread-a > "$db.threads"
 echo thread-a > "$db.rex-thread.block:a"
 echo 1.1.0 > "$db.tool-version"
 i=1

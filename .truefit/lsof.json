@@ -1,0 +1,14 @@
+{
+  "by": "truefit 0.1.55",
+  "cases": {
+    "a process group with no process": "agree"
+  },
+  "date": "2026-12-18",
+  "digest": "68ea44a61292ed07bd94c1882fb8f5d72c8b48c5bd3c98988bfb9cc4d7f4b227",
+  "inputs": {
+    "tests/standins/lsof": "cbfee5d1bdf1d20ae82954b9e1c0273281b6c9b3da59868a44a6d911f7909c2f",
+    "truefit.toml [[standin]]": "5b617871a0bf191e7982031ceb72c5de4897d6cdeee166e7cb5ee110cd44a7df"
+  },
+  "target": null,
+  "version": ""
+}

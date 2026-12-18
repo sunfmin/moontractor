@@ -2,10 +2,12 @@
 # Rex as the runner reads it: whoami, a block by its full id, and its
 # foreground program. Live blocks are the lines of $TRIAL.rex-blocks; the
 # server is down while $TRIAL.rex-down exists, and answers as another host
-# while $TRIAL.rex-host names one; $TRIAL.rex-app.<block> names the app a
+# while $TRIAL.rex-host names one, at the endpoint $TRIAL.rex-endpoint names
+# (a local socket unless set); $TRIAL.rex-app.<block> names the app a
 # block's foreground reports (codex unless set, "none" for a shell),
 # $TRIAL.rex-state.<block> its state (idle unless set), and
-# $TRIAL.rex-pid.<block> its pid (100 unless set). Its title is set by the
+# $TRIAL.rex-pid.<block> its pid (100 unless set), which `process` names
+# as its foreground's (a shell's, pid 1, for "none"). Its title is set by the
 # process $TRIAL.rex-titled.<block> names (that pid unless set); it names
 # the thread in $TRIAL.rex-thread.<block>, as Codex's `thread-id` title item
 # does (cut to 29 characters and "..." past 32), else none. Every call is
@@ -37,6 +39,7 @@ if [ -z "${TRIAL:-}" ]; then
   case "$*" in
     'whoami --json') down ;;
     'block inspect '*' --json') echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
+    'block call -s '*' -b '*' process {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
     'block call -s '*' -b '*' title {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
     'run --session '*) echo "Error: session target \"$3\" not found" >&2; exit 3 ;;
     'block close '*) echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
@@ -46,24 +49,35 @@ fi
 echo "$*" >> "$TRIAL.rex-calls"
 [ -e "$TRIAL.rex-down" ] && down
 live() { [ -e "$TRIAL.rex-blocks" ] && grep -qx "$1" "$TRIAL.rex-blocks"; }
+# The app in front of live block $1: codex unless set; a block not live is
+# refused as Rex refuses it.
+front() {
+  live "$1" || { echo "Error: block target \"$1\" not found" >&2; exit 3; }
+  if [ -e "$TRIAL.rex-app.$1" ]; then cat "$TRIAL.rex-app.$1"; else echo codex; fi
+}
 pid() { if [ -e "$TRIAL.rex-pid.$1" ]; then cat "$TRIAL.rex-pid.$1"; else echo 100; fi; }
 case "$*" in
   'whoami --json')
     host=host-trial
+    endpoint=unix:///trial/rex.sock
+    [ -e "$TRIAL.rex-endpoint" ] && endpoint=$(cat "$TRIAL.rex-endpoint")
     [ -e "$TRIAL.rex-host" ] && host=$(cat "$TRIAL.rex-host")
-    printf '{"endpoint":"unix:///trial/rex.sock","host_id":"%s","session_id":"session:trial","block_id":"%s"}\n' \
-      "$host" "${REX_WHOAMI_BLOCK:-${REX_BLOCK:-}}" ;;
+    printf '{"endpoint":"%s","host_id":"%s","session_id":"session:trial","block_id":"%s"}\n' \
+      "$endpoint" "$host" "${REX_WHOAMI_BLOCK:-${REX_BLOCK:-}}" ;;
   'block inspect '*' --json')
     live "$3" || { echo "Error: block target \"$3\" not found" >&2; exit 3; }
     printf '{"session_id":"session:trial","block":{"block_id":"%s"}}\n' "$3" ;;
   'block call -s '*' -b '*' program_status {}')
-    live "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
-    app=codex
-    [ -e "$TRIAL.rex-app.$6" ] && app=$(cat "$TRIAL.rex-app.$6")
+    app=$(front "$6")
     state=idle
     [ -e "$TRIAL.rex-state.$6" ] && state=$(cat "$TRIAL.rex-state.$6")
     if [ "$app" = none ]; then echo '{"records":[]}'
     else printf '{"records":[{"state":"%s","app":"%s","effective_app":"%s","owner":{"pid":%s,"name":"%s"}}]}\n' "$state" "$app" "$app" "$(pid "$6")" "$app"; fi ;;
+  'block call -s '*' -b '*' process {}')
+    app=$(front "$6")
+    fg=$(pid "$6")
+    [ "$app" = none ] && { app=zsh; fg=1; }
+    printf '{"last_exit":null,"foreground":{"pid":%s,"name":"%s"}}\n' "$fg" "$app" ;;
   'block call -s '*' -b '*' title {}')
     live "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
     titled=$(pid "$6")

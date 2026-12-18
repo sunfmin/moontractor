@@ -1,13 +1,13 @@
 {
   "by": "truefit 0.1.55",
   "cases": {
-    "queue for a thread it does not hold": "agree"
+    "exec with an option it does not take": "agree"
   },
   "date": "2026-12-18",
-  "digest": "127311792ce78b03b450ed78c5c9b855db573f5e6e5d781f5a4547e07d1e0539",
+  "digest": "373d320c9ab70a23b0b4b72ff813e155494b44360d7ec4bb4238e5db04e3d1fb",
   "inputs": {
-    "tests/standins/codex": "10233e9cdb614f4434c2ee1e4fcf64d78c6f70b26b9e61741abe8caa09cf409f",
-    "truefit.toml [[standin]]": "7e60bea9a5d690381ee5ea5a97c19782000f0652bdfb229180e7bbc6469c98c8"
+    "tests/standins/codex": "3ef2eb41bd8d97f74159dc01d95c49da61d6dfb73484f82d8a9a187a762c5350",
+    "truefit.toml [[standin]]": "3d21e3b66ace0e48a62f2e8c5340c9a0bb3b0c387bfd19d045adc00c0333f36f"
   },
   "target": null,
   "version": "codex-cli 0.179.0"

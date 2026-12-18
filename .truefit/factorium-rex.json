@@ -1,0 +1,14 @@
+{
+  "by": "truefit 0.1.55",
+  "cases": {
+    "deliver to a block it never made": "agree"
+  },
+  "date": "2026-12-18",
+  "digest": "d88fba4ce87f620a834b11d230b52fcdd2a986c547966d966174754448aee838",
+  "inputs": {
+    "tests/standins/factorium-rex": "ca6e229c5c6fa905db168134a943fd836a28b29e3666ca8b01d27cb5180c3623",
+    "truefit.toml [[standin]]": "56ae1bd8029246f72f89d7a9010448b40dc025a565af0028ad653e1dbe16cbd0"
+  },
+  "target": null,
+  "version": "factorium-rex 0.1.28"
+}

@@ -1,0 +1,10 @@
+{
+  "tree": "b5f5c5dc85e01054a173123a7486ac0251e6791c+d1fba762150c532c",
+  "lines": 195,
+  "serves": "moontractor#34",
+  "considered": "service/origin.mbt's Codex queue path, deleted and replaced by one factorium-rex delivery for every engine; the per-engine identity checks reuse Rex's process call and each client's own records, no new adapter module",
+  "reviewer": "codex:01a289c8-7dbd-7ab2-8314-f4c4588cf19c:default",
+  "author": "claude-code:bf02b312-44cd-5fc3-84ed-b7c2a123a1a7:opus",
+  "cut": "In service/pass.mbt, merge the two Typed arms around the shared origin update and the two Refused arms around the shared budget refund, keeping the validity and closure decisions inside their respective arms. In scripts/deliver-rex-proof.sh and scripts/review-rex-proof.sh, share the disposable Rex server setup and the wrapper that supplies Codex status, title and block identity, with each proof retaining its own fault overrides. In cmd/main/origin_wbtest.mbt, replace the one-item fixture loop with a direct append, and in tests/standins/rex, share the live-block and foreground lookup between process and program_status.",
+  "answer": "Made every cut: one Typed and one Refused arm in service/pass.mbt; scripts/rex-proof-lib.sh holds the server, wrapper and helpers both proofs source; the fixture appends directly; tests/standins/rex reads the front app in one function. Both proofs and the cmd/main and service tests pass after."
+}

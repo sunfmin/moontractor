@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Every turn to a bound origin is typed into its block by `factorium-rex terminal deliver --handle BLOCK --text=MESSAGE`, with FACTORIUM_REX_SERVER set to the bound server.",
+  "source": "docs/adr/0018-one-rex-delivery.md:7"
+}

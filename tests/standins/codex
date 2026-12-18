@@ -1,19 +1,13 @@
 #!/bin/sh
-# Codex as the runner calls it, and nothing else:
-# `codex queue`, a message queued for an exact thread. Threads the engine
-# holds are the lines of $TRIAL.threads; each queued message is appended to
-# $TRIAL.queued.<thread>, ended by a line `-- queued --`, and each call's
-# thread and CODEX_HOME kept in $TRIAL.queue-calls. $TRIAL.queue-hang holds
-# the call until removed; $TRIAL.queue-silent queues the message and says
-# nothing, as a reply lost after its effect.
-# `codex exec`, an independent reviewer: only in the exact read-only,
+# Codex as the runner calls it, and nothing else: `codex exec`, an independent reviewer: only in the exact read-only,
 # ephemeral shape, and only in a reviewer's Rex block (REX_BLOCK
 # block:review-N, as the rex stand-in runs it). Its prompt is appended to
 # $TRIAL.review-prompts, ended by `-- reviewed --`, its CODEX_HOME and
 # directory kept in $TRIAL.review-runs, and $TRIAL.review-reply written as
 # its last message to the -o file; none kept, none written. Any other call,
-# a headless engine among them, is a launch: kept in $TRIAL.launches and
-# refused.
+# a headless engine or a `codex queue` among them, is a launch: kept in
+# $TRIAL.launches and refused. Nothing reaches a conversation but the Rex
+# delivery (tests/standins/factorium-rex).
 set -eu
 launch() {
   [ -n "${TRIAL:-}" ] && echo "codex $*" >> "$TRIAL.launches"
@@ -32,17 +26,4 @@ if [ "${1:-}" = exec ]; then
   cp "$TRIAL.review-reply" "$out"
   exit 0
 fi
-[ "${1:-}" = queue ] && [ "${2:-}" = --thread ] && [ "${4:-}" = --message ] && [ $# -eq 5 ] || launch "$@"
-thread=$3
-missing() {
-  echo "Error: failed to queue session message: thread/queue/add failed: failed to read thread: invalid thread-store request: no rollout found for thread id $thread (code -32603)" >&2
-  exit 1
-}
-[ "${TRUEFIT_FAULT:-}" = no_thread ] && missing
-[ -n "${TRIAL:-}" ] || missing
-echo "$thread ${CODEX_HOME:-}" >> "$TRIAL.queue-calls"
-while [ -e "$TRIAL.queue-hang" ]; do sleep 0.05; done
-[ -e "$TRIAL.threads" ] && grep -qx "$thread" "$TRIAL.threads" || missing
-printf '%s\n-- queued --\n' "$5" >> "$TRIAL.queued.$thread"
-[ -e "$TRIAL.queue-silent" ] && exit 0
-echo "Queued message 01a28800-0000-7000-8000-000000000001 for thread $thread."
+launch "$@"
