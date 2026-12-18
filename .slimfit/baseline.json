@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 9846,
-      "test_lines": 7097,
-      "tests": 160,
+      "prod_lines": 9914,
+      "test_lines": 7249,
+      "tests": 162,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 996,
+      "covered_lines": 1005,
       "uncovered_lines": 421
     }
   },
@@ -56,27 +56,11 @@
   "kept_spans": [
     {
       "suite": "moonbit",
-      "file": "service/tracker.mbt",
-      "start": 104,
-      "end": 836,
-      "hash": "543cbf16d3d03194",
-      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt (\"a granted mandate opens one evidence-backed issue and follows it\" and its siblings), which assert the issues opened, the comments sent and the writes held"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/update.mbt",
       "start": 351,
       "end": 870,
       "hash": "f81efd314e27049b",
       "reason": "run through the built program by cmd/main/story_wbtest.mbt (\"a Chinese conversation tells the story: what is new, why it matters and what it enables, once each\" and its siblings), which assert the text of each update the origin is sent"
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/runner.mbt",
-      "start": 3,
-      "end": 382,
-      "hash": "b7b3e644b326c6dd",
-      "reason": "run through the built program by cmd/main/runner_wbtest.mbt (\"start watches changes without idle probes and stop preserves enrollment\" and its siblings), which assert the runner's status, control verbs and what it dispatches"
     }
   ],
   "kept_mutants": [
@@ -111,8 +95,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2826,
-      "test_seconds": 33.752
+      "uncovered_lines": 2839,
+      "test_seconds": 34.556
     }
   }
 }

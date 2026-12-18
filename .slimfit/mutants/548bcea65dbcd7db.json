@@ -1,0 +1,29 @@
+{
+  "tree": "24db9d8bda99795a00ec5b5caedd8a3e84ea8f2a+d1fba762150c532c",
+  "picker": "codex:01a289fe-1c9b-71a0-ac36-1e3b29f218ec:default",
+  "author": "claude-code:13ac414d-093c-526b-9da0-ba928b9ed51b:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/runner.mbt:309:8: replace @jobs.owns(tx, id, @jobs.pid()) with true in stamp [m-fd59ac776a64037f]",
+        "why": "A worker that loses ownership before recording its build could overwrite the replacement worker’s stamp, a race the orderly restart test does not exercise.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/service.mbt:283:32: replace false with true in perform [m-1d414ee186720a60]",
+        "why": "The restart test uses runner start, so it does not establish that a runner once job exits after one pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/runner.mbt:313:8: replace @jobs.owns(tx, job.id, @jobs.pid()) with true in drive [m-af3da357d662d337]",
+        "why": "A worker that loses ownership before recording its build could overwrite the replacement worker’s stamp, a race the orderly restart test does not exercise.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 85
+}
