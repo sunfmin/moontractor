@@ -1,0 +1,10 @@
+{
+  "tree": "42c81e7ff14811d7db66c89b96c1fd78a4c505d4+3e03c90d56b90601",
+  "lines": 0,
+  "serves": "moontractor#4",
+  "considered": "Extending briefing_wbtest.mbt and failed_check_wbtest.mbt cases: each covers one property alone; the trial needs them composed in one replay, which reuses their Trial helpers (enroll, link, once, reply, briefing) instead of new ones",
+  "reviewer": "codex:01a28757-a06a-7162-bc70-c0420a0c8ceb:default",
+  "author": "claude-code:cabfff68-7d6e-5fef-be09-b7cf8ccc38d9:opus",
+  "cut": "In cmd/main/acceptance_wbtest.mbt, inline the two member objects in the goal fixture’s done array, and replace the belief command builder and its two call sites with a loop over the two reports that invokes the shared command once per row. Keep the report order and all assertions.",
+  "answer": "Done as asked: members inlined in the goal fixture, belief builder replaced by a loop over two rows; order and assertions kept"
+}

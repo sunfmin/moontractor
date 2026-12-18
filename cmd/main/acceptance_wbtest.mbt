@@ -10,14 +10,15 @@ async fn Trial::revision(self : Trial, id : String) -> String {
 
 ///|
 async fn Trial::goal_done(self : Trial, finished : Bool) -> Unit {
-  let app : Json = { "issue": "app#1", "finished": false }
-  let api : Json = { "issue": "api#2", "finished": Json::boolean(finished) }
   let goal : Json = {
     "goal": 7,
     "of": 2,
     "name": "migration",
     "state": "done",
-    "done": [app, api],
+    "done": [
+      { "issue": "app#1", "finished": false },
+      { "issue": "api#2", "finished": Json::boolean(finished) },
+    ],
   }
   @fs.write_text(self.db + ".goal", goal.stringify())
   @fs.write_text(
@@ -42,7 +43,7 @@ async test "an interrupted migration writes once and succeeds only after its reg
     |> ignore
     t.briefing(["tick"]) |> ignore
     t.once("idle") |> ignore
-    // The tracker calls the goal done while app#1 closed unfinished, and the
+    // The tracker calls the goal done while one member closed unfinished, and the
     // event arrives twice: one turn, and a claim from tracker state is no success.
     t.goal_done(false)
     t.briefing(["tick"]) |> ignore
@@ -136,31 +137,20 @@ async test "contradicting evidence revises a cited belief while its history keep
   with_store(db => {
     let exe = binary()
     invoke(exe, db, create()) |> ignore
-    let belief = fn(
-      key : String,
-      revision : String,
-      fact : String,
-      next : String,
-    ) {
-      [
+    for
+      row in [
+        ("prior", "1", "Ship B: warm runs favour it", "Measure cold"),
+        (
+          "revised", "2", "Reversed, ship A: cold.csv:4-15 favours it", "Owner decides",
+        ),
+      ] {
+      let (key, revision, fact, next) = row
+      invoke(exe, db, [
         "report", "index", "--key", key, "--revision", revision, "--fact", fact,
         "--reference", "run1.csv:3-8", "--next", next, "--status", "blocked",
-      ]
+      ])
+      |> ignore
     }
-    invoke(
-      exe,
-      db,
-      belief("prior", "1", "Ship B: warm runs favour it", "Measure cold"),
-    )
-    |> ignore
-    invoke(
-      exe,
-      db,
-      belief(
-        "revised", "2", "Reversed, ship A: cold.csv:4-15 favours it", "Owner decides",
-      ),
-    )
-    |> ignore
     assert_true(
       invoke(exe, db, ["show", "index"])
       is {
