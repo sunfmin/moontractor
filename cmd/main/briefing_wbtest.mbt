@@ -7,7 +7,7 @@ async fn Trial::briefing(
   let result = @process.run(
     self.exe,
     ["--db", self.db, "briefing", ..args],
-    extra_env={ "TZ": "UTC", "PATH": self.path, "TRIAL": self.db },
+    extra_env=outside_rex({ "TZ": "UTC", "PATH": self.path, "TRIAL": self.db }),
     stdout=Collect,
     stderr=Collect,
     accepted_exit_code=_ => true,

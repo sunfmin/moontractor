@@ -1,0 +1,20 @@
+#!/bin/sh
+# `codex queue` as the runner calls it: a message queued for an exact
+# thread. Threads the engine holds are the lines of $TRIAL.threads; each
+# queued message is appended to $TRIAL.queued.<thread>, ended by a line
+# `-- queued --`, and each call's thread and CODEX_HOME kept in
+# $TRIAL.queue-calls. $TRIAL.queue-hang holds the call until removed.
+set -eu
+[ "${1:-}" = queue ] && [ "${2:-}" = --thread ] && [ "${4:-}" = --message ] && [ $# -eq 5 ] || exit 2
+thread=$3
+missing() {
+  echo "Error: failed to queue session message: thread/queue/add failed: failed to read thread: invalid thread-store request: no rollout found for thread id $thread (code -32603)" >&2
+  exit 1
+}
+[ "${TRUEFIT_FAULT:-}" = no_thread ] && missing
+[ -n "${TRIAL:-}" ] || missing
+echo "$thread ${CODEX_HOME:-}" >> "$TRIAL.queue-calls"
+while [ -e "$TRIAL.queue-hang" ]; do sleep 0.05; done
+[ -e "$TRIAL.threads" ] && grep -qx "$thread" "$TRIAL.threads" || missing
+printf '%s\n-- queued --\n' "$5" >> "$TRIAL.queued.$thread"
+echo "Queued message 01a28800-0000-7000-8000-000000000001 for thread $thread."

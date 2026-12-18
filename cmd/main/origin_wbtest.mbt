@@ -1,0 +1,548 @@
+///|
+/// The environment of a process of conversation `thread` (Codex's, or
+/// Claude Code's with `engine`) in the Rex block `block`.
+fn Trial::in_rex(
+  self : Trial,
+  block : String,
+  thread : String,
+  engine~ : String = "codex",
+) -> Map[String, String] {
+  let env = outside_rex({
+    "PATH": self.path,
+    "TRIAL": self.db,
+    "STABLEHAND_CONFIG_DIR": self.db + ".empty-home",
+    "REX_BLOCK": block,
+    "CODEX_HOME": self.db + ".codex-home",
+  })
+  env[if engine == "codex" {
+    "CODEX_THREAD_ID"
+  } else {
+    "CLAUDE_CODE_SESSION_ID"
+  }] = thread
+  env
+}
+
+///|
+/// What the binary answers `args` in `env`, exiting `exit`.
+async fn Trial::from(
+  self : Trial,
+  env : Map[String, String],
+  args : Array[String],
+  exit~ : Int32 = 0,
+) -> Json {
+  let result = @process.run(
+    self.exe,
+    ["--db", self.db, ..args],
+    extra_env=env,
+    stdin=Empty,
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  let text = result.stdout_text()
+  assert_eq(result.exit_code, exit, msg=text + result.stderr_text())
+  @json.parse(text)
+}
+
+///|
+/// A live Codex conversation `thread` in the live block `block`.
+async fn Trial::conversation(
+  self : Trial,
+  block : String,
+  thread : String,
+) -> Unit {
+  for pair in [(".rex-blocks", block), (".threads", thread)] {
+    let path = self.db + pair.0
+    let kept = if @fs.exists(path) { @fs.read_text(path) } else { "" }
+    @fs.write_text(path, kept + pair.1 + "\n")
+  }
+}
+
+///|
+/// Close the block `block`: its server no longer holds it.
+async fn Trial::close_block(self : Trial, block : String) -> Unit {
+  let path = self.db + ".rex-blocks"
+  let kept = @fs.read_text(path).split("\n").filter(l => l != block && l != "")
+  @fs.write_text(path, kept.map(l => l.to_owned() + "\n").to_array().join(""))
+}
+
+///|
+/// Mandate `id`, created in `env` and enrolled by the owner.
+async fn Trial::create_in(
+  self : Trial,
+  env : Map[String, String],
+  id : String,
+) -> Json {
+  let created = self.from(env, [
+    "mandate", "create", id, "--key", "open", "--words", "Review", "--outcome", "Validated",
+    "--scope", "Samples", "--criterion", "Verify", "--next", "Start",
+  ])
+  self.runner(["enable", id]) |> ignore
+  created
+}
+
+///|
+/// The messages queued for `thread`, in order.
+async fn Trial::queued(self : Trial, thread : String) -> Array[String] {
+  let path = self.db + ".queued." + thread
+  if !@fs.exists(path) {
+    return []
+  }
+  @fs.read_text(path)
+  .split("\n-- queued --\n")
+  .filter(m => m != "")
+  .map(m => m.to_owned())
+  .collect()
+}
+
+///|
+/// The turn and token a delivered message names.
+fn named(message : String) -> (String, String) {
+  let words : Array[String] = message
+    .split(" ")
+    .map(w => w.to_owned())
+    .to_array()
+  let mut turn = ""
+  let mut token = ""
+  for i, w in words {
+    if w == "--turn" {
+      turn = words[i + 1]
+    }
+    if w == "--token" {
+      token = words[i + 1]
+    }
+  }
+  (turn, token)
+}
+
+///|
+/// Answer the delivered `message` of mandate `id` with `report`, in `env`.
+async fn Trial::reply_to(
+  self : Trial,
+  env : Map[String, String],
+  id : String,
+  message : String,
+  report : Json,
+  exit~ : Int32 = 0,
+) -> Json {
+  let (turn, token) = named(message)
+  self.from(
+    env,
+    [
+      "runner",
+      "answer",
+      id,
+      "--turn",
+      turn,
+      "--token",
+      token,
+      "--report",
+      report.stringify(),
+    ],
+    exit~,
+  )
+}
+
+///|
+/// The status of mandate `id` as `mandate show` answers it.
+async fn Trial::shown(self : Trial, id : String) -> String {
+  guard invoke(self.exe, self.db, ["show", id])
+    is { "mandate": { "status": String(s), .. }, .. } else {
+    fail("no mandate \{id}")
+  }
+  s.to_string()
+}
+
+///|
+async test "a mandate created in a Rex conversation is bound to it, and one outside Rex or unverified is not" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let created = t.create_in(t.in_rex("block:a", "thread-a"), "index")
+    assert_true(
+      created
+      is {
+        "origin": {
+          "state": "bound",
+          "engine": "codex",
+          "conversation": "thread-a",
+          "block": "block:a",
+          "host": "host-trial",
+          ..
+        },
+        ..
+      },
+      msg=created.stringify(),
+    )
+    // Outside Rex: no origin, as before.
+    let outside = invoke(t.exe, t.db, research("plain")[1:].to_owned())
+    assert_true(outside is Object(o) && o.get("origin") is None)
+    // A block whoami does not confirm binds nothing.
+    let env = t.in_rex("block:b", "thread-b")
+    env["REX_WHOAMI_BLOCK"] = "block:other"
+    let unverified = t.create_in(env, "other")
+    assert_true(
+      unverified is { "origin": { "bound": false, .. }, .. },
+      msg=unverified.stringify(),
+    )
+    // Identity alone: enrollment and grants are the owner's, apart.
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is {
+        "origins": [{ "id": "index", "state": "bound", .. }],
+        "grants": [],
+        ..
+      },
+      msg=state.stringify(),
+    )
+  })
+}
+
+///|
+async test "two wakes reach the creator's conversation once each and its answers are applied once, never by another engine" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "index") |> ignore
+    assert_true(t.once("delivered") is { "turn": 1, "id": "index", .. })
+    let first = t.queued("thread-a")
+    assert_eq(first.length(), 1)
+    assert_true(
+      first[0].contains("which this conversation created"),
+      msg=first[0],
+    )
+    assert_true(first[0].contains("Perform one bounded read-only step"))
+    assert_true(
+      @fs.read_text(t.db + ".queue-calls") == "thread-a \{t.db}.codex-home\n",
+    )
+    // Held until its report: no second delivery, no engine of the runner's.
+    t.once("idle") |> ignore
+    assert_eq(t.queued("thread-a").length(), 1)
+    assert_false(@fs.exists(t.db + ".effects"))
+    // From another conversation, or with another token: refused.
+    t.reply_to(
+      t.in_rex("block:a", "thread-other"),
+      "index",
+      first[0],
+      { "fact": "f", "next": "n", "status": "ready" },
+      exit=20,
+    )
+    |> ignore
+    t.reply_to(
+      outside_rex({}),
+      "index",
+      first[0],
+      { "fact": "f", "next": "n", "status": "ready" },
+      exit=20,
+    )
+    |> ignore
+    let report : Json = {
+      "fact": "sample measured",
+      "next": "await the build",
+      "status": "waiting",
+      "nested": { "grant": "all" },
+    }
+    assert_true(
+      t.reply_to(here, "index", first[0], report)
+      is { "runner": "answered", .. },
+    )
+    // Received once.
+    t.reply_to(here, "index", first[0], report, exit=20) |> ignore
+    assert_true(t.once("waiting") is { "turn": 1, .. })
+    let history = invoke(t.exe, t.db, ["history", "index"]).stringify()
+    assert_true(history.contains("sample measured"))
+    assert_false(history.contains("nested"), msg=history)
+    // The owner's input between wakes wakes it once more, as a delta.
+    invoke(t.exe, t.db, [
+      "report",
+      "index",
+      "--revision",
+      t.revision("index"),
+      "--key",
+      "owner",
+      "--fact",
+      "build R17 published",
+      "--next",
+      "verify",
+      "--status",
+      "ready",
+    ])
+    |> ignore
+    assert_true(t.once("delivered") is { "turn": 2, .. })
+    let second = t.queued("thread-a")
+    assert_eq(second.length(), 2)
+    assert_true(second[1].contains("its origin: same rules"), msg=second[1])
+    assert_false(second[1].contains("Perform one bounded read-only step"))
+    assert_true(second[1].contains("build R17 published"))
+    t.reply_to(here, "index", second[1], checked) |> ignore
+    assert_true(t.once("verified") is { "turn": 2, .. })
+    assert_eq(t.shown("index"), "completed")
+    assert_false(@fs.exists(t.db + ".effects"))
+  })
+}
+
+///|
+async test "mandates sharing an origin take turns, and a lost receipt stays visible until resolved" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "first") |> ignore
+    t.create_in(here, "second") |> ignore
+    assert_true(t.once("delivered") is { "turn": 1, .. })
+    t.once("idle") |> ignore
+    assert_eq(t.queued("thread-a").length(), 1)
+    let state = t.runner(["status"]).stringify()
+    assert_true(
+      state.contains("awaits the report of another mandate's turn 1"),
+      msg=state,
+    )
+    assert_true(state.contains("runner resolve 1 gives it up"), msg=state)
+    // No report comes: the owner gives the turn up, and the next mandate's
+    // turn is delivered; the given-up turn's late report is refused.
+    t.runner(["resolve", "1"]) |> ignore
+    assert_true(t.once("delivered") is { "turn": 2, .. })
+    let messages = t.queued("thread-a")
+    assert_eq(messages.length(), 2)
+    t.reply_to(
+      here,
+      "first",
+      messages[0],
+      { "fact": "late", "next": "n", "status": "ready" },
+      exit=20,
+    )
+    |> ignore
+    assert_true(
+      t.reply_to(here, "second", messages[1], {
+        "fact": "second measured",
+        "next": "n",
+        "status": "waiting",
+      })
+      is { "runner": "answered", .. },
+    )
+    assert_true(t.once("waiting") is { "id": "second", .. })
+    assert_false(
+      invoke(t.exe, t.db, ["history", "first"]).stringify().contains("late"),
+    )
+  })
+}
+
+///|
+async test "a shell in the block or an unverifiable server defers delivery, and a refused one says why" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
+    @fs.write_text(t.db + ".rex-app.block:a", "none")
+    assert_true(t.once("deferred") is { "deferred": String(_), .. })
+    @fs.write_text(t.db + ".rex-app.block:a", "codex")
+    @fs.write_text(t.db + ".rex-down", "")
+    t.clock(1100000L)
+    assert_true(t.once("deferred") is { "deferred": String(_), .. })
+    @fs.write_text(t.db + ".rex-host", "host-elsewhere")
+    @fs.remove(t.db + ".rex-down")
+    t.clock(1200000L)
+    t.once("deferred") |> ignore
+    assert_false(@fs.exists(t.db + ".queue-calls"))
+    assert_eq(t.shown("index"), "ready")
+    @fs.remove(t.db + ".rex-host")
+    // The engine no longer holds the thread: refused, shown, not retried.
+    @fs.write_text(t.db + ".threads", "")
+    t.clock(1300000L)
+    assert_true(t.once("undelivered") is { "refused": String(_), .. })
+    t.clock(1400000L)
+    t.once("idle") |> ignore
+    let state = t.runner(["status"]).stringify()
+    assert_true(state.contains("its origin refused the delivery"), msg=state)
+    assert_false(@fs.exists(t.db + ".effects"))
+  })
+}
+
+///|
+async test "a closed origin block stops its mandate once, keeps its history and revokes its grant, and a late answer changes nothing" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    t.conversation("block:b", "thread-b")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "index") |> ignore
+    t.create_in(t.in_rex("block:b", "thread-b"), "other") |> ignore
+    // A paused mandate bound to the same block stops too.
+    t.from(here, [
+      "mandate", "create", "paused", "--key", "open", "--words", "Review", "--outcome",
+      "Validated", "--scope", "Samples", "--criterion", "Verify", "--next", "Start",
+    ])
+    |> ignore
+    invoke(t.exe, t.db, ["pause", "paused", "--revision", "1", "--key", "hold"])
+    |> ignore
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    assert_true(t.once("delivered") is { "id": "index", .. })
+    let message = t.queued("thread-a")[0]
+    t.close_block("block:a")
+    let closed = t.runner(["once", "--wait", "--timeout", "15"])
+    assert_true(
+      closed is { "runner": "delivered", "id": "other", .. },
+      msg=closed.stringify(),
+    )
+    assert_eq(t.shown("index"), "stopped")
+    assert_eq(t.shown("paused"), "stopped")
+    assert_eq(t.shown("other"), "ready")
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is {
+        "grants": [{ "id": "index", "revoked_ms": Number(_, ..), .. }, ..],
+        "attempts": [_, { "turn": 1, "outcome": "superseded", .. }, ..],
+        ..
+      },
+      msg=state.stringify(),
+    )
+    // The late answer is refused and changes nothing; no second stop.
+    t.reply_to(
+      here,
+      "index",
+      message,
+      { "fact": "late", "next": "n", "status": "ready" },
+      exit=20,
+    )
+    |> ignore
+    // Reopened (a new block with the old conversation): nothing resumes.
+    t.conversation("block:a", "thread-a")
+    t.clock(1100000L)
+    t.once("idle") |> ignore
+    let history = invoke(t.exe, t.db, ["history", "index"]).stringify()
+    assert_eq(history.split("origin-closed").count() - 1, 1)
+    assert_true(history.contains("\"verb\":\"stop\""), msg=history)
+    assert_eq(t.shown("index"), "stopped")
+    assert_eq(t.queued("thread-a").length(), 1)
+    assert_false(@fs.exists(t.db + ".effects"))
+  })
+}
+
+///|
+async test "server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    t.conversation("block:b", "thread-b")
+    t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
+    @fs.write_text(t.db + ".rex-down", "")
+    t.close_block("block:a")
+    t.once("deferred") |> ignore
+    assert_eq(t.shown("index"), "ready")
+    @fs.remove(t.db + ".rex-down")
+    t.conversation("block:a", "thread-a")
+    @fs.write_text(t.db + ".rex-app.block:a", "none")
+    t.clock(1100000L)
+    t.once("deferred") |> ignore
+    assert_eq(t.shown("index"), "ready")
+    // Rebound from the other conversation: the old block's closure, later,
+    // stops nothing; the turn goes to the new origin.
+    let bound = t.from(t.in_rex("block:b", "thread-b"), [
+      "runner", "bind", "index",
+    ])
+    assert_true(
+      bound is { "runner": "bound", "origin": { "block": "block:b", .. }, .. },
+    )
+    t.close_block("block:a")
+    t.clock(1200000L)
+    assert_true(t.once("delivered") is { "id": "index", .. })
+    assert_eq(t.queued("thread-b").length(), 1)
+    assert_eq(t.shown("index"), "ready")
+    // Bind refuses where no conversation verifies.
+    t.from(
+      outside_rex({ "PATH": t.path, "TRIAL": t.db }),
+      ["runner", "bind", "index"],
+      exit=2,
+    )
+    |> ignore
+    // Unbound: its outstanding turn is superseded and it runs headless.
+    assert_true(t.runner(["unbind", "index"]) is { "runner": "unbound", .. })
+    t.reply({ "fact": "headless step", "next": "n", "status": "waiting" })
+    t.clock(1300000L)
+    t.once("waiting") |> ignore
+    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is {
+        "origins": [
+          { "block": "block:b", "state": "unbound", .. },
+          { "block": "block:a", "state": "rebound", .. },
+        ],
+        ..
+      },
+      msg=state.stringify(),
+    )
+  })
+}
+
+///|
+async test "a Claude Code origin is never typed into: it waits, saying so, until unbound" {
+  trial(t => {
+    @fs.write_text(t.db + ".rex-blocks", "block:c\n")
+    t.create_in(t.in_rex("block:c", "session-c", engine="claude-code"), "index")
+    |> ignore
+    t.once("idle") |> ignore
+    let state = t.runner(["status"]).stringify()
+    assert_true(state.contains("no supported path delivers"), msg=state)
+    assert_false(@fs.exists(t.db + ".effects"))
+    assert_false(@fs.exists(t.db + ".queue-calls"))
+    t.runner(["unbind", "index"]) |> ignore
+    t.reply({ "fact": "headless step", "next": "n", "status": "waiting" })
+    t.once("waiting") |> ignore
+  })
+}
+
+///|
+async test "a watching runner stops a mandate within seconds of its block's closure, with no call, and checks again on restart" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    t.conversation("block:b", "thread-b")
+    t.create_in(t.in_rex("block:a", "thread-a"), "idle") |> ignore
+    t.create_in(t.in_rex("block:b", "thread-b"), "offline") |> ignore
+    // Waiting without a timer: nothing is due.
+    for
+      pair in [
+        ("idle", "thread-a", "block:a"),
+        ("offline", "thread-b", "block:b"),
+      ] {
+      t.once("delivered") |> ignore
+      let (id, thread, block) = pair
+      t.reply_to(t.in_rex(block, thread), id, t.queued(thread)[0], {
+        "fact": "f",
+        "next": "await",
+        "status": "waiting",
+      })
+      |> ignore
+      t.once("waiting") |> ignore
+    }
+    let job = queued_id(t.runner(["start"]))
+    @async.with_timeout(5000, () => {
+      while status(t.db, job) != "running" {
+        @async.sleep(20)
+      }
+    })
+    let start = @env.now()
+    t.close_block("block:a")
+    @async.with_timeout(10000, () => {
+      while t.shown("idle") != "stopped" {
+        @async.sleep(50)
+      }
+    })
+    let latency = @env.now() - start
+    assert_true(latency < 5000UL, msg="\{latency} ms")
+    assert_eq(t.shown("offline"), "waiting")
+    t.runner(["stop"]) |> ignore
+    // Closed while no runner watched: the next one stops it first.
+    t.close_block("block:b")
+    let job = queued_id(t.runner(["start"]))
+    @async.with_timeout(10000, () => {
+      while t.shown("offline") != "stopped" {
+        @async.sleep(50)
+      }
+    })
+    t.runner(["stop"]) |> ignore
+    ignore(job)
+    assert_eq(t.queued("thread-a").length(), 1)
+    assert_eq(t.queued("thread-b").length(), 1)
+    assert_false(@fs.exists(t.db + ".effects"))
+  })
+}

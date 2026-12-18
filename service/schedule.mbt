@@ -89,7 +89,17 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
   .map(r => {
     let b = brief(r.text(0), at / 1000L)
     let changed = b.revision != r.int(1)
-    let held = r.int(10) != 0
+    let held = !r.is_null(10)
+    // A held turn's outcome, by its number: one delivered to an origin
+    // waits for its report there.
+    let delivered = held &&
+      tx
+      .query(
+        "SELECT 1 FROM attempts WHERE turn=? AND outcome IN ('delivered','answered')",
+        [Int(r.int(10))],
+      )
+      .length() ==
+      1
     let stored = if r.is_null(2) { None } else { Some(r.int64(2)) }
     let hold = r.int(12) != 0
     let source = if r.is_null(14) { None } else { Some(r.text(14)) }
@@ -114,7 +124,12 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       r.text(3)
     }
     let calls = limit_at(r, 4)
-    let off = if held {
+    let off = if delivered {
+      let turn = r.int(10)
+      Some(
+        "turn \{turn} was delivered to its origin conversation and awaits its report there; runner resolve \{turn} gives it up, runner unbind \{b.id} runs the mandate headless",
+      )
+    } else if held {
       Some(
         "an attempt is unfinished: runner status shows it, and runner resolve TURN releases an uncertain one",
       )
@@ -124,6 +139,16 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       Some("notify-only work stays manual")
     } else if !active {
       Some("the mandate is \{b.status}")
+    } else if !r.is_null(15) && r.text(15) != "codex" && r.text(3) != "review" {
+      Some(
+        "its origin is a \{r.text(15)} conversation, to which no supported path delivers (docs/adr/0013): runner unbind \{b.id} runs it headless",
+      )
+    } else if !r.is_null(16) && r.text(3) != "review" {
+      // One turn at a time in one conversation: the next waits for the
+      // outstanding one's report.
+      Some(
+        "its origin conversation awaits the report of another mandate's turn \{r.int(16)}",
+      )
     } else {
       None
     }
@@ -192,9 +217,11 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
 /// unfinished (by the `unfinished` index), its linked wake and source.
 let enrolled : String =
   #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
-  #| EXISTS(SELECT 1 FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
-  #| e.hold,e.why,(SELECT source FROM following WHERE id=e.id)
-  #|FROM enrollment e JOIN history h ON h.seq=(
+  #| (SELECT MAX(turn) FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
+  #| e.hold,e.why,(SELECT source FROM following WHERE id=e.id),
+  #| o.engine,(SELECT MIN(a.turn) FROM attempts a JOIN origins s ON s.serial=a.origin
+  #|  WHERE a.ended IS NULL AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation)
+  #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id
 
@@ -215,6 +242,12 @@ fn next_due(tx : @db.Tx) -> Int64? raise {
     .get(0)
     is Some(r) {
     return Some(r.int64(0) + 1L)
+  }
+  // An origin's answer is applied at once.
+  if !tx
+    .query("SELECT 1 FROM attempts WHERE outcome='answered' LIMIT 1", [])
+    .is_empty() {
+    return Some(0L)
   }
   let mut due = None
   for p in schedule(tx) {

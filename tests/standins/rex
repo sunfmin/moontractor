@@ -1,0 +1,50 @@
+#!/bin/sh
+# Rex as the runner reads it: whoami, a block by its full id, and its
+# foreground program. Live blocks are the lines of $TRIAL.rex-blocks; the
+# server is down while $TRIAL.rex-down exists, and answers as another host
+# while $TRIAL.rex-host names one; $TRIAL.rex-app.<block> names the app a
+# block's foreground reports (codex unless set, "none" for a shell). Every
+# call is kept, a line each, in $TRIAL.rex-calls.
+set -eu
+server=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -S) server=$2; shift 2 ;;
+    --autostart=false) shift ;;
+    *) break ;;
+  esac
+done
+down() {
+  echo "Error: no Rex server is running at ${server#unix://}, and autostart is disabled" >&2
+  exit 4
+}
+[ "${TRUEFIT_FAULT:-}" = down ] && down
+if [ -z "${TRIAL:-}" ]; then
+  # As the real one answers what it does not hold: no server at a path
+  # nothing listens on, no block by an id it never made.
+  case "$*" in
+    'whoami --json') down ;;
+    'block inspect '*' --json') echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
+  esac
+  exit 2
+fi
+echo "$*" >> "$TRIAL.rex-calls"
+[ -e "$TRIAL.rex-down" ] && down
+live() { [ -e "$TRIAL.rex-blocks" ] && grep -qx "$1" "$TRIAL.rex-blocks"; }
+case "$*" in
+  'whoami --json')
+    host=host-trial
+    [ -e "$TRIAL.rex-host" ] && host=$(cat "$TRIAL.rex-host")
+    printf '{"endpoint":"unix:///trial/rex.sock","host_id":"%s","session_id":"session:trial","block_id":"%s"}\n' \
+      "$host" "${REX_WHOAMI_BLOCK:-${REX_BLOCK:-}}" ;;
+  'block inspect '*' --json')
+    live "$3" || { echo "Error: block target \"$3\" not found" >&2; exit 3; }
+    printf '{"session_id":"session:trial","block":{"block_id":"%s"}}\n' "$3" ;;
+  'block call -s '*' -b '*' program_status {}')
+    live "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
+    app=codex
+    [ -e "$TRIAL.rex-app.$6" ] && app=$(cat "$TRIAL.rex-app.$6")
+    if [ "$app" = none ]; then echo '{"records":[]}'
+    else printf '{"records":[{"state":"idle","app":"%s","effective_app":"%s"}]}\n' "$app" "$app"; fi ;;
+  *) exit 2 ;;
+esac

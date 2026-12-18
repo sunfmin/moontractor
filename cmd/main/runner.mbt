@@ -22,6 +22,21 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|    moontractor runner reset index
       #|
+      #|## Origins
+      #|
+      #|A mandate created by an agent conversation running in a Rex terminal block has that conversation as its origin (docs/adr/0013): its Rex server's host, the block's session and id, the engine and its conversation id (Codex's CODEX_THREAD_ID, Claude Code's CLAUDE_CODE_SESSION_ID), verified by `rex whoami` naming the same block. Create answers `origin`: the binding, or why none was made (`bound: false`), or null outside Rex. Origins are identity only: enable still enrolls, and grant still gives tracker writes; what the person's conversation could do is no grant. Mandates from before have none, and none is guessed. Bind makes the calling conversation the origin, verified the same way, replacing any other; unbind ends it, and the mandate runs headless as before (main sessions). Status lists origins and why each ended.
+      #|
+      #|    moontractor runner bind index
+      #|    moontractor runner unbind index
+      #|
+      #|A due turn of a mandate with an origin goes to that conversation, never to an engine the runner starts: the same wake decisions and the same delta, small and scoped, delivered once by the engine's own path to that exact conversation (Codex: `codex queue --thread`, which waits for a busy turn and leaves a draft alone). Before it, the block must be live on its verified Rex server and show the engine; a shell, another program or a server that cannot be verified defers it a minute, sending nothing. No supported path reaches a live Claude Code conversation: its mandates wait, saying so, until unbound. One conversation takes one turn at a time; another mandate's waits for the report. The message names a command; the conversation runs it to send its report:
+      #|
+      #|    moontractor runner answer index --turn 7 --token T --report '{"fact":"…","next":"…","status":"ready"}'
+      #|
+      #|A queued message is not a receipt: the turn stays `delivered` until its answer, which is kept only from that block and conversation, with that turn's token, while that origin is bound, once. The runner applies it on its next pass, as a reply, under its own lease, the mandate's revision and the grant the turn was shown, read again; a refused report is corrected once on the next delivered turn. A turn whose answer does not come stays visible; runner resolve TURN gives it up, and the next wake delivers a new one. A failed delivery says why in due_reason and waits for a signal; one that did not answer in time is uncertain, never sent again.
+      #|
+      #|A watching runner checks each origin every two seconds, with no model call. Only `rex block inspect` answering "not found", by the block's full id, on the server whose `whoami` names the bound host, is closure; a detached client, a busy or replaced chat, a timeout, a failed lookup or a server down is not. Confirmed closure ends the origin and stops its mandate, if active or paused, as mandate stop does: history kept, the link withdrawn, the grant revoked, outstanding turns superseded; a late answer is refused. It is never resumed, run headless or moved to another origin, and a closure of an origin since rebound stops nothing. A runner started again checks first, so a closure missed while none watched stops the mandate then.
+      #|
       #|## Local quotas
       #|
       #|Enable with no numbers holds no local quotas: no count of calls, no timer on a call and no 80 percent reserve. Stablehand picks its account with --stop-percent 100, and a window at 100 percent, a missing or stale reading, no eligible account or stablehand unavailable still defer it five minutes. Every other rule holds: one call a turn, duplicate checks, holds on uncertain work, backoff, review, the time box, and the end of a call on pause, steer, stop, disable or a lost lease. --unlimited says the same explicitly. To opt one mandate into a count, a timer and the reserve, give --budget and --seconds together; one alone is refused, as is either beside --unlimited:
@@ -76,15 +91,39 @@ fn runner_help() -> @help.CommandHelp {
         (
           "reset", "Close a mandate's main session: its next turn starts a new one from the store.",
         ),
+        (
+          "bind", "Make the calling agent conversation in Rex a mandate's origin, replacing any other.",
+        ),
+        ("unbind", "End a mandate's origin: it runs headless."),
+        ("answer", "Send the report of a turn delivered to this conversation."),
       ]),
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, compare, disable, grant, revoke or reset, attempt number for resolve.",
+        help="Mandate ID for enable, compare, disable, grant, revoke, reset, bind, unbind or answer, attempt number for resolve.",
         field=Text,
         verbs=[
           "enable", "disable", "resolve", "compare", "grant", "revoke", "reset",
+          "bind", "unbind", "answer",
         ],
+      ),
+      @help.Arg::option(
+        "turn",
+        help="The turn number the delivered message names.",
+        field=Whole,
+        verbs=["answer"],
+      ),
+      @help.Arg::option(
+        "token",
+        help="The token the delivered message names.",
+        field=Text,
+        verbs=["answer"],
+      ),
+      @help.Arg::option(
+        "report",
+        help="The turn's report: one flat JSON object, as the delivered message asks.",
+        field=Text,
+        verbs=["answer"],
       ),
       @help.Arg::option(
         "budget",

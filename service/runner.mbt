@@ -21,6 +21,10 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
           Json::null()
         },
       })
+    Bind(id~) => return rebind(store, id, true)
+    Unbind(id~) => return rebind(store, id, false)
+    Answer(id~, turn~, token~, report~) =>
+      return answer(store, id, turn, token, report)
     Grant(id~, checkout~, revision~, writes~, unlimited~) => {
       // No count unless the owner gives one (docs/adr/0009).
       let writes = match (writes, unlimited) {
@@ -84,7 +88,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
       Resolve(id~) => {
         reconcile(tx)
         tx.execute(
-          "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome='uncertain'",
+          "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome IN ('uncertain','delivered','answered')",
           [Int64(@jobs.clock(tx)), Text(id)],
         )
         let attempt = tx.query("SELECT changes()", [])[0].int(0)
@@ -156,6 +160,7 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
     "cursor": Json::string(tx.cursor()),
     "plans": ToJson::to_json(plans),
     "sessions": sessions_json(tx),
+    "origins": origins_json(tx),
     "capacity": deferral_json(tx, RESERVE_AT),
     "unlimited_capacity": deferral_json(tx, LIMIT_AT),
     "attempts": Json::array(
@@ -191,6 +196,7 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
             Json::string(r.text(12))
           },
           "prompt_bytes": optional(13),
+          "origin": optional(14),
         }
       }),
     ),
@@ -220,7 +226,7 @@ fn any_unlimited(tx : @db.Tx) -> Bool raise {
 /// The unfinished attempts, by the `unfinished` index, and the last 20.
 let recent : String =
   #|SELECT turn,id,job,phase,outcome,CAST(pid AS TEXT),started-due,CAST(ended-started AS TEXT),usage,detail,runner,
-  #| CAST(session AS TEXT),wake,CAST(prompt_bytes AS TEXT)
+  #| CAST(session AS TEXT),wake,CAST(prompt_bytes AS TEXT),CAST(origin AS TEXT)
   #|FROM attempts WHERE ended IS NULL OR turn IN (SELECT turn FROM attempts ORDER BY turn DESC LIMIT 20)
   #|ORDER BY turn DESC
 
@@ -243,15 +249,22 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
 }
 
 ///|
-async fn drive(job : @jobs.Job, continuous : Bool) -> @core.Answer {
+async fn drive(job : @jobs.Job, continuous : Bool, db : String) -> @core.Answer {
   let mut result = handoff({ "runner": "idle" })
   let mut check_at = 0L
   if !continuous {
     follow_links(job)
-    job.step("one pass", repeatable=false, () => result = pass(job))
+    for closed in watch_origins(job.store) {
+      job.emit(closed)
+    }
+    job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
   }
   job.store.write(dry_run=false, reconcile) |> ignore
+  // A closure missed while no runner watched stops its mandate now.
+  for closed in watch_origins(job.store) {
+    job.emit(closed)
+  }
   for ;; {
     let snapshot = job.store.read(tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) else { return None }
@@ -274,7 +287,7 @@ async fn drive(job : @jobs.Job, continuous : Bool) -> @core.Answer {
       continue
     }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {
-      result = pass(job)
+      result = pass(job, db)
       if ToJson::to_json(result) is { "runner": "idle", .. } {
         @async.sleep(2000)
       } else {
@@ -289,6 +302,11 @@ async fn drive(job : @jobs.Job, continuous : Bool) -> @core.Answer {
             (due is None || @jobs.clock(tx) < due.unwrap())
           }) {
       @async.sleep(2000)
+      // Each origin's block, with no model call: a confirmed closure
+      // stops its mandate, and its change ends this wait.
+      for closed in watch_origins(job.store) {
+        job.emit(closed)
+      }
     }
   }
 }

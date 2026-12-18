@@ -183,6 +183,9 @@ pub(all) enum RunnerVerb {
   Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32?, unlimited~ : Bool)
   Revoke(id~ : String)
   Reset(id~ : String)
+  Bind(id~ : String)
+  Unbind(id~ : String)
+  Answer(id~ : String, turn~ : Int32, token~ : String, report~ : String)
 }
 
 // Type aliases

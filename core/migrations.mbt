@@ -98,4 +98,19 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE attempts ADD COLUMN prompt_bytes INTEGER;
     #|ALTER TABLE enrollment ADD COLUMN pending TEXT;
   ),
+  // Each mandate's origin: the agent conversation in a Rex terminal block
+  // that created it or was bound to it, by the server's host, the block's
+  // session and id, the engine and its conversation id; at most one bound
+  // (`bound`). Each attempt delivered to one, by its serial, with the token
+  // its answer must carry, the report it answered and the tracker grant it
+  // was shown (docs/adr/0013). Stores from before hold none: no origin is
+  // guessed.
+  (
+    #|CREATE TABLE origins(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, server TEXT NOT NULL, host TEXT NOT NULL, rex_session TEXT NOT NULL, block TEXT NOT NULL, engine TEXT NOT NULL, conversation TEXT NOT NULL, home TEXT, dir TEXT, bound INTEGER NOT NULL, ended INTEGER, why TEXT, turns INTEGER NOT NULL DEFAULT 0, checked INTEGER, state TEXT);
+    #|CREATE UNIQUE INDEX bound ON origins(id) WHERE ended IS NULL;
+    #|ALTER TABLE attempts ADD COLUMN origin INTEGER;
+    #|ALTER TABLE attempts ADD COLUMN token TEXT;
+    #|ALTER TABLE attempts ADD COLUMN answer TEXT;
+    #|ALTER TABLE attempts ADD COLUMN shown INTEGER;
+  ),
 ]
