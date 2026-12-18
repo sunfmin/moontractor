@@ -62,6 +62,8 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Status shows enrollment, remaining turns, wake times, current jobs, origins, running reviews, unresolved external work and recent attempts. For uncertain work check the reported job and external process, reconcile the effects and report findings manually. Only then resolve the attempt by number to release the hold.
       #|
+      #|Status names `build`, the version of the binary answering, and each runner job's `build`, the version of the process driving it, which it records as it starts (docs/adr/0019); null for a job a build from before drives. An upgrade installed while a runner watches leaves the old build driving it, its deliveries and await checks that build's. When a running job's build is not the answering binary's, `upgrade` says which, and the way to take this one up: runner stop, then runner start. Start alone leaves the older job running and stops the new one. A turn delivered before stays delivered, is never typed again, and its answer is applied once by the new runner. Nothing is restarted or canceled for it.
+      #|
       #|## Tracker writes
       #|
       #|The runner writes no tracker unless the owner grants one enrolled validation mandate writes to the local Factorium tracker of one checkout. Grant names the mandate's current revision, as briefing follow does, and touches no budget, no seconds and no other mandate. Enable alone, notify-only work and an upgraded store grant nothing. Steer, stop, disable and revoke end a grant; grant again at the new revision to renew it.

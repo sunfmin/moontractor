@@ -7,10 +7,14 @@ fn active(tx : @db.Tx) -> Array[@jobs.State] raise {
 }
 
 ///|
-async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
+async fn control(
+  store : @db.Store,
+  verb : @core.RunnerVerb,
+  build : String,
+) -> @core.Answer {
   match verb {
     Compare(id~) => return store.read(tx => compare(tx, id))
-    Status => return store.read(status)
+    Status => return store.read(tx => status(tx, build))
     Bind(id~) => return rebind(store, id, true)
     Unbind(id~) => return rebind(store, id, false)
     Answer(id~, turn~, token~, report~) => {
@@ -34,7 +38,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
         (Some(_), true) =>
           return @core.Answer::usage("give --writes or --unlimited, not both")
       }
-      return grant(store, id, checkout, revision, writes)
+      return grant(store, id, checkout, revision, writes, build)
     }
     _ => ()
   }
@@ -130,13 +134,14 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
       from=None,
       to=Some(ToJson::to_json(@core.Request::Runner(verb))),
     )
-    status(tx)
+    status(tx, build)
   }).0
 }
 
 ///|
-fn status(tx : @db.Tx) -> @core.Answer raise {
+fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
   let plans = schedule(tx)
+  let (jobs, upgrade) = builds_json(tx, build)
   let rows = tx.query(recent, [])
   let (grants, writes) = tracker_status(tx)
   handoff({
@@ -144,7 +149,9 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
     "grants": grants,
     "actions": writes,
     "totals": totals(tx),
-    "jobs": ToJson::to_json(active(tx)),
+    "build": Json::string(build),
+    "jobs": jobs,
+    "upgrade": upgrade,
     "cursor": Json::string(tx.cursor()),
     "plans": ToJson::to_json(plans),
     "sessions": sessions_json(tx),
@@ -188,6 +195,45 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
       }),
     ),
   })
+}
+
+///|
+/// The active runner jobs, each with the build driving it (`build`, null
+/// for a job a build from before drives, which recorded none), and the
+/// `upgrade` to take when a running one is not `build`, the binary
+/// answering: why, and how (docs/adr/0019). Nothing is canceled for it.
+fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
+  let behind = []
+  let jobs = active(tx).map(job => {
+    let driving = tx
+      .query("SELECT build FROM runner_builds WHERE job=?", [Text(job.id)])
+      .get(0)
+      .map(r => r.text(0))
+    if job.status == "running" && driving != Some(build) {
+      let which = match driving {
+        Some(b) => "\{@core.binary} \{b}"
+        None => "a build from before runners recorded theirs"
+      }
+      behind.push("runner job \{job.id} runs \{which}")
+    }
+    let json = ToJson::to_json(job)
+    if json is Object(fields) {
+      fields["build"] = driving.map(Json::string).unwrap_or(Json::null())
+    }
+    json
+  })
+  if behind.is_empty() {
+    return (Json::array(jobs), Json::null())
+  }
+  let upgrade : Json = {
+    "why": Json::string(
+      "\{behind.join("; ")}, not this binary's \{build}: its deliveries and await checks are that build's until it restarts",
+    ),
+    "fix": Json::string(
+      "\{@core.binary} runner stop, then \{@core.binary} runner start: a delivered turn stays delivered, and its answer is applied once by the new runner",
+    ),
+  }
+  (Json::array(jobs), upgrade)
 }
 
 ///|
@@ -253,9 +299,25 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
 }
 
 ///|
-async fn drive(job : @jobs.Job, continuous : Bool, db : String) -> @core.Answer {
+async fn drive(
+  job : @jobs.Job,
+  continuous : Bool,
+  db : String,
+  build : String,
+) -> @core.Answer {
   let mut result = handoff({ "runner": "idle" })
   let mut check_at = 0L
+  // Which build drives this job, for status to set beside its own
+  // (docs/adr/0019): a job resumed by another build is that build's now.
+  job.store.write(dry_run=false, tx => {
+    if @jobs.owns(tx, job.id, @jobs.pid()) {
+      tx.execute(
+        "INSERT OR REPLACE INTO runner_builds(job,build) VALUES(?,?)",
+        [Text(job.id), Text(build)],
+      )
+    }
+  })
+  |> ignore
   if !continuous {
     follow_links(job)
     check_awaits(job)

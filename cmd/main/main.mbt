@@ -275,7 +275,7 @@ async fn main {
       if @help.Command::help(command).stream() {
         return stream(request, args)
       }
-      finish(@service.handle(request, db=store(args)))
+      finish(@service.handle(request, db=store(args), build=version))
     }
   }
 }
@@ -322,7 +322,7 @@ fn store(args : @argparse.Matches) -> String {
 /// answer's code.
 async fn stream(request : @core.Request, args : @argparse.Matches) -> Unit {
   let answer = @stream.here((input, events) => {
-    @service.handle(request, db=store(args), input~, events~)
+    @service.handle(request, db=store(args), build=version, input~, events~)
   })
   exit(answer)
 }
@@ -350,7 +350,7 @@ async fn submit(
     Ok(value) => value
     Err(why) => return finish(why)
   }
-  match @service.handle(request, db=store(args)) {
+  match @service.handle(request, db=store(args), build=version) {
     Queued(job~) if args.flags.get("wait") is Some(true) =>
       stream(Job(Wait(id=job, timeout~)), args)
     answer => finish(answer)
@@ -372,6 +372,7 @@ async fn job(manual : @help.Help[Command], args : @argparse.Matches) -> Unit {
         Some(id)
       },
       db=store(args),
+      build=version,
     )
     if refused is Some(answer) {
       finish(answer)

@@ -1,0 +1,10 @@
+{
+  "tree": "0f44282ef25837c5d812846cec5dc20a0f7343ce+7369e6943cee9f43",
+  "lines": 65,
+  "serves": "moontractor#37",
+  "considered": "Adding a column to the jobs table (tide-cli's skeleton owns jobs.mbt and its schema, so upgrade would stop rewriting it); stamping the version again in service's moon.pkg (a second copy of cmd/main's stamp); asking lsof for the runner's executable at status time (a per-status process call, and no version without running that file). The build is threaded from cmd/main's one stamp instead, and kept in one new table.",
+  "reviewer": "codex:01a289f8-587a-7932-a7c8-ba3ed14ca5fe:default",
+  "author": "claude-code:184785a8-82e5-5095-82b0-3dd4ccfddfc5:opus",
+  "cut": "In service/runner.mbt, serialize each job once, add the build field directly to the serialized object with the existing Option JSON encoder, and return that same object. In cmd/main/origin_wbtest.mbt, fold the separate first-build poll and same-build assertion into one poll that checks the job ID, running status, matching builds, and null upgrade together.",
+  "answer": "Made both: each job is serialized once and its build set on that object (Option map to Json::string, null otherwise); the test's first poll and same-build assertion are one poll checking job id, running status, matching build and null upgrade. Growth 69 -> 65 net."
+}

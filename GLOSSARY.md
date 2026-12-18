@@ -36,3 +36,9 @@ A change of a followed source that can end or change a wait: churn among the sta
 
 **Await**:
 What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, a **material change** of its followed source, or the owner.
+
+**Runner build**:
+The version of the process driving a runner job, which it records as it starts; status sets it beside the answering binary's and names the **upgrade** when they differ.
+
+**Upgrade**:
+The restart, `runner stop` then `runner start`, that puts a newer installed build in place of the one still driving the runner.
