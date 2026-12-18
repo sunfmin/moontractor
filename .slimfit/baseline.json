@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 8600,
-      "test_lines": 5552,
-      "tests": 145,
+      "prod_lines": 8730,
+      "test_lines": 5816,
+      "tests": 149,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 862,
+      "covered_lines": 876,
       "uncovered_lines": 421
     }
   },
@@ -17,6 +17,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "service/runner.mbt:314 watch_blocks' ownership check guards only a runner stopped while asleep in its 2 s wait: no test controls the order deterministically. A stopped runner that wakes while 'runner stop' itself runs, before the block closes, misses the closure. Freezing it (SIGSTOP) can land after its check, and then correct code stops the mandate. Measured: a stop-then-close test caught the mutant in 1 of 3 runs"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "block_call's code == 0 → true survives because Rex, real and stand-in alike, writes a failed call's error to stderr and nothing to stdout: the empty output fails to parse and answers null either way, so no input tells the mutant apart; the check stays as a guard should Rex ever print a partial answer"
     }
   ],
   "kept": [],
@@ -31,8 +38,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2419,
-      "test_seconds": 28.907
+      "uncovered_lines": 2455,
+      "test_seconds": 25.768
     }
   }
 }

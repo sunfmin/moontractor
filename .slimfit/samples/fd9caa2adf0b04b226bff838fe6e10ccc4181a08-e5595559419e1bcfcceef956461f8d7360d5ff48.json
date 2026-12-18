@@ -1,0 +1,34 @@
+{
+  "tip": "fd9caa2adf0b04b226bff838fe6e10ccc4181a08",
+  "from": "e5595559419e1bcfcceef956461f8d7360d5ff48",
+  "pool": 20,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:458:6: replace code == 0 with false in block_call [m-412aab3baa882617]",
+        "outcome": "killed",
+        "at": "458:6"
+      },
+      {
+        "name": "service/origin.mbt:309:63: replace false with true in rebind [m-8a461593104825ff]",
+        "outcome": "killed",
+        "at": "309:63"
+      },
+      {
+        "name": "service/origin.mbt:478:45: replace && with || in untitled [m-edf9f0d97d57de06]",
+        "outcome": "killed",
+        "at": "478:45"
+      },
+      {
+        "name": "service/origin.mbt:493:42: replace && with || in checked [m-be23856d8e9ac4be]",
+        "outcome": "unviable",
+        "at": "493:42"
+      },
+      {
+        "name": "service/origin.mbt:598:21: replace == with != in watch_origins [m-10062f2b957d7c3b]",
+        "outcome": "killed",
+        "at": "598:21"
+      }
+    ]
+  }
+}
