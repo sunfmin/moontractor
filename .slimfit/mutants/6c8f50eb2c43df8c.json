@@ -1,0 +1,40 @@
+{
+  "tree": "0fa778324dc6cfa305e48ca547a05064d983c453+a88e6435497fea0f",
+  "picker": "codex:01a2895a-0c2a-74b2-afdf-bc220072cd58:default",
+  "author": "claude-code:480f1391-444e-5c0c-8820-d82266e1a898:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/factorium.mbt:444:47: replace != with == in observe [m-f42257484daa513b]",
+        "why": "Fresh-store tests can pass while an upgraded store misses its first changed read because it has only the old full fingerprint.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/await.mbt:142:12: replace tx.query(\"SELECT changes()\", [])[0].int(0) == 1 with false in check_awaits [m-17ebefccdc13f7dc]",
+        "why": "The release test checks that installation wakes the mandate once, leaving the corresponding await event unasserted.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/schedule.mbt:179:33: replace && with || in schedule [m-46ec344448c41367]",
+        "why": "The appointment test checks dispatch timing and could miss an awaits description appearing while the timer is still pending.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:110:6: replace moved with true in Turn::message [m-1da9a3cb9961f379]",
+        "why": "The origin tests check the first grant notice and later message size, leaving room for a redundant tracker notice on a subsequent turn.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "core/request.mbt:270:94: replace false with true in from_json [m-2686f1bef60b6be0]",
+        "why": "The tests check that an explicit --issues returns inventory, leaving the omitted JSON field's default unasserted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 531
+}

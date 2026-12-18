@@ -182,6 +182,7 @@ async test "no-ticket exploration backs off across rounds, insists on a review b
       is { "plans": [{ "phase": "review", "stalls": 2, .. }], .. },
     )
     t.clock(1420000L)
+    // A review names no wait: an await beside it is ignored, not refused.
     t.reply({
       "fact": "compared samples",
       "review": "same result twice",
@@ -190,6 +191,7 @@ async test "no-ticket exploration backs off across rounds, insists on a review b
       "falsifier": "same cold timing",
       "status": "ready",
       "next": "measure",
+      "await": "owner",
     })
     t.once("reviewed") |> ignore
     assert_true(@fs.read_text(t.db + ".prompt").contains("verified sample"))
