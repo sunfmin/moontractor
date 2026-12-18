@@ -10,7 +10,7 @@ fn Turn::end(
   tx : @db.Tx,
   outcome : String,
   reply? : Reply,
-) -> @core.Answer raise {
+) -> Json raise {
   tx.execute(
     "UPDATE attempts SET outcome=?, ended=?, usage=?, detail=? WHERE turn=? AND outcome IN ('checking','external')",
     [
@@ -34,7 +34,7 @@ fn Turn::end(
     ],
   )
   if tx.query("SELECT changes()", [])[0].int(0) == 0 {
-    return handoff({ "runner": "superseded" })
+    return { "runner": "superseded" }
   }
   let result : Json = {
     "runner": Json::string(outcome),
@@ -42,7 +42,7 @@ fn Turn::end(
     "id": Json::string(self.plan.brief.id),
   }
   tx.change(kind="attempt", id=self.plan.brief.id, from=None, to=Some(result))
-  handoff(result)
+  result
 }
 
 ///|
@@ -58,14 +58,16 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
     _ => None
   }
   let prepared = job.store.write(dry_run=false, tx => {
-      guard turn.valid(tx) else { return Err(turn.end(tx, "superseded")) }
+      guard turn.valid(tx) else {
+        return Err(handoff(turn.end(tx, "superseded")))
+      }
       match probe {
         Wait(reason) => {
           tx.execute("INSERT OR REPLACE INTO capacity VALUES(1,?,?)", [
             Int64(@jobs.clock(tx) + 300000L),
             Text(reason),
           ])
-          Err(turn.end(tx, "deferred"))
+          Err(handoff(turn.end(tx, "deferred")))
         }
         Available(engine, account, model) => {
           tx.execute("DELETE FROM capacity", [])
@@ -96,25 +98,21 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
     return prepared.unwrap_err()
   }
   let reply = Some(turn.ask(engine, account, model, prompt)) catch { _ => None }
-  let (answer, key) = job.store.write(dry_run=false, tx => {
+  let (result, key) = job.store.write(dry_run=false, tx => {
       guard reply is Some(reply) else {
         return (turn.end(tx, "uncertain"), None)
       }
       guard turn.valid(tx) else { return (turn.end(tx, "superseded"), None) }
-      let answer = turn.apply(tx, reply)
-      let outcome = match answer {
-        Handoff(body~) => field(@json.parse(body), "runner")
-        _ => ""
-      }
-      (answer, propose(tx, turn, reply.report, shown, outcome))
+      let result = turn.apply(tx, reply)
+      (result, propose(tx, turn, reply.report, shown, field(result, "runner")))
     }).0
-  guard key is Some(key) && answer is Handoff(body~) else { return answer }
-  send(job, key)
-  let json = @json.parse(body)
-  if json is Object(fields) {
-    fields["tracker"] = job.store.read(tx => receipt(tx, key))
+  if key is Some(key) {
+    send(job, key)
+    if result is Object(fields) {
+      fields["tracker"] = job.store.read(tx => receipt(tx, key))
+    }
   }
-  handoff(json)
+  handoff(result)
 }
 
 ///|
@@ -155,7 +153,7 @@ fn Turn::report(self : Turn, json : Json, key : String) -> @core.MandateVerb? {
 }
 
 ///|
-fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
+fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let plan = self.plan
   let b = plan.brief
   let json = reply.report

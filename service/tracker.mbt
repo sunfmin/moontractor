@@ -205,11 +205,7 @@ fn context(
     .map(fn(r) -> Json raise {
       {
         "kind": ToJson::to_json(r.text(0)),
-        "issue": if r.is_null(1) {
-          Json::null()
-        } else {
-          ToJson::to_json(r.int(1))
-        },
+        "issue": number_at(r, 1),
         "status": ToJson::to_json(r.text(2)),
         "detail": if r.is_null(3) {
           Json::null()
@@ -440,58 +436,27 @@ fn propose(
   }
   let marker = fingerprint("\{b.id}\n\{turn.number}\n\{at}")
   let footer = "moontractor-action: \{marker}"
-  let (kind, issue, title, text, body, status, detail) : (
-    String,
-    @moondb.Value,
-    @moondb.Value,
-    @moondb.Value,
-    @moondb.Value,
-    String,
-    @moondb.Value,
-  ) = match checked {
-    Err(why) =>
+  let kept = checked.to_option()
+  let body = kept.map(a => {
+    if a.kind == "open" {
       (
-        clip(field(report, "tracker"), 20),
-        Null,
-        Null,
-        Null,
-        Null,
-        "refused",
-        Text(why),
+        $|\{a.text}
+        $|
+        $|Filed by the moontractor runner for mandate `\{b.id}` (revision \{b.revision}, turn \{turn.number}) under the owner's tracker grant for \{checkout}. The text above is an agent's unverified report: reproduce what was seen before changing code. Filing or closing this issue validates no criterion of the mandate.
+        $|\{footer}
+        $|
       )
-    Ok(a) => {
-      let body = if a.kind == "open" {
-        (
-          $|\{a.text}
-          $|
-          $|Filed by the moontractor runner for mandate `\{b.id}` (revision \{b.revision}, turn \{turn.number}) under the owner's tracker grant for \{checkout}. The text above is an agent's unverified report: reproduce what was seen before changing code. Filing or closing this issue validates no criterion of the mandate.
-          $|\{footer}
-          $|
-        )
-      } else {
-        (
-          $|Evidence from the moontractor runner, mandate `\{b.id}` (revision \{b.revision}, turn \{turn.number}), unverified:
-          $|\{a.text}
-          $|\{footer}
-        )
-      }
-      tx.execute("UPDATE grants SET writes=writes-1 WHERE id=?", [Text(b.id)])
+    } else {
       (
-        a.kind,
-        match a.issue {
-          Some(n) => Int(n)
-          None => Null
-        },
-        match a.title {
-          Some(t) => Text(t)
-          None => Null
-        },
-        Text(a.text),
-        Text(body),
-        "prepared",
-        Null,
+        $|Evidence from the moontractor runner, mandate `\{b.id}` (revision \{b.revision}, turn \{turn.number}), unverified:
+        $|\{a.text}
+        $|\{footer}
       )
     }
+  })
+  let status = if kept is Some(_) { "prepared" } else { "refused" }
+  if kept is Some(_) {
+    tx.execute("UPDATE grants SET writes=writes-1 WHERE id=?", [Text(b.id)])
   }
   tx.execute(
     "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,text,body,marker,status,job,runner,prepared,ended,detail,grant_serial) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -500,30 +465,55 @@ fn propose(
       Text(b.id),
       Int(turn.number),
       Text(checkout),
-      Text(kind),
-      issue,
-      title,
-      text,
-      body,
+      Text(kept.map_or(clip(field(report, "tracker"), 20), a => a.kind)),
+      value(kept.bind(a => a.issue).map(n => @moondb.Value::Int(n))),
+      value(kept.bind(a => a.title).map(t => @moondb.Value::Text(t))),
+      value(kept.map(a => @moondb.Value::Text(a.text))),
+      value(body.map(t => @moondb.Value::Text(t))),
       Text(marker),
       Text(status),
       Text(turn.job.id),
       Int(@jobs.pid()),
       Int64(at),
-      if status == "refused" {
+      if kept is None {
         Int64(at)
       } else {
         Null
       },
-      detail,
-      match g {
-        Some(g) => Int(g.serial)
-        None => Null
+      match checked {
+        Err(why) => Text(why)
+        Ok(_) => Null
       },
+      value(g.map(g => @moondb.Value::Int(g.serial))),
     ],
   )
   tx.change(kind="tracker", id=key, from=None, to=Some(ToJson::to_json(status)))
   Some(key)
+}
+
+///|
+/// A column's value, `NULL` for none.
+fn value(v : @moondb.Value?) -> @moondb.Value {
+  v.unwrap_or(Null)
+}
+
+///|
+/// Column `i` of `r` as JSON, `null` for `NULL`: a number or a text.
+fn number_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    Json::number(r.int64(i).to_double())
+  }
+}
+
+///|
+fn text_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    Json::string(r.text(i))
+  }
 }
 
 ///|
@@ -742,24 +732,21 @@ async fn settle(job : @jobs.Job) -> Unit {
             Some(n),
             "found by its marker in \{checkout}#\{n} after its reply was lost",
           )
-        Missing if status == "sending" =>
+        Missing | Unread if status == "sending" => {
+          let why = if found is Missing {
+            "no issue carries its marker"
+          } else {
+            "the tracker could not be read"
+          }
           conclude(
             tx,
             key,
             status,
             "uncertain",
             None,
-            "its runner ended mid-call and no issue carries its marker: held, never resent",
+            "its runner ended mid-call and \{why}: held, never resent",
           )
-        Unread if status == "sending" =>
-          conclude(
-            tx,
-            key,
-            status,
-            "uncertain",
-            None,
-            "its runner ended mid-call and the tracker could not be read: held, never resent",
-          )
+        }
         _ => ()
       }
     })
@@ -770,14 +757,6 @@ async fn settle(job : @jobs.Job) -> Unit {
 ///|
 /// The grants, and the writes unsettled and the last 20, newest first.
 fn tracker_status(tx : @db.Tx) -> (Json, Json) raise {
-  fn optional(r : @moondb.Row, i : Int32) -> Json raise {
-    if r.is_null(i) {
-      Json::null()
-    } else {
-      Json::number(r.int64(i).to_double())
-    }
-  }
-
   let grants = tx
     .query(
       "SELECT id,checkout,revision,writes,granted,revoked,why FROM grants ORDER BY id",
@@ -789,13 +768,9 @@ fn tracker_status(tx : @db.Tx) -> (Json, Json) raise {
         "checkout": ToJson::to_json(r.text(1)),
         "revision": ToJson::to_json(r.int(2)),
         "writes": ToJson::to_json(r.int(3)),
-        "granted_ms": optional(r, 4),
-        "revoked_ms": optional(r, 5),
-        "why": if r.is_null(6) {
-          Json::null()
-        } else {
-          ToJson::to_json(r.text(6))
-        },
+        "granted_ms": number_at(r, 4),
+        "revoked_ms": number_at(r, 5),
+        "why": text_at(r, 6),
       }
     })
   let writes = tx
@@ -814,16 +789,12 @@ fn tracker_status(tx : @db.Tx) -> (Json, Json) raise {
         "turn": ToJson::to_json(r.int(2)),
         "checkout": ToJson::to_json(r.text(3)),
         "kind": ToJson::to_json(r.text(4)),
-        "issue": optional(r, 5),
+        "issue": number_at(r, 5),
         "status": ToJson::to_json(r.text(6)),
-        "detail": if r.is_null(7) {
-          Json::null()
-        } else {
-          ToJson::to_json(r.text(7))
-        },
+        "detail": text_at(r, 7),
         "marker": ToJson::to_json(r.text(8)),
-        "prepared_ms": optional(r, 9),
-        "ended_ms": optional(r, 10),
+        "prepared_ms": number_at(r, 9),
+        "ended_ms": number_at(r, 10),
       }
     })
   (Json::array(grants), Json::array(writes))
@@ -841,15 +812,7 @@ fn receipt(tx : @db.Tx, key : String) -> Json raise {
   {
     "key": ToJson::to_json(key),
     "status": ToJson::to_json(r.text(0)),
-    "issue": if r.is_null(1) {
-      Json::null()
-    } else {
-      ToJson::to_json(r.int(1))
-    },
-    "detail": if r.is_null(2) {
-      Json::null()
-    } else {
-      ToJson::to_json(r.text(2))
-    },
+    "issue": number_at(r, 1),
+    "detail": text_at(r, 2),
   }
 }

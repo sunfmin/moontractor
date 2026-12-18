@@ -206,13 +206,13 @@ check = ["test without a live grant every tracker request stays local", "test st
 [[promise]]
 name = "tracker-once"
 says = "A write is never sent again, and one kept under an earlier grant is never sent."
-source = "docs/adr/0007-tracker-grant.md:11"
+source = "docs/adr/0007-tracker-grant.md:13"
 check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send", "test a write kept under one grant is never sent under a later one"]
 
 [[promise]]
 name = "tracker-refusal"
 says = "A refusal is recorded and never retried."
-source = "docs/adr/0007-tracker-grant.md:11"
+source = "docs/adr/0007-tracker-grant.md:13"
 check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
 
 [[promise]]
@@ -236,20 +236,20 @@ check = ["test without a live grant every tracker request stays local", "test du
 [[promise]]
 name = "tracker-sandbox"
 says = "The agent stays in its read-only sandbox."
-source = "docs/adr/0007-tracker-grant.md:9"
+source = "docs/adr/0007-tracker-grant.md:11"
 check = ["test a granted mandate opens one evidence-backed issue and follows it, on either engine"]
 why = "The stablehand stand-in refuses any engine argv but the read-only Codex sandbox and Claude Code with tools disabled, and this test drives a granted turn through both."
 
 [[promise]]
 name = "tracker-marker"
 says = "Later passes only read the tracker for the marker line the write carried."
-source = "docs/adr/0007-tracker-grant.md:11"
+source = "docs/adr/0007-tracker-grant.md:13"
 check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send"]
 
 [[promise]]
 name = "tracker-text-limit"
 says = "Text fields may hold at most 1200 characters."
-source = "docs/adr/0007-tracker-grant.md:15"
+source = "docs/adr/0007-tracker-grant.md:17"
 check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
 
 [[promise]]
