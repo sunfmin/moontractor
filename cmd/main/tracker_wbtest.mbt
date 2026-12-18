@@ -530,8 +530,8 @@ async test "a rejected report sends none of its tracker request" {
 }
 
 ///|
-/// The pass at `at` whose reply comments `seen` on `fixes#2`, whatever it
-/// makes of the report.
+/// The pass at `at` whose reply comments `seen` on issue 2 of the stand-in
+/// checkout, whatever it makes of the report.
 async fn Trial::comment_turn(self : Trial, at : Int64, seen : String) -> Json {
   self.clock(at)
   self.reply(comment(2, seen))
@@ -599,5 +599,50 @@ async test "a pass beside a live runner's write leaves that write to it" {
       msg=t.action().stringify(),
     )
     assert_eq(t.effects(), "added 1\n")
+  })
+}
+
+///|
+async test "revoke without a live grant is refused" {
+  trial(t => {
+    t.enroll("index")
+    let none = t.refused(["revoke", "index"])
+    assert_true(none is { "error": _, .. }, msg=none.stringify())
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.runner(["revoke", "index"]) |> ignore
+    let again = t.refused(["revoke", "index"])
+    assert_true(again is { "error": _, .. }, msg=again.stringify())
+  })
+}
+
+///|
+async test "a write whose sender died before its effect is held, its marker found nowhere" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    let store = jobs_store(t.db)
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        (
+          #|INSERT INTO actions(key,id,turn,checkout,kind,title,body,marker,status,job,runner,prepared,grant_serial)
+          #|SELECT 'dead','index',0,'fixes','open','Sent by a runner now gone','body','m-dead','sending','gone',0,1,serial FROM grants WHERE id='index'
+        ),
+        [],
+      )
+    })
+    |> ignore
+    // Settled before the pass's turn, whatever that turn comes to.
+    t.runner(["once", "--wait", "--timeout", "15"]) |> ignore
+    let held = t.action()
+    assert_true(
+      held
+      is { "key": "dead", "status": "uncertain", "detail": String(why), .. } &&
+      why.contains("no issue carries its marker"),
+      msg=held.stringify(),
+    )
+    assert_eq(t.effects(), "")
   })
 }

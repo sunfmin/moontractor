@@ -1,0 +1,34 @@
+{
+  "tip": "ab0e74883668bc9544a07a2f337eef4a91ef4337",
+  "from": "5890827872bbbfe6b20da9ccacdfc88a07cd3032",
+  "pool": 144,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/tracker.mbt:176:8: replace issue_ref(r.text(0)) is Some((repo, n)) && repo == checkout with false in follows [m-e107d11fe9263507]",
+        "outcome": "unviable",
+        "at": "176:8"
+      },
+      {
+        "name": "service/tracker.mbt:67:6: replace tx.query(\"SELECT changes()\", [])[0].int(0) == 0 with false in revoke [m-75d4e4f75d8bd57e]",
+        "outcome": "survived",
+        "at": "67:6"
+      },
+      {
+        "name": "service/tracker.mbt:55:49: replace && with || in grantable [m-a209a78cbfd0a026]",
+        "outcome": "unviable",
+        "at": "55:49"
+      },
+      {
+        "name": "service/tracker.mbt:736:24: replace found is Missing with false in settle [m-4713183c7b11e519]",
+        "outcome": "survived",
+        "at": "736:24"
+      },
+      {
+        "name": "service/tracker.mbt:735:36: replace == with != in settle [m-cac96a2025af83c7]",
+        "outcome": "survived",
+        "at": "735:36"
+      }
+    ]
+  }
+}
