@@ -69,7 +69,7 @@ async test "a repeated next step keeps its first timed wake and backs off into r
 async test "a failed timed wait survives a restarted watcher and spends one remaining call" {
   trial(t => {
     t.enroll("index")
-    t.runner(["enable", "index", "--budget", "2"]) |> ignore
+    t.runner(["enable", "index", "--budget", "2", "--seconds", "120"]) |> ignore
     t.reply({
       "fact": "no sample",
       "failed": "read failed",

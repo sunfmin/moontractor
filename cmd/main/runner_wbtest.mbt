@@ -307,7 +307,7 @@ async test "start watches changes without idle probes and stop preserves enrollm
     })
     assert_true(
       t.runner(["stop"])
-      is { "jobs": [], "plans": [{ "remaining": 7, .. }], .. },
+      is { "jobs": [], "plans": [{ "remaining": "unlimited", .. }], .. },
     )
     assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
     assert_eq(status(t.db, job), "canceled")
@@ -367,6 +367,8 @@ async test "performance comparisons keep pairs and flag inconsistent quality" {
 async test "missing limits, interactive reserve, deadline and spent budget prevent dispatch" {
   trial(t => {
     t.enroll("index", options=["--deadline", "1600"])
+    // The interactive reserve is a finite mandate's.
+    t.runner(["enable", "index", "--budget", "8", "--seconds", "120"]) |> ignore
     for value in ["null", "81"] {
       @fs.write_text(t.db + ".used", value)
       t.once("deferred") |> ignore
@@ -376,7 +378,8 @@ async test "missing limits, interactive reserve, deadline and spent budget preve
     assert_false(@fs.exists(t.db + ".effects"))
     @fs.remove(t.db + ".used")
     t.enroll("limited")
-    t.runner(["enable", "limited", "--budget", "1"]) |> ignore
+    t.runner(["enable", "limited", "--budget", "1", "--seconds", "120"])
+    |> ignore
     t.reply({ "fact": "step one", "next": "step two", "status": "ready" })
     t.once("progress") |> ignore
     t.once("idle") |> ignore
@@ -432,7 +435,7 @@ async test "queue timing starts at enrollment and retains millisecond precision"
 async test "an overdue call is held for reconciliation" {
   trial(t => {
     t.enroll("index")
-    t.runner(["enable", "index", "--seconds", "1"]) |> ignore
+    t.runner(["enable", "index", "--budget", "8", "--seconds", "1"]) |> ignore
     t.reply(checked)
     @fs.write_text(t.db + ".hold", "")
     t.once("uncertain") |> ignore

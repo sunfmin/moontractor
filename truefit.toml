@@ -63,6 +63,11 @@ args = ["pick", "--engine", "codex", "--engine", "claude-code", "--stop-percent"
 env = { STABLEHAND_CONFIG_DIR = "empty" }
 
 [[standin.case]]
+name = "no eligible account of the other engine"
+args = ["pick", "--engine", "claude-code", "--stop-percent", "100"]
+env = { STABLEHAND_CONFIG_DIR = "empty" }
+
+[[standin.case]]
 name = "no such account"
 fault = "no_account"
 args = ["status", "--", "test"]
@@ -311,3 +316,45 @@ name = "unlimited-null"
 says = "Each is stored as NULL, never as a large number, so nothing counts down and nothing needs renewing."
 source = "docs/adr/0008-unlimited-mandate.md:11"
 check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days", "test an unlimited grant files a 21st write and a finite grant counts again", "test a store from before unlimited keeps its finite enrollment and grant"]
+
+[[promise]]
+name = "default-no-quotas"
+says = "`runner enable ID` with no numbers holds no count of calls, no timer on a call and no 80 percent reserve."
+source = "docs/adr/0009-no-local-quotas-by-default.md:7"
+check = ["test plain enable and grant hold no local quotas, and numbers opt back in"]
+
+[[promise]]
+name = "default-no-write-count"
+says = "`runner grant ID --checkout C --revision N` with no `--writes` holds no count of writes."
+source = "docs/adr/0009-no-local-quotas-by-default.md:7"
+check = ["test plain enable and grant hold no local quotas, and numbers opt back in"]
+
+[[promise]]
+name = "no-chosen-limit"
+says = "One without the other is refused, so a missing number never brings in a limit nobody chose."
+source = "docs/adr/0009-no-local-quotas-by-default.md:9"
+check = ["test plain enable and grant hold no local quotas, and numbers opt back in"]
+
+[[promise]]
+name = "stored-choice"
+says = "Each stored choice stands until the owner changes it, a spent zero among them."
+source = "docs/adr/0009-no-local-quotas-by-default.md:9"
+check = ["test choices a store already holds, a spent zero among them, outlive restarts and others' plain enables", "test a store from before unlimited keeps its finite enrollment and grant"]
+
+[[promise]]
+name = "other-engine-once"
+says = "When stablehand's pick is unusable, the runner asks for the other engine once."
+source = "docs/adr/0009-no-local-quotas-by-default.md:11"
+check = ["test a stale first pick falls back once to the other engine, in diagnosis and in the turn", "test no viable engine defers after one pick of each, and a good first pick probes nothing more"]
+
+[[promise]]
+name = "good-pick-only"
+says = "A usable first pick asks nothing more."
+source = "docs/adr/0009-no-local-quotas-by-default.md:11"
+check = ["test no viable engine defers after one pick of each, and a good first pick probes nothing more"]
+
+[[promise]]
+name = "shared-decision"
+says = "Diagnose and a turn share this decision."
+source = "docs/adr/0009-no-local-quotas-by-default.md:11"
+check = ["test a stale first pick falls back once to the other engine, in diagnosis and in the turn"]

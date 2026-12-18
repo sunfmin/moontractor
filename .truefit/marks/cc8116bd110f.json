@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "ADR 0009 makes no local quotas the default for every enable and grant without numbers; `--unlimited` remains its synonym.",
+  "source": "docs/adr/0008-unlimited-mandate.md:25"
+}

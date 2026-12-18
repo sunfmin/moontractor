@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A failed call never switches accounts.",
+  "source": "docs/adr/0009-no-local-quotas-by-default.md:11"
+}

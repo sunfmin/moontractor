@@ -10,33 +10,50 @@ if [ -z "${TRIAL:-}" ]; then
   exit
 fi
 echo "$1" >> "$TRIAL.calls"
+# One account an engine: `test` for Codex, `claude` for Claude Code.
+account_of() { if [ "$1" = claude-code ]; then echo claude; else echo test; fi; }
 case "$1" in
   pick)
     if [ -e "$TRIAL.empty" ]; then echo '{"none":true,"until":null}'; exit; fi
     # As the real pick, none on an account with a window at --stop-percent
-    # used; each stop asked is kept, a line a pick, in $TRIAL.stops.
-    stop=90; prev=
-    for a in "$@"; do [ "$prev" = --stop-percent ] && stop=$a; prev=$a; done
+    # used; each stop asked is kept, a line a pick, in $TRIAL.stops, and
+    # the engines it was asked for in $TRIAL.picks.
+    stop=90; prev=; engines=
+    for a in "$@"; do
+      [ "$prev" = --stop-percent ] && stop=$a
+      [ "$prev" = --engine ] && engines="$engines $a"
+      prev=$a
+    done
+    engines=${engines# }
     echo "$stop" >> "$TRIAL.stops"
+    echo "$engines" >> "$TRIAL.picks"
     if [ -e "$TRIAL.used" ] && [ "$(cat "$TRIAL.used")" != null ] &&
       [ "$(cat "$TRIAL.used")" -ge "$stop" ]; then
       echo '{"none":true,"until":null}'; exit
     fi
-    engine=codex
-    if [ -e "$TRIAL.claude" ]; then engine=claude-code; fi
-    echo '{"engine":"'"$engine"'","account":"test","model":null}' ;;
+    # The marked engine first where it is asked, else the first asked.
+    engine=codex; [ -e "$TRIAL.claude" ] && engine=claude-code
+    case " $engines " in *" $engine "*) ;; *) engine=${engines%% *} ;; esac
+    echo '{"engine":"'"$engine"'","account":"'"$(account_of "$engine")"'","model":null}' ;;
   status)
+    # A fresh reading whose window $TRIAL.stale-ACCOUNT marks stale, as
+    # stablehand answers an account whose last read could not renew it.
+    account=$3
     used=12
     if [ -e "$TRIAL.used" ]; then used=$(cat "$TRIAL.used"); fi
-    echo '{"accounts":[{"reading":"fresh","windows":[{"used_percent":'"$used"',"stale":false}]}]}' ;;
+    stale=false
+    if [ -e "$TRIAL.stale-$account" ]; then stale=true; used=98; fi
+    echo '{"accounts":[{"reading":"fresh","windows":[{"used_percent":'"$used"',"stale":'"$stale"'}]}]}' ;;
   run)
-    if [ -e "$TRIAL.claude" ]; then
-      [ "$*" = "run --bare --account test -- claude -p --tools  --strict-mcp-config --no-session-persistence --output-format json" ]
+    # Each account runs its own engine, read-only.
+    if [ "$4" = claude ]; then
+      [ "$*" = "run --bare --account claude -- claude -p --tools  --strict-mcp-config --no-session-persistence --output-format json" ]
     else
       [ "$*" = "run --bare --account test -- codex exec --ignore-user-config --ephemeral --skip-git-repo-check --sandbox read-only --json -" ]
     fi
     cat > "$TRIAL.prompt"
     echo effect >> "$TRIAL.effects"
+    echo "$4" >> "$TRIAL.runs"
     for i in $(seq 1 200); do
       [ -e "$TRIAL.hold" ] || break
       sleep 0.05

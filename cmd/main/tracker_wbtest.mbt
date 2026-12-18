@@ -84,7 +84,7 @@ async test "a granted mandate opens one evidence-backed issue and follows it, on
               ..
             },
           ],
-          "plans": [{ "remaining": 8, "seconds": 120, .. }],
+          "plans": [{ "remaining": "unlimited", "seconds": "unlimited", .. }],
           ..
         },
         msg=granted.stringify(),
@@ -123,7 +123,7 @@ async test "a granted mandate opens one evidence-backed issue and follows it, on
         t.runner(["status"])
         is {
           "grants": [{ "writes": 1, .. }],
-          "plans": [{ "remaining": 7, .. }],
+          "plans": [{ "remaining": "unlimited", .. }],
           ..
         },
       )

@@ -6,7 +6,7 @@ fn runner_help() -> @help.CommandHelp {
     text=(
       #|Use on trusted local mandates only. Installing and creating mandates leave automation off. Never enroll tasks owned by Factorium. Enabling authorizes sending the current brief and recent evidence to fresh agents via stablehand. Keep secrets out. Notify-only work stays manual.
       #|
-      #|    moontractor runner enable index --budget 5 --seconds 120
+      #|    moontractor runner enable index
       #|    moontractor runner once --wait --timeout 180
       #|    moontractor runner status
       #|    moontractor runner start
@@ -14,19 +14,19 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Start queues a detached Tide job that watches this store. Run start again after interruption or reboot. Stop cancels runner jobs in this store and keeps enrollment. Once queues at most one turn. Both return a job ID. Follow with job show, follow or wait. With --wait, once answers the result instead. Timeout bounds the wait only. Keep a job slot free for other commands.
       #|
-      #|Use a dedicated store and trusted working directory. Stablehand picks Codex (read-only sandbox) or Claude Code (tools disabled) and supplies its login. The agent gets a bounded history and can report evidence and request finish. It cannot steer. A nonblank failed field prevents completion and withdraws evidence for the named check until a successful recheck. A manual report's failed beside a check describes an earlier attempt; it withdraws a check only with `--withdraw`. Missing or stale windows and usage of 80 percent or more defer work. Diagnose reads the books. Refresh with stablehand read ACCOUNT, which can spend a turn on Claude. Old Codex readings refresh on demand.
+      #|Use a dedicated store and trusted working directory. Stablehand picks Codex (read-only sandbox) or Claude Code (tools disabled) and supplies its login. The agent gets a bounded history and can report evidence and request finish. It cannot steer. A nonblank failed field prevents completion and withdraws evidence for the named check until a successful recheck. A manual report's failed beside a check describes an earlier attempt; it withdraws a check only with `--withdraw`. Missing or stale windows, a window at its limit and, for a mandate with numbers, usage of 80 percent or more defer work; when stablehand's pick is unusable, the other engine is asked once under the same stop and its own reading judged. Diagnose reads the books. Refresh with stablehand read ACCOUNT, which can spend a turn on Claude. Old Codex readings refresh on demand.
       #|
-      #|## Unlimited mandates
+      #|## Local quotas
       #|
-      #|For one mandate the owner chooses to run without local quotas, enable it with --unlimited instead of --budget and --seconds:
+      #|Enable with no numbers holds no local quotas: no count of calls, no timer on a call and no 80 percent reserve. Stablehand picks its account with --stop-percent 100, and a window at 100 percent, a missing or stale reading, no eligible account or stablehand unavailable still defer it five minutes. Every other rule holds: one call a turn, duplicate checks, holds on uncertain work, backoff, review, the time box, and the end of a call on pause, steer, stop, disable or a lost lease. --unlimited says the same explicitly. To opt one mandate into a count, a timer and the reserve, give --budget and --seconds together; one alone is refused, as is either beside --unlimited:
       #|
-      #|    moontractor runner enable index --unlimited
+      #|    moontractor runner enable index --budget 5 --seconds 120
       #|
-      #|It then has no count of calls, no timer on a call and no 80 percent reserve: stablehand picks its account with --stop-percent 100, and a window at 100 percent, a missing or stale reading, no eligible account or stablehand unavailable still defer it five minutes. Every other rule holds: one call a turn, duplicate checks, holds on uncertain work, backoff, review, the time box, and the end of a call on pause, steer, stop, disable or a lost lease. Each mandate keeps its own policy in a shared store; a deferral at one policy does not hold the other. Status shows remaining and seconds as "unlimited" and stop_percent 100; diagnose adds unlimited_capacity while one is enrolled. Calls are still counted in totals. To undo, enable it again with numbers (or none, for 8 and 120). Enabling grants no tracker writes.
+      #|Enabling again sets the policy again: with numbers, a count and a timer; with none, no quotas. A stored count, a spent 0 among them, stays until the owner enables again. Each mandate keeps its own policy in a shared store; a deferral at one policy does not hold the other. Status shows remaining and seconds as "unlimited" and stop_percent 100, or the numbers and 80; diagnose adds unlimited_capacity while a mandate without quotas is enrolled. Calls are still counted in totals. Enabling grants no tracker writes.
       #|
       #|Each pass takes one due mandate. Priorities are urgent, high, normal (including other labels), low. Within priority, unblock and verify ahead of ordinary work, then explore. Waiting improves rank. The earliest deadline wins otherwise equal ties. Split independent branches into separate mandates. Report with status ready when a named event arrives. An agent may request a timed wake even when nothing changed. Repeated stalls delay review until both the timer and backoff have elapsed. Status shows the effective wake in due_ms and explains review delays in due_reason. A finite wait without a timer needs a signal. Ongoing work also explores after quiet periods, backing off on unchanged results. Repeated failures require a review of evidence, an alternative with a falsifier and a separate experiment.
       #|
-      #|Stop, disable or mandate pause to interrupt. A failed process or incomplete engine turn is uncertain even if it printed a report. A rejected report requires a fresh manual report or steer. Inspect remaining budget before renewing with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count launches, including failed ones. Unknown token usage is null. All history is local plaintext.
+      #|Stop, disable or mandate pause to interrupt. A failed process or incomplete engine turn is uncertain even if it printed a report. A rejected report requires a fresh manual report or steer. Inspect remaining budget before renewing a counted mandate with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count launches, including failed ones. Unknown token usage is null. All history is local plaintext.
       #|
       #|For compare, run alternating before and after trials on one fixed workload. Record each pair in order with mandate report, --before and --after in seconds, the same --reference naming the benchmark and --quality equal after checking both outputs. Record failures too. A steer starts a new series. Five comparable pairs with separated ranges show improvement or regression. Overlap gives noise. Other series are insufficient.
       #|
@@ -38,10 +38,10 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Fresh agents stay read-only unless the owner grants one enrolled validation mandate writes to the local Factorium tracker of one checkout. Grant names the mandate's current revision, as briefing follow does, and touches no budget, no seconds and no other mandate. Enable alone, notify-only work and an upgraded store grant nothing. Steer, stop, disable and revoke end a grant; grant again at the new revision to renew it.
       #|
-      #|    moontractor runner grant index --checkout app --revision 4 --writes 3
+      #|    moontractor runner grant index --checkout app --revision 4
       #|    moontractor runner revoke index
       #|
-      #|Grant with --unlimited instead of --writes to allow any number of writes under that one grant, still at most one a turn; status and the agent's tracker context show writes "unlimited". Grant again with --writes, or revoke, to undo. A grant spent to 0 stays spent until the owner grants again.
+      #|A grant with no --writes, or with --unlimited, allows any number of writes under that one grant, still at most one a turn; status and the agent's tracker context show writes "unlimited". Give --writes, 1 to 20, for a count; grant again or revoke to change it. A grant spent to 0 stays spent until the owner grants again.
       #|
       #|A granted turn's prompt carries the checkout's last 30 issues, open and closed, untrusted. The agent may then ask for one write in its report, as flat fields beside fact, next and status:
       #|
@@ -54,7 +54,9 @@ fn runner_help() -> @help.CommandHelp {
     ),
     args=[
       @help.Arg::positional("verb", help="Operation.", values=[
-        ("enable", "Enroll a mandate or renew its call budget."),
+        (
+          "enable", "Enroll a mandate, without local quotas unless given numbers.",
+        ),
         ("disable", "Withdraw a mandate."),
         ("resolve", "Confirm an uncertain external attempt is reconciled."),
         ("compare", "Compare paired timings for one mandate."),
@@ -75,13 +77,13 @@ fn runner_help() -> @help.CommandHelp {
       ),
       @help.Arg::option(
         "budget",
-        help="Total fresh calls to allow, including reviews; 8 when not given.",
+        help="Total fresh calls to allow, including reviews; with --seconds, and none counted when neither is given.",
         field=Optional(Whole),
         verbs=["enable"],
       ),
       @help.Arg::option(
         "seconds",
-        help="Time limit per call, at most 900 seconds; 120 when not given.",
+        help="Time limit per call, 1 to 900 seconds; with --budget, and no timer when neither is given.",
         field=Optional(Whole),
         verbs=["enable"],
       ),
@@ -99,14 +101,14 @@ fn runner_help() -> @help.CommandHelp {
       ),
       @help.Arg::option(
         "writes",
-        help="Tracker writes the grant allows in all, 1 to 20; 3 when not given.",
+        help="Tracker writes the grant allows in all, 1 to 20; none counted when not given.",
         field=Optional(Whole),
         verbs=["grant"],
       ),
       @help.Arg::flag(
         "unlimited",
         field=Switch,
-        help="Enable: no call count, no call timer and no 80 percent reserve for this mandate. Grant: no count of writes. Not with --budget, --seconds or --writes.",
+        help="The default, said explicitly. Enable: no call count, no call timer and no 80 percent reserve for this mandate. Grant: no count of writes. Not with --budget, --seconds or --writes.",
         verbs=["enable", "grant"],
       ),
       @help.Arg::flag("wait", help="Wait for once to finish.", verbs=["once"]),

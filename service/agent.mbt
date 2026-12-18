@@ -20,64 +20,96 @@ async fn probe(args : Array[String]) -> Json {
 }
 
 ///|
+/// The engines a fresh agent may run on.
+let engines : Array[String] = ["codex", "claude-code"]
+
+///|
 /// Whether a call may start now at `stop_percent` of any window: 80 keeps
-/// the interactive reserve, 100 (an unlimited mandate) stops only at the
-/// limit. Missing or stale readings defer either.
+/// the interactive reserve, 100 (a mandate without quotas) stops only at
+/// the limit. Stablehand picks among both engines; when its candidate turns
+/// out unusable (a missing, old or stale reading, a window at the stop), the
+/// other engine is asked once, by a pick of its own under the same policy,
+/// and its own reading judged (docs/adr/0009). No usable reading defers.
 async fn capacity(stop_percent : Int32, refresh~ : Bool = false) -> Capacity {
-  try {
-    let pick = probe([
-      "pick",
-      "--engine",
-      "codex",
-      "--engine",
-      "claude-code",
-      "--stop-percent",
-      stop_percent.to_string(),
-    ])
-    guard pick
-      is {
-        "engine": String(engine),
-        "account": String(account),
-        "model": model,
-        ..
-      } &&
-      engine is ("codex" | "claude-code") else {
-      return Wait("depleted or no eligible account")
-    }
-    let mut reading = probe(["status", "--", account])
-    if refresh &&
-      engine == "codex" &&
-      !(reading is { "accounts": [{ "reading": "fresh", .. }], .. }) {
-      probe(["read", "--", account]) |> ignore
-      reading = probe(["status", "--", account])
-    }
-    guard reading
-      is {
-        "accounts": [{ "reading": "fresh", "windows": Array(windows), .. }],
-        ..
-      } &&
-      !windows.is_empty() else {
-      return Wait("missing or old limits; run stablehand read")
-    }
-    for window in windows {
-      guard window
-        is { "used_percent": Number(percent, ..), "stale": false, .. } else {
-        return Wait("unknown limits; run stablehand read")
-      }
-      if percent >= stop_percent.to_double() {
-        return Wait(
-          if stop_percent < LIMIT_AT {
-            "interactive reserve"
-          } else {
-            "window exhausted"
-          },
-        )
+  let unavailable = Wait(
+    "stablehand unavailable; check installation and account readings",
+  )
+  match
+    (candidate(engines, stop_percent, refresh~) catch {
+      _ => return unavailable
+    }) {
+    (Some(engine), first) => {
+      let other = engines.filter(e => e != engine)
+      // Its failure leaves the first candidate's reason standing.
+      match
+        (candidate(other, stop_percent, refresh~) catch { _ => (None, first) }) {
+        (_, Available(_, _, _) as usable) => usable
+        _ => first
       }
     }
-    Available(engine, account, if model is String(m) { Some(m) } else { None })
-  } catch {
-    _ => Wait("stablehand unavailable; check installation and account readings")
+    (None, decided) => decided
   }
+}
+
+///|
+/// Stablehand's pick among `among` at `stop_percent`, judged by its
+/// account's reading (an old Codex one read again when `refresh` asks), and
+/// the engine of a pick whose reading defers it.
+async fn candidate(
+  among : Array[String],
+  stop_percent : Int32,
+  refresh~ : Bool,
+) -> (String?, Capacity) {
+  let args = ["pick"]
+  for e in among {
+    args.append(["--engine", e])
+  }
+  args.append(["--stop-percent", stop_percent.to_string()])
+  let pick = probe(args)
+  guard pick
+    is {
+      "engine": String(engine),
+      "account": String(account),
+      "model": model,
+      ..
+    } &&
+    among.contains(engine) else {
+    return (None, Wait("depleted or no eligible account"))
+  }
+  let unusable = reason => (Some(engine), Wait(reason))
+  let mut reading = probe(["status", "--", account])
+  if refresh &&
+    engine == "codex" &&
+    !(reading is { "accounts": [{ "reading": "fresh", .. }], .. }) {
+    probe(["read", "--", account]) |> ignore
+    reading = probe(["status", "--", account])
+  }
+  guard reading
+    is {
+      "accounts": [{ "reading": "fresh", "windows": Array(windows), .. }],
+      ..
+    } &&
+    !windows.is_empty() else {
+    return unusable("missing or old limits; run stablehand read")
+  }
+  for window in windows {
+    guard window is { "used_percent": Number(percent, ..), "stale": false, .. } else {
+      return unusable("unknown limits; run stablehand read")
+    }
+    if percent >= stop_percent.to_double() {
+      return unusable(
+        if stop_percent < LIMIT_AT {
+          "interactive reserve"
+        } else {
+          "window exhausted"
+        },
+      )
+    }
+  }
+  (
+    None,
+    Available(engine, account, if model is String(m) { Some(m) } else { None }),
+  )
 }
 
 ///|

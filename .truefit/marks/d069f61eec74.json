@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "The owner now wants every mandate and every grant to run without local quotas, not one at a time (ADR 0008). Installed 0.1.5 still restored 8 calls, 120 seconds a call, the 80 percent reserve and 3 writes when a command named no numbers.",
+  "source": "docs/adr/0009-no-local-quotas-by-default.md:3"
+}
