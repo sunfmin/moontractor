@@ -1,0 +1,40 @@
+{
+  "tree": "63515f407350d76a2d4427e31dd8877f45cb9e73+9c9e2fde4f493943",
+  "picker": "codex:01a288c6-99aa-7c73-979f-8b04beb9cd8b:default",
+  "author": "claude-code:d6dc50d1-bf10-5dbc-83fa-10e7a0d57bfc:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:605:24: replace && with || in Turn::deliver [m-edfcd1241f17294c]",
+        "why": "The delivery test covers a definite refusal. A timeout with empty stdout could also be treated as a refusal, releasing a turn that may already have been queued.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:185:8: replace o.host == host.to_string() && o.block == c.block && o.conversation == c.conversation with false in bind_origin [m-75a00c127093082c]",
+        "why": "The rebind test switches conversations. Binding again from the same conversation while a report is outstanding could silently supersede its turn.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/mandate.mbt:150:10: replace verb is (Steer(..) | Stop(..) | Pause(..)) with true in append [m-ef2a93dbf809556a]",
+        "why": "The owner update in the two-wake test arrives after the first answer is applied, so it may miss an ordinary report superseding a turn still awaiting its answer.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/schedule.mbt:247:6: replace !tx .query(\"SELECT 1 FROM attempts WHERE outcome='answered' LIMIT 1\", []) .is_empty() with false in next_due [m-dddfbe814696778b]",
+        "why": "The tests apply answers with explicit one-shot passes. A continuous runner could leave an answer pending indefinitely when no other work is due.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/runner.mbt:314:6: replace job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) with true in watch_blocks [m-78969b28c811ee64]",
+        "why": "The closure tests exercise a running watcher and a restart. A watcher that loses its lease just before a scan could still stop a mandate.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 925
+}

@@ -1,0 +1,34 @@
+{
+  "tip": "63515f407350d76a2d4427e31dd8877f45cb9e73",
+  "from": "b8004a143df1f42037d138dd92bd7c5858deb2b5",
+  "pool": 182,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:564:23: replace exe.contains(\"/\") with false in Turn::deliver [m-3fed0694df174dea]",
+        "outcome": "survived",
+        "at": "564:23"
+      },
+      {
+        "name": "service/origin.mbt:362:6: replace !app with false in liveness [m-7d51187cf47f9a3c]",
+        "outcome": "survived",
+        "at": "362:6"
+      },
+      {
+        "name": "service/schedule.mbt:127:18: replace delivered with true in schedule [m-7e3a8098799dce26]",
+        "outcome": "killed",
+        "at": "127:18"
+      },
+      {
+        "name": "service/agent.mbt:206:17: replace conversation is Resume(_, _, _) with false in Turn::prompt [m-e369277d5321b339]",
+        "outcome": "killed",
+        "at": "206:17"
+      },
+      {
+        "name": "service/pass.mbt:678:12: replace r.is_null(7) with true in receive_answers [m-13043983fc379be7]",
+        "outcome": "survived",
+        "at": "678:12"
+      }
+    ]
+  }
+}
