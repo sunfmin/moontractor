@@ -189,31 +189,95 @@ async fn reconcile_notices(store : @db.Store) -> Unit {
 }
 
 ///|
+/// A page of Factorium's notice stream. A pass reads eight at most, and the
+/// passes after it read on from where it stopped.
+let notice_page = 500
+
+///|
+/// Read the notice stream on from the cursor kept in tracker slot 2, a page
+/// at a time, keeping each card key it carries with the cursor after it. A
+/// full page is read past, never taken for an outage. A page that fails, or
+/// answers changes without moving the cursor, stops the read where it
+/// stood. A cursor the log refuses drops the keys kept with it: they are
+/// another log's. None only when the read reached the log's end, else why
+/// it stopped short.
+async fn listen(store : @db.Store) -> String? {
+  for _ in 0..<8 {
+    let since = store.read(tx => {
+      tx
+      .query("SELECT cursor FROM tracker WHERE slot=2", [])
+      .map(r => ["--since", r.text(0)])
+      .get(0)
+      .unwrap_or([])
+    })
+    let limit = ["--limit", notice_page.to_string()]
+    match factorium(["changes", "--kind", "notices", ..since, ..limit]) {
+      { "changes": Array(events), "cursor": String(next), .. } if events.is_empty() ||
+        since.get(1) != Some(next) => {
+        store.write(dry_run=false, tx => {
+          for
+            e in events.filter(e => {
+              label(e, "event") is ("Queued" | "NoticeSent")
+            }) {
+            tx.execute("INSERT OR REPLACE INTO notices VALUES(?)", [
+              Text(label(property(e, "data"), "key")),
+            ])
+          }
+          tx.execute("INSERT OR REPLACE INTO tracker VALUES(2,?,NULL)", [
+            Text(next),
+          ])
+        })
+        |> ignore
+        if events.length() < notice_page {
+          return None
+        }
+      }
+      { "error": { "code": "bad_cursor", .. }, .. } if since != [] =>
+        store.write(dry_run=false, tx => {
+          tx.execute("DELETE FROM notices", [])
+          tx.execute("DELETE FROM tracker WHERE slot=2", [])
+        })
+        |> ignore
+      _ => return Some("notices")
+    }
+  }
+  Some("notices:behind")
+}
+
+///|
+/// The latest kept card key `wanted` names, by a seek on the key. Card keys
+/// are ASCII, so `~` closes the span of keys a prefix ending in `@` names.
+fn recall(tx : @db.Tx, wanted : String) -> String? raise {
+  let last = if wanted.has_suffix("@") { wanted + "~" } else { wanted }
+  tx
+  .query(
+    "SELECT key FROM notices WHERE key BETWEEN ? AND ? ORDER BY rowid DESC LIMIT 1",
+    [Text(wanted), Text(last)],
+  )
+  .get(0)
+  .map(r => r.text(0))
+}
+
+///|
 /// Resolve candidate references against Factorium's notice stream only
-/// when preparing a digest. A receipt or card is never work evidence.
-async fn match_cards(p : Picture) -> Unit {
+/// when preparing a digest. A receipt or card is never work evidence. A
+/// digest waits for a read that reached the stream's end, so it never
+/// claims, or misses, coverage it has not seen.
+async fn match_cards(store : @db.Store, p : Picture) -> Unit {
   let candidates = p
     .delta()
     .filter(i => i.card is Some(_) && p.digest.contains(i.mark.id))
   if candidates.is_empty() {
     return
   }
-  let log = factorium(["changes", "--kind", "notices", "--limit", "4096"])
-  guard log is { "changes": Array(events), .. } && events.length() < 4096 else {
-    p.unavailable.push("notices")
+  if listen(store) is Some(why) {
+    p.unavailable.push(why)
     p.morning = false
     return
   }
-  for item in candidates {
-    let wanted = item.card.unwrap()
-    item.card = None
-    for event in events {
-      if label(event, "event") is ("Queued" | "NoticeSent") {
-        let key = label(property(event, "data"), "key")
-        if key == wanted || (wanted.has_suffix("@") && key.has_prefix(wanted)) {
-          item.card = Some(key)
-        }
-      }
+  store.read(tx => {
+    for item in candidates {
+      item.card = recall(tx, item.card.unwrap())
     }
-  }
+  })
 }

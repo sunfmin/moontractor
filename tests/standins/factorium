@@ -12,7 +12,8 @@ fi
 echo "$*" >> "$TRIAL.tracker"
 case "$*" in
   'changes --limit 0') echo '{"cursor":"base","changes":[]}' ;;
-  'changes --kind notices --limit 4096') cat "$TRIAL.cards" ;;
+  'changes --kind notices --limit '*) cat "$TRIAL.cards" ;;
+  'changes --kind notices --since '*) cat "$TRIAL.cards.$5" ;;
   'changes --since '*)
     if [ -e "$TRIAL.events" ]; then cat "$TRIAL.events"
     else echo '{"cursor":"base","changes":[]}'; fi ;;

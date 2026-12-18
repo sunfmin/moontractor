@@ -85,7 +85,9 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       "key": Json::string(r.text(0)),
       "status": Json::string(r.text(1)),
     })
-  let last = tx.query("SELECT cursor,checked FROM tracker", []).get(0)
+  let last = tx
+    .query("SELECT cursor,checked FROM tracker WHERE slot=1", [])
+    .get(0)
   {
     digest,
     observed,
@@ -273,7 +275,7 @@ async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer 
   }
   refresh(p, tick)
   if tick && p.morning {
-    match_cards(p)
+    match_cards(store, p)
   }
   if tick || verb is Acknowledge {
     let submit = store.write(dry_run=false, tx => {
