@@ -105,23 +105,19 @@ async fn Trial::queued(self : Trial, thread : String) -> Array[String] {
 }
 
 ///|
-/// The turn and token a delivered message names.
-fn named(message : String) -> (String, String) {
+/// The turn a delivered message names.
+fn named(message : String) -> String {
   let words : Array[String] = message
     .split(" ")
     .map(w => w.to_owned())
     .to_array()
   let mut turn = ""
-  let mut token = ""
   for i, w in words {
     if w == "--turn" {
       turn = words[i + 1]
     }
-    if w == "--token" {
-      token = words[i + 1]
-    }
   }
-  (turn, token)
+  turn
 }
 
 ///|
@@ -132,9 +128,13 @@ async fn Trial::reply_to(
   id : String,
   message : String,
   report : Json,
+  token? : String,
   exit~ : Int32 = 0,
 ) -> Json {
-  let (turn, token) = named(message)
+  let given = match token {
+    Some(t) => ["--token", t]
+    None => []
+  }
   self.from(
     env,
     [
@@ -142,9 +142,8 @@ async fn Trial::reply_to(
       "answer",
       id,
       "--turn",
-      turn,
-      "--token",
-      token,
+      named(message),
+      ..given,
       "--report",
       report.stringify(),
     ],
@@ -216,11 +215,27 @@ async test "two wakes reach the creator's conversation once each and its answers
     assert_true(t.once("delivered") is { "turn": 1, "id": "index", .. })
     let first = t.queued("thread-a")
     assert_eq(first.length(), 1)
+    // Short and legible: no rules, brief, token or JSON in the person's
+    // conversation; the details are read on demand (docs/adr/0014).
+    assert_true(first[0].contains("created or was bound"), msg=first[0])
+    assert_false(first[0].contains("Perform one bounded read-only step"))
+    assert_false(first[0].contains("--token"), msg=first[0])
+    assert_false(first[0].contains("{"), msg=first[0])
+    assert_true(@utf8.encode(first[0]).length() <= 2048, msg=first[0])
+    let details = t.from(here, ["runner", "turn", "index", "--turn", "1"])
     assert_true(
-      first[0].contains("which this conversation created"),
-      msg=first[0],
+      details
+      is {
+        "runner": "turn",
+        "rules": String(rules),
+        "answer": String(how),
+        "brief": { "id": "index", .. },
+        ..
+      } &&
+      rules.contains("Perform one bounded read-only step") &&
+      how.contains("runner answer index --turn 1 --report"),
+      msg=details.stringify(),
     )
-    assert_true(first[0].contains("Perform one bounded read-only step"))
     assert_true(
       @fs.read_text(t.db + ".queue-calls") == "thread-a \{t.db}.codex-home\n",
     )
@@ -228,7 +243,17 @@ async test "two wakes reach the creator's conversation once each and its answers
     t.once("idle") |> ignore
     assert_eq(t.queued("thread-a").length(), 1)
     assert_false(@fs.exists(t.db + ".effects"))
-    // From another conversation, or with another token: refused.
+    // From another conversation, outside Rex, or with another token:
+    // refused.
+    t.reply_to(
+      here,
+      "index",
+      first[0],
+      { "fact": "f", "next": "n", "status": "ready" },
+      token="not-its-token",
+      exit=2,
+    )
+    |> ignore
     t.reply_to(
       t.in_rex("block:a", "thread-other"),
       "index",
@@ -280,9 +305,9 @@ async test "two wakes reach the creator's conversation once each and its answers
     assert_true(t.once("delivered") is { "turn": 2, .. })
     let second = t.queued("thread-a")
     assert_eq(second.length(), 2)
-    assert_true(second[1].contains("its origin: same rules"), msg=second[1])
     assert_false(second[1].contains("Perform one bounded read-only step"))
-    assert_true(second[1].contains("build R17 published"))
+    assert_true(second[1].contains("build R17 published"), msg=second[1])
+    assert_true(@utf8.encode(second[1]).length() <= 1024, msg=second[1])
     t.reply_to(here, "index", second[1], checked) |> ignore
     assert_true(t.once("verified") is { "turn": 2, .. })
     assert_eq(t.shown("index"), "completed")
@@ -721,8 +746,17 @@ async test "a granted origin's answer opens its issue from the tracker read agai
     |> ignore
     t.once("delivered") |> ignore
     let message = t.queued("thread-a")[0]
-    assert_true(message.contains("Old work"), msg=message)
+    // The inventory is read on demand, never put in the conversation.
+    assert_false(message.contains("Old work"), msg=message)
+    assert_true(message.contains("Tracker: you may ask"), msg=message)
     assert_true(message.contains("/main.exe --db "), msg=message)
+    let listed = t.from(here, [
+      "runner", "turn", "index", "--turn", "1", "--issues",
+    ])
+    assert_true(
+      listed is { "issues": [{ "title": "Old work", .. }], .. },
+      msg=listed.stringify(),
+    )
     t.reply_to(here, "index", message, opening()) |> ignore
     let answer = t.once("waiting")
     assert_true(

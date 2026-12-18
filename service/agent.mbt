@@ -136,6 +136,20 @@ fn Turn::prompt(
   tracker~ : Json?,
   conversation~ : Conversation,
 ) -> String raise {
+  let (head, context) = self.framed(tx, tracker~, conversation~)
+  head + "\n" + Json::object(context).stringify()
+}
+
+///|
+/// A turn's prompt in its two parts: the words that frame it (rules,
+/// grant) and its context, the turn's evidence. Reading it hands over the
+/// wake and anything pending, once.
+fn Turn::framed(
+  self : Turn,
+  tx : @db.Tx,
+  tracker~ : Json?,
+  conversation~ : Conversation,
+) -> (String, Map[String, Json]) raise {
   let id = self.plan.brief.id
   let rows = (sql : String) => {
     tx.query(sql, [Text(id)]).map(r => @json.parse(r.text(0)))
@@ -224,7 +238,7 @@ fn Turn::prompt(
       }
     }
   }
-  head + granted + "\n" + Json::object(context).stringify()
+  (head + granted, context)
 }
 
 ///|
@@ -346,7 +360,7 @@ fn reported(obj : Map[String, Json]) -> Json {
   for
     k in [
       ..report_fields, ..tracker_fields, "review", "experiment", "falsifier", "observation",
-      "unchanged", "finish", "wake_seconds", "not_before",
+      "unchanged", "finish", "wake_seconds", "not_before", "await",
     ] {
     if obj.get(k) is Some(v) && !(v is (Object(_) | Array(_))) {
       fields[k] = v

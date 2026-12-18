@@ -13,6 +13,9 @@ priv struct Item {
   rank : Int32
   text : String
   detail : Json
+  /// The fingerprint of what can end or change a wait: only its change
+  /// wakes a mandate (docs/adr/0014).
+  material : String
   mut card : String?
 }
 
@@ -23,6 +26,9 @@ priv struct Picture {
   sources : Map[String, String]
   digest : Array[String]
   observed : Map[String, Map[String, String]]
+  /// Each linked topic's material fingerprint, as last read: none on a
+  /// store from before docs/adr/0014.
+  material : Map[String, Map[String, String]]
   fetch : @set.Set[String]
   partial : Array[String]
   cache : Map[String, Json]
@@ -52,8 +58,12 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
   let digest = []
   let fetch = @set.Set([])
   let observed : Map[String, Map[String, String]] = Map([])
+  let material : Map[String, Map[String, String]] = Map([])
   for
-    row in tx.query("SELECT id,source,digest,observed,retry FROM following", []) {
+    row in tx.query(
+      "SELECT id,source,digest,observed,retry,material FROM following",
+      [],
+    ) {
     if id is None || id == Some(row.text(0)) {
       sources[row.text(0)] = row.text(1)
       if row.int(2) == 1 {
@@ -64,6 +74,9 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       }
       if !row.is_null(3) {
         observed[row.text(0)] = @json.from_json(@json.parse(row.text(3)))
+      }
+      if !row.is_null(5) {
+        material[row.text(0)] = @json.from_json(@json.parse(row.text(5)))
       }
     }
   }
@@ -91,6 +104,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
   {
     digest,
     observed,
+    material,
     fetch,
     partial: [],
     cache: Map([]),
@@ -129,6 +143,7 @@ fn Picture::add(
   rank : Int32,
   text : String,
   detail : Json,
+  material? : Json,
   card? : String,
 ) -> Unit {
   // Keep a fingerprint, never a second copy of issues or comments.
@@ -138,6 +153,7 @@ fn Picture::add(
     rank,
     text: id + " " + text,
     detail,
+    material: material.map_or(stamp, m => fingerprint(m.stringify())),
     card,
   })
 }

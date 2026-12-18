@@ -95,28 +95,37 @@ fn runner_help() -> @help.CommandHelp {
           "bind", "Make the calling agent conversation in Rex a mandate's origin, replacing any other.",
         ),
         ("unbind", "End a mandate's origin: it runs headless."),
+        (
+          "turn", "Read the details of a turn delivered to this conversation, and how to report it.",
+        ),
         ("answer", "Send the report of a turn delivered to this conversation."),
       ]),
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, compare, disable, grant, revoke, reset, bind, unbind or answer, attempt number for resolve.",
+        help="Mandate ID for enable, compare, disable, grant, revoke, reset, bind, unbind, turn or answer, attempt number for resolve.",
         field=Text,
         verbs=[
           "enable", "disable", "resolve", "compare", "grant", "revoke", "reset",
-          "bind", "unbind", "answer",
+          "bind", "unbind", "turn", "answer",
         ],
       ),
       @help.Arg::option(
         "turn",
         help="The turn number the delivered message names.",
         field=Whole,
-        verbs=["answer"],
+        verbs=["turn", "answer"],
+      ),
+      @help.Arg::flag(
+        "issues",
+        field=Switch,
+        help="Also list the granted checkout's last 30 issues, open and closed, read now.",
+        verbs=["turn"],
       ),
       @help.Arg::option(
         "token",
-        help="The token the delivered message names.",
-        field=Text,
+        help="The turn's token, from a message of a version before 0.1.8; none is needed now.",
+        field=Optional(Text),
         verbs=["answer"],
       ),
       @help.Arg::option(

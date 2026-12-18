@@ -67,6 +67,10 @@ priv struct Plan {
   due_reason : String
   /// What wakes a mandate that waits, and how to wake it by hand.
   wakes_on : String?
+  /// What a waiting mandate awaits, as it was named, and what the runner
+  /// last saw of it: nothing calls the agent until it comes
+  /// (docs/adr/0014).
+  awaits : String?
   remaining : Limit
   seconds : Limit
   stop_percent : Int32
@@ -171,6 +175,23 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
         "an owner update: no source is followed, so no evidence can wake it"
     }
     let stored_why = if r.is_null(13) { None } else { Some(r.text(13)) }
+    let named = if r.is_null(17) { None } else { Some(r.text(17)) }
+    let awaits = if off is None && due is None && b.status != "ready" {
+      Some(
+        match (named, source) {
+          (Some(a), _) if a.has_prefix("installed:") =>
+            "the installed \{a[10:]}, which the runner checks itself each minute; last seen: " +
+            (if r.is_null(18) { "not yet checked" } else { r.text(18) })
+          (Some("owner"), _) | (None, None) =>
+            "the owner: nothing it follows can end this wait"
+          (_, Some(s)) =>
+            "a material change of \{s}: a status past work under way, a wait met or added, a person's comment"
+          (Some(a), None) => "\{a}, which no followed source can show"
+        },
+      )
+    } else {
+      None
+    }
     let due_reason = match (off, due) {
       (Some(why), _) => why
       (None, Some(_)) if review =>
@@ -189,6 +210,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       due_ms: due,
       hold: hold && due is Some(_) && !linked && !changed,
       due_reason,
+      awaits,
       wakes_on: if off is None && due is None {
         Some(
           match source {
@@ -220,7 +242,8 @@ let enrolled : String =
   #| (SELECT MAX(turn) FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
   #| e.hold,e.why,(SELECT source FROM following WHERE id=e.id),
   #| o.engine,(SELECT MIN(a.turn) FROM attempts a JOIN origins s ON s.serial=a.origin
-  #|  WHERE a.ended IS NULL AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation)
+  #|  WHERE a.ended IS NULL AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
+  #| e.awaits,e.awaited
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id
