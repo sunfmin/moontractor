@@ -492,3 +492,157 @@ async test "a reply is judged under the grant its turn was shown, not one made m
     assert_true(t.runner(["status"]) is { "grants": [{ "writes": 1, .. }], .. })
   })
 }
+
+///|
+async test "a stop ends a grant as stopped, not steered" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    invoke(t.exe, t.db, ["stop", "index", "--revision", "1", "--key", "end"])
+    |> ignore
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is {
+        "grants": [{ "revoked_ms": Number(_, ..), "why": "stopped", .. }],
+        ..
+      },
+      msg=state.stringify(),
+    )
+  })
+}
+
+///|
+async test "a rejected report sends none of its tracker request" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    let reply = opening()
+    if reply is Object(fields) {
+      fields["status"] = "nonsense"
+    }
+    t.reply(reply)
+    t.once("rejected") |> ignore
+    assert_eq(t.effects(), "")
+  })
+}
+
+///|
+/// The pass at `at` whose reply comments `seen` on issue 2 of the stand-in
+/// checkout, whatever it makes of the report.
+async fn Trial::comment_turn(self : Trial, at : Int64, seen : String) -> Json {
+  self.clock(at)
+  self.reply(comment(2, seen))
+  self.runner(["once", "--wait", "--timeout", "15"])
+}
+
+///|
+async test "a comment needs its followed issue open and a write left" {
+  trial(t => {
+    t.seed(1, "Open elsewhere")
+    t.enroll("index", options=["--mode", "ongoing"])
+    t.runner([
+      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "2",
+    ])
+    |> ignore
+    t.reply(opening())
+    t.once("waiting") |> ignore
+    assert_eq(t.effects(), "added 2\n")
+    @fs.write_text(t.db + ".fixes.2.status", "closed")
+    let closed = t.comment_turn(1600000L, "replayed while closed")
+    assert_true(
+      closed
+      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+      why.contains("closed or not listed"),
+      msg=closed.stringify(),
+    )
+    @fs.write_text(t.db + ".fixes.2.status", "ready")
+    t.comment_turn(2200000L, "replayed once more") |> ignore
+    assert_eq(t.effects(), "added 2\ncommented 2\n")
+    let spent = t.comment_turn(2800000L, "replayed yet again")
+    assert_true(
+      spent
+      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+      why.contains("no writes left"),
+      msg=spent.stringify(),
+    )
+    assert_eq(t.effects(), "added 2\ncommented 2\n")
+  })
+}
+
+///|
+async test "a pass beside a live runner's write leaves that write to it" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.reply(opening())
+    @fs.write_text(t.db + ".slow", "")
+    let id = queued_id(t.runner(["once"]))
+    @async.with_timeout(10000, () => {
+      while !t.action_status("sending") {
+        @async.sleep(20)
+      }
+    })
+    t.runner(["once", "--wait", "--timeout", "15"]) |> ignore
+    assert_true(t.action_status("sending"), msg=t.action().stringify())
+    @fs.remove(t.db + ".slow")
+    let (code, out, _) = run(
+      ["--db", t.db, "job", "wait", id, "--timeout", "10"],
+      exe=t.exe,
+    )
+    assert_eq(code, 0, msg=out)
+    assert_true(
+      t.action() is { "status": "done", "issue": 1, .. },
+      msg=t.action().stringify(),
+    )
+    assert_eq(t.effects(), "added 1\n")
+  })
+}
+
+///|
+async test "revoke without a live grant is refused" {
+  trial(t => {
+    t.enroll("index")
+    let none = t.refused(["revoke", "index"])
+    assert_true(none is { "error": _, .. }, msg=none.stringify())
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.runner(["revoke", "index"]) |> ignore
+    let again = t.refused(["revoke", "index"])
+    assert_true(again is { "error": _, .. }, msg=again.stringify())
+  })
+}
+
+///|
+async test "a write whose sender died before its effect is held, its marker found nowhere" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    let store = jobs_store(t.db)
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        (
+          #|INSERT INTO actions(key,id,turn,checkout,kind,title,body,marker,status,job,runner,prepared,grant_serial)
+          #|SELECT 'dead','index',0,'fixes','open','Sent by a runner now gone','body','m-dead','sending','gone',0,1,serial FROM grants WHERE id='index'
+        ),
+        [],
+      )
+    })
+    |> ignore
+    // Settled before the pass's turn, whatever that turn comes to.
+    t.runner(["once", "--wait", "--timeout", "15"]) |> ignore
+    let held = t.action()
+    assert_true(
+      held
+      is { "key": "dead", "status": "uncertain", "detail": String(why), .. } &&
+      why.contains("no issue carries its marker"),
+      msg=held.stringify(),
+    )
+    assert_eq(t.effects(), "")
+  })
+}

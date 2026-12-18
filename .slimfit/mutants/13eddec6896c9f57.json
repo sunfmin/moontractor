@@ -1,0 +1,40 @@
+{
+  "tree": "ab0e74883668bc9544a07a2f337eef4a91ef4337+9a0145dd6cf9ddfe",
+  "picker": "codex:01a2880b-7316-78f2-80e8-4c206378055b:default",
+  "author": "claude-code:81620c4d-2ebc-5925-bb62-0b40dcbc9523:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/mandate.mbt:152:27: replace verb is Steer(..) with true in append [m-21155b2bfbbf542f]",
+        "why": "The tests check the revocation reason after steer and disable, leaving a stop recorded as steered untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/tracker.mbt:411:20: replace outcome is (\"rejected\" | \"superseded\") with false in propose [m-b901890e8bc92d89]",
+        "why": "The tests do not combine a rejected report with a valid tracker request under a live grant.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/tracker.mbt:417:13: replace g.unwrap().writes <= 0 with false in propose [m-cbcd7833447c83d5]",
+        "why": "The tests check that a write reduces the allowance, but never request another valid write after the allowance reaches zero.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/tracker.mbt:382:45: replace && with || in ask [m-3849a4b6a817f38e]",
+        "why": "The shown comment refusals fail earlier checks, leaving a followed issue that is closed or absent from the listing untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/tracker.mbt:701:10: replace r.text(1) == \"uncertain\" || !@jobs.owns(tx, r.text(2), r.int(3)) with true in settle [m-e8909b337ff491fa]",
+        "why": "The recovery tests cover lost replies and dead runners, leaving a concurrent pass that reconciles a live runner's in-flight write untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 849
+}
