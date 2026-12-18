@@ -35,6 +35,14 @@
       "commits_90d": 23,
       "commits_total": 23,
       "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; pass.mbt is its one home for a turn's life (deliver, apply, correct, refuse, end), so its churn is that feature's work landing in one place, with no pass-through or leaked interface to deepen"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/origin.mbt",
+      "prod_lines": 668,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; origin.mbt is its one home for the Rex origin (bind, liveness, showing, queue, close) behind the private Origin type, and nothing outside it reaches Rex for an origin"
     }
   ],
   "kept_spans": [
