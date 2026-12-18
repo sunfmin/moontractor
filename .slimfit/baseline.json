@@ -1,9 +1,9 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 9533,
-      "test_lines": 6680,
-      "tests": 155,
+      "prod_lines": 9846,
+      "test_lines": 7097,
+      "tests": 160,
       "failures": 0,
       "test_seconds": 11.402,
       "covered_lines": 996,
@@ -64,14 +64,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "service/pass.mbt",
-      "start": 14,
-      "end": 618,
-      "hash": "6a70ff7511af6a30",
-      "reason": "run through the built program by cmd/main/origin_wbtest.mbt (\"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\" and its siblings) and runner_wbtest.mbt, which assert each turn delivered to its origin, its answer applied once and a refused one corrected"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/update.mbt",
       "start": 351,
       "end": 870,
@@ -85,14 +77,6 @@
       "end": 382,
       "hash": "b7b3e644b326c6dd",
       "reason": "run through the built program by cmd/main/runner_wbtest.mbt (\"start watches changes without idle probes and stop preserves enrollment\" and its siblings), which assert the runner's status, control verbs and what it dispatches"
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/review.mbt",
-      "start": 16,
-      "end": 512,
-      "hash": "b0447b22ef50f9ed",
-      "reason": "run through the built program by cmd/main/bound_wbtest.mbt (\"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\" and its siblings), which assert each review launched once, settled and its answer delivered"
     }
   ],
   "kept_mutants": [
@@ -102,6 +86,13 @@
       "at": "551:6",
       "hash": "5a2ef4f450b77b7c",
       "reason": "Equivalent: the INSERT is filtered to kind='open', and an open write's issue is set only when it concludes done (prepare keeps none; send gives one only with done), so for any other status checkout||'#'||NULL is NULL and INSERT OR IGNORE skips the NOT NULL source: no row is written either way"
+    },
+    {
+      "suite": "moonbit",
+      "mutant": "service/origin.mbt: replace pid > 0 with true in group [m-29b34b759d2de23e]",
+      "at": "651:12",
+      "hash": "59645e89c8986525",
+      "reason": "lsof -Fp names only positive pids, and a pid serves only to read Claude Code's sessions/<pid>.json, which it writes under its own positive pid: a pushed 0 or -1 reads no file, so no reachable input tells it from the original"
     }
   ],
   "kept_levels": [
@@ -120,8 +111,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2684,
-      "test_seconds": 34.078
+      "uncovered_lines": 2826,
+      "test_seconds": 33.752
     }
   }
 }

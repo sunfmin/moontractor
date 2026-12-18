@@ -1,0 +1,40 @@
+{
+  "tree": "3f65ab61abb6142b3e4422f37f8a2d92ef24b239+d1fba762150c532c",
+  "picker": "codex:01a289d0-37a1-7353-900b-804623c9bcd0:default",
+  "author": "claude-code:06b7ec9b-6d74-55c9-a71d-dd71edb8b9f3:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:612:12: replace closed with false in Turn::deliver [m-fa9b065f9d34fb71]",
+        "why": "A block that closes after the preflight check could be treated as a retryable refusal, a race that closing it before the pass does not exercise.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/pass.mbt:626:12: replace tries < DELIVERY_TRIES with true in Turn::deliver [m-3f6657e75d8bf661]",
+        "why": "An isolated refusal still schedules the expected retry, so detecting this requires checking that the third consecutive refusal stops automatic retries.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/origin.mbt:603:31: replace && with || in in_front [m-5f63479b380ad612]",
+        "why": "An agy conversation test using only real database paths may miss that a sidecar in the same directory can be mistaken for another conversation.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:617:8: replace others.is_empty() with true in in_front [m-cfe806702ac17dec]",
+        "why": "A switched conversation still defers delivery, but the warning loses the identity of the conversation that is actually in front.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/schedule.mbt:139:15: replace !delivers(r.text(15)) with false in schedule [m-7b7ee7c458ce8868]",
+        "why": "Tests using the three supported engines may miss that a persisted origin with an unsupported engine no longer gets parked by the scheduler.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 330
+}
