@@ -382,3 +382,33 @@ name = "no-review-loop"
 says = "A review whose experiment changed nothing is not run again until something new arrives."
 source = "docs/adr/0010-evidence-driven-wakes.md:9"
 check = ["test no-ticket exploration backs off across rounds, insists on a review before another fix and never loops on it", "test a repeated next step keeps its first timed wake and backs off into review"]
+
+[[promise]]
+name = "one-session"
+says = "The session starts on its first real turn and is resumed by its explicit id, never `--last` and never a person's."
+source = "docs/adr/0011-main-session.md:7"
+check = ["test a new signal wakes the same main session once with a delta, on either engine", "test the main session keeps context beyond six requests and three attempts"]
+
+[[promise]]
+name = "review-once"
+says = "Its answer goes to the main session once."
+source = "docs/adr/0011-main-session.md:9"
+check = ["test an independent review returns to its own main session once, never another"]
+
+[[promise]]
+name = "session-rehydrate"
+says = "The next turn starts a new session from the checkpoint."
+source = "docs/adr/0011-main-session.md:11"
+check = ["test a steer, a reset and a missing session each start a new one from the store", "test a lost reply holds its turn and the next starts a new session", "test a session past half its context window rolls over to a new one"]
+
+[[promise]]
+name = "missing-uncharged"
+says = "A missing session ran no turn and is not charged."
+source = "docs/adr/0011-main-session.md:11"
+check = ["test a steer, a reset and a missing session each start a new one from the store"]
+
+[[promise]]
+name = "session-id"
+says = "A reply must carry the id asked for."
+source = "docs/adr/0011-main-session.md:7"
+check = ["test a new signal wakes the same main session once with a delta, on either engine"]

@@ -53,10 +53,12 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
   // A granted turn reads its checkout's issues before the call; the grant is
   // checked again as the prompt is made and as a write is kept.
   let fetched = match job.store.read(tx => granted(tx, turn.plan.brief.id)) {
-    Some(g) if probe is Available(_, _, _) =>
+    Some(g) if probe is Available(_, _, _) && turn.plan.phase != "review" =>
       Some((g.serial, issues(g.checkout)))
     _ => None
   }
+  // The directory a new main session begins in, and resumes in after.
+  let dir = @env.current_dir().unwrap_or(".")
   let prepared = job.store.write(dry_run=false, tx => {
       guard turn.valid(tx) else {
         return Err(handoff(turn.end(tx, "superseded")))
@@ -83,29 +85,69 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
             "UPDATE attempts SET outcome='external', retry=? WHERE turn=?",
             [Int(if turn.plan.stalls > 0 { 1 } else { 0 }), Int(turn.number)],
           )
+          // An independent review speaks outside the main session, with no
+          // tracker and no session of its own.
+          let conversation = if turn.plan.phase == "review" {
+            Independent
+          } else {
+            converse(tx, turn.plan.brief.id, turn.number, engine, account, dir)
+          }
           // The grant the turn is shown, by its serial: a reply is judged
           // under it alone.
           let (shown, tracker) = match
-            (granted(tx, turn.plan.brief.id), fetched) {
-            (Some(g), Some((serial, rows))) if g.serial == serial =>
+            (granted(tx, turn.plan.brief.id), fetched, conversation) {
+            (_, _, Independent) => (None, None)
+            (Some(g), Some((serial, rows)), _) if g.serial == serial =>
               (
                 Some((serial, rows)),
                 Some(context(tx, turn.plan.brief.id, g, rows)),
               )
             _ => (None, None)
           }
-          Ok((engine, account, model, shown, turn.prompt(tx, tracker~)))
+          let prompt = turn.prompt(tx, tracker~, conversation~)
+          tx.execute(
+            "UPDATE attempts SET session=?,wake=?,prompt_bytes=? WHERE turn=?",
+            [
+              match conversation.serial() {
+                Some(n) => Int(n)
+                None => Null
+              },
+              Text(turn.plan.due_reason),
+              Int(@utf8.encode(prompt).length()),
+              Int(turn.number),
+            ],
+          )
+          Ok((engine, account, model, shown, conversation, prompt))
         }
       }
     }).0
-  guard prepared is Ok((engine, account, model, shown, prompt)) else {
+  guard prepared is Ok((engine, account, model, shown, conversation, prompt)) else {
     return prepared.unwrap_err()
   }
-  let reply = Some(turn.ask(engine, account, model, prompt)) catch { _ => None }
+  let asked = Some(turn.ask(engine, account, model, prompt, conversation)) catch {
+    _ => None
+  }
+  let id = turn.plan.brief.id
   let (result, key) = job.store.write(dry_run=false, tx => {
-      guard reply is Some(reply) else {
+      guard asked is Some(answer) else {
+        // The session may hold a turn the store never saw: the next turn
+        // starts a new one from the checkpoint, and this one stays held.
+        if conversation.serial() is Some(_) {
+          close_session(tx, id, "a reply was lost")
+        }
         return (turn.end(tx, "uncertain"), None)
       }
+      guard answer is Replied(reply) else {
+        // No turn ran: the call is not charged, and the next pass starts a
+        // new session from the checkpoint.
+        close_session(tx, id, "its engine no longer holds it")
+        tx.execute(
+          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
+          [Text(id)],
+        )
+        return (turn.end(tx, "missing"), None)
+      }
+      conversation.took(tx, id, reply)
       guard turn.valid(tx) else { return (turn.end(tx, "superseded"), None) }
       let result = turn.apply(tx, reply)
       (result, propose(tx, turn, reply.report, shown, field(result, "runner")))
@@ -294,6 +336,19 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       Text(b.id),
     ],
   )
+  // The review's answer goes to the main session once, on its next turn.
+  if review {
+    let answer : Map[String, Json] = { "turn": ToJson::to_json(self.number) }
+    for k in ["review", "hypothesis", "experiment", "falsifier", "fact"] {
+      answer[k] = Json::string(field(json, k))
+    }
+    tx.execute("UPDATE enrollment SET pending=? WHERE id=?", [
+      Text(
+        Json::object({ "independent_review": Json::object(answer) }).stringify(),
+      ),
+      Text(b.id),
+    ])
+  }
   self.end(
     tx,
     if review {

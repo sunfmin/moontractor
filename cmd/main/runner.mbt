@@ -16,6 +16,12 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Use a dedicated store and trusted working directory. Stablehand picks Codex (read-only sandbox) or Claude Code (tools disabled) and supplies its login. The agent gets a bounded history and can report evidence and request finish. It cannot steer. A nonblank failed field prevents completion and withdraws evidence for the named check until a successful recheck. A manual report's failed beside a check describes an earlier attempt; it withdraws a check only with `--withdraw`. Missing or stale windows, a window at its limit and, for a mandate with numbers, usage of 80 percent or more defer work; when stablehand's pick is unusable, the other engine is asked once under the same stop and its own reading judged. Diagnose reads the books. Refresh with stablehand read ACCOUNT, which can spend a turn on Claude. Old Codex readings refresh on demand.
       #|
+      #|## Main sessions
+      #|
+      #|Each enrolled mandate has one main session: the engine's own conversation, started on its first real turn and resumed by its explicit id on every later one, in the directory it began in (docs/adr/0011). A resumed turn gets a delta: why it woke, the brief as the store holds it now, new linked evidence, the tracker it may write now, and once anything pending, such as an independent review's answer. The same read-only sandbox or disabled tools hold on every turn. A review runs outside the session and keeps nothing. The store, never the session, is the authority. A steer, stop, disable, lost reply, missing session, change of engine or account, or a context past half its window closes the session; the next turn starts a new one from the store's checkpoint: the brief, the last six requests and three results, linked evidence. No turn runs and nothing is charged when the engine no longer holds the session. Status lists sessions (id, engine, account, dir, turns, context, why each ended) and gives each attempt its session, wake and prompt_bytes. To continue one by hand, run `claude --resume ID` or `codex resume ID` in its dir on its account, while the runner is stopped. Reset closes the session and keeps everything else:
+      #|
+      #|    moontractor runner reset index
+      #|
       #|## Local quotas
       #|
       #|Enable with no numbers holds no local quotas: no count of calls, no timer on a call and no 80 percent reserve. Stablehand picks its account with --stop-percent 100, and a window at 100 percent, a missing or stale reading, no eligible account or stablehand unavailable still defer it five minutes. Every other rule holds: one call a turn, duplicate checks, holds on uncertain work, backoff, review, the time box, and the end of a call on pause, steer, stop, disable or a lost lease. --unlimited says the same explicitly. To opt one mandate into a count, a timer and the reserve, give --budget and --seconds together; one alone is refused, as is either beside --unlimited:
@@ -67,13 +73,18 @@ fn runner_help() -> @help.CommandHelp {
         ("stop", "Cancel all runner jobs."),
         ("grant", "Let one mandate write one checkout's tracker."),
         ("revoke", "End a mandate's tracker grant."),
+        (
+          "reset", "Close a mandate's main session: its next turn starts a new one from the store.",
+        ),
       ]),
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, compare, disable, grant or revoke, attempt number for resolve.",
+        help="Mandate ID for enable, compare, disable, grant, revoke or reset, attempt number for resolve.",
         field=Text,
-        verbs=["enable", "disable", "resolve", "compare", "grant", "revoke"],
+        verbs=[
+          "enable", "disable", "resolve", "compare", "grant", "revoke", "reset",
+        ],
       ),
       @help.Arg::option(
         "budget",

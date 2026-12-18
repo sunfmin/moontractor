@@ -85,4 +85,17 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE enrollment ADD COLUMN why TEXT;
     #|UPDATE enrollment SET hold=1 WHERE due IS NOT NULL AND phase='unblock';
   ),
+  // Each mandate's main sessions, at most one live (`live`): the engine's
+  // own conversation, by its id, on the engine and account that keep it, in
+  // the directory it began in; each attempt's session (none for an
+  // independent review), why it was due and its prompt's size; what the
+  // main session is told once on its next turn (docs/adr/0011).
+  (
+    #|CREATE TABLE sessions(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, engine TEXT NOT NULL, account TEXT NOT NULL, session TEXT, dir TEXT NOT NULL, first_turn INTEGER NOT NULL, ended INTEGER, why TEXT, turns INTEGER NOT NULL DEFAULT 0, context INTEGER, window INTEGER);
+    #|CREATE UNIQUE INDEX live ON sessions(id) WHERE ended IS NULL;
+    #|ALTER TABLE attempts ADD COLUMN session INTEGER;
+    #|ALTER TABLE attempts ADD COLUMN wake TEXT;
+    #|ALTER TABLE attempts ADD COLUMN prompt_bytes INTEGER;
+    #|ALTER TABLE enrollment ADD COLUMN pending TEXT;
+  ),
 ]

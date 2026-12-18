@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Its id matched, and Codex's read-only sandbox refused a write.",
+  "source": "docs/adr/0011-main-session.md:15"
+}

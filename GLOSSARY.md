@@ -21,3 +21,12 @@ A timer the agent asks for that new evidence comes before.
 
 **Not-before**:
 A timer before which nothing, new evidence included, calls the agent.
+
+**Main session**:
+A **mandate**'s one engine conversation, resumed by its id on each **wake**; the store stays the authority over it.
+
+**Checkpoint**:
+What a new **main session** starts from: the **brief**, recent requests and results, and linked evidence.
+
+**Independent review**:
+A review run outside the **main session**, whose answer returns to it once.

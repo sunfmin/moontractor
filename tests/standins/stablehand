@@ -45,20 +45,58 @@ case "$1" in
     if [ -e "$TRIAL.stale-$account" ]; then stale=true; used=98; fi
     echo '{"accounts":[{"reading":"fresh","windows":[{"used_percent":'"$used"',"stale":'"$stale"'}]}]}' ;;
   run)
-    # Each account runs its own engine, read-only.
-    if [ "$4" = claude ]; then
-      [ "$*" = "run --bare --account claude -- claude -p --tools  --strict-mcp-config --no-session-persistence --output-format json" ]
+    # Each account runs its own engine, read-only, in one of three shapes:
+    # a main session started, the same resumed by its id, or an independent
+    # review that keeps nothing. Anything else is refused.
+    account=$4
+    shift 5
+    session=; kind=
+    if [ "$1" = claude ]; then
+      common="claude -p --tools  --strict-mcp-config"
+      case "$*" in
+        "$common --no-session-persistence --output-format json") kind=review ;;
+        "$common --session-id "*" --output-format json") kind=start; session=$7 ;;
+        "$common --resume "*" --output-format json") kind=resume; session=$7 ;;
+        *) exit 9 ;;
+      esac
+      engine=claude
     else
-      [ "$*" = "run --bare --account test -- codex exec --ignore-user-config --ephemeral --skip-git-repo-check --sandbox read-only --json -" ]
+      common="--ignore-user-config --skip-git-repo-check"
+      case "$*" in
+        "codex exec $common --ephemeral --sandbox read-only --json -") kind=review ;;
+        "codex exec $common --sandbox read-only --json -") kind=start
+          session=thread-$(($(cat "$TRIAL.sessions" 2>/dev/null | wc -l) + 1)) ;;
+        "codex exec --sandbox read-only resume $common --json "*" -") kind=resume; session=$9 ;;
+        *) exit 9 ;;
+      esac
+      engine=test
     fi
+    [ "$engine" = "$account" ] || exit 9
+    # A resumed session the engine no longer holds: its own words, no turn.
+    if [ "$kind" = resume ] && [ ! -e "$TRIAL.session.$session" ]; then
+      if [ "$engine" = claude ]; then echo "No conversation found with session ID: $session" >&2
+      else echo "Error: thread/resume: thread/resume failed: no rollout found for thread id $session (code -32600)" >&2; fi
+      exit 1
+    fi
+    echo "$kind $session" >> "$TRIAL.sessions"
     cat > "$TRIAL.prompt"
+    if [ -n "$session" ]; then
+      { cat "$TRIAL.prompt"; echo; echo "-- end of turn --"; } >> "$TRIAL.session.$session"
+    fi
     echo effect >> "$TRIAL.effects"
-    echo "$4" >> "$TRIAL.runs"
+    if [ "$engine" = claude ]; then echo claude >> "$TRIAL.runs"; else echo test >> "$TRIAL.runs"; fi
     for i in $(seq 1 200); do
       [ -e "$TRIAL.hold" ] || break
       sleep 0.05
     done
-    cat "$TRIAL.reply"
+    if [ "$engine" = test ] && [ -n "$session" ]; then
+      echo '{"type":"thread.started","thread_id":"'"$session"'"}'
+    fi
+    if [ "$engine" = claude ] && [ -n "$session" ]; then
+      sed '/"type":"result"/s/^{/{"session_id":"'"$session"'",/' "$TRIAL.reply"
+    else
+      cat "$TRIAL.reply"
+    fi
     if [ -e "$TRIAL.exit" ]; then exit "$(cat "$TRIAL.exit")"; fi
     echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}' ;;
   *) exit 2 ;;

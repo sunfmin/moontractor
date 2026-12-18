@@ -76,6 +76,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
       }
       Disable(id~) => {
         revoke(tx, id, "disabled") |> ignore
+        close_session(tx, id, "the mandate was disabled")
         tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
         tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
         id
@@ -104,6 +105,19 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
         guard revoke(tx, id, "revoked") else {
           return @core.Answer::usage("mandate `\{id}` holds no live grant")
         }
+        id
+      }
+      Reset(id~) => {
+        guard !tx
+          .query("SELECT 1 FROM sessions WHERE id=? AND ended IS NULL", [
+            Text(id),
+          ])
+          .is_empty() else {
+          return @core.Answer::usage("mandate `\{id}` holds no live session")
+        }
+        // The store's brief, evidence and grants stay as they are: only
+        // the conversation is new from the next turn.
+        close_session(tx, id, "the owner reset it")
         id
       }
       Stop => {
@@ -141,6 +155,7 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
     "jobs": ToJson::to_json(active(tx)),
     "cursor": Json::string(tx.cursor()),
     "plans": ToJson::to_json(plans),
+    "sessions": sessions_json(tx),
     "capacity": deferral_json(tx, RESERVE_AT),
     "unlimited_capacity": deferral_json(tx, LIMIT_AT),
     "attempts": Json::array(
@@ -169,6 +184,13 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
           "elapsed_ms": optional(7),
           "usage": optional(8),
           "detail": optional(9),
+          "session": optional(11),
+          "wake": if r.is_null(12) {
+            Json::null()
+          } else {
+            Json::string(r.text(12))
+          },
+          "prompt_bytes": optional(13),
         }
       }),
     ),
@@ -197,7 +219,8 @@ fn any_unlimited(tx : @db.Tx) -> Bool raise {
 ///|
 /// The unfinished attempts, by the `unfinished` index, and the last 20.
 let recent : String =
-  #|SELECT turn,id,job,phase,outcome,CAST(pid AS TEXT),started-due,CAST(ended-started AS TEXT),usage,detail,runner
+  #|SELECT turn,id,job,phase,outcome,CAST(pid AS TEXT),started-due,CAST(ended-started AS TEXT),usage,detail,runner,
+  #| CAST(session AS TEXT),wake,CAST(prompt_bytes AS TEXT)
   #|FROM attempts WHERE ended IS NULL OR turn IN (SELECT turn FROM attempts ORDER BY turn DESC LIMIT 20)
   #|ORDER BY turn DESC
 
@@ -283,4 +306,51 @@ async fn follow_links(job : @jobs.Job) -> Unit {
     }) {
     briefing(job.store, Tick) |> ignore
   }
+}
+
+///|
+/// Each live main session and the last 20 ended, newest first: where to
+/// resume it by hand (`claude --resume ID` or `codex resume ID`, run in
+/// `dir` under the account), how many turns it held and why it ended.
+fn sessions_json(tx : @db.Tx) -> Json raise {
+  Json::array(
+    tx
+    .query(
+      "SELECT serial,id,engine,account,session,dir,first_turn,ended,why,turns,context,window FROM sessions WHERE ended IS NULL OR serial IN (SELECT serial FROM sessions ORDER BY serial DESC LIMIT 20) ORDER BY serial DESC",
+      [],
+    )
+    .map(r => {
+      fn text(i : Int32) -> Json raise {
+        if r.is_null(i) {
+          Json::null()
+        } else {
+          Json::string(r.text(i))
+        }
+      }
+
+      fn number(i : Int32) -> Json raise {
+        if r.is_null(i) {
+          Json::null()
+        } else {
+          Json::number(r.int64(i).to_double())
+        }
+      }
+
+      {
+        "serial": ToJson::to_json(r.int(0)),
+        "id": Json::string(r.text(1)),
+        "engine": Json::string(r.text(2)),
+        "account": Json::string(r.text(3)),
+        "session": text(4),
+        "dir": Json::string(r.text(5)),
+        "first_turn": ToJson::to_json(r.int(6)),
+        "live": Json::boolean(r.is_null(7)),
+        "ended_ms": number(7),
+        "why": text(8),
+        "turns": ToJson::to_json(r.int(9)),
+        "context_tokens": number(10),
+        "context_window": number(11),
+      }
+    }),
+  )
 }

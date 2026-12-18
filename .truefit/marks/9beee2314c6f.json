@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Claude Code takes the id the runner names (`--session-id`, then `--resume`). Codex names its thread (`thread.started`), resumed by `codex exec --sandbox read-only resume ID`. A reply must carry the id asked for.",
+  "source": "docs/adr/0011-main-session.md:7"
+}
