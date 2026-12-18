@@ -739,13 +739,6 @@ fn Turn::message(
   // No news, an exploration: where to look while the check waits, said
   // shorter once the conversation has heard it (docs/adr/0020).
   if news.is_empty() && exploring {
-    let open = tx
-      .query(
-        "SELECT awaits FROM enrollment WHERE id=? AND awaits IS NOT NULL",
-        [Text(b.id)],
-      )
-      .get(0)
-      .map(r => r.text(0))
     let quiet = self.plan.quiet
     // Told how once in this conversation, it is only reminded.
     let heard_how = intro is Continue &&
@@ -760,29 +753,30 @@ fn Turn::message(
         ],
       )
       .is_empty()
+    // The reminder, after what the last explorations found.
+    let remind = say(
+      "take a direction within the scope not yet tried, and say in a sentence which question and why.",
+      "在任务范围内换一个还没试过的方向，用一句话说明在查什么、为什么。",
+    )
     parts.push(
       if quiet > 0 && heard_how {
         say(
-          (if quiet == 1 {
-            "The last exploration found nothing"
+          if quiet == 1 {
+            "The last exploration found nothing: "
           } else {
-            "The last \{quiet} explorations found nothing"
-          }) +
-          ": take a direction within the scope not yet tried, and say in a sentence which question and why.",
-          (if quiet == 1 {
-            "上次探索没有发现"
+            "The last \{quiet} explorations found nothing: "
+          },
+          if quiet == 1 {
+            "上次探索没有发现："
           } else {
-            "前 \{quiet} 次探索都没有发现"
-          }) +
-          "：在任务范围内换一个还没试过的方向，用一句话说明在查什么、为什么。",
-        )
+            "前 \{quiet} 次探索都没有发现："
+          },
+        ) +
+        remind
       } else if heard_how {
-        say(
-          "Time for another exploration: a direction within the scope not yet tried; say in a sentence which question and why.",
-          "再探索一次：在任务范围内换一个还没试过的方向，用一句话说明在查什么、为什么。",
-        )
+        say("Time for another exploration: ", "再探索一次：") + remind
       } else {
-        let waits = match open {
+        let waits = match self.plan.await_named {
           Some(a) =>
             say(
               "Nothing new yet for the check that waits for \{wanted(zh, a)}; it comes back here when there is. Meanwhile take",

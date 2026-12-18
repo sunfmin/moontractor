@@ -104,30 +104,23 @@ fn problems_of(tx : @db.Tx, id : String) -> Array[Json] raise {
 }
 
 ///|
-/// Where a turn of an exploring mandate leads (docs/adr/0020): the phase,
-/// when it is due and why, and what it awaits. Two failed attempts in a row
-/// at one problem, with no review of it since new evidence, start one
-/// review; an agent's timer is kept; ready work goes on now; else the next
-/// turn explores, after `cadence` of the explorations in a row that found
-/// nothing. Keeps each named problem and that count.
+/// Keep what a turn of an exploring mandate showed (docs/adr/0020): the
+/// problem it named, with its last fact and its failed attempts in a row,
+/// and the explorations in a row that found nothing. Answers the problem to
+/// review, when this was the second failed attempt in a row at it and no
+/// review of it waits for new evidence, and that count.
 fn Turn::pursue(
   self : Turn,
   tx : @db.Tx,
   json : Json,
   current : @core.Brief,
   finished~ : Bool,
-  stalled~ : Bool,
   failed~ : Bool,
-  stalls~ : Int32,
-  timer~ : Int64?,
-  not_before~ : Bool,
-  awaited~ : String?,
-) -> (String, Int64?, String, String?) raise {
+) -> (String?, Int32) raise {
   let plan = self.plan
   let id = plan.brief.id
-  let at = @jobs.clock(tx)
-  let renewal = renewed(plan.due_reason)
-  if renewal {
+  // New evidence or the owner's word: a review held for it may run again.
+  if renewed(plan.due_reason) {
     tx.execute("UPDATE problems SET reviewed=0 WHERE id=?", [Text(id)])
   }
   let problem = line(field(json, "problem"), 80)
@@ -171,62 +164,13 @@ fn Turn::pursue(
     ToJson::to_json(current.evidence) != ToJson::to_json(plan.brief.evidence) ||
     (problem != "" && known is None) ||
     resolved
-  let explored = plan.due_reason.has_prefix(exploration_why)
   let quiet = if progress {
     0
-  } else if explored {
+  } else if plan.due_reason.has_prefix(exploration_why) {
     plan.quiet + 1
   } else {
     plan.quiet
   }
   tx.execute("UPDATE enrollment SET quiet=? WHERE id=?", [Int(quiet), Text(id)])
-  // The check that waits keeps what it awaits while other work goes on,
-  // until a turn woken for it says what it waits for now.
-  let waiting = current.status != "ready"
-  let awaits = match awaited {
-    Some(a) if waiting => Some(a)
-    _ if renewal => None
-    _ =>
-      tx
-      .query(
-        "SELECT awaits FROM enrollment WHERE id=? AND awaits IS NOT NULL",
-        [Text(id)],
-      )
-      .get(0)
-      .map(r => r.text(0))
-  }
-  let ready = if current.evidence.is_empty() { "act" } else { "verify" }
-  let (phase, due, why) = if repeat {
-    ("review", Some(at), repair_review + problem)
-  } else if timer is Some(delay) {
-    (
-      "unblock",
-      Some(at + delay),
-      if not_before {
-        "the agent's not-before"
-      } else {
-        "the agent's fallback check; new evidence comes first"
-      },
-    )
-  } else if finished {
-    ("explore", Some(at + backoff(stalls)), "the next round")
-  } else if !waiting && !stalled {
-    (ready, Some(at), "ready work")
-  } else if !waiting && failed {
-    (ready, Some(at + backoff(stalls)), "backoff after a failed attempt")
-  } else {
-    let delay = cadence(quiet)
-    (
-      "explore",
-      Some(at + delay),
-      exploration_why +
-      ": no ready work, \{delay / 1000L} s after the last turn" +
-      (if quiet > 0 {
-        " and \{quiet} exploration(s) in a row that found nothing"
-      } else {
-        ""
-      }),
-    )
-  }
-  (phase, due, why, awaits)
+  (if repeat { Some(problem) } else { None }, quiet)
 }

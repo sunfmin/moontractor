@@ -21,14 +21,14 @@ The first exploration message says where to look, in the owner's language, and l
 | | 0.1.14 (90572e6) | this change |
 |---|---|---|
 | opted in | refused | yes |
-| messages, bytes | 2, 813 | 12, 6056 |
+| messages, bytes | 2, 813 | 12, 6083 |
 | first turn after the wait | 10800 s | 900 s |
 | late evidence latency | 0 s | 0 s |
 | reviews, prompt bytes | 0, 0 | 1, 2390 |
 | model starts | 2 | 13 |
 | other engines started | 0 | 0 |
 | criteria evidenced | 1 | 2, a problem resolved, one kept |
-| wall seconds | 3 to 5 | 5 to 7 |
+| wall seconds | 3 to 5 | 4 to 5 |
 
 No live conversation was measured.
 

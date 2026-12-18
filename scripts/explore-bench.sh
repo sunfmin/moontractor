@@ -58,7 +58,6 @@ report() {
     1) echo '{"fact":"client B is not on this host","next":"run the cross-client check once client B is here","status":"waiting","await":"linked"}' ;;
     2) echo '{"fact":"status reads the whole history: 3.1 s","problem":"slow status","next":"reproduce it on a copy of the store","status":"ready"}' ;;
     3) echo '{"fact":"reproduced, fixed, installed: status takes 0.2 s","problem":"slow status","resolved":true,"check":2,"validation":"measurement","reference":"status bench","next":"run the cross-client check once client B is here","status":"waiting"}' ;;
-    4) echo "$nothing" ;;
     5|6) echo '{"fact":"a handoff of a closed block is lost","problem":"lost handoff","failed":"the retry lost it again","next":"try another way","status":"ready"}' ;;
     7) echo '{"fact":"cold read","observation":"the same loss","problem":"lost handoff","failed":"no change","next":"run the cross-client check once client B is here","status":"waiting"}' ;;
     *) echo "$nothing" ;;
@@ -67,22 +66,22 @@ report() {
 printf '%s' '{"fact":"compared the handoffs","review":"two retries lost it","hypothesis":"the block closes before the write","experiment":"cold read","falsifier":"the same loss","status":"ready","next":"run it"}' > "$db.review-reply"
 trace=
 delivered=0
-pass() {
+# One runner pass at $1 seconds, kept in the trace.
+once() {
   got=$(mt runner once --wait --timeout 15 | jq -r .runner)
   trace="$trace $1:$got"
+}
+pass() {
+  once "$1"
   if [ "$got" = delivered ]; then
     delivered=$((delivered + 1))
     [ -n "${first_after:-}" ] || [ "$delivered" -ne 2 ] || first_after=$1
     if last | grep -q "client B is installed" && [ -z "${latency:-}" ]; then latency=$(($1 - 10800)); fi
     answer "$(report "$delivered")"
-    got=$(mt runner once --wait --timeout 15 | jq -r .runner)
-    trace="$trace $1:$got"
+    once "$1"
   fi
   # A review's answer is applied by the pass after it starts.
-  if [ "$got" = reviewing ]; then
-    got=$(mt runner once --wait --timeout 15 | jq -r .runner)
-    trace="$trace $1:$got"
-  fi
+  [ "$got" != reviewing ] || once "$1"
 }
 start=$(date +%s)
 echo block:a > "$db.rex-blocks"
@@ -114,8 +113,9 @@ review_bytes=$(count -c review-prompts)
 reviews=$(count -l reviewers)
 launches=$(count -l launches)
 outcome=$(mt mandate show self | jq -c '.mandate | {status, rounds, evidence: [.evidence[].check]}')
-problems=$(mt runner status | jq -c '[.plans[] | select(.brief.id=="self") | .problems // [] | .[] | {problem, status, failures, review_waits_for_new_evidence}]')
-awaits=$(mt runner status | jq -c '[.plans[] | select(.brief.id=="self") | .awaits]')
+plan=$(mt runner status | jq -c '.plans[] | select(.brief.id=="self")')
+problems=$(printf '%s' "$plan" | jq -c '[.problems // [] | .[] | {problem, status, failures, review_waits_for_new_evidence}]')
+awaits=$(printf '%s' "$plan" | jq -c '[.awaits]')
 jq -n \
   --argjson opted "$opted" \
   --argjson messages "$(messages)" \

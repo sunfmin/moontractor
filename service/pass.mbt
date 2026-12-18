@@ -226,76 +226,74 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // signal: time passing is none.
   let untimed = waiting && timer is None
   // An exploring mandate goes on elsewhere while a check waits, and
-  // reviews only a repair that failed twice (docs/adr/0020).
+  // reviews only a repair that failed twice (docs/adr/0020): the problem
+  // to review, if any.
   let exploring = plan.explore && !review
-  let (phase, due, why, awaits) = if exploring {
-    self.pursue(
-      tx,
-      json,
-      current,
-      finished~,
-      stalled~,
-      failed~,
-      stalls~,
-      timer~,
-      not_before~,
-      awaited=awaited.unwrap_or(None),
-    )
+  let (repair, quiet) = if exploring {
+    self.pursue(tx, json, current, finished~, failed~)
   } else {
-    let phase = if review {
-      "experiment"
-    } else if stalls >= 2 && !fruitless && !untimed {
-      "review"
-    } else if timer is Some(_) {
-      "unblock"
-    } else if waiting || finished {
-      "explore"
-    } else if !current.evidence.is_empty() {
-      "verify"
-    } else {
-      "act"
-    }
-    let (due, why) = if review {
-      (Some(at), "the experiment the review designed")
-    } else if fruitless && timer is None {
-      (None, "a review and its experiment changed nothing")
-    } else if timer is Some(delay) {
-      let floor = if phase == "review" { backoff(stalls) } else { 0L }
-      (
-        Some(at + delay.max(floor)),
-        if not_before {
-          "the agent's not-before"
-        } else {
-          "the agent's fallback check; new evidence comes first"
-        },
-      )
-    } else if untimed {
-      (
-        None,
-        match awaited {
-          Ok(Some(a)) => "the agent awaits \{a}"
-          _ => "the agent waits for outside evidence"
-        },
-      )
-    } else if finished || stalled {
-      (Some(at + backoff(stalls)), "backoff after an unchanged result")
-    } else {
-      (Some(at), "ready work")
-    }
-    let awaits = match awaited {
-      Ok(Some(a)) if waiting => Some(a)
-      // A review names no wait: an exploring mandate's check keeps its own.
-      _ if plan.explore =>
-        tx
-        .query(
-          "SELECT awaits FROM enrollment WHERE id=? AND awaits IS NOT NULL",
-          [Text(b.id)],
-        )
-        .get(0)
-        .map(r => r.text(0))
-      _ => None
-    }
-    (phase, due, why, awaits)
+    (None, plan.quiet)
+  }
+  // With nothing ready, an exploration comes after its delay.
+  let explores = exploring &&
+    !finished &&
+    (untimed || (timer is None && stalled && !failed))
+  let phase = if review {
+    "experiment"
+  } else if repair is Some(_) ||
+    (!exploring && stalls >= 2 && !fruitless && !untimed) {
+    "review"
+  } else if timer is Some(_) {
+    "unblock"
+  } else if waiting || finished || explores {
+    "explore"
+  } else if !current.evidence.is_empty() {
+    "verify"
+  } else {
+    "act"
+  }
+  let (due, why) = if review {
+    (Some(at), "the experiment the review designed")
+  } else if repair is Some(problem) {
+    (Some(at), repair_review + problem)
+  } else if fruitless && timer is None && !exploring {
+    (None, "a review and its experiment changed nothing")
+  } else if timer is Some(delay) {
+    let floor = if phase == "review" { backoff(stalls) } else { 0L }
+    (
+      Some(at + delay.max(floor)),
+      if not_before {
+        "the agent's not-before"
+      } else {
+        "the agent's fallback check; new evidence comes first"
+      },
+    )
+  } else if explores {
+    let delay = cadence(quiet)
+    (
+      Some(at + delay),
+      exploration_why +
+      ": no ready work, \{delay / 1000L} s after the last turn",
+    )
+  } else if untimed {
+    (
+      None,
+      match awaited {
+        Ok(Some(a)) => "the agent awaits \{a}"
+        _ => "the agent waits for outside evidence"
+      },
+    )
+  } else if finished || stalled {
+    (Some(at + backoff(stalls)), "backoff after an unchanged result")
+  } else {
+    (Some(at), "ready work")
+  }
+  let awaits = match awaited {
+    Ok(Some(a)) if waiting => Some(a)
+    // An exploring mandate's check keeps its await until a turn woken for
+    // it names its wait again.
+    _ if plan.explore && !renewed(plan.due_reason) => plan.await_named
+    _ => None
   }
   tx.execute(
     "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",

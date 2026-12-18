@@ -63,6 +63,8 @@ priv struct Plan {
   quiet : Int32
   /// The concrete problems its turns named, open first.
   problems : Array[Json]?
+  /// What it awaits, as its report named it.
+  await_named : String?
 }
 
 ///|
@@ -241,6 +243,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       held,
       explore,
       quiet: r.int(21),
+      await_named: named,
       problems: if explore {
         Some(problems_of(tx, b.id)).filter(p => !p.is_empty())
       } else {
