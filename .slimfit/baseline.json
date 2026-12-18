@@ -43,6 +43,14 @@
       "end": 618,
       "hash": "6a70ff7511af6a30",
       "reason": "run through the built program by cmd/main/origin_wbtest.mbt (\"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\" and its siblings) and runner_wbtest.mbt, which assert each turn delivered to its origin, its answer applied once and a refused one corrected"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/update.mbt",
+      "start": 351,
+      "end": 870,
+      "hash": "f81efd314e27049b",
+      "reason": "run through the built program by cmd/main/story_wbtest.mbt (\"a Chinese conversation tells the story: what is new, why it matters and what it enables, once each\" and its siblings), which assert the text of each update the origin is sent"
     }
   ],
   "kept_mutants": [
