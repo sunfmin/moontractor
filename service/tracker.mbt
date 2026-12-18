@@ -401,7 +401,7 @@ fn propose(
   tx : @db.Tx,
   turn : Turn,
   report : Json,
-  fetched : (String, Array[Json]?)?,
+  shown : (Int32, Array[Json]?)?,
   outcome : String,
 ) -> String? raise {
   guard report is Object(fields) && fields.contains("tracker") else {
@@ -416,6 +416,8 @@ fn propose(
     Err("the turn's report was not applied")
   } else if g is None {
     Err("no live tracker grant")
+  } else if shown is None || shown.unwrap().0 != g.unwrap().serial {
+    Err("the turn was shown no grant, or another than the one live now")
   } else if g.unwrap().writes <= 0 {
     Err("the grant has no writes left")
   } else if !tx
@@ -425,11 +427,7 @@ fn propose(
     .is_empty() {
     Err("an earlier write of this mandate is unsettled")
   } else {
-    let rows = match fetched {
-      Some((c, rows)) if c == checkout => rows
-      _ => None
-    }
-    ask(report, checkout, rows, follows(tx, b.id, checkout))
+    ask(report, checkout, shown.unwrap().1, follows(tx, b.id, checkout))
   }
   let checked = match checked {
     Ok({ kind: "comment", issue: Some(n), text, .. }) if !tx

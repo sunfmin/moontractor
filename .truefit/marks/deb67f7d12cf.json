@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The agent stays in its read-only sandbox.",
+  "source": "docs/adr/0007-tracker-grant.md:9"
+}

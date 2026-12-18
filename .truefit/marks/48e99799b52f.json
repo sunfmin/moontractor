@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Text fields may hold at most 1200 characters.",
+  "source": "docs/adr/0007-tracker-grant.md:15"
+}

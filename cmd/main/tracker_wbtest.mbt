@@ -379,6 +379,7 @@ async test "duplicates, unfollowed issues, other checkouts and leaks are refused
       opening(title="Leak ghp_abcdefghijklmnopqrstuvwxyz0123"),
       opening(title="two\nlines here"),
       opening(title="- Resume loses a row after interrupt"),
+      comment(1, String::make(1201, 'x')),
     ]
     for i, reply in cases {
       t.clock(1000000L + (i.to_int64() + 1L) * 600000L)
@@ -389,7 +390,9 @@ async test "duplicates, unfollowed issues, other checkouts and leaks are refused
       t.reply(reply)
       let answer = t.once("waiting")
       assert_true(
-        answer is { "tracker": { "status": "refused", .. }, .. },
+        answer
+        is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+        (i != cases.length() - 1 || why.contains("at most 1200")),
         msg=answer.stringify(),
       )
     }
@@ -451,5 +454,41 @@ async test "a write kept under one grant is never sent under a later one" {
       t.action() is { "key": "new", "status": "done", "issue": 1, .. },
     )
     assert_eq(t.effects(), "added 1\n")
+  })
+}
+
+///|
+async test "a reply is judged under the grant its turn was shown, not one made meanwhile" {
+  trial(t => {
+    t.enroll("index")
+    t.runner([
+      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "3",
+    ])
+    |> ignore
+    t.reply(opening())
+    @fs.write_text(t.db + ".hold", "")
+    let id = queued_id(t.runner(["once"]))
+    @async.with_timeout(10000, () => {
+      while !@fs.exists(t.db + ".effects") {
+        @async.sleep(10)
+      }
+    })
+    t.runner(["revoke", "index"]) |> ignore
+    t.runner([
+      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "1",
+    ])
+    |> ignore
+    @fs.remove(t.db + ".hold")
+    let (code, out, _) = run(
+      ["--db", t.db, "job", "wait", id, "--timeout", "10"],
+      exe=t.exe,
+    )
+    assert_eq(code, 0, msg=out)
+    assert_true(
+      @json.parse(out) is { "tracker": { "status": "refused", .. }, .. },
+      msg=out,
+    )
+    assert_eq(t.effects(), "")
+    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 1, .. }], .. })
   })
 }

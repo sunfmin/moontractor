@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "After a successful turn whose report was applied, the runner checks the grant again and validates at most one requested write.",
+  "source": "docs/adr/0007-tracker-grant.md:9"
+}

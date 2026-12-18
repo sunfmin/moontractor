@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Later passes only read the tracker for the marker line the write carried.",
+  "source": "docs/adr/0007-tracker-grant.md:11"
+}

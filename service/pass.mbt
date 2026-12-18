@@ -54,7 +54,7 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
   // checked again as the prompt is made and as a write is kept.
   let fetched = match job.store.read(tx => granted(tx, turn.plan.brief.id)) {
     Some(g) if probe is Available(_, _, _) =>
-      Some((g.checkout, issues(g.checkout)))
+      Some((g.serial, issues(g.checkout)))
     _ => None
   }
   let prepared = job.store.write(dry_run=false, tx => {
@@ -77,16 +77,22 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
             "UPDATE attempts SET outcome='external', retry=? WHERE turn=?",
             [Int(if turn.plan.stalls > 0 { 1 } else { 0 }), Int(turn.number)],
           )
-          let tracker = match (granted(tx, turn.plan.brief.id), fetched) {
-            (Some(g), Some((checkout, rows))) if g.checkout == checkout =>
-              Some(context(tx, turn.plan.brief.id, g, rows))
-            _ => None
+          // The grant the turn is shown, by its serial: a reply is judged
+          // under it alone.
+          let (shown, tracker) = match
+            (granted(tx, turn.plan.brief.id), fetched) {
+            (Some(g), Some((serial, rows))) if g.serial == serial =>
+              (
+                Some((serial, rows)),
+                Some(context(tx, turn.plan.brief.id, g, rows)),
+              )
+            _ => (None, None)
           }
-          Ok((engine, account, model, turn.prompt(tx, tracker~)))
+          Ok((engine, account, model, shown, turn.prompt(tx, tracker~)))
         }
       }
     }).0
-  guard prepared is Ok((engine, account, model, prompt)) else {
+  guard prepared is Ok((engine, account, model, shown, prompt)) else {
     return prepared.unwrap_err()
   }
   let reply = Some(turn.ask(engine, account, model, prompt)) catch { _ => None }
@@ -100,7 +106,7 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
         Handoff(body~) => field(@json.parse(body), "runner")
         _ => ""
       }
-      (answer, propose(tx, turn, reply.report, fetched, outcome))
+      (answer, propose(tx, turn, reply.report, shown, outcome))
     }).0
   guard key is Some(key) && answer is Handoff(body~) else { return answer }
   send(job, key)
