@@ -190,11 +190,20 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
     0
   }
   let waiting = current.status != "ready"
+  let timer = if waiting &&
+    json is { "wake_seconds": Number(s, ..), .. } &&
+    s >= 1 &&
+    s <= 86400 &&
+    s == s.to_int().to_double() {
+    Some((s * 1000).to_int64())
+  } else {
+    None
+  }
   let phase = if review {
     "experiment"
   } else if stalls >= 2 {
     "review"
-  } else if waiting && json is { "wake_seconds": Number(_, ..), .. } {
+  } else if timer is Some(_) {
     "unblock"
   } else if waiting || finished {
     "explore"
@@ -205,12 +214,9 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
   }
   let due = if review {
     Some(at)
-  } else if waiting &&
-    !stalled &&
-    json is { "wake_seconds": Number(s, ..), .. } &&
-    s >= 1 &&
-    s <= 86400 {
-    Some(at + (s * 1000).to_int64())
+  } else if timer is Some(delay) {
+    let floor = if phase == "review" { backoff(stalls) } else { 0L }
+    Some(at + delay.max(floor))
   } else if waiting && b.mode != "ongoing" {
     None
   } else if waiting || finished || stalled {

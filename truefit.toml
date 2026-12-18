@@ -80,3 +80,9 @@ name = "idle"
 says = "While idle, check the cursor and due time every two seconds beside Tide's heartbeat."
 source = "docs/adr/0003-local-runner.md:13"
 check = ["test start watches changes without idle probes and stop preserves enrollment"]
+
+[[promise]]
+name = "timed-wake"
+says = "A timer from one second to a day survives an unchanged observation."
+source = "docs/adr/0003-local-runner.md:15"
+check = ["test a repeated next step keeps its first timed wake and backs off into review", "test explicit unchanged keeps the wake but an external signal alone spends no calls", "test a failed timed wait survives a restarted watcher and spends one remaining call"]
