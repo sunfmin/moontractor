@@ -27,6 +27,16 @@
     }
   ],
   "kept": [],
+  "kept_files": [
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "prod_lines": 670,
+      "commits_90d": 23,
+      "commits_total": 23,
+      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; pass.mbt is its one home for a turn's life (deliver, apply, correct, refuse, end), so its churn is that feature's work landing in one place, with no pass-through or leaked interface to deepen"
+    }
+  ],
   "kept_spans": [
     {
       "suite": "moonbit",
