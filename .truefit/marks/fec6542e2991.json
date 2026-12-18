@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Treating every manual `--failed` with `--check` as a withdrawal, as for a fresh agent, would turn existing reports of an earlier failure beside new evidence into withdrawals.",
+  "source": "docs/adr/0006-manual-withdrawal.md:15"
+}
