@@ -605,42 +605,24 @@ fn Turn::message(
       }
       // A step the owner kept is no change; one the last update gave and
       // the agent answered is not asked for again.
-      Reported(f) =>
-        if planned && intro is Continue {
-          parts.push(
-            say(
-              "The owner reports \{quoted_(f)}; the next step stands.",
-              "对方补充了情况：\{quoted_(f)}，下一步不变。",
-            ),
-          )
+      Reported(f) => {
+        let kept = planned && intro is Continue
+        parts.push(
+          say(
+            "The owner reports \{quoted_(f)}\{if kept { "; the next step stands" } else { "" }}.",
+            "对方补充了情况：\{quoted_(f)}\{if kept { "，下一步不变" } else { "" }}。",
+          ),
+        )
+        then = if kept || (given && !planned) {
+          None
         } else if planned {
-          parts.push(
-            say(
-              "The owner reports \{quoted_(f)}.",
-              "对方补充了情况：\{quoted_(f)}。",
-            ),
-          )
-          then = Some(
+          Some(
             say("The next step is still: \{next}", "下一步仍是：\{next}"),
           )
-        } else if given {
-          parts.push(
-            say(
-              "The owner reports \{quoted_(f)}.",
-              "对方补充了情况：\{quoted_(f)}。",
-            ),
-          )
         } else {
-          parts.push(
-            say(
-              "The owner reports \{quoted_(f)}.",
-              "对方补充了情况：\{quoted_(f)}。",
-            ),
-          )
-          then = Some(
-            say("The next step now: \{next}", "下一步改为：\{next}"),
-          )
+          Some(say("The next step now: \{next}", "下一步改为：\{next}"))
         }
+      }
       Steered(w) => {
         parts.push(
           say(
