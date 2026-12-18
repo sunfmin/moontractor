@@ -329,13 +329,15 @@ async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
 }
 
 ///|
-/// What a Rex server says of an origin's block now.
+/// What a Rex server says of an origin's block now: whether it is there
+/// (`liveness`), or whether it shows the origin's conversation (`showing`).
 priv enum Liveness {
-  /// The block is there.
+  /// Confirmed: the block is there, or shows the conversation.
   Live
   /// The verified server holds no block by that id: it was closed.
   Closed
-  /// Nothing can be told: the server is down, another, or did not answer.
+  /// Not confirmed: the server is down, another or did not answer, or the
+  /// block shows something else; why, and how the owner goes on.
   Unknown(String)
 }
 
@@ -359,18 +361,6 @@ async fn liveness(o : Origin) -> Liveness {
     3 => Closed
     code => Unknown("rex block inspect exited \{code}")
   }
-}
-
-///|
-/// Whether a turn queued to `o`'s conversation would run in sight, where
-/// the owner made the mandate (docs/adr/0013).
-priv enum Showing {
-  /// Its block shows it now.
-  Shown
-  /// Its block was closed.
-  Ended
-  /// Not shown, or not known to be: why, and how the owner goes on.
-  Hidden(String)
 }
 
 ///|
@@ -400,17 +390,14 @@ fn names_thread(title : String, thread : String) -> Bool {
 /// program is the engine, and the title that same process set names the
 /// conversation's thread (Codex's `thread-id` title item). A thread changed
 /// in the block (`/new`, a resume of another), a process started in its
-/// place that has not named its thread, or a title that names none is
-/// hidden: a turn queued then would run out of sight.
-async fn showing(o : Origin) -> Showing {
+/// place that has not named its thread, or a title that names none is not
+/// confirmed: a turn queued then would run out of sight.
+async fn showing(o : Origin) -> Liveness {
   if o.engine != "codex" {
-    return Hidden("no supported path delivers to a Claude Code conversation")
+    return Unknown("no supported path delivers to a Claude Code conversation")
   }
-  match liveness(o) {
-    Closed => return Ended
-    Unknown(why) => return Hidden(why)
-    Live => ()
-  }
+  let alive = liveness(o)
+  guard alive is Live else { return alive }
   let call = async fn(what : String) -> Json {
     let (code, out) = rex(Some(o.server), [
       "block",
@@ -438,16 +425,16 @@ async fn showing(o : Origin) -> Showing {
       ],
       ..
     } else {
-    return Hidden("its block does not show codex now")
+    return Unknown("its block does not show codex now")
   }
   let continue_by =
     $|Nothing was sent. To go on: show that conversation there again (`codex resume \{o.conversation}`), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns, or `\{@core.binary} runner unbind \{o.id}` to run it headless. Codex names its thread in that title with `thread-id` in `[tui] terminal_title` of its config
   match call("title") {
     { "title": String(title), "owner": { "pid": by, "name": "codex", .. }, .. } if by ==
       pid &&
-      names_thread(title.to_string(), o.conversation) => Shown
+      names_thread(title.to_string(), o.conversation) => Live
     _ =>
-      Hidden(
+      Unknown(
         "its block's Codex does not name conversation \{o.conversation} in its title: another may be shown there. \{continue_by}",
       )
   }

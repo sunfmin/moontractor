@@ -1,0 +1,10 @@
+{
+  "tree": "f41b1b4a3fb77c1f88d23c247ac12962041cc066+af7d30c667048443",
+  "lines": 30,
+  "serves": "moontractor#24",
+  "considered": "Reusing liveness's app check (program_status effective_app), which cannot tell two threads of one Codex apart; reading the status line's full thread id from the screen; Codex's app-server protocol (no call names a client's shown thread); Rex OSC 7577 resume records (Codex sends none)",
+  "reviewer": "codex:01a28909-a0ea-7fb2-a29d-7236cae9dc4d:default",
+  "author": "claude-code:eaedaa58-488d-5973-abb0-3bdb1a404ce7:opus",
+  "cut": "In service/origin.mbt, use one result enum with confirmed, closed, and unconfirmed-with-reason cases for both liveness and showing, so showing can return the liveness result directly when the block is closed or unverified. In service/pass.mbt, match those same cases for delivery, closure, and deferral.",
+  "answer": "Done: Showing is gone; showing returns Liveness (Live, Closed, Unknown) and returns liveness's own answer when the block is closed or unverified; deliver matches those cases. The rest is the title read and its match, which the check needs."
+}

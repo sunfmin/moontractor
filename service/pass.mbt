@@ -504,13 +504,13 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
   let id = self.plan.brief.id
   let store = self.job.store
   match showing(o) {
-    Ended =>
+    Closed =>
       return store.write(dry_run=false, tx => {
           close_origin(tx, o.serial) |> ignore
           self.end(tx, "superseded")
         }).0
-    Shown => ()
-    Hidden(why) =>
+    Live => ()
+    Unknown(why) =>
       return store.write(dry_run=false, tx => {
           // At its revision: the deferral holds, an owner update ends it.
           tx.execute(
