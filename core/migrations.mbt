@@ -113,4 +113,8 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE attempts ADD COLUMN answer TEXT;
     #|ALTER TABLE attempts ADD COLUMN shown INTEGER;
   ),
+  // Whether each origin's block was last seen to show its conversation
+  // (`shown`, its engine naming it), else why not and how to go on; NULL
+  // while never checked, as for an origin bound before this step.
+  "ALTER TABLE origins ADD COLUMN shown TEXT;",
 ]

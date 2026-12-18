@@ -505,10 +505,16 @@ source = "docs/adr/0013-origin-conversation.md:13"
 check = ["test a thread switched in its block defers a wake, sending nothing, until it is shown again or rebound", "test a Codex title names a thread whole or cut as Codex cuts it, never by a shorter prefix"]
 
 [[promise]]
+name = "origin-readiness"
+says = "Create, bind and a watch read the title too: status warns, `shown` apart from `delivers`."
+source = "docs/adr/0013-origin-conversation.md:13"
+check = ["test a Codex origin whose title names no thread is warned of at create, bind and in status, after an upgrade too, and gets a turn only once shown"]
+
+[[promise]]
 name = "origin-untitled"
 says = "A Codex TUI without `thread-id` in its title defers every wake."
 source = "docs/adr/0013-origin-conversation.md:33"
-check = ["test a thread switched in its block defers a wake, sending nothing, until it is shown again or rebound"]
+check = ["test a thread switched in its block defers a wake, sending nothing, until it is shown again or rebound", "test a Codex origin whose title names no thread is warned of at create, bind and in status, after an upgrade too, and gets a turn only once shown"]
 
 [[promise]]
 name = "origin-rebind"
