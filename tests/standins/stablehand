@@ -37,13 +37,24 @@ case "$1" in
     echo '{"engine":"'"$engine"'","account":"'"$(account_of "$engine")"'","model":null}' ;;
   status)
     # A fresh reading whose window $TRIAL.stale-ACCOUNT marks stale, as
-    # stablehand answers an account whose last read could not renew it.
+    # stablehand answers an account whose last read could not renew it; an
+    # old one while $TRIAL.old-ACCOUNT is kept; its window's use read
+    # from $TRIAL.status-used where that is kept (a reading that moved
+    # past the one the pick judged), else from $TRIAL.used.
     account=$3
     used=12
     if [ -e "$TRIAL.used" ]; then used=$(cat "$TRIAL.used"); fi
+    if [ -e "$TRIAL.status-used" ]; then used=$(cat "$TRIAL.status-used"); fi
     stale=false
     if [ -e "$TRIAL.stale-$account" ]; then stale=true; used=98; fi
-    echo '{"accounts":[{"reading":"fresh","windows":[{"used_percent":'"$used"',"stale":'"$stale"'}]}]}' ;;
+    reading=fresh
+    if [ -e "$TRIAL.old-$account" ]; then reading=old; fi
+    echo '{"accounts":[{"reading":"'"$reading"'","windows":[{"used_percent":'"$used"',"stale":'"$stale"'}]}]}' ;;
+  read)
+    # A read renews an old reading.
+    account=$3
+    rm -f "$TRIAL.old-$account"
+    echo '{"reads":[{"account":"'"$account"'","outcome":"read"}]}' ;;
   run)
     # Each account runs its own engine, read-only, in one of three shapes:
     # a main session started, the same resumed by its id, or an independent
