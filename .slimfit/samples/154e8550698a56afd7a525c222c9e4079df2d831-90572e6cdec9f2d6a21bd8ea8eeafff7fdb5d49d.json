@@ -1,0 +1,34 @@
+{
+  "tip": "154e8550698a56afd7a525c222c9e4079df2d831",
+  "from": "90572e6cdec9f2d6a21bd8ea8eeafff7fdb5d49d",
+  "pool": 151,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:572:13: replace grant is Some(_) with true in Turn::deliver [m-ed5dd8a54a049557]",
+        "outcome": "killed",
+        "at": "572:13"
+      },
+      {
+        "name": "service/explore.mbt:150:17: replace resolved with false in Turn::pursue [m-2fc5d0e9a54294b5]",
+        "outcome": "killed",
+        "at": "150:17"
+      },
+      {
+        "name": "service/pass.mbt:295:23: replace && with || in Turn::apply [m-e33c7694e7c82103]",
+        "outcome": "survived",
+        "at": "295:23"
+      },
+      {
+        "name": "service/pass.mbt:259:13: replace fruitless && timer is None && !exploring with false in Turn::apply [m-dfa3ae1dac13136d]",
+        "outcome": "killed",
+        "at": "259:13"
+      },
+      {
+        "name": "service/explore.mbt:157:16: replace repeat with false in Turn::pursue [m-e97246c8759711ad]",
+        "outcome": "survived",
+        "at": "157:16"
+      }
+    ]
+  }
+}

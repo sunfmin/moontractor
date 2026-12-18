@@ -1,0 +1,40 @@
+{
+  "tree": "154e8550698a56afd7a525c222c9e4079df2d831+e74e53bf5866c0c9",
+  "picker": "codex:01a28b59-c876-7dc0-87db-ab0ca8e03d65:default",
+  "author": "claude-code:30ef1504-ab9b-5299-841a-5a343720df9a:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "core/request.mbt:254:65: replace false with true in from_json [m-dca8966c5190bdae]",
+        "why": "The CLI serializes off explicitly, so requests omitting it could silently disable exploration.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/explore.mbt:123:6: replace renewed(plan.due_reason) with false in Turn::pursue [m-75cd92e34102370a]",
+        "why": "The review test checks suppression after a fruitless experiment but never checks that fresh evidence permits another review.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/pass.mbt:311:14: replace plan.explore with false in Turn::apply [m-eee58e0f84a062c3]",
+        "why": "The linked-await test checks the retained name but could miss losing the last observed version of an installed-program await.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/schedule.mbt:226:49: replace || with && in schedule [m-3fd07e10ca071b4f]",
+        "why": "An exploration with a scheduled due time could lose its wakes_on explanation while still exposing the expected awaits field.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/update.mbt:776:17: replace heard_how with false in Turn::message [m-fac8f90c50739f8f]",
+        "why": "The brevity test covers a quiet exploration but misses the reminder after progress resets quiet to zero in the same conversation.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 307
+}
