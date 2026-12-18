@@ -199,8 +199,9 @@ let notice_page = 500
 /// full page is read past, never taken for an outage. A page that fails, or
 /// answers changes without moving the cursor, stops the read where it
 /// stood. A cursor the log refuses drops the keys kept with it: they are
-/// another log's. True only when the read reached the log's end.
-async fn listen(store : @db.Store, p : Picture) -> Bool {
+/// another log's. None only when the read reached the log's end, else why
+/// it stopped short.
+async fn listen(store : @db.Store) -> String? {
   for _ in 0..<8 {
     let since = store.read(tx => {
       tx
@@ -228,7 +229,7 @@ async fn listen(store : @db.Store, p : Picture) -> Bool {
         })
         |> ignore
         if events.length() < notice_page {
-          return true
+          return None
         }
       }
       { "error": { "code": "bad_cursor", .. }, .. } if since != [] =>
@@ -237,14 +238,10 @@ async fn listen(store : @db.Store, p : Picture) -> Bool {
           tx.execute("DELETE FROM tracker WHERE slot=2", [])
         })
         |> ignore
-      _ => {
-        p.unavailable.push("notices")
-        return false
-      }
+      _ => return Some("notices")
     }
   }
-  p.unavailable.push("notices:behind")
-  false
+  Some("notices:behind")
 }
 
 ///|
@@ -257,8 +254,8 @@ fn recall(tx : @db.Tx, wanted : String) -> String? raise {
     "SELECT key FROM notices WHERE key BETWEEN ? AND ? ORDER BY rowid DESC LIMIT 1",
     [Text(wanted), Text(last)],
   )
-  .map(r => r.text(0))
   .get(0)
+  .map(r => r.text(0))
 }
 
 ///|
@@ -273,11 +270,14 @@ async fn match_cards(store : @db.Store, p : Picture) -> Unit {
   if candidates.is_empty() {
     return
   }
-  if !listen(store, p) {
+  if listen(store) is Some(why) {
+    p.unavailable.push(why)
     p.morning = false
     return
   }
-  for item in candidates {
-    item.card = store.read(tx => recall(tx, item.card.unwrap()))
-  }
+  store.read(tx => {
+    for item in candidates {
+      item.card = recall(tx, item.card.unwrap())
+    }
+  })
 }
