@@ -189,31 +189,127 @@ async fn reconcile_notices(store : @db.Store) -> Unit {
 }
 
 ///|
+/// A page of Factorium's notice stream, and how many pages one pass reads
+/// at most: a longer backlog is read on over the passes after it.
+let notice_page = 500
+
+///|
+let notice_pages = 8
+
+///|
+/// Read the notice stream on from where the last pass stopped, a page at a
+/// time, keeping each card key it carries. A full page is read past, never
+/// taken for an outage. A page that fails, or that answers changes without
+/// moving the cursor, stops the read where it stood. True only when the
+/// read reached the log's end.
+async fn listen(p : Picture) -> Bool {
+  for _ in 0..<notice_pages {
+    let since = p.heard.map_or([], c => ["--since", c])
+    match
+      factorium(
+        [
+          "changes",
+          "--kind",
+          "notices",
+          ..since,
+          "--limit",
+          notice_page.to_string(),
+        ],
+      ) {
+      { "changes": Array(events), "cursor": String(next), .. } if events.is_empty() ||
+        p.heard != Some(next) => {
+        for event in events {
+          let key = label(property(event, "data"), "key")
+          if label(event, "event") is ("Queued" | "NoticeSent") && key != "" {
+            p.fresh.push(key)
+          }
+        }
+        p.heard = Some(next)
+        if events.length() < notice_page {
+          return true
+        }
+      }
+      // A cursor this log never handed out: the keys kept with it are
+      // another log's, and prove no coverage here.
+      { "error": { "code": "bad_cursor", .. }, .. } if p.heard is Some(_) &&
+        !p.renew => {
+        p.heard = None
+        p.renew = true
+        p.fresh.clear()
+      }
+      _ => {
+        p.unavailable.push("notices")
+        return false
+      }
+    }
+  }
+  p.unavailable.push("notices:behind")
+  false
+}
+
+///|
+fn covers(wanted : String, key : String) -> Bool {
+  key == wanted || (wanted.has_suffix("@") && key.has_prefix(wanted))
+}
+
+///|
+/// The latest kept card key `wanted` names, by a seek on the key: a prefix
+/// ending in `@` spans the keys from it up to the same prefix ending in `A`.
+fn recall(tx : @db.Tx, wanted : String) -> String? raise {
+  let rows = match wanted.strip_suffix("@") {
+    Some(stem) =>
+      tx.query(
+        "SELECT key FROM notices WHERE key>=? AND key<? ORDER BY rowid DESC LIMIT 1",
+        [Text(wanted), Text(stem.to_owned() + "A")],
+      )
+    None => tx.query("SELECT key FROM notices WHERE key=?", [Text(wanted)])
+  }
+  rows.get(0).map(r => r.text(0))
+}
+
+///|
+/// Keep what this pass read of the notice stream, the cursor with its keys,
+/// in the transaction that prepares the digest, so an interrupted pass
+/// reads the same pages again and a finished one never does.
+fn remember(tx : @db.Tx, p : Picture) -> Unit raise {
+  if p.renew {
+    tx.execute("DELETE FROM notices", [])
+    tx.execute("DELETE FROM tracker WHERE slot=2", [])
+  }
+  for key in p.fresh {
+    tx.execute("INSERT OR REPLACE INTO notices VALUES(?)", [Text(key)])
+  }
+  if p.heard is Some(cursor) {
+    tx.execute("INSERT OR REPLACE INTO tracker VALUES(2,?,NULL)", [Text(cursor)])
+  }
+}
+
+///|
 /// Resolve candidate references against Factorium's notice stream only
-/// when preparing a digest. A receipt or card is never work evidence.
-async fn match_cards(p : Picture) -> Unit {
+/// when preparing a digest. A receipt or card is never work evidence. A
+/// digest waits for a read that reached the stream's end, so it never
+/// claims, or misses, coverage it has not seen.
+async fn match_cards(store : @db.Store, p : Picture) -> Unit {
   let candidates = p
     .delta()
     .filter(i => i.card is Some(_) && p.digest.contains(i.mark.id))
   if candidates.is_empty() {
     return
   }
-  let log = factorium(["changes", "--kind", "notices", "--limit", "4096"])
-  guard log is { "changes": Array(events), .. } && events.length() < 4096 else {
-    p.unavailable.push("notices")
+  if !listen(p) {
     p.morning = false
     return
   }
   for item in candidates {
     let wanted = item.card.unwrap()
     item.card = None
-    for event in events {
-      if label(event, "event") is ("Queued" | "NoticeSent") {
-        let key = label(property(event, "data"), "key")
-        if key == wanted || (wanted.has_suffix("@") && key.has_prefix(wanted)) {
-          item.card = Some(key)
-        }
+    for key in p.fresh {
+      if covers(wanted, key) {
+        item.card = Some(key)
       }
+    }
+    if item.card is None && !p.renew {
+      item.card = store.read(tx => recall(tx, wanted))
     }
   }
 }

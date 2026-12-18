@@ -35,6 +35,11 @@ priv struct Picture {
   date : String
   mut morning : Bool
   mut position : String?
+  /// Where the notice stream was last read to, and the card keys read past
+  /// it in this pass; `renew` when the kept keys belong to another log.
+  mut heard : String?
+  fresh : Array[String]
+  mut renew : Bool
 }
 
 ///|
@@ -85,7 +90,10 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       "key": Json::string(r.text(0)),
       "status": Json::string(r.text(1)),
     })
-  let last = tx.query("SELECT cursor,checked FROM tracker", []).get(0)
+  let last = tx
+    .query("SELECT cursor,checked FROM tracker WHERE slot=1", [])
+    .get(0)
+  let heard = tx.query("SELECT cursor FROM tracker WHERE slot=2", []).get(0)
   {
     digest,
     observed,
@@ -106,6 +114,9 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     date,
     morning: due,
     position: last.map(r => r.text(0)),
+    heard: heard.map(r => r.text(0)),
+    fresh: [],
+    renew: false,
   }
 }
 
@@ -273,7 +284,7 @@ async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer 
   }
   refresh(p, tick)
   if tick && p.morning {
-    match_cards(p)
+    match_cards(store, p)
   }
   if tick || verb is Acknowledge {
     let submit = store.write(dry_run=false, tx => {
@@ -281,6 +292,7 @@ async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer 
           return Err(@core.Answer::usage("store changed, read again"))
         }
         if tick {
+          remember(tx, p)
           observe(tx, p)
           return Ok(prepare_digest(tx, p))
         }

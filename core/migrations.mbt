@@ -44,4 +44,10 @@ pub let migrations : Array[String] = [
     #|CREATE INDEX unfinished ON attempts(ended, id) WHERE ended IS NULL;
     #|CREATE INDEX tallied ON attempts(id, outcome, phase, pid, started, due, ended, retry);
   ),
+  // The card keys Factorium's notice stream has carried, in the order it
+  // carried them, up to the cursor kept in tracker slot 2: a digest finds a
+  // card on any page by a seek, reading only what came after (docs/adr/0004).
+  (
+    #|CREATE TABLE notices(key TEXT PRIMARY KEY);
+  ),
 ]

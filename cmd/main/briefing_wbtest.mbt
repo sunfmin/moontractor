@@ -377,7 +377,7 @@ async test "existing goal cards cover only matching changes and steering retires
     @fs.write_text(
       t.db + ".cards",
       (
-        #|{"changes":[{"event":"Queued","data":{"key":"goal-done:7/1"}},{"event":"NoticeSent","data":{"key":"goal-done:7/2"}}]}
+        #|{"changes":[{"event":"Queued","data":{"key":"goal-done:7/1"}},{"event":"NoticeSent","data":{"key":"goal-done:7/2"}}],"cursor":"c"}
       ),
     )
     t.clock(28800000L)
@@ -556,5 +556,164 @@ async test "a linked change supplies fresh evidence without shortening a request
     t.clock(1005000L)
     t.once("verified") |> ignore
     assert_true(@fs.read_text(t.db + ".prompt").contains("new sample"))
+  })
+}
+
+///|
+/// One page of Factorium's notice stream: `name` is "" for the read from the
+/// log's start, else ".<cursor>" for the read after that cursor.
+async fn Trial::notices(
+  self : Trial,
+  name : String,
+  keys : Array[String],
+  cursor : String,
+) -> Unit {
+  let page : Json = {
+    "changes": Json::array(
+      keys.map(k => {
+        let event : Json = {
+          "event": "Queued",
+          "data": { "key": Json::string(k) },
+        }
+        event
+      }),
+    ),
+    "cursor": Json::string(cursor),
+  }
+  @fs.write_text(self.db + ".cards" + name, page.stringify())
+}
+
+///|
+/// Other repos' asks filling a page, none of them this mandate's.
+fn crowd() -> Array[String] {
+  Array::makei(500, i => "ask:demo#\{i + 1}@123")
+}
+
+///|
+/// A local mandate following an issue that waits for the owner, with its
+/// digest due at 08:00 and an independent local change beside the ask.
+async fn Trial::asking(self : Trial) -> Unit {
+  invoke(self.exe, self.db, create()) |> ignore
+  @fs.write_text(
+    self.db + ".issue",
+    (
+      #|{"checkout":"app","number":1,"status":"waiting_for_human","reason":"","comments":[],"waits":[]}
+    ),
+  )
+  self.briefing([
+    "follow", "index", "--source", "app#1", "--digest", "--revision", "1",
+  ])
+  |> ignore
+  self.clock(28800000L)
+  self.receipt("digest:1970-01-01", "queued")
+  @fs.write_text(self.db + ".tracker", "")
+}
+
+///|
+/// The digest Factorium accepted holds the ask, covered by its card, and the
+/// uncovered local change, once.
+async fn Trial::covered_once(self : Trial) -> Unit {
+  let accepted = @json.parse(@fs.read_text(self.db + ".accepted"))
+  assert_true(
+    accepted
+    is {
+      "kind": "digest",
+      "changes": [
+        { "card": "ask:app#1@123", "text": String(ask), .. },
+        { "text": String(mine), .. } as plain,
+      ],
+      ..
+    } &&
+    ask.has_prefix("index app#1 waiting_for_human") &&
+    mine.has_prefix("index ") &&
+    !(plain is { "card": _, .. }),
+    msg=accepted.stringify(),
+  )
+  assert_eq(@fs.read_text(self.db + ".queue"), "accepted\n")
+}
+
+///|
+fn reads(tracker : String, of : String) -> Array[String] {
+  tracker
+  .split("\n")
+  .filter(l => l.contains(of))
+  .map(l => l.to_owned())
+  .collect()
+}
+
+///|
+async test "a notice log of exactly one full page still finds a card queued after it" {
+  trial(t => {
+    t.asking()
+    t.notices("", crowd(), "p1")
+    t.notices(".p1", ["ask:app#1@123"], "p2")
+    assert_true(t.briefing(["tick"]) is { "status": "queued", .. })
+    t.covered_once()
+    t.briefing(["tick"]) |> ignore
+    assert_eq(@fs.read_text(t.db + ".queue"), "accepted\n")
+    let tracker = @fs.read_text(t.db + ".tracker")
+    assert_eq(reads(tracker, "notices"), [
+      "changes --kind notices --limit 500", "changes --kind notices --since p1 --limit 500",
+    ])
+    assert_eq(reads(tracker, "moontractor").length(), 2, msg=tracker)
+  })
+}
+
+///|
+async test "notice catch-up is bounded and resumes after a stuck or failed page without a repeat" {
+  trial(t => {
+    t.asking()
+    // The card comes first, so the pass that submits finds it among the
+    // keys an earlier pass kept.
+    t.notices("", ["ask:app#1@123", ..crowd()[1:]], "c1")
+    for i in 1..<9 {
+      t.notices(".c\{i}", crowd(), "c\{i + 1}")
+    }
+    let behind = t.briefing(["tick"])
+    assert_true(
+      behind is { "unavailable": ["notices:behind"], .. },
+      msg=behind.stringify(),
+    )
+    t.notices(".c8", crowd(), "c8")
+    let stuck = t.briefing(["tick"])
+    assert_true(
+      stuck is { "unavailable": ["notices"], .. },
+      msg=stuck.stringify(),
+    )
+    @fs.remove(t.db + ".cards.c8")
+    assert_true(t.briefing(["tick"]) is { "unavailable": ["notices"], .. })
+    assert_false(@fs.exists(t.db + ".accepted"))
+    t.notices(".c8", [], "c9")
+    assert_true(t.briefing(["tick"]) is { "status": "queued", .. })
+    t.covered_once()
+    t.briefing(["tick"]) |> ignore
+    let tracker = @fs.read_text(t.db + ".tracker")
+    let notices = reads(tracker, "notices")
+    assert_eq(notices.length(), 11, msg=tracker)
+    assert_eq(notices.filter(l => !l.contains("--since")).length(), 1)
+    assert_eq(notices.filter(l => l.contains("--since c8")).length(), 3)
+  })
+}
+
+///|
+async test "a notice cursor the log refuses drops the keys kept with it" {
+  trial(t => {
+    t.asking()
+    t.notices("", ["ask:app#1@123", ..crowd()[1:]], "k1")
+    assert_true(t.briefing(["tick"]) is { "unavailable": ["notices"], .. })
+    @fs.write_text(
+      t.db + ".cards.k1",
+      (
+        #|{"error":{"code":"bad_cursor","message":"no cursor of this log"}}
+      ),
+    )
+    t.notices("", [], "k2")
+    assert_true(t.briefing(["tick"]) is { "status": "queued", .. })
+    let accepted = @fs.read_text(t.db + ".accepted")
+    assert_false(accepted.contains("card"), msg=accepted)
+    assert_eq(reads(@fs.read_text(t.db + ".tracker"), "notices"), [
+      "changes --kind notices --limit 500", "changes --kind notices --since k1 --limit 500",
+      "changes --kind notices --since k1 --limit 500", "changes --kind notices --limit 500",
+    ])
   })
 }
