@@ -10,7 +10,7 @@ Code decides, with no model (ADR 0010). A wait keeps its source and await across
 
 Progress resets it to 900: criterion evidence changed, a round finished, a problem new or verified resolved. Wording, reads, churn and polls are none. Timers, not-before, pause, limits, an unbound origin and closure hold.
 
-A report may name `problem`, with `failed` or `resolved:true`; the store keeps each one's last fact and failures in a row. Explorations that find nothing and failures of different problems start no review. A second failed attempt in a row at one problem starts one review (ADR 0015). If its experiment moves nothing, the problem waits for new evidence and exploration goes on.
+A report may name `problem`, with `failed` or `resolved:true`; the store keeps each one's last fact and failures in a row. Explorations that find nothing and failures of different problems start no review. A second failed attempt in a row at one problem starts one review (ADR 0015). That review waits for the timer its report asks for: a not-before holds it against evidence, a fallback check yields to evidence. If its experiment moves nothing, the problem waits for new evidence and exploration goes on.
 
 The first exploration message says where to look, in the owner's language, and later ones only remind. Neither repeats the last result. Grants are unchanged (ADR 0007).
 
