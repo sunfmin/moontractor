@@ -12,6 +12,15 @@
   },
   "loosened": [],
   "kept": [],
+  "kept_mutants": [
+    {
+      "suite": "moonbit",
+      "mutant": "service/tracker.mbt: replace status == \"done\" with true in conclude [m-3ebef6c8f1390d83]",
+      "at": "551:6",
+      "hash": "5a2ef4f450b77b7c",
+      "reason": "Equivalent: the INSERT is filtered to kind='open', and an open write's issue is set only when it concludes done (prepare keeps none; send gives one only with done), so for any other status checkout||'#'||NULL is NULL and INSERT OR IGNORE skips the NOT NULL source: no row is written either way"
+    }
+  ],
   "measured": {
     "moonbit": {
       "uncovered_lines": 1450,
