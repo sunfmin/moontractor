@@ -1,4 +1,12 @@
 ///|
+/// Why an await beside a ready report is refused.
+let await_status : String = "await goes with status waiting or blocked"
+
+///|
+/// Why an await of linked evidence is refused where nothing is followed.
+let await_unfollowed : String = "await linked needs a followed source, and none is: await installed:PROGRAM>=VERSION or owner, or give wake_seconds"
+
+///|
 /// What a report's `await` names, checked: `linked` (a material change of
 /// the followed source), `owner`, or `installed:PROGRAM>=VERSION` (or `>`),
 /// a program the runner finds on its PATH and asks only `--version`
@@ -10,15 +18,12 @@ fn awaited_of(json : Json, followed : Bool) -> Result[String?, String] {
     return Ok(None)
   }
   guard field(json, "status") is ("waiting" | "blocked") else {
-    return Err("await goes with status waiting or blocked")
+    return Err(await_status)
   }
   match named {
     "owner" => Ok(Some(named))
     "linked" if followed => Ok(Some(named))
-    "linked" =>
-      Err(
-        "await linked needs a followed source, and none is: await installed:PROGRAM>=VERSION or owner, or give wake_seconds",
-      )
+    "linked" => Err(await_unfollowed)
     _ =>
       match installed(named) {
         Some(_) => Ok(Some(named))

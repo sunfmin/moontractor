@@ -153,7 +153,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       if review {
         "a review needs nonblank review, hypothesis, experiment and falsifier, status ready, a hypothesis other than the last, and no check or finish"
       } else {
-        "an experiment's report needs a nonblank observation"
+        no_observation
       },
     )
   } else if awaited is Err(why) {
@@ -325,6 +325,10 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     reply~,
   )
 }
+
+///|
+/// Why an experiment's report without what it observed is refused.
+let no_observation : String = "an experiment's report needs a nonblank observation"
 
 ///|
 /// Why `answer` refused a write, or None when it took it.
