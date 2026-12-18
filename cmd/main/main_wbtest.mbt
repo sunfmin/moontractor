@@ -176,8 +176,15 @@ async test "a store that cannot be opened is refused bad_store; a cursor not han
 }
 
 ///|
-/// How long a child told to end may take, in milliseconds.
-const END : Int32 = 10000
+/// How long a child told to end may take, in milliseconds: a guard against
+/// a child that never ends, not a measure of how fast one does, so no load
+/// a host bears reaches it.
+const END : Int32 = 60000
+
+///|
+/// How long a child is given to end before what should end it is done
+/// again, in milliseconds.
+const AGAIN : Int32 = 100
 
 ///|
 /// The exit code of `process`, a child told to end: by a signal, or its
@@ -198,15 +205,26 @@ async fn exit_of(process : @process.Process, name : String) -> Int32 {
 /// The binary run on `args`, its stdin fed and its stdout read by `body` as
 /// it runs, which closes each when it is done with it: its exit code and
 /// its stderr once it ends.
+/// Up to ten tests run at once in this process, and a pipe's ends can be
+/// inherited from its `pipe()` until they are marked close-on-exec: a
+/// child another test spawns in between holds them until it ends, and
+/// until then closing `out` does not reach the binary. So `body` is also
+/// given `until_ended`: what it does after closing `out` to end the
+/// binary, its next event, it does through it, again until the binary
+/// ends, and the test judges it ended, however long a holder holds on.
 async fn streamed(
   args : Array[String],
-  body : async (@process.WriteToProcess, @process.ReadFromProcess) -> Unit,
+  body : async (
+    @process.WriteToProcess,
+    @process.ReadFromProcess,
+    async (async () -> Unit) -> Unit,
+  ) -> Unit,
 ) -> (Int32, String) {
   @scratch.with_dir("stream", async fn(root) {
     let exe = binary()
     let (input, feed) = @process.write_to_process()
     let (out, written) = @process.read_from_process()
-    let code = Ref(0)
+    let code : Ref[Int32?] = Ref(None)
     @async.with_task_group(group => {
       let process = @process.spawn(
         group,
@@ -219,10 +237,24 @@ async fn streamed(
       )
       input.close()
       written.close()
-      body(feed, out)
-      code.val = exit_of(process, args.join(" "))
+      let until_ended = async fn(again : async () -> Unit) {
+        @async.with_timeout_opt(END, () => {
+          while code.val is None {
+            // Its stdin, once it ended, refuses a write: it ends regardless.
+            again() catch {
+              _ => ()
+            }
+            code.val = @async.with_timeout_opt(AGAIN, () => process.wait())
+          }
+        })
+        |> ignore
+      }
+      body(feed, out, until_ended)
+      if code.val is None {
+        code.val = Some(exit_of(process, args.join(" ")))
+      }
     })
-    (code.val, @fs.read_text("\{root}/err.log"))
+    (code.val.unwrap_or(-1), @fs.read_text("\{root}/err.log"))
   })
 }
 
@@ -239,7 +271,7 @@ async fn next_line(out : @process.ReadFromProcess) -> String {
 /// `bad_input` as its last line, exit 14; a reader that closes it early
 /// ends it quietly, exit 13.
 async fn briefs(via : Array[String]) -> Unit {
-  let (code, err) = streamed([..via, "briefs"], (feed, out) => {
+  let (code, err) = streamed([..via, "briefs"], (feed, out, _) => {
     feed.write(b"a\n")
     assert_true(
       @json.parse(next_line(out))
@@ -255,7 +287,7 @@ async fn briefs(via : Array[String]) -> Unit {
     assert_eq(out.read(), None)
   })
   assert_eq((code, err), (0, ""))
-  let (code, err) = streamed([..via, "briefs"], (feed, out) => {
+  let (code, err) = streamed([..via, "briefs"], (feed, out, _) => {
     feed.write(b"a\n")
     assert_true(
       @json.parse(next_line(out))
@@ -268,14 +300,14 @@ async fn briefs(via : Array[String]) -> Unit {
     feed.close()
   })
   assert_eq((code, err), (14, ""))
-  let (code, err) = streamed([..via, "briefs"], (feed, out) => {
+  let (code, err) = streamed([..via, "briefs"], (feed, out, until_ended) => {
     feed.write(b"a\n")
     assert_true(
       @json.parse(next_line(out))
       is { "event": { "lines": 1, "mandate": { "id": "a", .. }, .. }, .. },
     )
     out.close()
-    feed.write(b"bc\n")
+    until_ended(() => feed.write(b"bc\n"))
     feed.close()
   })
   assert_eq((code, err), (13, ""))
@@ -292,13 +324,20 @@ async test "briefs prints each event as its line is read, then its answer; a ref
 }
 
 ///|
-/// `changes --follow` on the store at `db`, given `via` before it: each
-/// change arrives as its write commits; once its reader closes it, the
-/// next change's event ends it quietly, exit 13.
+/// `changes --follow` on the store at `db`, given `via` before it: the
+/// changes kept arrive first, then each change as its write commits; once
+/// its reader closes it, a change's event after ends it quietly, exit 13.
+/// The store, and its change `a`, are written before it starts: no write of
+/// the test's waits on its opening the store, and each later one is made
+/// once it has printed the change before.
 async fn follows(db : String, via : Array[String]) -> Unit {
-  let (code, err) = streamed([..via, "changes", "--follow"], (feed, out) => {
+  changed(db, "a")
+  let (code, err) = streamed([..via, "changes", "--follow"], (
+    feed,
+    out,
+    until_ended,
+  ) => {
     feed.close()
-    changed(db, "a")
     let mut first = next_line(out)
     // A session or a credential a test started is a change too, before it.
     while !first.contains("\"kind\":\"thing\"") {
@@ -309,7 +348,7 @@ async fn follows(db : String, via : Array[String]) -> Unit {
     changed(db, "b")
     assert_true(next_line(out).contains("\"id\":\"b\""))
     out.close()
-    changed(db, "c")
+    until_ended(() => changed(db, "c"))
   })
   assert_eq((code, err), (13, ""))
 }
@@ -412,7 +451,7 @@ async test "job follow prints each step's event as its runner keeps it, then the
     let id = queued_id(
       answered(["monitor", "--interval-ms", "100", "--steps", "3", "--db", db]),
     )
-    let (code, err) = streamed(["--db", db, "job", "follow", id], (feed, out) => {
+    let (code, err) = streamed(["--db", db, "job", "follow", id], (feed, out, _) => {
       feed.close()
       for i in 1..<=3 {
         assert_eq(
