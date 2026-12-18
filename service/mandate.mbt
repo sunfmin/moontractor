@@ -1,0 +1,168 @@
+///|
+fn now(tx : @db.Tx) -> Int64 raise {
+  tx.query("SELECT unixepoch()", [])[0].int64(0)
+}
+
+///|
+fn brief(text : String, at : Int64) -> @core.Brief raise {
+  let b : @core.Brief = @json.from_json(@json.parse(text))
+  b.at(at)
+}
+
+///|
+fn latest(tx : @db.Tx, id : String, at : Int64) -> @core.Brief? raise {
+  tx
+  .query(
+    "SELECT brief FROM history WHERE id=? AND brief IS NOT NULL ORDER BY seq DESC LIMIT 1",
+    [Text(id)],
+  )
+  .get(0)
+  .map(row => brief(row.text(0), at))
+}
+
+///|
+fn handoff(body : Json) -> @core.Answer {
+  Handoff(body=body.stringify())
+}
+
+///|
+fn mandate(store : @db.Store, verb : @core.MandateVerb) -> @core.Answer raise {
+  match verb {
+    List =>
+      store.read(tx => {
+        handoff({
+          "mandates": Json::array(mandates(tx).map(b => b.show())),
+          "cursor": Json::string(tx.cursor()),
+        })
+      })
+    Show(id~) =>
+      store.read(tx => {
+        guard latest(tx, id, now(tx)) is Some(b) else {
+          return @core.Answer::refuse(
+            Conflict,
+            "no such mandate",
+            "run moontractor mandate list",
+          )
+        }
+        handoff({ "mandate": b.show(), "cursor": Json::string(tx.cursor()) })
+      })
+    History(id~, since~) =>
+      store.read(tx => {
+        if since < 0 {
+          return @core.Answer::usage("use the previous after as --since")
+        }
+        let rows = tx.query(
+          "SELECT seq,at,request,brief IS NULL FROM history WHERE id=? AND seq>? ORDER BY seq LIMIT 50",
+          [Text(id), Int(since)],
+        )
+        let records : Array[Json] = rows.map(row => {
+          "seq": ToJson::to_json(row.int(0)),
+          "at": Json::number(row.int64(1).to_double()),
+          "request": @json.parse(row.text(2)),
+          "stale": Json::boolean(row.int(3) == 1),
+        })
+        let after = rows.last().map(row => row.int(0)).unwrap_or(since)
+        handoff({
+          "history": Json::array(records),
+          "after": ToJson::to_json(after),
+          "cursor": Json::string(tx.cursor()),
+        })
+      })
+    Create(id~, key~, dry_run~, ..)
+    | Steer(id~, key~, dry_run~, ..)
+    | Report(id~, key~, dry_run~, ..)
+    | Pause(id~, key~, dry_run~, ..)
+    | Resume(id~, key~, dry_run~, ..)
+    | Finish(id~, key~, dry_run~, ..)
+    | Stop(id~, key~, dry_run~, ..) => record(store, verb, id, key, dry_run)
+  }
+}
+
+///|
+fn record(
+  store : @db.Store,
+  verb : @core.MandateVerb,
+  id : String,
+  key : String,
+  dry_run : Bool,
+) -> @core.Answer raise {
+  if key.trim().is_empty() {
+    return @core.Answer::usage("give a nonblank --key")
+  }
+  let request = ToJson::to_json(@core.Request::Mandate(verb))
+  if request is Object(fields) {
+    fields.remove("dry_run")
+  }
+  store.write(dry_run~, tx => {
+    let at = now(tx)
+    let before = latest(tx, id, at)
+    let previous = tx.query(
+      "SELECT request,brief IS NULL FROM history WHERE id=? AND key=?",
+      [Text(id), Text(key)],
+    )
+    if previous.get(0) is Some(row) && before is Some(b) {
+      if request != @json.parse(row.text(0)) {
+        return @core.Answer::refuse(
+          Conflict,
+          "key already used",
+          "retry the same request or choose a fresh key",
+        )
+      }
+      return handoff({
+        "mandate": b.show(),
+        "changed": false,
+        "stale": Json::boolean(row.int(1) == 1),
+      })
+    }
+    let next = match @core.decide(verb, before, at) {
+      Err(refusal) => return refusal
+      Ok(next) => next
+    }
+    tx.execute(
+      "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)",
+      [
+        Text(id),
+        Text(key),
+        Int64(at),
+        Text(request.stringify()),
+        match next {
+          None => Null
+          Some(b) => Text(ToJson::to_json(b).stringify())
+        },
+      ],
+    )
+    let current = match next {
+      Some(b) => {
+        tx.change(
+          kind="mandate",
+          id~,
+          from=before.map(old => old.show()),
+          to=Some(b.show()),
+        )
+        b
+      }
+      None => {
+        tx.change(kind="stale_report", id~, from=None, to=Some(request))
+        before.unwrap()
+      }
+    }
+    handoff({
+      "mandate": current.show(),
+      "changed": true,
+      "stale": Json::boolean(next is None),
+      "undo": null,
+      "irreversible": "History is append-only. Steer or stop to supersede this entry.",
+    })
+  }).0
+}
+
+///|
+fn mandates(tx : @db.Tx) -> Array[@core.Brief] raise {
+  let at = now(tx)
+  tx
+  .query(
+    "SELECT brief FROM history WHERE seq IN (SELECT max(seq) FROM history WHERE brief IS NOT NULL GROUP BY id) ORDER BY id",
+    [],
+  )
+  .map(row => brief(row.text(0), at))
+}

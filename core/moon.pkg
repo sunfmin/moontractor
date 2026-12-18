@@ -1,9 +1,8 @@
-// tide-cli skeleton 36, f932394bdc76be73: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-// What the tool decides, pure: no I/O. `moon prove` proves the contract of
-// every public function it can read.
+// Pure decisions, checked by moon prove.
 import {
   "moontractor/help",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 proof_enabled = true

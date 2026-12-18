@@ -19,3 +19,21 @@ tests = "scripts/test-names.sh"
 #
 # [contract]
 # standins = ["<directory>"]
+
+[[promise]]
+name = "retry"
+says = "Retrying the same request never appends a second row."
+source = "docs/adr/0001-local-history.md:5"
+check = ["test a retry never appends twice and a dry run consumes no key or change"]
+
+[[promise]]
+name = "stale-report"
+says = "A stale report adds history only."
+source = "docs/adr/0001-local-history.md:5"
+check = ["test steering invalidates evidence and stale reports only enter history"]
+
+[[promise]]
+name = "finish"
+says = "Finishing requires evidence for every criterion in the current direction."
+source = "docs/adr/0002-verified-rounds.md:5"
+check = ["test every criterion needs evidence and ongoing success starts another round"]

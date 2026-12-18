@@ -1,5 +1,3 @@
-// tide-cli skeleton 36, e6da5804968fcc19: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 /// The binary built for native: the path of its executable.
 async fn binary() -> String {
@@ -236,24 +234,33 @@ async fn next_line(out : @process.ReadFromProcess) -> String {
 }
 
 ///|
-/// `count`, given `via` before it: each event arrives as its line is read,
+/// `briefs`, given `via` before it: each event arrives as its line is read,
 /// while stdin is still open, then its answer; a NUL byte is refused
 /// `bad_input` as its last line, exit 14; a reader that closes it early
 /// ends it quietly, exit 13.
-async fn counts(via : Array[String]) -> Unit {
-  let (code, err) = streamed([..via, "count"], (feed, out) => {
+async fn briefs(via : Array[String]) -> Unit {
+  let (code, err) = streamed([..via, "briefs"], (feed, out) => {
     feed.write(b"a\n")
-    assert_eq(next_line(out), "{\"event\":{\"lines\":1}}")
+    assert_true(
+      @json.parse(next_line(out))
+      is { "event": { "lines": 1, "mandate": { "id": "a", .. }, .. }, .. },
+    )
     feed.write(b"bc\n")
-    assert_eq(next_line(out), "{\"event\":{\"lines\":2}}")
+    assert_true(
+      @json.parse(next_line(out))
+      is { "event": { "lines": 2, "mandate": { "id": "bc", .. }, .. }, .. },
+    )
     feed.close()
     assert_eq(next_line(out), "{\"lines\":2,\"bytes\":5}")
     assert_eq(out.read(), None)
   })
   assert_eq((code, err), (0, ""))
-  let (code, err) = streamed([..via, "count"], (feed, out) => {
+  let (code, err) = streamed([..via, "briefs"], (feed, out) => {
     feed.write(b"a\n")
-    assert_eq(next_line(out), "{\"event\":{\"lines\":1}}")
+    assert_true(
+      @json.parse(next_line(out))
+      is { "event": { "lines": 1, "mandate": { "id": "a", .. }, .. }, .. },
+    )
     feed.write(b"b\x00\n")
     let last = next_line(out)
     assert_true(last.contains("\"code\":\"bad_input\""), msg=last)
@@ -261,19 +268,27 @@ async fn counts(via : Array[String]) -> Unit {
     feed.close()
   })
   assert_eq((code, err), (14, ""))
-  let (code, err) = streamed([..via, "count"], (feed, out) => {
+  let (code, err) = streamed([..via, "briefs"], (feed, out) => {
     feed.write(b"a\n")
-    assert_eq(next_line(out), "{\"event\":{\"lines\":1}}")
+    assert_true(
+      @json.parse(next_line(out))
+      is { "event": { "lines": 1, "mandate": { "id": "a", .. }, .. }, .. },
+    )
     out.close()
-    feed.write(b"b\n")
+    feed.write(b"bc\n")
     feed.close()
   })
   assert_eq((code, err), (13, ""))
 }
 
 ///|
-async test "count prints each event as its line is read, then its answer; a refusal mid-stream is its last line" {
-  with_store(db => counts(["--db", db]))
+async test "briefs prints each event as its line is read, then its answer; a refusal mid-stream is its last line" {
+  with_store(db => {
+    for name in ["a", "bc"] {
+      answered([..research(name), "--db", db]) |> ignore
+    }
+    briefs(["--db", db])
+  })
 }
 
 ///|
@@ -355,8 +370,10 @@ async fn steps_of(db : String, id : String) -> Array[Int32] {
 ///|
 async test "a job is answered at once, its runner finishes it, and job wait answers its answer" {
   with_store(db => {
-    let id = queued_id(answered(["tick", "--steps", "3", "--db", db]))
-    assert_eq(answered(["job", "wait", id, "--db", db]), { "ticked": 3 })
+    let id = queued_id(
+      answered(["monitor", "--interval-ms", "100", "--steps", "3", "--db", db]),
+    )
+    assert_eq(answered(["job", "wait", id, "--db", db]), { "samples": 3 })
     assert_eq(status(db, id), "done")
     assert_eq(steps_of(db, id), [1, 2, 3])
     guard answered(["job", "list", "--db", db]) is Object(listed) &&
@@ -365,10 +382,15 @@ async test "a job is answered at once, its runner finishes it, and job wait answ
       fail("not one job listed")
     }
     // With --wait, the job's answer; a wait that times out, its state, exit 19.
-    assert_eq(answered(["tick", "--steps", "1", "--wait", "--db", db]), {
-      "ticked": 1,
-    })
-    let slow = queued_id(answered(["tick", "--steps", "50", "--db", db]))
+    assert_eq(
+      answered([
+        "monitor", "--interval-ms", "100", "--steps", "1", "--wait", "--db", db,
+      ]),
+      { "samples": 1 },
+    )
+    let slow = queued_id(
+      answered(["monitor", "--interval-ms", "100", "--steps", "50", "--db", db]),
+    )
     let (code, out, _) = run(["job", "wait", slow, "--timeout", "0", "--db", db])
     assert_eq(code, 19, msg=out)
     assert_true(out.contains("\"timed_out\":true"), msg=out)
@@ -386,13 +408,19 @@ async test "a job is answered at once, its runner finishes it, and job wait answ
 ///|
 async test "job follow prints each step's event as its runner keeps it, then the job's answer" {
   with_store(db => {
-    let id = queued_id(answered(["tick", "--steps", "3", "--db", db]))
+    answered([..research("sample"), "--db", db]) |> ignore
+    let id = queued_id(
+      answered(["monitor", "--interval-ms", "100", "--steps", "3", "--db", db]),
+    )
     let (code, err) = streamed(["--db", db, "job", "follow", id], (feed, out) => {
       feed.close()
       for i in 1..<=3 {
-        assert_eq(next_line(out), "{\"event\":{\"step\":\{i}}}")
+        assert_eq(
+          next_line(out),
+          "{\"event\":{\"step\":\{i},\"ready\":1,\"expired\":0}}",
+        )
       }
-      assert_eq(next_line(out), "{\"ticked\":3}")
+      assert_eq(next_line(out), "{\"samples\":3}")
       assert_eq(out.read(), None)
     })
     assert_eq((code, err), (0, ""))
@@ -411,7 +439,9 @@ async test "a runner killed mid-job leaves it lost, and the next run finishes it
     })
     |> ignore
     store.close()
-    let id = queued_id(answered(["tick", "--steps", "20", "--db", db]))
+    let id = queued_id(
+      answered(["monitor", "--interval-ms", "100", "--steps", "20", "--db", db]),
+    )
     for i = 0; i < 500 && steps_of(db, id).length() < 3; i = i + 1 {
       @async.sleep(10)
     }
@@ -432,7 +462,7 @@ async test "a runner killed mid-job leaves it lost, and the next run finishes it
       msg=ToJson::to_json(before).stringify(),
     )
     answered(["job", "resume", id, "--db", db]) |> ignore
-    assert_eq(answered(["job", "wait", id, "--db", db]), { "ticked": 20 })
+    assert_eq(answered(["job", "wait", id, "--db", db]), { "samples": 20 })
     // Each step done once, but the one it was killed in, which runs again.
     let after = steps_of(db, id)
     for i in 1..<=20 {

@@ -1,13 +1,13 @@
 # Moon Tractor
 
-Moon Tractor helps agents carry a goal across sessions, check the outcome, and measure the time and resources it takes. This first build provides the local store, change stream, and job controls.
+Moon Tractor keeps an owner's request, the agent's interpretation and the evidence for each acceptance criterion in local SQLite. A new session can pick up the current brief or read earlier reports. The agent does the work and checks the evidence. No tracker, repository or network is needed at runtime.
 
 ## Use
 
-`moontractor --help` is the manual, and its only copy: it lists every command, and `moontractor <command> --help` says what one reads, writes and answers. Every command answers one JSON object on stdout; `moontractor doctor` says whether this machine can run it.
+Build from this checkout with `moon build --target native cmd/main` and run the executable it prints. Start with `moontractor --help` for the manual and `moontractor mandate --help` for a research example.
 
-An agent that works with the tool is sent to its help by [the skill](skills/moontractor/SKILL.md).
+[The agent skill](skills/moontractor/SKILL.md) points agents to the same manual.
 
 ## Develop
 
-`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `tide-cli help all`.
+Run `./gate.sh` to check a change. See `tide-cli help all` for the build conventions.

@@ -10,6 +10,8 @@ import {
 // Values
 pub let binary : String
 
+pub fn decide(MandateVerb, Brief?, Int64) -> Result[Brief?, Answer]
+
 pub let migrations : Array[String]
 
 pub fn[T : @json.FromJson] optional_from(@json.Json?, @json.DecodeContext) -> T? raise @json.JsonDecodeError
@@ -22,12 +24,13 @@ pub(all) enum Answer {
   Doctor(findings~ : FixedArray[Finding])
   Changes(changes~ : FixedArray[String], cursor~ : String)
   Exported(store~ : String)
-  Counted(lines~ : Int64, bytes~ : Int64)
+  Handoff(body~ : String)
+  Streamed(lines~ : Int64, bytes~ : Int64)
   Queued(job~ : String)
   JobState(state~ : String)
   TimedOut(state~ : String)
   Jobs(jobs~ : FixedArray[String])
-  Ticked(steps~ : Int32)
+  Monitored(steps~ : Int32)
   Refused(error~ : String, faults~ : FixedArray[Fault])
 }
 pub fn Answer::exit_code(Self) -> ExitCode
@@ -36,10 +39,36 @@ pub fn Answer::usage(String) -> Self
 pub impl @json.FromJson for Answer
 pub impl @json.ToJson for Answer
 
+#derive(@json.FromJson, @json.ToJson)
+pub struct Brief {
+  id : String
+  revision : Int32
+  words : String
+  direction : String
+  outcome : String
+  scope : String
+  criteria : Array[String]
+  priority : String
+  mode : String
+  deadline : String?
+  order : String
+  status : String
+  next : String
+  paused_from : String?
+  findings : Findings?
+  evidence : Array[Evidence]
+  rounds : Int32
+}
+pub fn Brief::at(Self, Int64) -> Self
+pub fn Brief::show(Self) -> @json.Json
+
 #derive(Eq, @debug.Debug)
 pub(all) enum DbVerb {
   Export
 }
+
+#derive(@json.FromJson, @json.ToJson)
+type Evidence
 
 #derive(Eq, @debug.Debug)
 pub struct ExitCode {
@@ -65,6 +94,9 @@ pub(all) struct Finding {
 pub impl @json.FromJson for Finding
 pub impl @json.ToJson for Finding
 
+#derive(@json.FromJson, @json.ToJson)
+type Findings
+
 #derive(Eq, @debug.Debug)
 pub(all) enum JobVerb {
   List
@@ -76,8 +108,24 @@ pub(all) enum JobVerb {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum MandateVerb {
+  List
+  Show(id~ : String)
+  History(id~ : String, since~ : Int32)
+  Create(id~ : String, key~ : String, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String, mode~ : String, deadline~ : String?, notify_only~ : Bool, next~ : String)
+  Steer(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String, mode~ : String, deadline~ : String?, notify_only~ : Bool, next~ : String)
+  Report(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, next~ : String, status~ : String, fact~ : String, reference~ : String?, check~ : Int32?, validation~ : String?, failed~ : String?, hypothesis~ : String?, before~ : String?, after~ : String?, resources~ : String?, quality~ : String?, unknowns~ : String?)
+  Finish(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+  Pause(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+  Resume(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+  Stop(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
   Usage
+  Conflict
+  Unverified
   BadStore
   StoreNewer
   CursorExpired
@@ -97,10 +145,11 @@ pub impl @help.Table for Refusal
 #derive(Eq, @debug.Debug)
 pub(all) enum Request {
   Doctor
+  Mandate(MandateVerb)
   Changes(since~ : String?, follow~ : Bool)
   Db(DbVerb)
-  Count
-  Tick(steps~ : Int32)
+  Briefs
+  Monitor(interval_ms~ : Int32, steps~ : Int32)
   Job(JobVerb)
 }
 pub fn Request::job(Self) -> Bool

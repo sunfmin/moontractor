@@ -1,5 +1,3 @@
-// tide-cli skeleton 36, 983986e138efe5c9: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 /// The binary's name, as its messages write it.
 pub let binary : String = "moontractor"
@@ -8,7 +6,7 @@ pub let binary : String = "moontractor"
 /// Whether `request` runs as a job: answered at once, run by a process of
 /// its own. Declared here, once; the command's help says so.
 pub fn Request::job(self : Request) -> Bool {
-  self is Tick(..)
+  self is Monitor(..)
 }
 
 ///|
@@ -25,6 +23,8 @@ pub(all) struct Finding {
 pub(all) enum Refusal {
   /// The arguments do not parse.
   Usage
+  Conflict
+  Unverified
   /// The store cannot be opened, read or written.
   BadStore
   /// The store is at a version newer than this binary knows.
@@ -50,6 +50,8 @@ pub(all) enum Refusal {
 pub fn Refusal::all() -> Array[Refusal] {
   [
     Usage,
+    Conflict,
+    Unverified,
     BadStore,
     StoreNewer,
     CursorExpired,
@@ -65,6 +67,8 @@ pub fn Refusal::all() -> Array[Refusal] {
 ///|
 pub impl @help.Table for Refusal with fn code(self) {
   match self {
+    Conflict => "conflict"
+    Unverified => "unverified"
     Usage => "usage"
     BadStore => "bad_store"
     StoreNewer => "store_newer"
@@ -81,6 +85,9 @@ pub impl @help.Table for Refusal with fn code(self) {
 ///|
 pub impl @help.Table for Refusal with fn help(self) {
   match self {
+    Conflict =>
+      "The key, revision or mandate state conflicts with this write. Read the brief again."
+    Unverified => "Validation is missing. Report evidence for each criterion."
     Usage =>
       "The arguments do not parse: the message names what is wrong, and the command's `--help` says what it takes."
     BadStore =>
@@ -92,7 +99,7 @@ pub impl @help.Table for Refusal with fn help(self) {
     Closed =>
       "The reader of a stream's output closed it before its answer, such as `| head -1`: the command stopped there, and printed nothing more."
     BadInput =>
-      "A stream's input is not what it reads: the message says where. `count` reads text, which holds no NUL byte."
+      "A stream's input is not what it reads: the message says where. `briefs` reads text, which holds no NUL byte."
     NoJob => "No job has the id: `moontractor job list` lists them."
     NotLost =>
       "`job resume` names a job that is not lost: only a job whose runner stopped beating its lease is resumed."
@@ -126,8 +133,10 @@ pub(all) enum Answer {
   Changes(changes~ : FixedArray[String], cursor~ : String)
   /// `db export`'s answer: the whole store, its JSON as text.
   Exported(store~ : String)
-  /// `count`'s answer: the lines and bytes it read.
-  Counted(lines~ : Int64, bytes~ : Int64)
+  /// Read or receipt from the mandate log, as JSON text.
+  Handoff(body~ : String)
+  /// The stream totals.
+  Streamed(lines~ : Int64, bytes~ : Int64)
   /// A job command's answer, at once: the job, queued.
   Queued(job~ : String)
   /// A job's state, its JSON as text: `job show`, `cancel` and `resume`.
@@ -137,8 +146,8 @@ pub(all) enum Answer {
   TimedOut(state~ : String)
   /// `job list`'s answer: every job's state, each its JSON as text.
   Jobs(jobs~ : FixedArray[String])
-  /// `tick`'s answer: the steps it ran.
-  Ticked(steps~ : Int32)
+  /// `monitor`'s answer: the steps it ran.
+  Monitored(steps~ : Int32)
   /// A refusal, naming every fault at once.
   Refused(error~ : String, faults~ : FixedArray[Fault])
 }
@@ -175,6 +184,8 @@ pub fn Refusal::exit_code(
   proof_ensure: result => 0 <= result.code && result.code <= 125,
 } {
   match self {
+    Conflict => ExitCode::new(20)
+    Unverified => ExitCode::new(21)
     Usage => ExitCode::new(2)
     BadStore => ExitCode::new(3)
     StoreNewer => ExitCode::new(4)

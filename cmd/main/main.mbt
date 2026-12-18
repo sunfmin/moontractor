@@ -6,10 +6,11 @@ let by_the_agent : String = "Run by the agent"
 /// The binary's commands, each answering its help.
 enum Command {
   Doctor
+  Mandate
   Changes
   Db
-  Count
-  Tick
+  Briefs
+  Monitor
   Job
   Help
 }
@@ -17,6 +18,7 @@ enum Command {
 ///|
 impl @help.Command for Command with fn help(self) {
   match self {
+    Mandate => mandates()
     Doctor =>
       @help.CommandHelp::new(
         "doctor",
@@ -70,27 +72,31 @@ impl @help.Command for Command with fn help(self) {
           ]),
         ],
       )
-    Count =>
+    Briefs =>
       @help.CommandHelp::new(
-        "count",
+        "briefs",
         group=by_the_agent,
         text=(
-          #|Counts the lines and bytes of stdin: the example of a stream, for the tool's own to replace.
-          #|
-          #|Prints `{"event": {"lines": <n>}}` as each line is read, then `{"lines": <n>, "bytes": <n>}`. Text holds no NUL byte: one is refused `bad_input` where it is read, after the lines before it.
+          #|Read one mandate ID per line from stdin. For each, emit an event with its line number, current local brief and cursor. End with the number of lines and bytes read. A malformed ID stops the stream with bad_input.
         ),
         stream=true,
       )
-    Tick =>
+    Monitor =>
       @help.CommandHelp::new(
-        "tick",
+        "monitor",
         group=by_the_agent,
         text=(
-          #|Ticks once per step, 100 ms each: the example of a job, for the tool's own to replace.
+          #|Sample the local store on a timer, including deadline changes while agents are away. Each event gives the step number and counts of ready and expired mandates. This job observes only.
           #|
-          #|A job: it answers at once `{"job": "<id>", "status": "queued"}`, and a process of its own runs it, each step checkpointed in the store, emitting `{"step": <n>}`; `moontractor job` follows it. Its answer, `{"ticked": <steps>}`, is kept with the job. With `--wait` it waits and answers that; `--timeout` bounds the wait, and a wait that times out answers the job's state, `"timed_out": true`, exit 19.
+          #|Each invocation queues a new job and answers with its job ID and queued status. Use `moontractor job follow <id>` to read its events. With `--wait`, answer with the number of samples taken, or the job state and timed_out on timeout (exit 19).
         ),
         args=[
+          @help.Arg::option(
+            "interval-ms",
+            help="Milliseconds between samples and before the first.",
+            default="60000",
+            field=Whole,
+          ),
           @help.Arg::option(
             "steps",
             help="How many steps.",
@@ -111,9 +117,9 @@ impl @help.Command for Command with fn help(self) {
         "job",
         group=by_the_agent,
         text=(
-          #|The jobs: each a row of the store, run by a process of its own (`tide-cli help jobs`).
+          #|The jobs: each a row of the store, run by a process of its own.
           #|
-          #|`list` answers `{"jobs": [<state>]}`, a state `{"job": "<id>", "status": "…", "command": {…}}` with `answer` once done and `why` once failed; its status `queued`, `running`, `lost` (its runner stopped beating its lease), `done`, `canceled` or `failed`. `show` answers one's state; `cancel` cancels it, `resume` queues a lost one again and spawns its runner; both answer its state. `wait` answers its command's answer once it has one, and a lost one's state; `--timeout` bounds it, as `tick --wait` does. `follow` prints each event as `{"event": …}`, then that answer. `run` is the runner, which `moontractor` spawns itself: it runs the job, then the next queued, and prints nothing.
+          #|`list` answers `{"jobs": [<state>]}`, a state `{"job": "<id>", "status": "…", "command": {…}}` with `answer` once done and `why` once failed; its status `queued`, `running`, `lost` (its runner stopped beating its lease), `done`, `canceled` or `failed`. `show` answers one's state; `cancel` cancels it, `resume` queues a lost one again and spawns its runner; both answer its state. `wait` answers its command's answer once it has one, and a lost one's state; `--timeout` bounds it, as `monitor --wait` does. `follow` prints each event as `{"event": …}`, then that answer. `run` is the runner, which `moontractor` spawns itself: it runs the job, then the next queued, and prints nothing.
         ),
         args=[
           @help.Arg::positional(
@@ -170,11 +176,11 @@ fn manual() -> @help.Help[Command] {
   @help.Help::new(
     @core.binary,
     text=(
-      #|Moon Tractor helps agents follow a goal across sessions and verify its outcome and performance. This build exposes the local store, change stream and job controls.
+      #|Moon Tractor helps agents follow a goal across sessions and verify its outcome and performance. Use `moontractor mandate --help` to create, pick up, steer and validate local work. No repository or tracker is needed.
       #|
-      #|It keeps its data in its own SQLite store, `$XDG_DATA_HOME/moontractor/moontractor.db` (`~/.local/share` when unset), or `--db`, or `MOONTRACTOR_DB`; opening it migrates it. Every write is one `BEGIN IMMEDIATE` transaction, and its `--dry-run` runs it and rolls it back. A read answers the store's cursor, which `moontractor changes --since` follows on from.
+      #|It keeps its data in its own SQLite store, `$XDG_DATA_HOME/moontractor/moontractor.db` (`~/.local/share` when unset), or `--db`, or `MOONTRACTOR_DB`; opening it migrates it. Each mandate write is one `BEGIN IMMEDIATE` transaction, and its `--dry-run` runs it and rolls it back. A read answers the store's cursor, which `moontractor changes --since` follows on from.
       #|
-      #|Every command answers one JSON object on stdout. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
+      #|Commands answer one JSON object on stdout. Streams emit event lines first. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
       #|{table:refusal}
       #|
@@ -194,7 +200,7 @@ fn manual() -> @help.Help[Command] {
         env="MOONTRACTOR_JOBS",
       ),
     ],
-    commands=[Doctor, Changes, Db, Count, Tick, Job, Help],
+    commands=[Doctor, Mandate, Changes, Db, Briefs, Monitor, Job, Help],
   ).table("refusal", @core.Refusal::all())
 }
 
@@ -245,7 +251,7 @@ async fn main {
     Answer(text) => @output.markdown(text)
     Refused(why) => finish(@core.Answer::usage(why))
     Run(Help, args) => help(manual, args)
-    Run(Tick, args) => tick(manual, args)
+    Run(Monitor, args) => monitor(manual, args)
     Run(Job, args) => job(manual, args)
     // Every other command: its `Request`, read as its help declares it.
     Run(command, args) => {
@@ -306,14 +312,19 @@ async fn stream(request : @core.Request, args : @argparse.Matches) -> Unit {
 }
 
 ///|
-/// `tick`: queued as a job, answered at once; with `--wait`, its answer,
+/// `monitor`: queued as a job, answered at once; with `--wait`, its answer,
 /// waited for as `job wait` waits.
-async fn tick(manual : @help.Help[Command], args : @argparse.Matches) -> Unit {
+async fn monitor(
+  manual : @help.Help[Command],
+  args : @argparse.Matches,
+) -> Unit {
   guard limited(args) else { return }
-  guard request(manual, Tick, args) is Some(request) else { return }
-  guard request is Tick(steps~) && steps > 0 else {
+  guard request(manual, Monitor, args) is Some(request) else { return }
+  guard request is Monitor(steps~, interval_ms~) && steps > 0 && interval_ms > 0 else {
     return finish(
-      @core.Answer::usage("`--steps` is a whole number, at least 1"),
+      @core.Answer::usage(
+        "give positive whole numbers for --steps and --interval-ms",
+      ),
     )
   }
   let timeout = match seconds(args) {

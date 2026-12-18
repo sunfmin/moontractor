@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Run `moon test --target native cmd/main/mandate_wbtest.mbt -f 'every criterion*'` to check validation and round counts.",
+  "source": "docs/adr/0002-verified-rounds.md:13",
+  "why": "The word every is in a test selector. This sentence gives a measurement command."
+}

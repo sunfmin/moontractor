@@ -1,5 +1,3 @@
-// tide-cli skeleton 36, 86ea75d1de21b01a: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 /// The tables the runtime keeps beside the tool's own, which opening the
 /// store makes.
@@ -35,8 +33,9 @@ pub async fn handle(
         )
       }
       Db(Export) => Exported(store=store.dump().stringify())
-      Count => count(input, events)
-      Tick(..) => queued(store, request, db)
+      Mandate(verb) => mandate(store, verb)
+      Briefs => briefs(store, input, events)
+      Monitor(..) => queued(store, request, db)
       Job(verb) => job(store, verb, events, db)
     }
   } catch {
@@ -118,10 +117,6 @@ fn refused(error : Error, db : String) -> @core.Answer {
       )
   }
 }
-
-///|
-/// How long `tick` takes over each step, in milliseconds.
-const TICK : Int32 = 100
 
 ///|
 /// Queues the job command `request` as a job of the store at `db`, spawns
@@ -262,14 +257,22 @@ pub async fn run(id : String?, db~ : String) -> @core.Answer? {
 /// in the store: its answer's JSON.
 async fn perform(job : @jobs.Job, request : @core.Request) -> Json {
   let answer : @core.Answer = match request {
-    Tick(steps~) => {
+    Monitor(steps~, interval_ms~) => {
       for i in 1..<=steps {
-        job.step("tick \{i}", () => {
-          @async.sleep(TICK)
-          job.emit({ "step": Json::number(i.to_double()) })
+        job.step("monitor \{i}", () => {
+          @async.sleep(interval_ms)
+          let items = job.store.read(mandates)
+          let count = (status : String) => {
+            ToJson::to_json(items.filter(b => b.status == status).length())
+          }
+          job.emit({
+            "step": ToJson::to_json(i),
+            "ready": count("ready"),
+            "expired": count("expired"),
+          })
         })
       }
-      Ticked(steps~)
+      Monitored(steps~)
     }
     _ => @core.Answer::usage("`\{@core.binary} job run` runs a job's command")
   }
@@ -291,34 +294,39 @@ pub async fn limit(n : Int32, db~ : String) -> @core.Answer? {
 }
 
 ///|
-/// `count`: the lines and bytes of `input`, read a chunk at a time, an
-/// event `{"lines": <n>}` as each line is read. A NUL byte is not text: it
-/// is refused `bad_input`, at the byte it is.
-async fn count(
+/// Read one ID at a time. A lookup shares the same snapshot rules as show.
+async fn briefs(
+  store : @db.Store,
   input : &@io.BinaryReader,
   events : @stream.Events,
-) -> @core.Answer noraise {
+) -> @core.Answer {
   let mut lines = 0L
   let mut bytes = 0L
-  while (input.read() catch { _ => None }) is Some(chunk) {
-    for byte in chunk {
-      if byte == b'\x00' {
-        return @core.Answer::refuse(
-          BadInput,
-          "the input holds a NUL byte at byte \{bytes}: it is not text",
-          "give `\{@core.binary} count` text",
-        )
-      }
-      bytes += 1
-      if byte == b'\n' {
-        lines += 1
-        events.emit({ "lines": Json::number(lines.to_double()) }) catch {
-          Closed => return closed()
-        }
-      }
+  while input.read_until(b"\n", include_delimiter=true) is Some(line) {
+    bytes += line.length().to_int64()
+    lines += 1
+    let id = @utf8.decode(line) catch { _ => "" }
+    let id = id.trim_end(chars="\r\n").to_owned()
+    if id == "" || id.contains("\u0000") {
+      return @core.Answer::refuse(
+        BadInput,
+        "invalid ID on line \{lines}",
+        "write one UTF-8 mandate ID per line",
+      )
+    }
+    let answer = mandate(store, Show(id~))
+    if answer is Refused(..) {
+      return answer
+    }
+    let event = ToJson::to_json(answer)
+    if event is Object(fields) {
+      fields["lines"] = Json::number(lines.to_double())
+    }
+    events.emit(event) catch {
+      Closed => return closed()
     }
   }
-  Counted(lines~, bytes~)
+  Streamed(lines~, bytes~)
 }
 
 ///|
