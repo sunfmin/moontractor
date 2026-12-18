@@ -10,10 +10,12 @@ let tables : String = @jobs.tables
 /// transaction (`store.read`), a write in one `BEGIN IMMEDIATE` transaction
 /// that records each change (`store.write`).
 /// A stream command reads `input` a chunk at a time and emits on `events`;
-/// the others do neither.
+/// the others do neither. `build` is the version of the binary answering,
+/// which runner status sets beside each runner job's (docs/adr/0019).
 pub async fn handle(
   request : @core.Request,
   db~ : String,
+  build~ : String,
   input~ : &@io.BinaryReader = @stream.nothing(),
   events~ : @stream.Events = @stream.Events::discard(),
 ) -> @core.Answer {
@@ -50,7 +52,7 @@ pub async fn handle(
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
       Monitor(..) | Runner(Once | Start) => queued(store, request, db)
-      Runner(verb) => control(store, verb)
+      Runner(verb) => control(store, verb, build)
       Job(verb) => job(store, verb, events, db)
     }
   } catch {
@@ -252,13 +254,14 @@ async fn watch(
 /// queued or lost, then the next queued, until none is left or as many run
 /// as may (`tide-cli help jobs`). Prints nothing: each job's answer is kept
 /// in the store at `db`. Answers a refusal only when the store cannot be
-/// opened.
-pub async fn run(id : String?, db~ : String) -> @core.Answer? {
+/// opened. `build` is this binary's version, which each runner job records
+/// as it begins (docs/adr/0019).
+pub async fn run(id : String?, db~ : String, build~ : String) -> @core.Answer? {
   try {
     let store = @db.open(db, migrations=@core.migrations, tables~)
     defer store.close()
     @jobs.run(store, id, pid=@jobs.pid(), (job, command) => {
-      perform(job, @json.from_json(command), db)
+      perform(job, @json.from_json(command), db, build)
     })
     |> ignore
     None
@@ -270,10 +273,15 @@ pub async fn run(id : String?, db~ : String) -> @core.Answer? {
 ///|
 /// Runs the job command `request` as the job `job`, each step checkpointed
 /// in the store: its answer's JSON.
-async fn perform(job : @jobs.Job, request : @core.Request, db : String) -> Json {
+async fn perform(
+  job : @jobs.Job,
+  request : @core.Request,
+  db : String,
+  build : String,
+) -> Json {
   let answer : @core.Answer = match request {
-    Runner(Once) => drive(job, false, db)
-    Runner(Start) => drive(job, true, db)
+    Runner(Once) => drive(job, false, db, build)
+    Runner(Start) => drive(job, true, db, build)
     Monitor(steps~, interval_ms~) => {
       for i in 1..<=steps {
         job.step("monitor \{i}", () => {

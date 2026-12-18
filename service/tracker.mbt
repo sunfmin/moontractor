@@ -100,6 +100,7 @@ async fn grant(
   checkout : String,
   revision : Int32,
   writes : Limit,
+  build : String,
 ) -> @core.Answer {
   guard checkout_name(checkout) &&
     (writes is Unlimited || (writes is Finite(n) && n >= 1 && n <= 20)) else {
@@ -140,7 +141,7 @@ async fn grant(
         "writes": ToJson::to_json(writes),
       }),
     )
-    status(tx)
+    status(tx, build)
   }).0
 }
 

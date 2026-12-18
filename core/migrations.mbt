@@ -147,4 +147,8 @@ pub let migrations : Array[String] = [
     #|UPDATE sessions SET ended=CAST(strftime('%s','now') AS INTEGER)*1000, why='retired: Moon Tractor starts no engine session (docs/adr/0015)' WHERE ended IS NULL;
     #|DROP TABLE capacity;
   ),
+  // The build of the process driving each runner job, as that process
+  // recorded itself when it began (docs/adr/0019); a job driven by a build
+  // from before has none, and status says so.
+  "CREATE TABLE runner_builds(job INTEGER PRIMARY KEY, build TEXT NOT NULL);",
 ]

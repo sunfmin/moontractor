@@ -1162,3 +1162,128 @@ async test "a Claude Code or agy origin on a Rex server not on this machine is w
     })
   }
 }
+
+///|
+/// A store write the test makes, as an earlier build's runner would have
+/// left it.
+async fn Trial::sql(self : Trial, statement : String) -> Unit {
+  let store = jobs_store(self.db)
+  defer store.close()
+  store.write(dry_run=false, tx => tx.execute(statement, [])) |> ignore
+}
+
+///|
+async test "status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "index") |> ignore
+    t.once("delivered") |> ignore
+    let old = queued_id(t.runner(["start"]))
+    let build = match t.runner(["status"]) {
+      { "build": String(b), .. } => b
+      other => fail("no build: \{other.stringify()}")
+    }
+    until(
+      "the runner's build recorded",
+      () => t.runner(["status"]) is { "jobs": [{ "build": String(_), .. }], .. },
+      () => @async.sleep(20),
+    )
+    // The same build: nothing to take up.
+    let same = t.runner(["status"])
+    assert_true(
+      same
+      is {
+        "jobs": [
+          { "job": String(j), "status": "running", "build": String(b), .. },
+        ],
+        "upgrade": Null,
+        ..
+      } &&
+      j == old &&
+      b == build,
+      msg=same.stringify(),
+    )
+    // Driven by an older build: both are named, and the way to take up
+    // this one.
+    t.sql("UPDATE runner_builds SET build='0.0.1' WHERE job=\{old}")
+    let older = t.runner(["status"])
+    guard older
+      is {
+        "jobs": [{ "build": "0.0.1", .. }],
+        "upgrade": { "why": String(why), "fix": String(fix), .. },
+        ..
+      } else {
+      fail(older.stringify())
+    }
+    assert_true(
+      why.contains("runner job \{old} runs moontractor 0.0.1") &&
+      why.contains("not this binary's \{build}"),
+      msg=why,
+    )
+    assert_true(
+      fix.contains("runner stop, then moontractor runner start"),
+      msg=fix,
+    )
+    // Driven by a build from before builds were recorded: unknown, and
+    // the same way out.
+    t.sql("DELETE FROM runner_builds WHERE job=\{old}")
+    let legacy = t.runner(["status"])
+    assert_true(
+      legacy
+      is {
+        "jobs": [{ "build": Null, .. }],
+        "upgrade": { "why": String(why), .. },
+        ..
+      } &&
+      why.contains("a build from before runners recorded theirs"),
+      msg=legacy.stringify(),
+    )
+    // The supported way: stop, then start. The turn delivered before it
+    // stays delivered, is not typed again, and its answer is applied once.
+    t.runner(["stop"]) |> ignore
+    let new = queued_id(t.runner(["start"]))
+    until(
+      "the new runner's build recorded",
+      () => {
+        t.runner(["status"])
+        is {
+          "jobs": [{ "job": String(j), "build": String(b), .. }],
+          "upgrade": Null,
+          ..
+        } &&
+        j == new &&
+        b == build
+      },
+      () => @async.sleep(20),
+    )
+    assert_true(
+      t.reply_to(here, "index", t.queued("thread-a")[0], {
+        "fact": "answered after the restart",
+        "next": "await",
+        "status": "waiting",
+      })
+      is { "runner": "answered", .. },
+    )
+    until("the answer applied", () => t.shown("index") == "waiting", () => {
+      @async.sleep(50)
+    })
+    t.reply_to(
+      here,
+      "index",
+      t.queued("thread-a")[0],
+      { "fact": "again", "next": "n", "status": "ready" },
+      exit=20,
+    )
+    |> ignore
+    t.runner(["stop"]) |> ignore
+    assert_eq(t.queued("thread-a").length(), 1)
+    let history = invoke(t.exe, t.db, ["history", "index"]).stringify()
+    assert_eq(
+      history.split("answered after the restart").count(),
+      2,
+      msg=history,
+    )
+    assert_false(history.contains("again"), msg=history)
+  })
+}

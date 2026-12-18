@@ -443,7 +443,9 @@ async test "a store from before retires its engine sessions and capacity, keeps 
     let exe = binary()
     let old = @db.open(
       db,
-      migrations=@core.migrations[:@core.migrations.length() - 1].to_owned(),
+      migrations=@core.migrations[:@core.migrations
+      .search_by(m => m.contains("DROP TABLE capacity"))
+      .unwrap()].to_owned(),
     )
     old.write(dry_run=false, tx => {
       tx.execute(

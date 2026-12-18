@@ -8,11 +8,11 @@ import {
 }
 
 // Values
-pub async fn handle(@core.Request, db~ : String, input? : &@io.BinaryReader, events? : @stream.Events) -> @core.Answer
+pub async fn handle(@core.Request, db~ : String, build~ : String, input? : &@io.BinaryReader, events? : @stream.Events) -> @core.Answer
 
 pub async fn limit(Int32, db~ : String) -> @core.Answer?
 
-pub async fn run(String?, db~ : String) -> @core.Answer?
+pub async fn run(String?, db~ : String, build~ : String) -> @core.Answer?
 
 // Errors
 
