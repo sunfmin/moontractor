@@ -4,6 +4,7 @@ priv struct Plan {
   brief : @core.Brief
   phase : String
   due_ms : Int64?
+  due_reason : String?
   remaining : Int32
   seconds : Int32
   stalls : Int32
@@ -30,7 +31,11 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let b = brief(r.text(0), at / 1000L)
     let changed = b.revision != r.int(1)
     let held = r.int(10) != 0
-    let linked = !r.is_null(11) && b.status is ("waiting" | "blocked")
+    // A fresh signal can end an untimed wait. An explicit timer or
+    // review backoff still controls when the agent sees the new evidence.
+    let linked = !r.is_null(11) &&
+      b.status is ("waiting" | "blocked") &&
+      (changed || r.is_null(2) || r.text(3) == "explore")
     let phase = if r.text(3) == "review" {
       "review"
     } else if linked {
@@ -68,6 +73,13 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       brief: b,
       phase,
       due_ms: due,
+      due_reason: if due is Some(_) && !changed && phase == "review" {
+        Some(
+          "Repeated stalls require evidence review after backoff or any later requested wake.",
+        )
+      } else {
+        None
+      },
       remaining: r.int(4),
       seconds: r.int(5),
       stalls: r.int(6),

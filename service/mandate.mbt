@@ -99,6 +99,7 @@ fn append(
   id : String,
   key : String,
   manual~ : Bool = false,
+  agent_failed~ : Bool = false,
 ) -> @core.Answer raise {
   let request = ToJson::to_json(@core.Request::Mandate(verb))
   if request is Object(fields) {
@@ -125,7 +126,7 @@ fn append(
       "stale": Json::boolean(row.int(1) == 1),
     })
   }
-  let next = match @core.decide(verb, before, at) {
+  let next = match @core.decide(verb, before, at, agent_failed~) {
     Err(refusal) => return refusal
     Ok(next) => next
   }

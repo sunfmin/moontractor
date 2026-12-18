@@ -133,6 +133,7 @@ pub fn decide(
   verb : MandateVerb,
   current : Brief?,
   now : Int64,
+  agent_failed~ : Bool = false,
 ) -> Result[Brief?, Answer] {
   let expected = match verb {
     Steer(revision~, ..)
@@ -270,7 +271,7 @@ pub fn decide(
     }
     _ => {
       guard current is Some(b) else { return Err(conflict("no such mandate")) }
-      update(b, verb, revision)
+      update(b, verb, revision, agent_failed~)
     }
   }
 }
@@ -280,6 +281,7 @@ fn update(
   b : Brief,
   verb : MandateVerb,
   revision : Int32,
+  agent_failed~ : Bool,
 ) -> Result[Brief?, Answer] {
   match verb {
     Report(
@@ -323,6 +325,8 @@ fn update(
       }
       let evidence = match (check, validation, reference) {
         (None, None, _) => b.evidence
+        (Some(n), _, _) if agent_failed && n > 0 && n <= b.criteria.length() =>
+          b.evidence.filter(e => e.check != n)
         (Some(n), Some(kind), Some(location)) if n > 0 &&
           n <= b.criteria.length() &&
           !blank(location) &&

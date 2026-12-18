@@ -490,3 +490,33 @@ async test "a missed cut is found on refresh and a full change page takes a fres
     assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
   })
 }
+
+///|
+async test "a linked change supplies fresh evidence without shortening a requested timer" {
+  trial(t => {
+    t.link()
+    t.enroll("index")
+    t.briefing(["follow", "index", "--source", "app#1", "--revision", "1"])
+    |> ignore
+    t.reply(timed)
+    t.once("unchanged") |> ignore
+    @fs.write_text(
+      t.db + ".events",
+      (
+        #|{"changes":[{"kind":"issue","checkout":"app","number":1}],"cursor":"next"}
+      ),
+    )
+    @fs.write_text(
+      t.db + ".issue",
+      (
+        #|{"checkout":"app","number":1,"status":"closed","comments":[{"text":"new sample"}],"waits":[]}
+      ),
+    )
+    t.reply(checked)
+    t.clock(1004999L)
+    t.once("idle") |> ignore
+    t.clock(1005000L)
+    t.once("verified") |> ignore
+    assert_true(@fs.read_text(t.db + ".prompt").contains("new sample"))
+  })
+}
