@@ -404,7 +404,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       [..changed, ..current].join("\n").iter().take(3600),
     )
     let wake = !changed.is_empty() &&
-      b.status is ("waiting" | "blocked") &&
+      b.status is ("ready" | "waiting" | "blocked") &&
       b.order == "validate" &&
       !tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(b.id)]).is_empty()
     tx.execute(

@@ -156,7 +156,7 @@ async test "manual waiting report starts the ongoing backoff at the intervention
 }
 
 ///|
-async test "no-ticket exploration backs off across rounds and insists on a review before another fix" {
+async test "no-ticket exploration backs off across rounds, insists on a review before another fix and never loops on it" {
   trial(t => {
     t.enroll("index", options=["--mode", "ongoing"])
     t.reply(checked)
@@ -193,9 +193,20 @@ async test "no-ticket exploration backs off across rounds and insists on a revie
     })
     t.once("unchanged") |> ignore
     assert_true(@fs.read_text(t.db + ".prompt").contains("cold read"))
-    t.clock(1900000L)
-    t.once("rejected") |> ignore
+    // A review and its experiment that moved nothing are not run again
+    // until something new arrives.
+    t.clock(1900000L + 2L * 86400000L)
     t.once("idle") |> ignore
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is {
+        "plans": [{ "due_reason": String(why), "wakes_on": String(_), .. }],
+        ..
+      } &&
+      why.contains("changed nothing"),
+      msg=state.stringify(),
+    )
   })
 }
 

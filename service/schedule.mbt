@@ -60,7 +60,13 @@ priv struct Plan {
   brief : @core.Brief
   phase : String
   due_ms : Int64?
-  due_reason : String?
+  /// Whether `due_ms` is a not-before that new evidence waits for, rather
+  /// than a fallback check it pre-empts.
+  hold : Bool
+  /// Why the next call is due, or what it waits for.
+  due_reason : String
+  /// What wakes a mandate that waits, and how to wake it by hand.
+  wakes_on : String?
   remaining : Limit
   seconds : Limit
   stop_percent : Int32
@@ -71,6 +77,11 @@ priv struct Plan {
 }
 
 ///|
+/// Each enrolled mandate's next call: deterministic, so that no model runs
+/// to learn that nothing happened. A wait for outside evidence calls no one
+/// until new linked evidence, an owner update or the agent's own timer; a
+/// timer is a fallback that evidence pre-empts unless the agent named it a
+/// not-before (docs/adr/0010).
 fn schedule(tx : @db.Tx) -> Array[Plan] raise {
   let at = @jobs.clock(tx)
   tx
@@ -79,12 +90,17 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let b = brief(r.text(0), at / 1000L)
     let changed = b.revision != r.int(1)
     let held = r.int(10) != 0
-    // A fresh signal can end an untimed wait. An explicit timer or
-    // review backoff still controls when the agent sees the new evidence.
+    let stored = if r.is_null(2) { None } else { Some(r.int64(2)) }
+    let hold = r.int(12) != 0
+    let source = if r.is_null(14) { None } else { Some(r.text(14)) }
+    let active = b.status is ("ready" | "waiting" | "blocked")
+    // New linked evidence ends a wait, and comes before a fallback check;
+    // a not-before keeps it, remembered, until then.
     let linked = !r.is_null(11) &&
-      b.status is ("waiting" | "blocked") &&
-      (changed || r.is_null(2) || r.text(3) == "explore")
-    let phase = if r.text(3) == "review" {
+      active &&
+      (changed || stored is None || !hold)
+    let review = r.text(3) == "review"
+    let phase = if review {
       "review"
     } else if linked {
       "unblock"
@@ -98,19 +114,25 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       r.text(3)
     }
     let calls = limit_at(r, 4)
-    let due = if held ||
-      calls is Finite(0) ||
-      b.order != "validate" ||
-      !(b.status is ("ready" | "waiting" | "blocked")) {
+    let off = if held {
+      Some(
+        "an attempt is unfinished: runner status shows it, and runner resolve TURN releases an uncertain one",
+      )
+    } else if calls is Finite(0) {
+      Some("its count of calls is spent: enable it again to renew")
+    } else if b.order != "validate" {
+      Some("notify-only work stays manual")
+    } else if !active {
+      Some("the mandate is \{b.status}")
+    } else {
+      None
+    }
+    let due = if off is Some(_) {
       None
     } else if linked {
       Some(r.int64(11))
     } else if !changed {
-      if r.is_null(2) {
-        None
-      } else {
-        Some(r.int64(2))
-      }
+      stored
     } else if b.status == "ready" {
       Some(r.int64(9))
     } else if b.mode == "ongoing" {
@@ -118,13 +140,38 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     } else {
       None
     }
+    let waits_for = match source {
+      Some(s) => "new evidence from \{s} or an owner update"
+      None =>
+        "an owner update: no source is followed, so no evidence can wake it"
+    }
+    let due_reason = match (off, due) {
+      (Some(why), _) => why
+      (None, Some(_)) if review =>
+        "Repeated stalls require evidence review after backoff or any later requested wake."
+      (None, Some(_)) if linked => "new linked evidence from \{source.unwrap()}"
+      (None, Some(_)) if changed => "an owner update at revision \{b.revision}"
+      (None, Some(_)) if hold =>
+        "the agent's not-before; new evidence waits for it"
+      (None, Some(_)) if !r.is_null(13) => r.text(13)
+      (None, Some(_)) => "ready work"
+      (None, None) if !r.is_null(13) => r.text(13) + "; waits for " + waits_for
+      (None, None) => "waits for " + waits_for
+    }
     {
       brief: b,
       phase,
       due_ms: due,
-      due_reason: if due is Some(_) && !changed && phase == "review" {
+      hold: hold && due is Some(_) && !linked && !changed,
+      due_reason,
+      wakes_on: if off is None && due is None {
         Some(
-          "Repeated stalls require evidence review after backoff or any later requested wake.",
+          match source {
+            Some(_) =>
+              "new evidence on the followed source wakes it; or report or steer it"
+            None =>
+              "follow a source with briefing follow \{b.id} --revision \{b.revision} --source S, or report or steer it"
+          },
         )
       } else {
         None
@@ -142,10 +189,11 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
 
 ///|
 /// Each enrolled mandate with its latest brief, whether an attempt of it is
-/// unfinished (by the `unfinished` index), and its linked wake.
+/// unfinished (by the `unfinished` index), its linked wake and source.
 let enrolled : String =
   #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
-  #| EXISTS(SELECT 1 FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0)
+  #| EXISTS(SELECT 1 FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
+  #| e.hold,e.why,(SELECT source FROM following WHERE id=e.id)
   #|FROM enrollment e JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id

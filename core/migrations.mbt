@@ -76,4 +76,13 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE grants2 RENAME TO grants;
     #|UPDATE capacity SET slot=80 WHERE slot=1;
   ),
+  // Whether a mandate's due time is a not-before that new evidence waits
+  // for (hold 1) or a fallback check it pre-empts (hold 0), and why the
+  // next call is due or waiting. An upgraded store's timed waits keep their
+  // old hold (docs/adr/0010).
+  (
+    #|ALTER TABLE enrollment ADD COLUMN hold INTEGER NOT NULL DEFAULT 0;
+    #|ALTER TABLE enrollment ADD COLUMN why TEXT;
+    #|UPDATE enrollment SET hold=1 WHERE due IS NOT NULL AND phase='unblock';
+  ),
 ]

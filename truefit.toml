@@ -358,3 +358,27 @@ name = "shared-decision"
 says = "Diagnose and a turn share this decision."
 source = "docs/adr/0009-no-local-quotas-by-default.md:11"
 check = ["test a stale first pick falls back once to the other engine, in diagnosis and in the turn"]
+
+[[promise]]
+name = "untimed-wait"
+says = "A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing."
+source = "docs/adr/0010-evidence-driven-wakes.md:7"
+check = ["test an untimed ongoing wait spends no call for six minutes or two days"]
+
+[[promise]]
+name = "fallback-check"
+says = "`wake_seconds` is a fallback check: new evidence comes before it."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test new linked evidence comes before a fallback check, and a not-before keeps it"]
+
+[[promise]]
+name = "not-before"
+says = "With `not_before: true` it is a not-before: evidence waits for it, remembered."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test new linked evidence comes before a fallback check, and a not-before keeps it", "test a linked change supplies fresh evidence without shortening a not-before"]
+
+[[promise]]
+name = "no-review-loop"
+says = "A review whose experiment changed nothing is not run again until something new arrives."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test no-ticket exploration backs off across rounds, insists on a review before another fix and never loops on it", "test a repeated next step keeps its first timed wake and backs off into review"]

@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Treating every timer as a not-before keeps evidence from the agent for hours.",
+  "source": "docs/adr/0010-evidence-driven-wakes.md:15"
+}

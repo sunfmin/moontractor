@@ -236,9 +236,18 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     None
   }
+  // A timer is a fallback check that new evidence pre-empts, unless the
+  // agent names it a not-before (docs/adr/0010).
+  let not_before = timer is Some(_) && json is { "not_before": true, .. }
+  // A review and its experiment that moved nothing are not tried again
+  // until something new arrives.
+  let fruitless = plan.phase == "experiment" && stalled
+  // Waiting with no timer of its own, a mandate needs no call until a
+  // signal: time passing is none.
+  let untimed = waiting && timer is None
   let phase = if review {
     "experiment"
-  } else if stalls >= 2 {
+  } else if stalls >= 2 && !fruitless && !untimed {
     "review"
   } else if timer is Some(_) {
     "unblock"
@@ -249,20 +258,29 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     "act"
   }
-  let due = if review {
-    Some(at)
+  let (due, why) = if review {
+    (Some(at), "the experiment the review designed")
+  } else if fruitless && timer is None {
+    (None, "a review and its experiment changed nothing")
   } else if timer is Some(delay) {
     let floor = if phase == "review" { backoff(stalls) } else { 0L }
-    Some(at + delay.max(floor))
-  } else if waiting && b.mode != "ongoing" {
-    None
-  } else if waiting || finished || stalled {
-    Some(at + backoff(stalls))
+    (
+      Some(at + delay.max(floor)),
+      if not_before {
+        "the agent's not-before"
+      } else {
+        "the agent's fallback check; new evidence comes first"
+      },
+    )
+  } else if untimed {
+    (None, "the agent waits for outside evidence")
+  } else if finished || stalled {
+    (Some(at + backoff(stalls)), "backoff after an unchanged result")
   } else {
-    Some(at)
+    (Some(at), "ready work")
   }
   tx.execute(
-    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=? WHERE id=?",
+    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=? WHERE id=?",
     [
       Int(current.revision),
       Text(phase),
@@ -271,6 +289,8 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
         Some(t) => Int64(t)
         None => Null
       },
+      Int(if not_before { 1 } else { 0 }),
+      Text(why),
       Text(b.id),
     ],
   )

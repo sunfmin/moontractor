@@ -57,10 +57,15 @@ async test "a repeated next step keeps its first timed wake and backs off into r
       "wake_seconds": 900,
     })
     t.once("unchanged") |> ignore
+    // Its experiment moved nothing: its own timer still calls, as ordinary
+    // work, never straight into a second review.
     t.clock(2144999L)
     t.once("idle") |> ignore
     t.clock(2145000L)
-    t.once("rejected") |> ignore
+    t.once("unchanged") |> ignore
+    assert_true(
+      @fs.read_text(t.db + ".prompt").contains("\"phase\":\"unblock\""),
+    )
     t.once("idle") |> ignore
   })
 }
