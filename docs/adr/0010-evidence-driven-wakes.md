@@ -16,4 +16,4 @@ Keeping backoff for ongoing waits bounds calls but still spends them on nothing 
 
 ## Reproducer
 
-`moon test --target native cmd/main/wake_wbtest.mbt`: no call after the first untimed wait over six minutes and two days, one call at a timer, a linked comment before a fallback check, and one held by a not-before. Both reproductions fail at 1cb1f2c.
+`moon test --target native cmd/main/wake_wbtest.mbt`: no call after the first untimed wait over six minutes and two days, one call at a timer, a linked comment before a fallback check, and one held by a not-before. Both reproductions fail at 1cb1f2c. `scripts/wake-bench.sh BINARY STANDINS` runs one fixed workload on two binaries, counting calls, process starts, prompt bytes and wake latency.
