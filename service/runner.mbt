@@ -21,7 +21,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
           Json::null()
         },
       })
-    Bind(id~) => return rebind(store, id, true)
+    Bind(id~) => return bind_checked(store, id, rebind(store, id, true))
     Unbind(id~) => return rebind(store, id, false)
     Answer(id~, turn~, token~, report~) =>
       return answer(store, id, turn, token, report)

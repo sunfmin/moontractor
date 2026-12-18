@@ -305,39 +305,31 @@ async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
       "run bind from the agent conversation in Rex that should be the origin: \{why}",
     )
   }
-  let answer = store.write(dry_run=false, tx => {
-      guard latest(tx, id, now(tx)) is Some(b) else {
-        return @core.Answer::usage("no such mandate `\{id}`")
-      }
-      match captured {
-        Some(Ok((c, who))) => {
-          guard b.status is ("ready" | "waiting" | "blocked" | "paused") else {
-            return @core.Answer::usage(
-              "mandate `\{id}` is \{b.status}: only an active or paused mandate takes an origin",
-            )
-          }
-          handoff({
-            "runner": "bound",
-            "origin": bind_origin(tx, id, c, who, "bound by the owner"),
-          })
+  store.write(dry_run=false, tx => {
+    guard latest(tx, id, now(tx)) is Some(b) else {
+      return @core.Answer::usage("no such mandate `\{id}`")
+    }
+    match captured {
+      Some(Ok((c, who))) => {
+        guard b.status is ("ready" | "waiting" | "blocked" | "paused") else {
+          return @core.Answer::usage(
+            "mandate `\{id}` is \{b.status}: only an active or paused mandate takes an origin",
+          )
         }
-        _ => {
-          guard bound(tx, id) is Some(o) else {
-            return @core.Answer::usage("mandate `\{id}` has no bound origin")
-          }
-          end_origin(tx, o, "unbound by the owner: it runs headless", "unbound")
-          handoff({ "runner": "unbound", "origin": origin_json(o, "unbound") })
-        }
+        handoff({
+          "runner": "bound",
+          "origin": bind_origin(tx, id, c, who, "bound by the owner"),
+        })
       }
-    }).0
-  guard answer is Handoff(body~) &&
-    @json.parse(body) is Object(fields) &&
-    fields.get("runner") is Some("bound") &&
-    fields.get("origin") is Some(origin) else {
-    return answer
-  }
-  fields["origin"] = checked(store, id, origin)
-  handoff(Json::object(fields))
+      _ => {
+        guard bound(tx, id) is Some(o) else {
+          return @core.Answer::usage("mandate `\{id}` has no bound origin")
+        }
+        end_origin(tx, o, "unbound by the owner: it runs headless", "unbound")
+        handoff({ "runner": "unbound", "origin": origin_json(o, "unbound") })
+      }
+    }
+  }).0
 }
 
 ///|
@@ -490,20 +482,6 @@ async fn untitled(o : Origin, by? : Json) -> String? {
 }
 
 ///|
-/// Keep whether `o`'s block was seen to show its conversation (`why` None)
-/// or why not, for status: written only when it changed.
-fn note_shown(store : @db.Store, o : Origin, why : String?) -> Unit raise {
-  let shown = why.unwrap_or("shown")
-  store.write(dry_run=false, tx => {
-    tx.execute(
-      "UPDATE origins SET shown=? WHERE serial=? AND ended IS NULL AND COALESCE(shown,'')<>?",
-      [Text(shown), Int(o.serial), Text(shown)],
-    )
-  })
-  |> ignore
-}
-
-///|
 /// The binding `origin` of mandate `id` just made, with whether its block
 /// shows its conversation now (`shown`) and, if not, a `warning` saying how
 /// to go on: what each wake would find, kept for status.
@@ -515,7 +493,7 @@ async fn checked(store : @db.Store, id : String, origin : Json) -> Json {
   }
   // Its block is live: whoami named it just now.
   let why = if o.engine == "codex" { untitled(o) } else { Some(no_path) }
-  note_shown(store, o, why) catch {
+  seen(store, o, why.unwrap_or("shown"), column="shown") catch {
     _ => ()
   }
   let (shown, warning) = readiness(o, Some(why.unwrap_or("shown")))
@@ -615,7 +593,7 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
         seen(store, o, "live")
         // What a wake would find, kept for status before one comes.
         if o.engine == "codex" {
-          note_shown(store, o, untitled(o))
+          seen(store, o, untitled(o).unwrap_or("shown"), column="shown")
         }
       }
       Unknown(why) => seen(store, o, why)
@@ -625,11 +603,18 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
 }
 
 ///|
-/// Keep what the last check of `o` said, written only when it changed.
-fn seen(store : @db.Store, o : Origin, state : String) -> Unit raise {
+/// Keep what the last check of `o` said, written only when it changed: in
+/// `state`, of its block; in `shown`, whether it shows its conversation
+/// (`shown`), else why not.
+fn seen(
+  store : @db.Store,
+  o : Origin,
+  state : String,
+  column~ : String = "state",
+) -> Unit raise {
   store.write(dry_run=false, tx => {
     tx.execute(
-      "UPDATE origins SET state=? WHERE serial=? AND ended IS NULL AND COALESCE(state,'')<>?",
+      "UPDATE origins SET \{column}=? WHERE serial=? AND ended IS NULL AND COALESCE(\{column},'')<>?",
       [Text(state), Int(o.serial), Text(state)],
     )
   })
@@ -805,4 +790,20 @@ fn answer(
     }
     handoff(result)
   }).0
+}
+
+///|
+/// The answer of `runner bind ID`, its origin `checked`.
+async fn bind_checked(
+  store : @db.Store,
+  id : String,
+  answer : @core.Answer,
+) -> @core.Answer {
+  guard answer is Handoff(body~) &&
+    @json.parse(body) is Object(fields) &&
+    fields.get("origin") is Some(origin) else {
+    return answer
+  }
+  fields["origin"] = checked(store, id, origin)
+  handoff(Json::object(fields))
 }
