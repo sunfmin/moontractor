@@ -27,6 +27,16 @@
     }
   ],
   "kept": [],
+  "kept_spans": [
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 104,
+      "end": 836,
+      "hash": "543cbf16d3d03194",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt (\"a granted mandate opens one evidence-backed issue and follows it\" and its siblings), which assert the issues opened, the comments sent and the writes held"
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "moonbit",
