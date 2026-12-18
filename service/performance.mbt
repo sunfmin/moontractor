@@ -83,16 +83,7 @@ fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
 fn totals(tx : @db.Tx) -> Json raise {
   Json::array(
     tx
-    .query(
-      (
-        #|SELECT id,COUNT(pid),SUM(outcome='verified'),SUM(outcome='progress'),
-        #| SUM(outcome='unchanged'),SUM(outcome='deferred'),SUM(phase='experiment'),
-        #| SUM(CASE WHEN pid IS NOT NULL THEN started-due ELSE 0 END),
-        #| SUM(COALESCE(ended,?)-started), SUM(retry), MAX(COALESCE(ended,?))-MIN(due)
-        #|FROM attempts GROUP BY id ORDER BY id
-      ),
-      [Int64(@jobs.clock(tx)), Int64(@jobs.clock(tx))],
-    )
+    .query(tallies, [Int64(@jobs.clock(tx)), Int64(@jobs.clock(tx))])
     .map(r => {
       let metrics : Map[String, Json] = { "id": Json::string(r.text(0)) }
       for
@@ -106,3 +97,13 @@ fn totals(tx : @db.Tx) -> Json raise {
     }),
   )
 }
+
+///|
+/// Every attempt's exact totals per mandate, read from the `tallied` index
+/// alone, never the attempts' rows: the clock for unfinished ones, twice.
+let tallies : String =
+  #|SELECT id,COUNT(pid),SUM(outcome='verified'),SUM(outcome='progress'),
+  #| SUM(outcome='unchanged'),SUM(outcome='deferred'),SUM(phase='experiment'),
+  #| SUM(CASE WHEN pid IS NOT NULL THEN started-due ELSE 0 END),
+  #| SUM(COALESCE(ended,?)-started), SUM(retry), MAX(COALESCE(ended,?))-MIN(due)
+  #|FROM attempts GROUP BY id ORDER BY id

@@ -81,14 +81,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
 ///|
 fn status(tx : @db.Tx) -> @core.Answer raise {
   let plans = schedule(tx)
-  let rows = tx.query(
-    (
-      #|SELECT turn,id,job,phase,outcome,CAST(pid AS TEXT),started-due,CAST(ended-started AS TEXT),usage,detail,runner
-      #|FROM attempts WHERE ended IS NULL OR turn IN (SELECT turn FROM attempts ORDER BY turn DESC LIMIT 20)
-      #|ORDER BY turn DESC
-    ),
-    [],
-  )
+  let rows = tx.query(recent, [])
   handoff({
     "runner": "status",
     "totals": totals(tx),
@@ -135,6 +128,13 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
     ),
   })
 }
+
+///|
+/// The unfinished attempts, by the `unfinished` index, and the last 20.
+let recent : String =
+  #|SELECT turn,id,job,phase,outcome,CAST(pid AS TEXT),started-due,CAST(ended-started AS TEXT),usage,detail,runner
+  #|FROM attempts WHERE ended IS NULL OR turn IN (SELECT turn FROM attempts ORDER BY turn DESC LIMIT 20)
+  #|ORDER BY turn DESC
 
 ///|
 /// Only the probe is safe to repeat. An external call without a committed
