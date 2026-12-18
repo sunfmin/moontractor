@@ -361,3 +361,94 @@ async test "a time box expires unfinished even if no agent was watching" {
     invoke(exe, db, action("finish", 1, "late"), exit=20) |> ignore
   })
 }
+
+///|
+async test "steer preserves omitted constraints and requires explicit relaxation even on retry" {
+  with_store(db => {
+    let exe = binary()
+    invoke(
+      exe,
+      db,
+      [
+        ..create(),
+        "--notify-only",
+        "--priority",
+        "high",
+        "--mode",
+        "time-boxed",
+        "--deadline",
+        "4102444800",
+      ],
+    )
+    |> ignore
+    let direction = [
+      "--words", "Reply in Chinese, everything else unchanged", "--outcome", "Compare lookup latency",
+      "--scope", "Read local samples", "--criterion", "Measure both", "--criterion",
+      "Check accuracy", "--next", "Run baseline",
+    ]
+    let partial = [..action("steer", 1, "language"), ..direction]
+    let kept = invoke(exe, db, partial)
+    assert_true(
+      kept
+      is {
+        "mandate": {
+          "order": "notify-only",
+          "priority": "high",
+          "mode": "time-boxed",
+          "deadline": "4102444800",
+          "revision": 2,
+          ..
+        },
+        ..
+      },
+      msg=kept.stringify(),
+    )
+    assert_true(invoke(exe, db, partial) is { "changed": false, .. })
+    let replace = [
+      ..action("steer", 2, "replace"),
+      ..direction,
+      "--allow-validation",
+      "--priority",
+      "normal",
+      "--mode",
+      "finite",
+      "--clear-deadline",
+    ]
+    invoke(exe, db, [..replace, "--notify-only"], exit=2) |> ignore
+    invoke(exe, db, [..replace, "--deadline", "4102444800"], exit=2) |> ignore
+    invoke(
+      exe,
+      db,
+      [..action("steer", 2, "unsafe"), ..direction, "--clear-deadline"],
+      exit=2,
+    )
+    |> ignore
+    let relaxed = invoke(exe, db, replace)
+    guard relaxed is { "mandate": Object(fields), .. } else {
+      fail("missing mandate")
+    }
+    assert_eq(fields.get("deadline"), None)
+    assert_true(
+      relaxed
+      is {
+        "mandate": {
+          "order": "validate",
+          "priority": "normal",
+          "mode": "finite",
+          "revision": 3,
+          ..
+        },
+        ..
+      },
+    )
+    assert_true(invoke(exe, db, replace) is { "changed": false, .. })
+    assert_true(
+      invoke(exe, db, partial)
+      is { "changed": false, "mandate": { "revision": 3, .. }, .. },
+    )
+    invoke(exe, db, [..partial, "--allow-validation"], exit=20) |> ignore
+    assert_true(
+      invoke(exe, db, ["history", "index"]) is { "history": [_, _, _], .. },
+    )
+  })
+}

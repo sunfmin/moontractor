@@ -112,8 +112,8 @@ pub(all) enum MandateVerb {
   List
   Show(id~ : String)
   History(id~ : String, since~ : Int32)
-  Create(id~ : String, key~ : String, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String, mode~ : String, deadline~ : String?, notify_only~ : Bool, next~ : String)
-  Steer(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String, mode~ : String, deadline~ : String?, notify_only~ : Bool, next~ : String)
+  Create(id~ : String, key~ : String, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String?, mode~ : String?, deadline~ : String?, notify_only~ : Bool, next~ : String)
+  Steer(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String?, mode~ : String?, deadline~ : String?, notify_only~ : Bool, allow_validation~ : Bool, clear_deadline~ : Bool, next~ : String)
   Report(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, next~ : String, status~ : String, fact~ : String, reference~ : String?, check~ : Int32?, validation~ : String?, failed~ : String?, hypothesis~ : String?, before~ : String?, after~ : String?, resources~ : String?, quality~ : String?, unknowns~ : String?)
   Finish(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
   Pause(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)

@@ -37,3 +37,9 @@ name = "finish"
 says = "Finishing requires evidence for every criterion in the current direction."
 source = "docs/adr/0002-verified-rounds.md:5"
 check = ["test every criterion needs evidence and ongoing success starts another round"]
+
+[[promise]]
+name = "steer-constraints"
+says = "Steering preserves every omitted constraint."
+source = "docs/adr/0001-local-history.md:7"
+check = ["test steer preserves omitted constraints and requires explicit relaxation even on retry"]

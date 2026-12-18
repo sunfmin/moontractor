@@ -19,7 +19,7 @@ fn mandates() -> @help.CommandHelp {
       #|    moontractor mandate report index --key timing --revision 1 --fact 'B was faster on sample A' --check 1 --validation measurement --reference timings.csv --before 3.2 --after 2 --next 'Review'
       #|    moontractor mandate finish index --key review --revision 2
       #|
-      #|For create and steer give words, outcome, scope, at least one criterion and next. Repeat the full direction when steering, including mode, deadline and any notification restriction. For report give fact and next. Use waiting for a named wake event or blocked for an obstacle. The brief keeps the last failure and hypothesis until replaced or steered.
+      #|For create and steer give words, outcome, scope, at least one criterion and next. Steer keeps the current order, priority, mode and deadline unless explicitly changed. Use `--allow-validation` to lift a notification restriction and `--clear-deadline` to remove a deadline. Change a time box to finite or ongoing in the same call if removing its deadline. For report give fact and next. Use waiting for a named wake event or blocked for an obstacle. The brief keeps the last failure and hypothesis until replaced or steered.
       #|
       #|Report one satisfied criterion at a time with check, validation and reference. You attest that the fact verifies that criterion. Inspect the evidence first. This tool cannot check external artifacts. Finish from ready. An ongoing round clears validation for the next round.
       #|
@@ -34,7 +34,7 @@ fn mandates() -> @help.CommandHelp {
         ("history", "Read up to 50 records oldest first."),
         ("create", "Record the request and your interpretation."),
         (
-          "steer", "Replace the direction and criteria in full, retaining original words and history. Revalidate all criteria.",
+          "steer", "Replace the instructions and criteria, keeping omitted constraints. Revalidate all criteria.",
         ),
         ("report", "Record findings and the next step."),
         (
@@ -103,16 +103,14 @@ fn mandates() -> @help.CommandHelp {
       ),
       @help.Arg::option(
         "priority",
-        help="Owner's priority.",
-        field=Text,
-        default="normal",
+        help="Owner's priority. Defaults to normal on create.",
+        field=Optional(Text),
         verbs=direction,
       ),
       @help.Arg::option(
         "mode",
-        help="finite, ongoing or time-boxed.",
-        field=Text,
-        default="finite",
+        help="finite, ongoing or time-boxed. Defaults to finite on create.",
+        field=Optional(Text),
         verbs=direction,
       ),
       @help.Arg::option(
@@ -126,6 +124,18 @@ fn mandates() -> @help.CommandHelp {
         help="Observe and notify only.",
         field=Switch,
         verbs=direction,
+      ),
+      @help.Arg::flag(
+        "allow-validation",
+        help="For steer, explicitly resume validation within scope.",
+        field=Switch,
+        verbs=["steer"],
+      ),
+      @help.Arg::flag(
+        "clear-deadline",
+        help="For steer, remove the deadline.",
+        field=Switch,
+        verbs=["steer"],
       ),
       @help.Arg::option(
         "next",

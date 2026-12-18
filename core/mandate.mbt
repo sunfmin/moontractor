@@ -184,6 +184,28 @@ pub fn decide(
       next~,
       ..
     ) => {
+      let allow = verb is Steer(allow_validation=true, ..)
+      let clear = verb is Steer(clear_deadline=true, ..)
+      if allow && notify_only {
+        return Err(
+          Answer::usage("choose one of --allow-validation and --notify-only"),
+        )
+      }
+      if clear && deadline is Some(_) {
+        return Err(
+          Answer::usage("choose one of --clear-deadline and --deadline"),
+        )
+      }
+      let priority = priority.unwrap_or_else(() => {
+        current.map_or("normal", b => b.priority)
+      })
+      let mode = mode.unwrap_or_else(() => current.map_or("finite", b => b.mode))
+      let deadline = if clear || deadline is Some(_) {
+        deadline
+      } else {
+        current.bind(b => b.deadline)
+      }
+      let restricted = current is Some({ order: "notify-only", .. })
       if id.contains("\n") ||
         id.contains("\r") ||
         criterion.is_empty() ||
@@ -199,7 +221,7 @@ pub fn decide(
         (deadline is Some(end) && seconds(end) < 0L) {
         return Err(
           Answer::usage(
-            "use finite, ongoing or time-boxed with --deadline in Unix seconds",
+            "use --mode finite, ongoing or time-boxed. Give a Unix --deadline for time-boxed work or explicitly change --mode to clear it",
           ),
         )
       }
@@ -215,7 +237,7 @@ pub fn decide(
         priority,
         mode,
         deadline,
-        order: if notify_only {
+        order: if notification_only(restricted, notify_only, allow) {
           "notify-only"
         } else {
           "validate"
@@ -376,4 +398,18 @@ fn update(
       Ok(Some({ ..b, revision, status: "stopped", paused_from: None, }))
     _ => Err(conflict("operation unavailable while \{b.status}"))
   }
+}
+
+///|
+/// A new direction alone cannot grant authority to validate.
+fn notification_only(
+  restricted : Bool,
+  requested : Bool,
+  allow : Bool,
+) -> Bool where {
+  proof_ensure: result => {
+    (result || !requested) && (result || !restricted || allow)
+  },
+} {
+  requested || (restricted && !allow)
 }
