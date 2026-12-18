@@ -1,0 +1,112 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moontractor/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moontractor/help",
+}
+
+// Values
+pub let binary : String
+
+pub let migrations : Array[String]
+
+pub fn[T : @json.FromJson] optional_from(@json.Json?, @json.DecodeContext) -> T? raise @json.JsonDecodeError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Answer {
+  Doctor(findings~ : FixedArray[Finding])
+  Changes(changes~ : FixedArray[String], cursor~ : String)
+  Exported(store~ : String)
+  Counted(lines~ : Int64, bytes~ : Int64)
+  Queued(job~ : String)
+  JobState(state~ : String)
+  TimedOut(state~ : String)
+  Jobs(jobs~ : FixedArray[String])
+  Ticked(steps~ : Int32)
+  Refused(error~ : String, faults~ : FixedArray[Fault])
+}
+pub fn Answer::exit_code(Self) -> ExitCode
+pub fn Answer::refuse(Refusal, String, String) -> Self
+pub fn Answer::usage(String) -> Self
+pub impl @json.FromJson for Answer
+pub impl @json.ToJson for Answer
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DbVerb {
+  Export
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ExitCode {
+  code : Int32
+}
+pub fn ExitCode::get(Self) -> Int32
+pub fn ExitCode::new(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Fault {
+  code : Refusal
+  message : String
+  fix : String
+}
+pub impl @json.FromJson for Fault
+pub impl @json.ToJson for Fault
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Finding {
+  finding : String
+  fix : String
+}
+pub impl @json.FromJson for Finding
+pub impl @json.ToJson for Finding
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JobVerb {
+  List
+  Show(id~ : String)
+  Wait(id~ : String, timeout~ : Int32?)
+  Follow(id~ : String)
+  Cancel(id~ : String)
+  Resume(id~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Refusal {
+  Usage
+  BadStore
+  StoreNewer
+  CursorExpired
+  Closed
+  BadInput
+  NoJob
+  NotLost
+  Canceled
+  JobFailed
+}
+pub fn Refusal::all() -> Array[Self]
+pub fn Refusal::exit_code(Self) -> ExitCode
+pub impl @json.FromJson for Refusal
+pub impl @json.ToJson for Refusal
+pub impl @help.Table for Refusal
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Request {
+  Doctor
+  Changes(since~ : String?, follow~ : Bool)
+  Db(DbVerb)
+  Count
+  Tick(steps~ : Int32)
+  Job(JobVerb)
+}
+pub fn Request::job(Self) -> Bool
+pub impl @json.FromJson for Request
+pub impl @json.ToJson for Request
+
+// Type aliases
+
+// Traits

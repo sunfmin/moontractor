@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moontractor/service"
+
+import {
+  "moonbitlang/core/async/io",
+  "moontractor/core",
+  "moontractor/stream",
+}
+
+// Values
+pub async fn handle(@core.Request, db~ : String, input? : &@io.BinaryReader, events? : @stream.Events) -> @core.Answer
+
+pub async fn limit(Int32, db~ : String) -> @core.Answer?
+
+pub async fn run(String?, db~ : String) -> @core.Answer?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

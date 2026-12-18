@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moontractor/stream"
+
+import {
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn[A : @json.ToJson] here(async (&@io.BinaryReader, Events) -> A) -> A
+
+pub fn nothing() -> &@io.BinaryReader
+
+// Errors
+pub(all) suberror Closed
+
+// Types and methods
+pub struct Events {
+  // private fields
+}
+pub fn Events::discard() -> Self
+pub async fn Events::emit(Self, @json.Json) -> Unit raise Closed
+pub async fn Events::line(Self, @json.Json) -> Unit raise Closed
+pub fn Events::to(&@io.BinaryWriter) -> Self
+
+// Type aliases
+
+// Traits

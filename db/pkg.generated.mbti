@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moontractor/db"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitstack/moondb",
+}
+
+// Values
+pub async fn open(String, migrations~ : Array[String], tables? : String) -> Store raise StoreError
+
+pub fn path(String, name~ : String, env~ : Map[String, String]) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror StoreError {
+  Newer(version~ : Int32, known~ : Int32)
+  Expired(since~ : String)
+  NotACursor(String)
+  Failed(String)
+}
+
+// Types and methods
+type Store
+pub fn Store::changes(Self, String?) -> (Array[@json.Json], String) raise StoreError
+pub fn Store::close(Self) -> Unit
+pub fn Store::dump(Self) -> @json.Json raise StoreError
+pub fn[T] Store::read(Self, (Tx) -> T raise) -> T raise StoreError
+pub fn[T] Store::write(Self, (Tx) -> T raise, dry_run~ : Bool) -> (T, Bool) raise StoreError
+
+type Tx
+pub fn Tx::change(Self, kind~ : String, id~ : String, from~ : @json.Json?, to~ : @json.Json?) -> Unit raise
+pub fn Tx::cursor(Self) -> String raise
+pub fn Tx::execute(Self, String, Array[@moondb.Value]) -> Unit raise
+pub fn Tx::query(Self, String, Array[@moondb.Value]) -> Array[@moondb.Row] raise
+
+// Type aliases
+
+// Traits

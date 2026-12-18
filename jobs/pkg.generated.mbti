@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moontractor/jobs"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moontractor/db",
+}
+
+// Values
+pub fn cancel(@db.Store, String) -> State raise
+
+pub fn events(@db.Store, String, Int64) -> (Array[@json.Json], Int64) raise
+
+pub fn limit(@db.Store, Int32) -> Unit raise @db.StoreError
+
+pub fn list(@db.Store) -> Array[State] raise
+
+pub fn pid() -> Int32
+
+pub fn queue(@db.Store, @json.Json) -> String raise @db.StoreError
+
+pub fn requeue(@db.Store, String) -> State raise
+
+pub fn requeue_lost(@db.Store) -> Array[String] raise
+
+pub async fn run(@db.Store, String?, pid~ : Int32, async (Job, @json.Json) -> @json.Json) -> Array[String]
+
+pub async fn spawn(String, Array[String]) -> Unit
+
+pub fn state(@db.Store, String) -> State raise
+
+pub let tables : String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror JobError {
+  NoJob(String)
+  NotLost(id~ : String, status~ : String)
+  Canceled
+  Unrepeatable(String)
+}
+
+// Types and methods
+pub struct Job {
+  store : @db.Store
+  id : String
+}
+pub fn Job::emit(Self, @json.Json) -> Unit raise @db.StoreError
+pub async fn Job::step(Self, String, async () -> Unit, repeatable? : Bool) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub struct State {
+  id : String
+  command : @json.Json
+  status : String
+  answer : @json.Json?
+  why : String?
+}
+pub impl @json.ToJson for State
+
+// Type aliases
+
+// Traits
