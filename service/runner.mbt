@@ -216,15 +216,11 @@ fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
       }
       behind.push("runner job \{job.id} runs \{which}")
     }
-    let fields = match ToJson::to_json(job) {
-      Object(fields) => fields
-      _ => {}
+    let json = ToJson::to_json(job)
+    if json is Object(fields) {
+      fields["build"] = driving.map(Json::string).unwrap_or(Json::null())
     }
-    fields["build"] = match driving {
-      Some(b) => Json::string(b)
-      None => Json::null()
-    }
-    Json::object(fields)
+    json
   })
   if behind.is_empty() {
     return (Json::array(jobs), Json::null())

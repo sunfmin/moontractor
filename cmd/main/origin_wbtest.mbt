@@ -1184,25 +1184,22 @@ async test "status names the build driving each runner job, an older or unknown 
       { "build": String(b), .. } => b
       other => fail("no build: \{other.stringify()}")
     }
-    until(
-      "the runner's build recorded",
-      () => t.runner(["status"]) is { "jobs": [{ "build": String(_), .. }], .. },
-      () => @async.sleep(20),
-    )
     // The same build: nothing to take up.
-    let same = t.runner(["status"])
-    assert_true(
-      same
-      is {
-        "jobs": [
-          { "job": String(j), "status": "running", "build": String(b), .. },
-        ],
-        "upgrade": Null,
-        ..
-      } &&
-      j == old &&
-      b == build,
-      msg=same.stringify(),
+    until(
+      "the runner's build recorded, the same as this binary's",
+      () => {
+        t.runner(["status"])
+        is {
+          "jobs": [
+            { "job": String(j), "status": "running", "build": String(b), .. },
+          ],
+          "upgrade": Null,
+          ..
+        } &&
+        j == old &&
+        b == build
+      },
+      () => @async.sleep(20),
     )
     // Driven by an older build: both are named, and the way to take up
     // this one.
