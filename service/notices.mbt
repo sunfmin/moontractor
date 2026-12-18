@@ -189,54 +189,54 @@ async fn reconcile_notices(store : @db.Store) -> Unit {
 }
 
 ///|
-/// A page of Factorium's notice stream, and how many pages one pass reads
-/// at most: a longer backlog is read on over the passes after it.
+/// A page of Factorium's notice stream. A pass reads eight at most, and the
+/// passes after it read on from where it stopped.
 let notice_page = 500
 
 ///|
-let notice_pages = 8
-
-///|
-/// Read the notice stream on from where the last pass stopped, a page at a
-/// time, keeping each card key it carries. A full page is read past, never
-/// taken for an outage. A page that fails, or that answers changes without
-/// moving the cursor, stops the read where it stood. True only when the
-/// read reached the log's end.
-async fn listen(p : Picture) -> Bool {
-  for _ in 0..<notice_pages {
-    let since = p.heard.map_or([], c => ["--since", c])
-    match
-      factorium(
-        [
-          "changes",
-          "--kind",
-          "notices",
-          ..since,
-          "--limit",
-          notice_page.to_string(),
-        ],
-      ) {
+/// Read the notice stream on from the cursor kept in tracker slot 2, a page
+/// at a time, keeping each card key it carries with the cursor after it. A
+/// full page is read past, never taken for an outage. A page that fails, or
+/// answers changes without moving the cursor, stops the read where it
+/// stood. A cursor the log refuses drops the keys kept with it: they are
+/// another log's. True only when the read reached the log's end.
+async fn listen(store : @db.Store, p : Picture) -> Bool {
+  for _ in 0..<8 {
+    let since = store.read(tx => {
+      tx
+      .query("SELECT cursor FROM tracker WHERE slot=2", [])
+      .map(r => ["--since", r.text(0)])
+      .get(0)
+      .unwrap_or([])
+    })
+    let limit = ["--limit", notice_page.to_string()]
+    match factorium(["changes", "--kind", "notices", ..since, ..limit]) {
       { "changes": Array(events), "cursor": String(next), .. } if events.is_empty() ||
-        p.heard != Some(next) => {
-        for event in events {
-          let key = label(property(event, "data"), "key")
-          if label(event, "event") is ("Queued" | "NoticeSent") && key != "" {
-            p.fresh.push(key)
+        since.get(1) != Some(next) => {
+        store.write(dry_run=false, tx => {
+          for
+            e in events.filter(e => {
+              label(e, "event") is ("Queued" | "NoticeSent")
+            }) {
+            tx.execute("INSERT OR REPLACE INTO notices VALUES(?)", [
+              Text(label(property(e, "data"), "key")),
+            ])
           }
-        }
-        p.heard = Some(next)
+          tx.execute("INSERT OR REPLACE INTO tracker VALUES(2,?,NULL)", [
+            Text(next),
+          ])
+        })
+        |> ignore
         if events.length() < notice_page {
           return true
         }
       }
-      // A cursor this log never handed out: the keys kept with it are
-      // another log's, and prove no coverage here.
-      { "error": { "code": "bad_cursor", .. }, .. } if p.heard is Some(_) &&
-        !p.renew => {
-        p.heard = None
-        p.renew = true
-        p.fresh.clear()
-      }
+      { "error": { "code": "bad_cursor", .. }, .. } if since != [] =>
+        store.write(dry_run=false, tx => {
+          tx.execute("DELETE FROM notices", [])
+          tx.execute("DELETE FROM tracker WHERE slot=2", [])
+        })
+        |> ignore
       _ => {
         p.unavailable.push("notices")
         return false
@@ -248,40 +248,17 @@ async fn listen(p : Picture) -> Bool {
 }
 
 ///|
-fn covers(wanted : String, key : String) -> Bool {
-  key == wanted || (wanted.has_suffix("@") && key.has_prefix(wanted))
-}
-
-///|
-/// The latest kept card key `wanted` names, by a seek on the key: a prefix
-/// ending in `@` spans the keys from it up to the same prefix ending in `A`.
+/// The latest kept card key `wanted` names, by a seek on the key. Card keys
+/// are ASCII, so `~` closes the span of keys a prefix ending in `@` names.
 fn recall(tx : @db.Tx, wanted : String) -> String? raise {
-  let rows = match wanted.strip_suffix("@") {
-    Some(stem) =>
-      tx.query(
-        "SELECT key FROM notices WHERE key>=? AND key<? ORDER BY rowid DESC LIMIT 1",
-        [Text(wanted), Text(stem.to_owned() + "A")],
-      )
-    None => tx.query("SELECT key FROM notices WHERE key=?", [Text(wanted)])
-  }
-  rows.get(0).map(r => r.text(0))
-}
-
-///|
-/// Keep what this pass read of the notice stream, the cursor with its keys,
-/// in the transaction that prepares the digest, so an interrupted pass
-/// reads the same pages again and a finished one never does.
-fn remember(tx : @db.Tx, p : Picture) -> Unit raise {
-  if p.renew {
-    tx.execute("DELETE FROM notices", [])
-    tx.execute("DELETE FROM tracker WHERE slot=2", [])
-  }
-  for key in p.fresh {
-    tx.execute("INSERT OR REPLACE INTO notices VALUES(?)", [Text(key)])
-  }
-  if p.heard is Some(cursor) {
-    tx.execute("INSERT OR REPLACE INTO tracker VALUES(2,?,NULL)", [Text(cursor)])
-  }
+  let last = if wanted.has_suffix("@") { wanted + "~" } else { wanted }
+  tx
+  .query(
+    "SELECT key FROM notices WHERE key BETWEEN ? AND ? ORDER BY rowid DESC LIMIT 1",
+    [Text(wanted), Text(last)],
+  )
+  .map(r => r.text(0))
+  .get(0)
 }
 
 ///|
@@ -296,20 +273,11 @@ async fn match_cards(store : @db.Store, p : Picture) -> Unit {
   if candidates.is_empty() {
     return
   }
-  if !listen(p) {
+  if !listen(store, p) {
     p.morning = false
     return
   }
   for item in candidates {
-    let wanted = item.card.unwrap()
-    item.card = None
-    for key in p.fresh {
-      if covers(wanted, key) {
-        item.card = Some(key)
-      }
-    }
-    if item.card is None && !p.renew {
-      item.card = store.read(tx => recall(tx, wanted))
-    }
+    item.card = store.read(tx => recall(tx, item.card.unwrap()))
   }
 }
