@@ -1284,3 +1284,128 @@ async test "status names the build driving each runner job, an older or unknown 
     assert_false(history.contains("again"), msg=history)
   })
 }
+
+///|
+/// Pass until two in a row are idle, each turn delivered answered there
+/// with the report `reply` set.
+async fn Trial::settle(self : Trial) -> Unit {
+  let mut idle = 0
+  for _ in 0..<20 {
+    match self.pass() {
+      { "runner": "delivered", "turn": Number(n, ..), "id": String(id), .. } => {
+        idle = 0
+        self.answer_turn(id.to_string(), n.to_int())
+      }
+      { "runner": "idle", .. } => {
+        idle += 1
+        if idle == 2 {
+          return
+        }
+      }
+      _ => idle = 0
+    }
+  }
+  fail("never settled")
+}
+
+///|
+/// The Rex calls of one idle pass, each with how often it was made.
+async fn Trial::idle_calls(self : Trial) -> Map[String, Int32] {
+  let path = self.db + ".rex-calls"
+  if @fs.exists(path) {
+    @fs.remove(path)
+  }
+  self.once("idle") |> ignore
+  let calls : Map[String, Int32] = Map([])
+  for line in @fs.read_text(path).split("\n") {
+    if line != "" {
+      calls[line.to_owned()] = calls.get(line.to_owned()).unwrap_or(0) + 1
+    }
+  }
+  calls
+}
+
+///|
+/// What `runner status` says of each bound origin, by mandate: whether it
+/// shows its conversation, and what its last check found.
+async fn Trial::origins_by_id(self : Trial) -> Map[String, (Json, Json)] {
+  guard self.runner(["status"]) is { "origins": Array(origins), .. } else {
+    fail("no origins")
+  }
+  let by : Map[String, (Json, Json)] = Map([])
+  for o in origins {
+    if o
+      is {
+        "id": String(id),
+        "state": "bound",
+        "shown": shown,
+        "checked": checked,
+        ..
+      } {
+      by[id.to_string()] = (shown, checked)
+    }
+  }
+  by
+}
+
+///|
+async test "waiting mandates sharing a block cost one whoami, inspect and title a watch, each conversation judged by its own id, and one closure stops all and only its own" {
+  trial(t => {
+    t.reply({ "fact": "f", "next": "await", "status": "waiting" })
+    t.conversation("block:a", "thread-a")
+    t.conversation("block:b", "thread-c")
+    for id in ["a1", "a2", "a3"] {
+      t.create_in(t.in_rex("block:a", "thread-a"), id) |> ignore
+    }
+    t.create_in(t.in_rex("block:b", "thread-c"), "c") |> ignore
+    t.settle()
+    // A fourth in the same block, made while it showed another thread.
+    t.shows("block:a", "thread-b")
+    t.create_in(t.in_rex("block:a", "thread-b"), "b") |> ignore
+    t.settle()
+    t.shows("block:a", "thread-a")
+    let delivered = @fs.read_text(t.db + ".deliver-calls")
+    let shared : Map[String, Int32] = {
+      "whoami --json": 1,
+      "block inspect block:a --json": 1,
+      "block inspect block:b --json": 1,
+      "block call -s session:trial -b block:a title {}": 1,
+      "block call -s session:trial -b block:b title {}": 1,
+    }
+    let calls = t.idle_calls()
+    assert_eq(calls, shared)
+    let by = t.origins_by_id()
+    for id in ["a1", "a2", "a3", "c"] {
+      assert_eq(by[id].0, Json::boolean(true), msg=id)
+    }
+    assert_eq(by["b"].0, Json::boolean(false))
+    // Each pass asks again: the title changed since is seen on the next.
+    t.shows("block:a", "thread-b")
+    assert_eq(t.idle_calls(), shared)
+    let by = t.origins_by_id()
+    for id in ["a1", "a2", "a3"] {
+      assert_eq(by[id].0, Json::boolean(false), msg=id)
+    }
+    assert_eq(by["b"].0, Json::boolean(true))
+    assert_eq(by["c"].0, Json::boolean(true))
+    // Another host at the endpoint, or no server: nothing stops.
+    t.close_block("block:a")
+    @fs.write_text(t.db + ".rex-host", "host-other")
+    assert_eq(t.idle_calls(), { "whoami --json": 1 })
+    @fs.remove(t.db + ".rex-host")
+    @fs.write_text(t.db + ".rex-down", "")
+    t.idle_calls() |> ignore
+    for id in ["a1", "a2", "a3", "b", "c"] {
+      assert_true(t.shown(id) != "stopped", msg=id)
+    }
+    // The block's closure, confirmed once, stops its four and not the other.
+    @fs.remove(t.db + ".rex-down")
+    t.idle_calls() |> ignore
+    for id in ["a1", "a2", "a3", "b"] {
+      assert_eq(t.shown(id), "stopped", msg=id)
+    }
+    assert_true(t.shown("c") != "stopped")
+    // No idle pass delivered anything; the trial checks no model ran.
+    assert_eq(@fs.read_text(t.db + ".deliver-calls"), delivered)
+  })
+}
