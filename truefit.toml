@@ -595,6 +595,6 @@ check = ["test a Chinese wait says each comment once, keeps an unchanged step un
 
 [[promise]]
 name = "next-plain-words"
-says = "Versions, tracker states, the owner and known refusals are said by their meaning."
+says = "Versions, tracker states, the owner and known refusals are said by their meaning: tool 1.2 or later; queued, still waits, has landed; in Chinese, an observation or await refusal by what it asks, attributed to the runner."
 source = "docs/adr/0017-true-next-step.md:15"
 check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test an English conversation tells the same story, with nothing repeated across its updates"]
