@@ -1,0 +1,10 @@
+{
+  "tree": "689985c298559d75a4bc5d66b3d999041fd0bba9+961af2387b073e03",
+  "lines": 3100,
+  "serves": "Bootstrap Moon Tractor on Tide CLI with a local store, streams and resumable jobs",
+  "considered": "Reuse Tide CLI skeleton 36 for db, stream and jobs. The repository previously contained only a README.",
+  "reviewer": "codex:01a286b3-aba1-7030-a37c-40efdc822545/growth:gpt-6",
+  "author": "codex:01a286b3-aba1-7030-a37c-40efdc822545/root:gpt-6",
+  "cut": "Inline carry and share the timeout usage refusal between tick and job in cmd/main/main.mbt.",
+  "answer": "Both call sites now call handle directly and seconds returns the shared usage error."
+}

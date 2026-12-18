@@ -1,0 +1,179 @@
+# tide-cli skeleton 36, bdd7c45e19e81cde: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# Sourced (`. scripts/moon-path`), never run: the one place that says which
+# moon builds this repository, and where it is. It puts first on PATH, and in
+# MOON_HOME, the toolchain MoonBit's default channel offers now, whatever the
+# PATH of what sourced it (the gates, release.sh, the simulations, factorium's
+# [idle] tasks under the daemon's launchd PATH, a CI runner).
+#
+# Each run asks the channel ($TIDE_CLI_MOONBIT_URL/version.json, default
+# https://cli.moonbitlang.com) which moon and moonc it offers, then uses the
+# first toolchain that prints exactly that pair: $HOME/.moon, else
+# $TIDE_CLI_MOON_ROOT/<moonc version> (default
+# ${XDG_DATA_HOME:-$HOME/.local/share}/tide-cli/moon). With neither, it
+# downloads that version's archive and core by their exact version, checks the
+# archive's sha256, bundles the core and checks the pair, all in a staging
+# directory of its own, and only then names it <moonc version>: an interrupted
+# or failed install, or two at once, never leaves a half toolchain under that
+# name or touches another. It exports the pair it chose (TIDE_CLI_MOON,
+# TIDE_CLI_MOONC, TIDE_CLI_MOON_HOME); sourced again under them, as release.sh
+# is by gate.sh, it keeps that pair and asks nothing. When the channel cannot
+# be read or the install fails it says why and returns 1, changing nothing it
+# did not make; it never falls back to an older toolchain.
+_tm_url=${TIDE_CLI_MOONBIT_URL:-https://cli.moonbitlang.com}
+
+# _tm_says <home> <moon> <moonc>: the toolchain at <home> prints exactly
+# <moon> for `moon version` and <moonc> for `moonc -v`.
+_tm_says() {
+    [ -x "$1/bin/moon" ] || [ -x "$1/bin/moon.exe" ] || return 1
+    [ "$(MOON_HOME=$1 "$1/bin/moon" version 2>/dev/null | tr -d '\r')" = "$2" ] &&
+        [ "$(MOON_HOME=$1 "$1/bin/moonc" -v 2>/dev/null | tr -d '\r')" = "$3" ]
+}
+
+# _tm_sha256 <file>: its sha256, hex.
+_tm_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
+# _tm_unzip <zip> <dir>: <zip> extracted into <dir>, by the first tar that
+# reads zip: the one on PATH (bsdtar on macOS), else Windows' own
+# ($SYSTEMROOT/System32/tar.exe, bsdtar, where Git Bash's own tar is GNU's);
+# else by unzip, where there is one. Git Bash on GitHub's Windows runners has
+# no unzip.
+_tm_unzip() {
+    for _tm_tar in tar "$(printf '%s' "${SYSTEMROOT:-}" | tr '\\' /)/System32/tar.exe"; do
+        "$_tm_tar" -xf "$1" -C "$2" 2>/dev/null && return 0
+    done
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -qo "$1" -d "$2" && return 0
+    fi
+    echo "moon-path: no tar here reads $1, and no unzip does" >&2
+    return 1
+}
+
+# _tm_get <curl argument>...: curl -fsSL, tried three times, failing when the
+# third fails. Not curl's own retry option: macOS 27.3's curl 8.14.1 exits 0 with it
+# on a 404 or a missing file://, and a failed read would pass for one.
+_tm_get() {
+    curl -fsSL "$@" || curl -fsSL "$@" || curl -fsSL "$@"
+}
+
+# _tm_install <stage> <version, URL-encoded> <moon> <moonc>: the toolchain in
+# <stage>, which it alone writes, checked. Run in a subshell, it exits 1 at
+# the first step that fails (each says so: `set -e` holds in no condition).
+_tm_install() {
+    case $(uname -s) in
+    MINGW* | MSYS*) target=windows-x86_64 archive=zip ;;
+    Darwin) target=darwin-aarch64 archive=tar.gz ;;
+    Linux) target=linux-$(uname -m | sed 's/^arm64$/aarch64/') archive=tar.gz ;;
+    *) echo "moon-path: MoonBit has no toolchain for $(uname -s)" >&2; exit 1 ;;
+    esac
+    file=moonbit-$target.$archive
+    mkdir -p "$1/.download" "$1/lib" || exit 1
+    _tm_get -o "$1/.download/$file" "$_tm_url/binaries/$2/$file" || exit 1
+    want=$(_tm_get "$_tm_url/binaries/$2/$file.sha256" | cut -d' ' -f1)
+    have=$(_tm_sha256 "$1/.download/$file")
+    [ -n "$want" ] && [ "$have" = "$want" ] || {
+        echo "moon-path: $file of $4 has sha256 $have, the channel says '$want'" >&2
+        exit 1
+    }
+    _tm_get -o "$1/.download/core.$archive" "$_tm_url/cores/core-$2.$archive" || exit 1
+    if [ "$archive" = zip ]; then
+        _tm_unzip "$1/.download/$file" "$1" || exit 1
+        _tm_unzip "$1/.download/core.zip" "$1/lib" || exit 1
+    else
+        tar xzf "$1/.download/$file" -C "$1" || exit 1
+        tar xzf "$1/.download/core.tar.gz" -C "$1/lib" || exit 1
+        # The archive keeps no mode: every program executable, as the
+        # installer makes them.
+        chmod +x "$1"/bin/* "$1/bin/internal/tcc" || exit 1
+    fi
+    rm -rf "$1/.download"
+    [ -d "$1/lib/core" ] || { echo "moon-path: core-$2 holds no core/" >&2; exit 1; }
+    # As MoonBit's installer does: the core bundled for every target, then
+    # the registry's index, which a fresh home lacks.
+    export PATH="$1/bin:$PATH" MOON_HOME="$1"
+    (cd "$1/lib/core" && moon bundle --warn-list -a --all >&2) || exit 1
+    (cd "$1/lib/core" && moon bundle --warn-list -a --target wasm-gc --quiet >&2) || exit 1
+    moon update >&2 || exit 1
+    _tm_says "$1" "$3" "$4" || {
+        echo "moon-path: the toolchain $2 does not print '$3' and '$4'" >&2
+        exit 1
+    }
+}
+
+# _tm_resolve: TIDE_CLI_MOON, TIDE_CLI_MOONC and TIDE_CLI_MOON_HOME set to
+# the channel's toolchain, installed when this host has none.
+_tm_resolve() {
+    _tm_json=$(_tm_get --max-time 30 "$_tm_url/version.json") || {
+        echo "moon-path: cannot read MoonBit's latest from $_tm_url/version.json; nothing changed" >&2
+        return 1
+    }
+    _tm_moon=$(printf '%s' "$_tm_json" | tr '{' '\n' | sed -n 's/.*"name":"moon","version":"\([^"]*\)".*/\1/p')
+    _tm_moonc=$(printf '%s' "$_tm_json" | tr '{' '\n' | sed -n 's/.*"name":"moonc","version":"\([^"]*\)".*/\1/p')
+    _tm_version=${_tm_moonc%% *}
+    _tm_version=${_tm_version#v}
+    case "$_tm_moon|$_tm_moonc" in
+    0.*\|v[0-9]*) ;;
+    *)
+        echo "moon-path: $_tm_url/version.json names no moon and moonc: $_tm_json" >&2
+        return 1
+        ;;
+    esac
+    TIDE_CLI_MOON="moon $_tm_moon"
+    TIDE_CLI_MOONC=$_tm_moonc
+    if _tm_says "$HOME/.moon" "$TIDE_CLI_MOON" "$TIDE_CLI_MOONC"; then
+        TIDE_CLI_MOON_HOME=$HOME/.moon
+        return 0
+    fi
+    _tm_root=${TIDE_CLI_MOON_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/tide-cli/moon}
+    TIDE_CLI_MOON_HOME=$_tm_root/$_tm_version
+    if [ -e "$TIDE_CLI_MOON_HOME" ]; then
+        _tm_says "$TIDE_CLI_MOON_HOME" "$TIDE_CLI_MOON" "$TIDE_CLI_MOONC" && return 0
+        echo "moon-path: $TIDE_CLI_MOON_HOME does not print '$TIDE_CLI_MOON' and '$TIDE_CLI_MOONC'; remove it to install it again" >&2
+        return 1
+    fi
+    mkdir -p "$_tm_root/.stage" || return 1
+    _tm_stage=$(mktemp -d "$_tm_root/.stage/$_tm_version.XXXXXX") || return 1
+    echo "moon-path: installing MoonBit $_tm_version ($TIDE_CLI_MOON) at $TIDE_CLI_MOON_HOME" >&2
+    if ! (_tm_install "$_tm_stage" "$(printf '%s' "$_tm_version" | sed 's/+/%2B/g')" "$TIDE_CLI_MOON" "$TIDE_CLI_MOONC"); then
+        rm -rf "$_tm_stage"
+        echo "moon-path: installing MoonBit $_tm_version failed; nothing else changed" >&2
+        return 1
+    fi
+    # Named only once whole: a link made at once, which fails when another
+    # install named it first (-n: a link to a directory is not followed into
+    # it); on Windows, where a link is a copy, a rename.
+    case $(uname -s) in
+    MINGW* | MSYS*) [ ! -e "$TIDE_CLI_MOON_HOME" ] && mv "$_tm_stage" "$TIDE_CLI_MOON_HOME" ;;
+    *) ln -sn "$_tm_stage" "$TIDE_CLI_MOON_HOME" 2>/dev/null ;;
+    esac || {
+        rm -rf "$_tm_stage"
+        _tm_says "$TIDE_CLI_MOON_HOME" "$TIDE_CLI_MOON" "$TIDE_CLI_MOONC" || return 1
+    }
+    echo "moon-path: installed MoonBit $_tm_version" >&2
+}
+
+if [ -n "${TIDE_CLI_MOON_HOME:-}" ] &&
+    _tm_says "$TIDE_CLI_MOON_HOME" "${TIDE_CLI_MOON:-}" "${TIDE_CLI_MOONC:-}"; then
+    :
+elif _tm_resolve; then
+    :
+else
+    unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_resolve
+    unset _tm_url _tm_tar _tm_json _tm_moon _tm_moonc _tm_version _tm_root _tm_stage
+    unset TIDE_CLI_MOON TIDE_CLI_MOONC TIDE_CLI_MOON_HOME
+    return 1
+fi
+unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_resolve
+unset _tm_url _tm_tar _tm_json _tm_moon _tm_moonc _tm_version _tm_root _tm_stage
+PATH="$TIDE_CLI_MOON_HOME/bin:$PATH"
+# moon.exe, a Windows program, reads MOON_HOME as Windows writes a path.
+case $(uname -s) in
+MINGW* | MSYS*) MOON_HOME=$(cygpath -m "$TIDE_CLI_MOON_HOME") ;;
+*) MOON_HOME=$TIDE_CLI_MOON_HOME ;;
+esac
+export PATH MOON_HOME TIDE_CLI_MOON TIDE_CLI_MOONC TIDE_CLI_MOON_HOME

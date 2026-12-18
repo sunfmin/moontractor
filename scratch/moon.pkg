@@ -1,0 +1,17 @@
+// tide-cli skeleton 36, 3171496329719264: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// A test's scratch directory, made and removed in one place, its name
+// starting with `prefix`: gate.sh fails on one the tests leave
+// (scripts/scratch-left.sh). Every tool carries a copy, `prefix` its name.
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+} for "test"

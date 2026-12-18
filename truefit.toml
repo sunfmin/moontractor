@@ -1,0 +1,21 @@
+# What truefit holds here, all of it judged by `truefit check` in gate.sh
+# (`truefit check --help`).
+#
+# Each promise a decision makes, tied to the test that keeps it (`truefit
+# --help`, "truefit promise"). A decision lives in an ADR,
+# docs/adr/<number>-<title>.md. CLAUDE.md is not a source: it tells the
+# tool's agents what to do, and promises nothing of the tool.
+[promises]
+sources = ["docs/adr/*.md"]
+# The suite's test names, read from the sources (scripts/test-names.sh):
+# MoonBit lists no test without running them all, and the gate's slimfit
+# check has run them already. A listing that fails fails `truefit check`.
+tests = "scripts/test-names.sh"
+
+# Each stand-in of a program the tool drives, declared as a [[standin]] with
+# the cases the real program answers (`truefit --help`, "truefit contract").
+# A stand-in goes in tests/standins/, where truefit looks unasked; one kept
+# anywhere else is found only once its directory is named here:
+#
+# [contract]
+# standins = ["<directory>"]
