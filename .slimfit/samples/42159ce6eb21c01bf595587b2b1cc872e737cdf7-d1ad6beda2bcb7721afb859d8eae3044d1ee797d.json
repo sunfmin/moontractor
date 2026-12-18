@@ -1,0 +1,34 @@
+{
+  "tip": "42159ce6eb21c01bf595587b2b1cc872e737cdf7",
+  "from": "d1ad6beda2bcb7721afb859d8eae3044d1ee797d",
+  "pool": 13,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "core/mandate.mbt:329:18: replace || with && in update [m-15c8629230dd7f2e]",
+        "outcome": "killed",
+        "at": "329:18"
+      },
+      {
+        "name": "core/mandate.mbt:360:49: replace != with == in update [m-14e353de722d5a14]",
+        "outcome": "killed",
+        "at": "360:49"
+      },
+      {
+        "name": "core/mandate.mbt:329:13: replace <= with > in update [m-779cdf4995f33384]",
+        "outcome": "killed",
+        "at": "329:13"
+      },
+      {
+        "name": "core/mandate.mbt:327:10: replace withdraw is Some(n) && ( n <= 0 || n > b.criteria.length() || check == withdraw || failed.map_or(true, blank) ) with true in update [m-c70cbea39a5c251a]",
+        "outcome": "killed",
+        "at": "327:10"
+      },
+      {
+        "name": "core/mandate.mbt:327:10: replace withdraw is Some(n) && ( n <= 0 || n > b.criteria.length() || check == withdraw || failed.map_or(true, blank) ) with false in update [m-09818dcaea146dbf]",
+        "outcome": "killed",
+        "at": "327:10"
+      }
+    ]
+  }
+}
