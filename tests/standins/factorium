@@ -10,6 +10,42 @@ if [ "${1:-} ${2:-} ${3:-}" = 'changes --since invalid' ]; then
 fi
 : "${TRIAL:?}"
 echo "$*" >> "$TRIAL.tracker"
+# The checkout `fixes`: a tracker kept as files, issue N in $TRIAL.fixes.N.*
+# (title and body JSON-escaped, comments one JSON object a line). `.lose`
+# loses the reply after the effect, `.dup` refuses an add, `.slow` holds a
+# write before its effect until it is removed.
+esc() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' | awk '{printf "%s\\n", $0}'; }
+fix() {
+  f="$TRIAL.fixes.$1"
+  printf '{"checkout":"fixes","number":%s,"status":"%s","title":"%s","reason":null,"waits":[],"body":"%s","comments":[%s]}' \
+    "$1" "$(cat "$f.status")" "$(cat "$f.title")" "$(cat "$f.body" 2>/dev/null)" "$(paste -sd, "$f.comments" 2>/dev/null)"
+}
+last() { n=0; while [ -e "$TRIAL.fixes.$((n + 1)).title" ]; do n=$((n + 1)); done; echo "$n"; }
+held() { while [ -e "$TRIAL.slow" ]; do sleep 0.05; done; }
+case "$*" in
+  'issue list fixes --closed')
+    printf '['; i=1; n=$(last)
+    while [ "$i" -le "$n" ]; do [ "$i" -gt 1 ] && printf ','; fix "$i"; i=$((i + 1)); done
+    echo ']'; exit ;;
+  'issue show fixes '*) fix "$4"; echo; exit ;;
+  'issue add fixes '*' --body-file -')
+    if [ -e "$TRIAL.dup" ]; then
+      echo '{"error":{"code":"maybe_duplicate","message":"- fixes#1 \"Old work\", filed now from worker"}}'; exit 1
+    fi
+    case "$4" in -*) echo "error: unexpected argument '$4' found" >&2; exit 2 ;; esac
+    held; n=$(($(last) + 1)); f="$TRIAL.fixes.$n"
+    esc > "$f.body"; printf '%s' "$4" | esc | sed 's/\\n$//' > "$f.title"; echo ready > "$f.status"
+    echo "added $n" >> "$TRIAL.effects.tracker"
+    if [ -e "$TRIAL.lose" ]; then exit 1; fi
+    fix "$n"; echo; exit ;;
+  'issue comment fixes '*' --unless-landing')
+    f="$TRIAL.fixes.$4"
+    if [ "$(cat "$f.status")" = closed ]; then echo '{"error":{"code":"closed","message":"closed"}}'; exit 1; fi
+    held; printf '{"by":"owner","text":"%s"}\n' "$(printf '%s' "$5" | esc)" >> "$f.comments"
+    echo "commented $4" >> "$TRIAL.effects.tracker"
+    if [ -e "$TRIAL.lose" ]; then exit 1; fi
+    echo '{"delivery":"none"}'; exit ;;
+esac
 case "$*" in
   'changes --limit 0') echo '{"cursor":"base","changes":[]}' ;;
   'changes --kind notices --limit '*) cat "$TRIAL.cards" ;;

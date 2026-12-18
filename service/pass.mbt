@@ -47,8 +47,16 @@ fn Turn::end(
 
 ///|
 async fn pass(job : @jobs.Job) -> @core.Answer {
+  settle(job)
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
   let probe = capacity(refresh=true)
+  // A granted turn reads its checkout's issues before the call; the grant is
+  // checked again as the prompt is made and as a write is kept.
+  let fetched = match job.store.read(tx => granted(tx, turn.plan.brief.id)) {
+    Some(g) if probe is Available(_, _, _) =>
+      Some((g.checkout, issues(g.checkout)))
+    _ => None
+  }
   let prepared = job.store.write(dry_run=false, tx => {
       guard turn.valid(tx) else { return Err(turn.end(tx, "superseded")) }
       match probe {
@@ -69,7 +77,12 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
             "UPDATE attempts SET outcome='external', retry=? WHERE turn=?",
             [Int(if turn.plan.stalls > 0 { 1 } else { 0 }), Int(turn.number)],
           )
-          Ok((engine, account, model, turn.prompt(tx)))
+          let tracker = match (granted(tx, turn.plan.brief.id), fetched) {
+            (Some(g), Some((checkout, rows))) if g.checkout == checkout =>
+              Some(context(tx, turn.plan.brief.id, g, rows))
+            _ => None
+          }
+          Ok((engine, account, model, turn.prompt(tx, tracker~)))
         }
       }
     }).0
@@ -77,11 +90,25 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
     return prepared.unwrap_err()
   }
   let reply = Some(turn.ask(engine, account, model, prompt)) catch { _ => None }
-  job.store.write(dry_run=false, tx => {
-    guard reply is Some(reply) else { return turn.end(tx, "uncertain") }
-    guard turn.valid(tx) else { return turn.end(tx, "superseded") }
-    turn.apply(tx, reply)
-  }).0
+  let (answer, key) = job.store.write(dry_run=false, tx => {
+      guard reply is Some(reply) else {
+        return (turn.end(tx, "uncertain"), None)
+      }
+      guard turn.valid(tx) else { return (turn.end(tx, "superseded"), None) }
+      let answer = turn.apply(tx, reply)
+      let outcome = match answer {
+        Handoff(body~) => field(@json.parse(body), "runner")
+        _ => ""
+      }
+      (answer, propose(tx, turn, reply.report, fetched, outcome))
+    }).0
+  guard key is Some(key) && answer is Handoff(body~) else { return answer }
+  send(job, key)
+  let json = @json.parse(body)
+  if json is Object(fields) {
+    fields["tracker"] = job.store.read(tx => receipt(tx, key))
+  }
+  handoff(json)
 }
 
 ///|

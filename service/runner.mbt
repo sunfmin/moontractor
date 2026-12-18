@@ -16,6 +16,8 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
         "runner": "diagnosis",
         "capacity": ToJson::to_json(capacity()),
       })
+    Grant(id~, checkout~, revision~, writes~) =>
+      return grant(store, id, checkout, revision, writes)
     _ => ()
   }
   store.write(dry_run=false, tx => {
@@ -39,6 +41,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
         id
       }
       Disable(id~) => {
+        revoke(tx, id, "disabled") |> ignore
         tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
         tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
         id
@@ -49,10 +52,23 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
           "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome='uncertain'",
           [Int64(@jobs.clock(tx)), Text(id)],
         )
-        if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+        let attempt = tx.query("SELECT changes()", [])[0].int(0)
+        // An uncertain tracker write of that turn is released with it,
+        // never sent again.
+        tx.execute(
+          "UPDATE actions SET status='resolved', ended=? WHERE turn=? AND status='uncertain'",
+          [Int64(@jobs.clock(tx)), Text(id)],
+        )
+        if attempt + tx.query("SELECT changes()", [])[0].int(0) == 0 {
           return @core.Answer::usage(
-            "resolve an uncertain attempt number shown by runner status",
+            "resolve an uncertain attempt or write by the turn number runner status shows",
           )
+        }
+        id
+      }
+      Revoke(id~) => {
+        guard revoke(tx, id, "revoked") else {
+          return @core.Answer::usage("mandate `\{id}` holds no live grant")
         }
         id
       }
@@ -82,8 +98,11 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
 fn status(tx : @db.Tx) -> @core.Answer raise {
   let plans = schedule(tx)
   let rows = tx.query(recent, [])
+  let (grants, writes) = tracker_status(tx)
   handoff({
     "runner": "status",
+    "grants": grants,
+    "actions": writes,
     "totals": totals(tx),
     "jobs": ToJson::to_json(active(tx)),
     "cursor": Json::string(tx.cursor()),

@@ -73,7 +73,7 @@ async fn capacity(refresh~ : Bool = false) -> Capacity {
 }
 
 ///|
-fn Turn::prompt(self : Turn, tx : @db.Tx) -> String raise {
+fn Turn::prompt(self : Turn, tx : @db.Tx, tracker~ : Json?) -> String raise {
   let past = tx
     .query("SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6", [
       Text(self.plan.brief.id),
@@ -101,16 +101,21 @@ fn Turn::prompt(self : Turn, tx : @db.Tx) -> String raise {
     #|Use failed for a failure of this step. If a check failed, give its number in check and the reason in failed. This withdraws any earlier evidence for that check. Omit validation and finish until a separate successful check. Describe past failures in fact.
     #|Use a FLAT object. For example {"fact":"observation and verification","next":"done","status":"ready","check":1,"validation":"observation","reference":"source","finish":true}. Never nest check. The validation field MUST be exactly one of "observation", "test", "measurement". Put the actual verification steps and their results in fact. Omit optional fields when not applicable.
     #|For explore, look for a new path without waiting for tickets. For review ONLY review prior evidence, design a different falsifiable hypothesis and a discriminating experiment. Return nonblank strings review, hypothesis, experiment, falsifier alongside fact, next and status ready. Do no fixes. For experiment, test that plan and include the observation as a nonblank string named observation.
-  instructions +
-  "\n" +
-  (
-    {
-      "phase": Json::string(self.plan.phase),
-      "linked": ToJson::to_json(linked),
-      "brief": self.plan.brief.show(),
-      "history": ToJson::to_json(past),
-      "previous": ToJson::to_json(previous),
-    } : Json).stringify()
+  let context : Map[String, Json] = {
+    "phase": Json::string(self.plan.phase),
+    "linked": ToJson::to_json(linked),
+    "brief": self.plan.brief.show(),
+    "history": ToJson::to_json(past),
+    "previous": ToJson::to_json(previous),
+  }
+  let granted = match tracker {
+    Some(t) => {
+      context["tracker"] = t
+      "\n" + granted_instructions
+    }
+    None => ""
+  }
+  instructions + granted + "\n" + Json::object(context).stringify()
 }
 
 ///|
@@ -190,8 +195,8 @@ fn decode(engine : String, output : String) -> Reply raise {
   let fields : Map[String, Json] = Map([])
   for
     k in [
-      ..report_fields, "review", "experiment", "falsifier", "observation", "unchanged",
-      "finish", "wake_seconds",
+      ..report_fields, ..tracker_fields, "review", "experiment", "falsifier", "observation",
+      "unchanged", "finish", "wake_seconds",
     ] {
     if obj.get(k) is Some(v) && !(v is (Object(_) | Array(_))) {
       fields[k] = v

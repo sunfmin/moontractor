@@ -75,6 +75,10 @@ pub(all) enum RunnerVerb {
   Start
   /// `runner stop`: Cancel all runner jobs.
   Stop
+  /// `runner grant`: Let one mandate write one checkout's tracker.
+  Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32)
+  /// `runner revoke`: End a mandate's tracker grant.
+  Revoke(id~ : String)
 }
 
 ///|
@@ -161,6 +165,10 @@ pub impl ToJson for Request with fn to_json(self) {
     Runner(Once) => @help.tagged("runner", [], verb="once")
     Runner(Start) => @help.tagged("runner", [], verb="start")
     Runner(Stop) => @help.tagged("runner", [], verb="stop")
+    Runner(Grant(id~, checkout~, revision~, writes~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("checkout", ToJson::to_json(checkout)), ("revision", ToJson::to_json(revision)), ("writes", ToJson::to_json(writes))], verb="grant")
+    Runner(Revoke(id~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id))], verb="revoke")
     Briefing(Show(id~)) =>
       @help.tagged("briefing", [("id", @help.nullable(id))], verb="show")
     Briefing(Changes(id~)) =>
@@ -228,6 +236,9 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("runner", Some("once")) => Runner(Once)
     ("runner", Some("start")) => Runner(Start)
     ("runner", Some("stop")) => Runner(Stop)
+    ("runner", Some("grant")) =>
+      Runner(Grant(id=fields.need("id"), checkout=fields.need("checkout"), revision=fields.need("revision"), writes=fields.or("writes", 3)))
+    ("runner", Some("revoke")) => Runner(Revoke(id=fields.need("id")))
     ("briefing", Some("show")) => Briefing(Show(id=fields.optional("id")))
     ("briefing", Some("changes")) => Briefing(Changes(id=fields.optional("id")))
     ("briefing", Some("acknowledge")) => Briefing(Acknowledge)

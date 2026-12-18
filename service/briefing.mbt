@@ -112,6 +112,16 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
 }
 
 ///|
+/// A 64-bit FNV-1a fingerprint of `text`, in decimal.
+fn fingerprint(text : String) -> String {
+  let mut h = 14695981039346656037UL
+  for byte in @utf8.encode(text) {
+    h = (h ^ byte.to_uint64()) * 1099511628211UL
+  }
+  h.to_string()
+}
+
+///|
 fn Picture::add(
   self : Picture,
   id : String,
@@ -121,14 +131,8 @@ fn Picture::add(
   detail : Json,
   card? : String,
 ) -> Unit {
-  let stamp = {
-    // Keep a fingerprint, never a second copy of issues or comments.
-    let mut h = 14695981039346656037UL
-    for byte in @utf8.encode(detail.stringify()) {
-      h = (h ^ byte.to_uint64()) * 1099511628211UL
-    }
-    h.to_string()
-  }
+  // Keep a fingerprint, never a second copy of issues or comments.
+  let stamp = fingerprint(detail.stringify())
   self.items.push({
     mark: { id, topic, stamp, },
     rank,
