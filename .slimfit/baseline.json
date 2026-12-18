@@ -78,6 +78,14 @@
       "reason": "Equivalent: the INSERT is filtered to kind='open', and an open write's issue is set only when it concludes done (prepare keeps none; send gives one only with done), so for any other status checkout||'#'||NULL is NULL and INSERT OR IGNORE skips the NOT NULL source: no row is written either way"
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 2684.0,
+      "reason": "the rise is effect code of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33), in service/ and driven by Rex and Codex; cmd/main's tests run it through the built program, which coverage does not record, and assert it there (spans kept in moontractor#35 tasks 1-5)"
+    }
+  ],
   "measured": {
     "moonbit": {
       "uncovered_lines": 2684,
