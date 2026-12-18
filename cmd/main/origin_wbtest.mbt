@@ -764,6 +764,7 @@ async test "a thread switched in its block defers a wake, sending nothing, until
     let state = t.runner(["status"]).stringify()
     assert_true(state.contains("nothing sent"), msg=state)
     assert_true(state.contains("codex resume \{bound}"), msg=state)
+    assert_true(t.origin(0) is { "shown": false, .. })
     // A process started in its place that has not named its thread yet, or
     // one that names none, defers too.
     t.shows("block:a", bound)
@@ -808,5 +809,104 @@ async test "a thread switched in its block defers a wake, sending nothing, until
     t.once("idle") |> ignore
     assert_eq(t.shown("index"), "stopped")
     assert_false(@fs.exists(t.db + ".effects"))
+  })
+}
+
+///|
+/// Origin `n` of `runner status`, newest first.
+async fn Trial::origin(self : Trial, n : Int32) -> Json {
+  guard self.runner(["status"]) is { "origins": Array(origins), .. } &&
+    origins.get(n) is Some(o) else {
+    fail("no origin \{n}")
+  }
+  o
+}
+
+///|
+/// Whether `warning` says how to go on without changing a setting: resume
+/// `thread` there with its id in the title for that run, bind, or unbind.
+fn restores(warning : Json, thread : String) -> Bool {
+  warning is String(w) &&
+  w.contains(
+    "codex resume \{thread} -c 'tui.terminal_title=[\"thread-id\",\"project\"]'",
+  ) &&
+  w.contains("runner bind index") &&
+  w.contains("runner unbind index")
+}
+
+///|
+async test "a Codex origin whose title names no thread is warned of at create, bind and in status, after an upgrade too, and gets a turn only once shown" {
+  trial(t => {
+    let bound = "01a288fd-d61d-74b0-b7d5-790570000001"
+    let other = "01a288fe-2195-7462-94bb-e70ef0000002"
+    t.conversation("block:a", bound)
+    @fs.write_text(t.db + ".threads", bound + "\n" + other + "\n")
+    // Codex as the owner configured it: a title with no `thread-id` item.
+    @fs.remove(t.db + ".rex-thread.block:a")
+    let here = t.in_rex("block:a", bound)
+    let created = t.create_in(here, "index")
+    assert_true(
+      created
+      is {
+        "origin": { "state": "bound", "shown": false, "warning": w, .. },
+        ..
+      } &&
+      restores(w, bound),
+      msg=created.stringify(),
+    )
+    // Before any wake, status tells capability from verified readiness.
+    let o = t.origin(0)
+    assert_true(
+      o is { "delivers": true, "shown": false, "warning": w, .. } &&
+      restores(w, bound),
+      msg=o.stringify(),
+    )
+    // A binding from before this check was never verified: status says so.
+    let store = @db.open(t.db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute("UPDATE origins SET shown=NULL", [])
+    })
+    |> ignore
+    store.close()
+    let upgraded = t.origin(0)
+    assert_true(
+      upgraded is { "delivers": true, "shown": Null, "warning": String(w), .. } &&
+      w.contains("not checked"),
+      msg=upgraded.stringify(),
+    )
+    // The runner checks it before its first wake: nothing queued.
+    t.once("deferred") |> ignore
+    assert_false(@fs.exists(t.db + ".queue-calls"))
+    assert_true(
+      t.origin(0) is { "shown": false, "warning": w, .. } && restores(w, bound),
+    )
+    // Its title restored as the warning says: one turn, and no warning.
+    t.shows("block:a", bound)
+    t.clock(1100000L)
+    assert_true(t.once("delivered") is { "id": "index", .. })
+    assert_eq(t.queued(bound).length(), 1)
+    let ready = t.origin(0)
+    assert_true(
+      ready is { "delivers": true, "shown": true, "warning": Null, .. },
+      msg=ready.stringify(),
+    )
+    // A bind from a conversation whose title names none is warned of too.
+    @fs.remove(t.db + ".rex-thread.block:a")
+    let rebound = t.from(t.in_rex("block:a", other), ["runner", "bind", "index"])
+    assert_true(
+      rebound
+      is {
+        "origin": {
+          "conversation": String(c),
+          "shown": false,
+          "warning": w,
+          ..
+        },
+        ..
+      } &&
+      c == other &&
+      restores(w, other),
+      msg=rebound.stringify(),
+    )
   })
 }

@@ -281,11 +281,15 @@ async fn origin_at_create(store : @db.Store, id : String) -> Json? {
     match capture() {
       Err(why) => { "bound": false, "why": Json::string(why) }
       Ok((c, who)) =>
-        store.write(dry_run=false, tx => {
-          bind_origin(tx, id, c, who, "the conversation that created it")
-        }).0 catch {
-          _ => { "bound": false, "why": "the store refused the binding" }
-        }
+        checked(
+          store,
+          id,
+          store.write(dry_run=false, tx => {
+            bind_origin(tx, id, c, who, "the conversation that created it")
+          }).0 catch {
+            _ => { "bound": false, "why": "the store refused the binding" }
+          },
+        )
     },
   )
 }
@@ -301,31 +305,40 @@ async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
       "run bind from the agent conversation in Rex that should be the origin: \{why}",
     )
   }
-  store.write(dry_run=false, tx => {
-    guard latest(tx, id, now(tx)) is Some(b) else {
-      return @core.Answer::usage("no such mandate `\{id}`")
-    }
-    match captured {
-      Some(Ok((c, who))) => {
-        guard b.status is ("ready" | "waiting" | "blocked" | "paused") else {
-          return @core.Answer::usage(
-            "mandate `\{id}` is \{b.status}: only an active or paused mandate takes an origin",
+  // A binding made, then checked; else the answer as it is.
+  let made : Result[Json, @core.Answer] = store.write(dry_run=false, tx => {
+      guard latest(tx, id, now(tx)) is Some(b) else {
+        return Err(@core.Answer::usage("no such mandate `\{id}`"))
+      }
+      match captured {
+        Some(Ok((c, who))) => {
+          guard b.status is ("ready" | "waiting" | "blocked" | "paused") else {
+            return Err(
+              @core.Answer::usage(
+                "mandate `\{id}` is \{b.status}: only an active or paused mandate takes an origin",
+              ),
+            )
+          }
+          Ok(bind_origin(tx, id, c, who, "bound by the owner"))
+        }
+        _ => {
+          guard bound(tx, id) is Some(o) else {
+            return Err(
+              @core.Answer::usage("mandate `\{id}` has no bound origin"),
+            )
+          }
+          end_origin(tx, o, "unbound by the owner: it runs headless", "unbound")
+          Err(
+            handoff({ "runner": "unbound", "origin": origin_json(o, "unbound") }),
           )
         }
-        handoff({
-          "runner": "bound",
-          "origin": bind_origin(tx, id, c, who, "bound by the owner"),
-        })
       }
-      _ => {
-        guard bound(tx, id) is Some(o) else {
-          return @core.Answer::usage("mandate `\{id}` has no bound origin")
-        }
-        end_origin(tx, o, "unbound by the owner: it runs headless", "unbound")
-        handoff({ "runner": "unbound", "origin": origin_json(o, "unbound") })
-      }
-    }
-  }).0
+    }).0
+  match made {
+    Ok(origin) =>
+      handoff({ "runner": "bound", "origin": checked(store, id, origin) })
+    Err(answer) => answer
+  }
 }
 
 ///|
@@ -387,37 +400,18 @@ fn names_thread(title : String, thread : String) -> Bool {
 ///|
 /// Whether `o`'s block shows its conversation now, as its engine says it,
 /// with no model and nothing typed: the block is live, its foreground
-/// program is the engine, and the title that same process set names the
-/// conversation's thread (Codex's `thread-id` title item). A thread changed
-/// in the block (`/new`, a resume of another), a process started in its
-/// place that has not named its thread, or a title that names none is not
-/// confirmed: a turn queued then would run out of sight.
+/// program is codex, and the title that same process set names the
+/// conversation's thread (`untitled`). A thread changed in the block
+/// (`/new`, a resume of another), a process started in its place that has
+/// not named its thread, or a title that names none is not confirmed: a
+/// turn queued then would run out of sight.
 async fn showing(o : Origin) -> Liveness {
   if o.engine != "codex" {
-    return Unknown("no supported path delivers to a Claude Code conversation")
+    return Unknown(no_path)
   }
   let alive = liveness(o)
   guard alive is Live else { return alive }
-  let call = async fn(what : String) -> Json {
-    let (code, out) = rex(Some(o.server), [
-      "block",
-      "call",
-      "-s",
-      o.rex_session,
-      "-b",
-      o.block,
-      what,
-      "{}",
-    ])
-    if code == 0 {
-      @json.parse(out) catch {
-        _ => Json::null()
-      }
-    } else {
-      Json::null()
-    }
-  }
-  guard call("program_status")
+  guard block_call(o, "program_status")
     is {
       "records": [
         { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
@@ -427,15 +421,111 @@ async fn showing(o : Origin) -> Liveness {
     } else {
     return Unknown("its block does not show codex now")
   }
-  let continue_by =
-    $|Nothing was sent. To go on: show that conversation there again (`codex resume \{o.conversation}`), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns, or `\{@core.binary} runner unbind \{o.id}` to run it headless. Codex names its thread in that title with `thread-id` in `[tui] terminal_title` of its config
-  match call("title") {
-    { "title": String(title), "owner": { "pid": by, "name": "codex", .. }, .. } if by ==
-      pid &&
-      names_thread(title.to_string(), o.conversation) => Live
+  match untitled(o, by=pid) {
+    None => Live
+    Some(why) => Unknown(why)
+  }
+}
+
+///|
+/// Why nothing reaches a Claude Code origin.
+let no_path : String = "no supported path delivers to a Claude Code conversation"
+
+///|
+/// How the owner goes on when `o`'s block does not show its conversation,
+/// with no setting changed: Codex names its thread in its title only with
+/// `thread-id` among `tui.terminal_title`'s items, which `-c` sets for one
+/// run (measured on codex-cli 0.179.0).
+fn go_on(o : Origin) -> String {
+  (
+    $|To go on, with no setting changed: show it there again, its thread id in the title for that run only (`codex resume \{o.conversation} -c 'tui.terminal_title=["thread-id","project"]'`), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns, or `\{@core.binary} runner unbind \{o.id}` to run it headless.
+  )
+}
+
+///|
+/// What the method `what` of `o`'s block answers, or null.
+async fn block_call(o : Origin, what : String) -> Json {
+  let (code, out) = rex(Some(o.server), [
+    "block",
+    "call",
+    "-s",
+    o.rex_session,
+    "-b",
+    o.block,
+    what,
+    "{}",
+  ])
+  if code == 0 {
+    @json.parse(out) catch {
+      _ => Json::null()
+    }
+  } else {
+    Json::null()
+  }
+}
+
+///|
+/// Why the title of `o`'s block does not name its conversation's thread
+/// (Codex's `thread-id` title item), set by codex, by process `by` when
+/// given; or None when it does. The title alone asks no program: what
+/// create, bind and a watch check, before a wake asks more.
+async fn untitled(o : Origin, by? : Json) -> String? {
+  match block_call(o, "title") {
+    {
+      "title": String(title),
+      "owner": { "pid": setter, "name": "codex", .. },
+      ..
+    } if (by is None || by == Some(setter)) &&
+      names_thread(title.to_string(), o.conversation) => None
     _ =>
-      Unknown(
-        "its block's Codex does not name conversation \{o.conversation} in its title: another may be shown there. \{continue_by}",
+      Some(
+        "its block's Codex does not name conversation \{o.conversation} in its title: another may be shown there, or its title has no `thread-id` item. Each wake defers, nothing sent, until it does. \{go_on(o)}",
+      )
+  }
+}
+
+///|
+/// The binding `origin` of mandate `id` just made, with whether its block
+/// shows its conversation now (`shown`) and, if not, a `warning` saying how
+/// to go on: what each wake would find, kept for status.
+async fn checked(store : @db.Store, id : String, origin : Json) -> Json {
+  guard origin is Object(fields) &&
+    fields.get("state") is Some("bound") &&
+    (store.read(tx => bound(tx, id)) catch { _ => None }) is Some(o) else {
+    return origin
+  }
+  // Its block is live: whoami named it just now.
+  let why = if o.engine == "codex" { untitled(o) } else { Some(no_path) }
+  seen(store, o, why.unwrap_or("shown"), column="shown") catch {
+    _ => ()
+  }
+  let (shown, warning) = readiness(o, Some(why.unwrap_or("shown")))
+  fields["shown"] = shown
+  fields["warning"] = warning
+  origin
+}
+
+///|
+/// Origin `o`'s readiness as status shows it, from what was last seen of
+/// it (`seen`, the column `shown`): whether its block shows its
+/// conversation (null while never checked), and a warning unless it does.
+fn readiness(o : Origin, seen : String?) -> (Json, Json) {
+  match (o.engine, seen) {
+    ("codex", Some("shown")) => (Json::boolean(true), Json::null())
+    ("codex", Some(why)) => (Json::boolean(false), Json::string(why))
+    ("codex", None) =>
+      (
+        Json::null(),
+        Json::string(
+          "not checked since it was bound whether its block shows conversation \{o.conversation}: a runner checks as it starts, before any wake, and while it watches; until it does, nothing is queued. \{go_on(o)}",
+        ),
+      )
+    _ =>
+      (
+        Json::boolean(false),
+        Json::string(
+          "\{no_path}: its wakes wait until `\{@core.binary} runner unbind \{o.id}` runs it headless",
+        ),
       )
   }
 }
@@ -502,7 +592,13 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
           is Some(c) {
           closed.push(c)
         }
-      Live => seen(store, o, "live")
+      Live => {
+        seen(store, o, "live")
+        // What a wake would find, kept for status before one comes.
+        if o.engine == "codex" {
+          seen(store, o, untitled(o).unwrap_or("shown"), column="shown")
+        }
+      }
       Unknown(why) => seen(store, o, why)
     }
   }
@@ -510,11 +606,18 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
 }
 
 ///|
-/// Keep what the last check of `o` said, written only when it changed.
-fn seen(store : @db.Store, o : Origin, state : String) -> Unit raise {
+/// Keep what the last check of `o` said, written only when it changed: in
+/// `state`, of its block; in `shown`, whether it shows its conversation
+/// (`shown`), else why not.
+fn seen(
+  store : @db.Store,
+  o : Origin,
+  state : String,
+  column~ : String = "state",
+) -> Unit raise {
   store.write(dry_run=false, tx => {
     tx.execute(
-      "UPDATE origins SET state=? WHERE serial=? AND ended IS NULL AND COALESCE(state,'')<>?",
+      "UPDATE origins SET \{column}=? WHERE serial=? AND ended IS NULL AND COALESCE(\{column},'')<>?",
       [Text(state), Int(o.serial), Text(state)],
     )
   })
@@ -527,7 +630,7 @@ fn origins_json(tx : @db.Tx) -> Json raise {
   Json::array(
     tx
     .query(
-      "SELECT \{origin_columns},ended,why,state,bound FROM origins WHERE ended IS NULL OR serial IN (SELECT serial FROM origins ORDER BY serial DESC LIMIT 20) ORDER BY serial DESC",
+      "SELECT \{origin_columns},ended,why,state,bound,shown FROM origins WHERE ended IS NULL OR serial IN (SELECT serial FROM origins ORDER BY serial DESC LIMIT 20) ORDER BY serial DESC",
       [],
     )
     .map(r => {
@@ -557,7 +660,18 @@ fn origins_json(tx : @db.Tx) -> Json raise {
         } else {
           Json::null()
         }
+        // What its engine can do, apart from what was verified of it.
         fields["delivers"] = Json::boolean(o.engine == "codex")
+        let (shown, warning) = readiness(
+          o,
+          if r.is_null(11) && !r.is_null(15) {
+            Some(r.text(15))
+          } else {
+            None
+          },
+        )
+        fields["shown"] = shown
+        fields["warning"] = if r.is_null(11) { warning } else { Json::null() }
       }
       json
     }),

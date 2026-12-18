@@ -1,0 +1,10 @@
+{
+  "tree": "7718cfcafa5b62d494806bd6533a8a077607bd92+a9372c455acfc771",
+  "lines": 81,
+  "serves": "moontractor#26",
+  "considered": "Reused #24's showing/names_thread for delivery and its title read (untitled) for create, bind and the watch; reused seen (one column param) instead of a second writer; weighed reusing origins.state for readiness, rejected since it holds block liveness that status already shows as checked; kept rebind's write and checked its origin before handoff.",
+  "reviewer": "codex:01a28917-1a0e-78a0-9d4f-2dae0e78d33d:default",
+  "author": "claude-code:e8a321e2-86cd-5f80-8ee7-acf67e86b099:opus",
+  "cut": "In service/origin.mbt, fold the single-use unshown into showing, keep untitled shared, and have rebind check its origin JSON after the write and before handoff so bind_checked and its JSON reparse can go. In service/runner.mbt, route bind directly through rebind again. In cmd/main/origin_wbtest.mbt, add the shown=false status assertion to the existing switched-thread test and drop the repeated switch and queue checks from the new test.",
+  "answer": "Made all three cuts: unshown folded into showing, bind_checked and its reparse gone (rebind's write answers the bound origin, checked before handoff), runner.mbt bind routed straight to rebind; shown=false asserted in the switched-thread test and the repeated switch/queue checks dropped from the new one. origin_wbtest 15/15, service 2/2 after."
+}

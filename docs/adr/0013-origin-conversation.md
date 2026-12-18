@@ -10,7 +10,7 @@ A due turn of a bound mandate is delivered to its origin, never to an engine the
 
 Closure is "not found" for the block's full id on the verified host. Then its mandate stops as `mandate stop` does. A closure of an origin since rebound stops nothing.
 
-A turn is queued only while the block shows that conversation. Its foreground program must be the engine, and that process's title must name the thread: Codex's `thread-id` title item. Else nothing is sent; the status says to resume it there, bind, or unbind.
+A turn is queued only while the block shows that conversation. Its foreground program must be the engine, and that process's title must name the thread: Codex's `thread-id` title item. Else nothing is sent. Create, bind and a watch read the title too: status warns, `shown` apart from `delivers`.
 
 ## Measured on this host
 
