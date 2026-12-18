@@ -1,0 +1,10 @@
+{
+  "tree": "78d4919d19a6bf92e7f11f2ce42b94a87de6bcdd+d1fba762150c532c",
+  "lines": 587,
+  "serves": "moontractor#20",
+  "considered": "Reused the existing ephemeral engine command and full prompt for the independent review, the existing following.wake for evidence wakes, the backoff and review phases of schedule/apply, Turn::end/valid and the uncertain hold; weighed and kept out a separate correction phase table (pending JSON column instead) and a session process kept alive (one process a call, as before)",
+  "reviewer": "codex:01a28894-54d9-76a3-a81d-1904998b5428:default",
+  "author": "claude-code:5668160f-0694-57f3-997f-6eb42ea41537:opus",
+  "cut": "In service/agent.mbt, pass the optional cwd through one process spawn, share the prompt serialization and linked-evidence setup, and query history only for a new session and previous results only for a new session or review. In service/session.mbt, share the Claude command prefix and output flags across the three modes, and get the incremented turn count from UPDATE RETURNING. In service/schedule.mbt, read the stored reason once and reuse it for both due and waiting plans. In tests/standins/stablehand, log the already-validated account directly.",
+  "answer": "Made every cut named: one spawn with cwd defaulting to the runner's, one prompt assembly with history and previous results read only where sent, one Claude argv built from a mode, turns from UPDATE ... RETURNING, the stored reason read once, the stand-in logging the account it validated. 130/130 tests pass after them; the change shrank by 34 lines net. The rest is the issue's four stages: wake decisions, sessions, corrections, and their tests and bench."
+}
