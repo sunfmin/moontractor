@@ -119,8 +119,7 @@ async fn checkpoint(p : Picture) -> Bool {
           return true
         }
         for id, source in p.sources {
-          let repairs = p.repairs.get(id).unwrap_or([])
-          if source == "local" && repairs.is_empty() {
+          if source == "local" && !p.repairs.contains(id) {
             continue
           }
           guard p.observed.get(id) is Some(known) else { continue }
@@ -135,8 +134,7 @@ async fn checkpoint(p : Picture) -> Bool {
               "goal" if source ==
                 "goal:" + label(property(event, "data"), "goal") =>
                 p.fetch.insert(id)
-              "issue" if known.contains(reference(event)) ||
-                repairs.contains(reference(event)) => p.fetch.insert(id)
+              "issue" if known.contains(reference(event)) => p.fetch.insert(id)
               "line" if known.keys().any(topic => topic.has_prefix(repo + "#")) =>
                 p.fetch.insert(id)
               _ => ()
@@ -184,12 +182,11 @@ async fn refresh(p : Picture, tick : Bool) -> Unit {
       "\{b.status}\{due} r\{b.revision}\{result} Next: \{b.next}",
       b.show(),
     )
-    let repairs = p.repairs.get(b.id).unwrap_or([])
     if (all || p.fetch.contains(b.id)) &&
       p.sources.get(b.id) is Some(source) &&
-      (source != "local" || !repairs.is_empty()) {
+      (source != "local" || p.repairs.contains(b.id)) {
       let before = p.unavailable.length()
-      resolve(p, b.id, source, repairs)
+      resolve(p, b.id, source)
       if p.unavailable.length() > before {
         p.partial.push(b.id)
       }
@@ -224,12 +221,7 @@ async fn Picture::lookup(
 ///|
 /// Reads mandate `id`'s source and the repairs followed beside it, and
 /// what each waits on, into `p`.
-async fn resolve(
-  p : Picture,
-  id : String,
-  source : String,
-  repairs : Array[String],
-) -> Unit {
+async fn resolve(p : Picture, id : String, source : String) -> Unit {
   let work = []
   let stages = Map([])
   let mut completion = None
@@ -277,7 +269,7 @@ async fn resolve(
   } else if source != "local" {
     work.push(source)
   }
-  work.push_iter(repairs.iter())
+  work.push_iter(p.repairs.get(id).unwrap_or([]).iter())
   let visited = @set.Set([])
   for i = 0; i < work.length(); i = i + 1 {
     let link_id = work[i]

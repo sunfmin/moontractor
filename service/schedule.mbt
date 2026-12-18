@@ -94,14 +94,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let delivered = outcome is Some("delivered" | "answered")
     let stored = if r.is_null(2) { None } else { Some(r.int64(2)) }
     let hold = r.int(12) != 0
-    // What can wake it: its source, and the repairs it opened beside it
-    // (docs/adr/0021).
-    let source = match (r.is_null(14), r.is_null(22)) {
-      (true, _) => None
-      (false, true) => Some(r.text(14))
-      (false, false) =>
-        Some("\{r.text(14)} and the repair \{r.text(22)} it opened")
-    }
+    let source = if r.is_null(14) { None } else { Some(r.text(14)) }
     let active = b.status is ("ready" | "waiting" | "blocked")
     // New linked evidence ends a wait, and comes before a fallback check;
     // a not-before keeps it, remembered, until then.
@@ -264,18 +257,17 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
 /// Each enrolled mandate with its latest brief, whether an attempt of it is
 /// unfinished (by the `unfinished` index), its linked wake and source, its
 /// origin's engine, another mandate's turn outstanding in the same
-/// conversation, what it awaits, why its last origin ended, and the
-/// repairs its own writes opened that are followed beside its source.
+/// conversation, what it awaits, and why its last origin ended. The source
+/// names the repairs followed beside it (docs/adr/0021).
 let enrolled : String =
   #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
   #| (SELECT MAX(turn) FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
-  #| e.hold,e.why,(SELECT source FROM following WHERE id=e.id),
+  #| e.hold,e.why,(SELECT source||COALESCE(' and the repair '||(SELECT group_concat(checkout||'#'||issue,', ') FROM actions WHERE id=e.id AND followed=1)||' it opened','') FROM following WHERE id=e.id),
   #| o.engine,(SELECT MIN(a.turn) FROM attempts a JOIN origins s ON s.serial=a.origin
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
-  #| e.explore,e.quiet,
-  #| (SELECT group_concat(checkout||'#'||issue,', ') FROM actions WHERE id=e.id AND followed=1)
+  #| e.explore,e.quiet
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id
