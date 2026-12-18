@@ -346,3 +346,32 @@ async test "evidence that arrives during a turn wakes the next one once, in the 
     assert_eq(t.sessions(), "start \{id}\nresume \{id}\n")
   })
 }
+
+///|
+async test "a revoked grant reaches the resumed session as none and its request stays local" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.reply({
+      "fact": "looked",
+      "next": "file the repair",
+      "status": "waiting",
+      "wake_seconds": 60,
+    })
+    t.once("waiting") |> ignore
+    assert_true(
+      @fs.read_text(t.db + ".prompt").contains("The owner granted this mandate"),
+    )
+    t.runner(["revoke", "index"]) |> ignore
+    t.clock(1060000L)
+    t.reply(opening())
+    t.once("waiting") |> ignore
+    let delta = @fs.read_text(t.db + ".prompt")
+    assert_true(delta.contains("no grant now"), msg=delta)
+    assert_false(delta.contains("The owner granted this mandate"), msg=delta)
+    assert_eq(t.effects(), "")
+    let id = t.live()
+    assert_eq(t.sessions(), "start \{id}\nresume \{id}\n")
+  })
+}

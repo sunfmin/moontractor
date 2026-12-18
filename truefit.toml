@@ -430,3 +430,9 @@ name = "no-invention"
 says = "The runner invents no missing timing, accepts no invalid verification and sends no write from a refused report."
 source = "docs/adr/0012-recoverable-replies.md:7"
 check = ["test a report with after alone gets one precise correction in the same session", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
+
+[[promise]]
+name = "upgrade-hold"
+says = "Stores from before keep each timed wait as a not-before."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test a store from before keeps each timed wait as a not-before"]

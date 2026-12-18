@@ -1,5 +1,5 @@
 #!/bin/sh
-# Before and after of moontractor#20 on one fixed workload, against the
+# Before and after of evidence-driven wakes and main sessions, on one fixed workload, against the
 # stand-ins: never a real engine, tracker or owner mandate.
 #
 #   scripts/wake-bench.sh BINARY STANDINS
@@ -63,7 +63,7 @@ mt mandate create index --key open --words Review --outcome Validated --scope Sa
 clock 1000000
 mt runner enable index > /dev/null
 mt mandate report index --key wait --revision 1 --fact waiting --next "inspect build" --status waiting > /dev/null
-mt briefing follow index --source 'app#1' --revision 2 > /dev/null
+mt briefing follow index --source "app#1" --revision 2 > /dev/null
 mt briefing tick > /dev/null
 latency=null
 verified=null

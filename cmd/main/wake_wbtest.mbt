@@ -144,3 +144,29 @@ async test "new linked evidence comes before a fallback check, and a not-before 
     assert_eq(t.calls(), 3)
   })
 }
+
+///|
+async test "a store from before keeps each timed wait as a not-before" {
+  with_store(db => {
+    let old = @db.open(db, migrations=@core.migrations[:7].to_owned())
+    old.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed) VALUES('timed',NULL,NULL,1,5,'unblock',0),('quiet',NULL,NULL,1,6,'explore',0)",
+        [],
+      )
+    })
+    |> ignore
+    old.close()
+    let store = jobs_store(db)
+    defer store.close()
+    let kept = store.read(tx => {
+      tx
+      .query("SELECT id,hold,due FROM enrollment ORDER BY id", [])
+      .map(r => (r.text(0), r.int(1), r.int(2)))
+    })
+    assert_eq(kept, [("quiet", 0, 6), ("timed", 1, 5)])
+    assert_true(
+      store.read(tx => tx.query("SELECT 1 FROM sessions", []).is_empty()),
+    )
+  })
+}
