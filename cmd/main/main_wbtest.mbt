@@ -486,33 +486,90 @@ async test "job follow prints each step's event as its runner keeps it, then the
 }
 
 ///|
+/// The store at `db` with its clock held at `ms`, as a simulation holds it:
+/// the jobs' leases and their steps' waits run on it, and only its holder
+/// moves it.
+async fn hold_clock(db : String, ms : Int64) -> Unit {
+  let store = jobs_store(db)
+  defer store.close()
+  store.write(dry_run=false, tx => {
+    tx.execute("INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',?)", [
+      Int64(ms),
+    ])
+  })
+  |> ignore
+}
+
+///|
+/// Does `between` until `settled` holds, judged before each: a state the
+/// test waits for, however long a loaded host takes to reach it. `END`
+/// guards only against one never reached, which fails the test naming
+/// `what`.
+async fn until(
+  what : String,
+  settled : async () -> Bool,
+  between : async () -> Unit,
+) -> Unit {
+  let reached = @async.with_timeout_opt(END, () => {
+    while !settled() {
+      between()
+    }
+  })
+  guard reached is Some(_) else { fail("not \{what} within \{END} ms") }
+}
+
+///|
+/// The lease of the jobs in `a runner killed mid-job…`, in milliseconds of
+/// its held clock: longer than all its moves, so no job of it is lost
+/// before the test moves the clock past it.
+const HELD_LEASE : Int64 = 1000000000
+
+///|
 async test "a runner killed mid-job leaves it lost, and the next run finishes it from the steps the store holds" {
   with_store(db => {
     let store = jobs_store(db)
     store.write(dry_run=false, tx => {
       tx.execute(
-        "UPDATE store_config SET value = 400 WHERE key = 'job_lease_ms'",
-        [],
+        "UPDATE store_config SET value = ? WHERE key = 'job_lease_ms'",
+        [Int64(HELD_LEASE)],
       )
     })
     |> ignore
     store.close()
+    let clock = Ref(1000000L)
+    let tick = async fn() {
+      clock.val = clock.val + 100L
+      hold_clock(db, clock.val)
+      @async.sleep(10)
+    }
+    hold_clock(db, clock.val)
     let id = queued_id(
       answered(["monitor", "--interval-ms", "100", "--steps", "20", "--db", db]),
     )
-    for i = 0; i < 500 && steps_of(db, id).length() < 3; i = i + 1 {
-      @async.sleep(10)
-    }
+    // A step waits an interval of the held clock from where it read it, so
+    // each tick lets one step pass at most: ticked only while fewer than 3
+    // are kept, the runner is held at its 5th step at the latest.
+    until("3 steps kept", async fn() { steps_of(db, id).length() >= 3 }, tick)
     let store = jobs_store(db)
     let runner = store.read(tx => {
       tx.query("SELECT runner FROM jobs WHERE id = ?", [Text(id)])[0].int(0)
     })
     store.close()
+    assert_true(runner > 1, msg="runner \{runner}")
     @process.run("kill", ["-KILL", runner.to_string()]) |> ignore
-    // Nothing runs to notice: a read finds it past its lease.
-    for i = 0; i < 300 && status(db, id) != "lost"; i = i + 1 {
-      @async.sleep(10)
-    }
+    until(
+      "the runner gone",
+      async fn() {
+        @process.run("kill", ["-0", runner.to_string()], stderr=Discard, accepted_exit_code=_ => {
+          true
+        }).exit_code !=
+        0
+      },
+      async fn() { @async.sleep(10) },
+    )
+    // Nothing runs to notice: a read past its lease finds it lost.
+    clock.val = clock.val + HELD_LEASE + 1L
+    hold_clock(db, clock.val)
     assert_eq(status(db, id), "lost")
     let before = steps_of(db, id)
     assert_true(
@@ -520,7 +577,17 @@ async test "a runner killed mid-job leaves it lost, and the next run finishes it
       msg=ToJson::to_json(before).stringify(),
     )
     answered(["job", "resume", id, "--db", db]) |> ignore
-    assert_eq(answered(["job", "wait", id, "--db", db]), { "samples": 20 })
+    // The clock ticked while its next runner runs it, until it is done.
+    let done = Ref(false)
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, () => {
+        while !done.val {
+          tick()
+        }
+      })
+      assert_eq(answered(["job", "wait", id, "--db", db]), { "samples": 20 })
+      done.val = true
+    })
     // Each step done once, but the one it was killed in, which runs again.
     let after = steps_of(db, id)
     for i in 1..<=20 {
