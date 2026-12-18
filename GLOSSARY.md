@@ -30,3 +30,6 @@ What a new **main session** starts from: the **brief**, recent requests and resu
 
 **Independent review**:
 A review run outside the **main session**, whose answer returns to it once.
+
+**Origin**:
+The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered and whose block's closure stops the mandate.

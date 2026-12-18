@@ -81,6 +81,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
       Disable(id~) => {
         revoke(tx, id, "disabled") |> ignore
         close_session(tx, id, "the mandate was disabled")
+        supersede_delivered(tx, id)
         tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
         tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
         id
@@ -303,9 +304,12 @@ async fn drive(job : @jobs.Job, continuous : Bool, db : String) -> @core.Answer 
           }) {
       @async.sleep(2000)
       // Each origin's block, with no model call: a confirmed closure
-      // stops its mandate, and its change ends this wait.
-      for closed in watch_origins(job.store) {
-        job.emit(closed)
+      // stops its mandate, and its change ends this wait. A runner
+      // stopped meanwhile writes nothing.
+      if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
+        for closed in watch_origins(job.store) {
+          job.emit(closed)
+        }
       }
     }
   }

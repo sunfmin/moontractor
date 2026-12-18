@@ -436,3 +436,66 @@ name = "upgrade-hold"
 says = "Stores from before keep each timed wait as a not-before."
 source = "docs/adr/0010-evidence-driven-wakes.md:9"
 check = ["test a store from before keeps each timed wait as a not-before"]
+
+[[standin]]
+name = "rex"
+run = ["tests/standins/rex"]
+real = ["rex"]
+version = ["rex", "version"]
+faults = ["down"]
+
+[[standin.case]]
+name = "whoami where no server listens"
+args = ["-S", "unix:///nonexistent/moontractor-truefit.sock", "--autostart=false", "whoami", "--json"]
+
+[[standin.case]]
+name = "a block it never made"
+args = ["--autostart=false", "block", "inspect", "block:00000000-0000-7000-8000-000000000000", "--json"]
+
+[[standin.case]]
+name = "server down"
+fault = "down"
+args = ["-S", "unix:///nonexistent/moontractor-truefit.sock", "--autostart=false", "block", "inspect", "block:00000000-0000-7000-8000-000000000000", "--json"]
+
+[[standin]]
+name = "codex"
+run = ["tests/standins/codex"]
+real = ["codex"]
+version = ["codex", "--version"]
+faults = ["no_thread"]
+
+[[standin.case]]
+name = "queue for a thread it does not hold"
+fault = "no_thread"
+args = ["queue", "--thread", "01a2889d-0000-7000-8000-000000000000", "--message", "x"]
+
+[[promise]]
+name = "origin-identity"
+says = "A binding is identity only: enrollment and grants stay apart."
+source = "docs/adr/0013-origin-conversation.md:7"
+check = ["test a mandate created in a Rex conversation is bound to it, and one outside Rex or unverified is not"]
+
+[[promise]]
+name = "origin-no-engine"
+says = "A due turn of a bound mandate is delivered to its origin, never to an engine the runner starts."
+source = "docs/adr/0013-origin-conversation.md:9"
+check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test a Claude Code origin is never typed into: it waits, saying so, until unbound"]
+why = "Which path a turn takes is decided in one transaction from the bound origin, not by timing: the stablehand stand-in records every engine start (.effects) and the codex stand-in every queue, and the tests assert none of the first for a bound mandate."
+
+[[promise]]
+name = "origin-receipt"
+says = "A queued message is not a receipt: the turn stays held until `runner answer` brings its report from that block and conversation, with its token, once."
+source = "docs/adr/0013-origin-conversation.md:9"
+check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test mandates sharing an origin take turns, and a lost receipt stays visible until resolved"]
+
+[[promise]]
+name = "origin-closure"
+says = "Closure is \"not found\" for the block's full id on the verified host."
+source = "docs/adr/0013-origin-conversation.md:11"
+check = ["test server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure", "test a closed origin block stops its mandate once, keeps its history and revokes its grant, and a late answer changes nothing", "test a watching runner stops a mandate within seconds of its block's closure, with no call, and checks again on restart"]
+
+[[promise]]
+name = "origin-rebind"
+says = "A closure of an origin since rebound stops nothing."
+source = "docs/adr/0013-origin-conversation.md:11"
+check = ["test server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure"]

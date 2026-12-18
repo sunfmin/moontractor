@@ -546,3 +546,49 @@ async test "a watching runner stops a mandate within seconds of its block's clos
     assert_false(@fs.exists(t.db + ".effects"))
   })
 }
+
+///|
+async test "a pause or a disable ends a delivered turn, and its late answer is refused" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "index") |> ignore
+    t.once("delivered") |> ignore
+    invoke(t.exe, t.db, ["pause", "index", "--revision", "1", "--key", "hold"])
+    |> ignore
+    let first = t.queued("thread-a")[0]
+    t.reply_to(
+      here,
+      "index",
+      first,
+      { "fact": "late", "next": "n", "status": "ready" },
+      exit=20,
+    )
+    |> ignore
+    invoke(t.exe, t.db, ["resume", "index", "--revision", "2", "--key", "go"])
+    |> ignore
+    // Resumed: a new turn is delivered, the given-up one never again.
+    assert_true(t.once("delivered") is { "turn": 2, .. })
+    t.runner(["disable", "index"]) |> ignore
+    t.reply_to(
+      here,
+      "index",
+      t.queued("thread-a")[1],
+      { "fact": "late", "next": "n", "status": "ready" },
+      exit=20,
+    )
+    |> ignore
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is {
+        "attempts": [
+          { "turn": 2, "outcome": "superseded", .. },
+          { "turn": 1, "outcome": "superseded", .. },
+        ],
+        ..
+      },
+      msg=state.stringify(),
+    )
+  })
+}

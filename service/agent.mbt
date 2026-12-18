@@ -422,7 +422,12 @@ async fn Turn::ask(
           @async.sleep(500)
         }
       })
-      child.stdin.write(@utf8.encode(prompt))
+      // An engine that exits before reading its prompt (a session it no
+      // longer holds) is judged by its exit and its words, not by the
+      // broken pipe.
+      child.stdin.write(@utf8.encode(prompt)) catch {
+        _ => ()
+      }
       child.stdin.close()
       // Both pipes drained together: a full one never stalls the engine.
       let mut text = ""

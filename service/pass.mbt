@@ -559,8 +559,10 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         _ => (None, None)
       }
       let prompt = self.prompt(tx, tracker~, conversation=Origin(o.turns == 0))
+      // Named whole: the conversation runs it in a directory of its own.
       let exe = @env.args()[0]
-      let binary = if exe.contains("/") { exe } else { @core.binary }
+      let binary = if exe.contains("/") { absolute(exe) } else { @core.binary }
+      let db = absolute(db)
       let message = prompt +
         "\nWhen the step is done, send your report, the flat JSON object, by running this command here, once; its answer says it was received:\n" +
         "\{binary} --db \{quoted(db)} runner answer \{id} --turn \{self.number} --token \{secret} --report '<the JSON object>'"
@@ -627,6 +629,18 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
       self.end(tx, "uncertain")
     }
   }).0
+}
+
+///|
+/// `path` from the runner's directory, when it is relative.
+fn absolute(path : String) -> String {
+  match @env.current_dir() {
+    Some(dir) if !path.has_prefix("/") =>
+      dir +
+      "/" +
+      (if path.has_prefix("./") { path[2:].to_owned() } else { path })
+    _ => path
+  }
 }
 
 ///|

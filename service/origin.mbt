@@ -244,6 +244,17 @@ fn end_origin(
 }
 
 ///|
+/// End mandate `id`'s turns delivered to an origin and not yet applied,
+/// as a pause, steer, stop or disable ends a call in flight: a late answer
+/// then finds none, and the next wake delivers a new turn.
+fn supersede_delivered(tx : @db.Tx, id : String) -> Unit raise {
+  tx.execute(
+    "UPDATE attempts SET outcome='superseded',ended=? WHERE id=? AND ended IS NULL AND outcome IN ('delivered','answered')",
+    [Int64(@jobs.clock(tx)), Text(id)],
+  )
+}
+
+///|
 fn origin_json(o : Origin, state : String) -> Json {
   {
     "serial": ToJson::to_json(o.serial),
