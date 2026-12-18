@@ -1,11 +1,18 @@
 #!/bin/sh
 set -eu
 if [ -z "${TRIAL:-}" ] && [ "$*" = "changes --limit 0" ]; then
-  echo '{"changes":[],"cursor":"base"}'
+  printf '{\n  "changes": [],\n  "cursor": "base"\n}\n'
   exit
 fi
 if [ "${1:-} ${2:-} ${3:-}" = 'changes --since invalid' ]; then
-  echo '{"error":{"code":"bad_cursor","message":"`invalid` is no cursor factorium handed out: pass back, as it is, the `cursor` a `changes` answer or a read gave; `factorium changes --limit 0` answers the log\u0027s current one"}}'
+  cat <<'EOF'
+{
+  "error": {
+    "code": "bad_cursor",
+    "message": "`invalid` is no cursor factorium handed out: pass back, as it is, the `cursor` a `changes` answer or a read gave; `factorium changes --limit 0` answers the log's current one"
+  }
+}
+EOF
   exit 1
 fi
 : "${TRIAL:?}"

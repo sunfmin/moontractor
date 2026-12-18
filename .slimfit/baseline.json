@@ -27,6 +27,74 @@
     }
   ],
   "kept": [],
+  "kept_files": [
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "prod_lines": 670,
+      "commits_90d": 23,
+      "commits_total": 23,
+      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; pass.mbt is its one home for a turn's life (deliver, apply, correct, refuse, end), so its churn is that feature's work landing in one place, with no pass-through or leaked interface to deepen"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/origin.mbt",
+      "prod_lines": 668,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; origin.mbt is its one home for the Rex origin (bind, liveness, showing, queue, close) behind the private Origin type, and nothing outside it reaches Rex for an origin"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/update.mbt",
+      "prod_lines": 713,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; update.mbt is its one home for the text of an update sent to the origin (news, message, in Chinese or English), mostly pure helpers behind Turn::message, with no pass-through to deepen"
+    }
+  ],
+  "kept_spans": [
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 104,
+      "end": 836,
+      "hash": "543cbf16d3d03194",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt (\"a granted mandate opens one evidence-backed issue and follows it\" and its siblings), which assert the issues opened, the comments sent and the writes held"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "start": 14,
+      "end": 618,
+      "hash": "6a70ff7511af6a30",
+      "reason": "run through the built program by cmd/main/origin_wbtest.mbt (\"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\" and its siblings) and runner_wbtest.mbt, which assert each turn delivered to its origin, its answer applied once and a refused one corrected"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/update.mbt",
+      "start": 351,
+      "end": 870,
+      "hash": "f81efd314e27049b",
+      "reason": "run through the built program by cmd/main/story_wbtest.mbt (\"a Chinese conversation tells the story: what is new, why it matters and what it enables, once each\" and its siblings), which assert the text of each update the origin is sent"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/runner.mbt",
+      "start": 3,
+      "end": 382,
+      "hash": "b7b3e644b326c6dd",
+      "reason": "run through the built program by cmd/main/runner_wbtest.mbt (\"start watches changes without idle probes and stop preserves enrollment\" and its siblings), which assert the runner's status, control verbs and what it dispatches"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/review.mbt",
+      "start": 16,
+      "end": 512,
+      "hash": "b0447b22ef50f9ed",
+      "reason": "run through the built program by cmd/main/bound_wbtest.mbt (\"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\" and its siblings), which assert each review launched once, settled and its answer delivered"
+    }
+  ],
   "kept_mutants": [
     {
       "suite": "moonbit",
@@ -34,6 +102,20 @@
       "at": "551:6",
       "hash": "5a2ef4f450b77b7c",
       "reason": "Equivalent: the INSERT is filtered to kind='open', and an open write's issue is set only when it concludes done (prepare keeps none; send gives one only with done), so for any other status checkout||'#'||NULL is NULL and INSERT OR IGNORE skips the NOT NULL source: no row is written either way"
+    }
+  ],
+  "kept_levels": [
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 2684.0,
+      "reason": "the rise is effect code of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33), in service/ and driven by Rex and Codex; cmd/main's tests run it through the built program, which coverage does not record, and assert it there (spans kept in moontractor#35 tasks 1-5)"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "test_seconds",
+      "level": 34.078,
+      "reason": "the rise is cmd/main's trials of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33): each runs the built program against the rex, codex and factorium stand-ins, real processes being what those features are; the run records no time per test (every test is given the suite's average, 0.29 s), so no one test stands out to make cheaper"
     }
   ],
   "measured": {
