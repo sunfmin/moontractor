@@ -1,0 +1,40 @@
+{
+  "tree": "fd9caa2adf0b04b226bff838fe6e10ccc4181a08+a1645bf197fdaa4e",
+  "picker": "codex:01a2891c-d065-7102-9855-ed32270275cc:default",
+  "author": "claude-code:8b18a76f-d074-5f50-81a1-20f6a5b4a076:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:290:29: replace false with true in origin_at_create [m-2c125629f3bc5b8a]",
+        "why": "Create tests may miss a captured origin reporting bound after the store rejects the binding.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:458:6: replace code == 0 with true in block_call [m-d77e932f99f7ced2]",
+        "why": "A failed Rex call that still emits valid JSON could supply readiness evidence, a case the title fixtures may omit.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:478:28: replace == with != in untitled [m-55e759348053e677]",
+        "why": "A title naming the right thread but set by a different Codex PID could authorize a wake if the process-replacement fixtures omit that exact pairing.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/origin.mbt:525:23: replace false with true in readiness [m-28d9df8f7cd5b884]",
+        "why": "The new assertions cover Codex readiness, leaving room for a Claude Code origin to report shown despite having no delivery path.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:674:32: replace r.is_null(11) with true in origins_json [m-d9bf524cce3945b6]",
+        "why": "The rebind assertion checks the new origin, so a warning on the ended origin in status history could escape detection.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 142
+}

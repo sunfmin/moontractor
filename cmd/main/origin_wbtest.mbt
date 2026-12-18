@@ -193,6 +193,26 @@ async test "a mandate created in a Rex conversation is bound to it, and one outs
       unverified is { "origin": { "bound": false, .. }, .. },
       msg=unverified.stringify(),
     )
+    // A store that refuses the binding binds nothing, and says so.
+    let store = @db.open(t.db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "CREATE TRIGGER refuse BEFORE INSERT ON origins BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        [],
+      )
+    })
+    |> ignore
+    store.close()
+    t.conversation("block:c", "thread-c")
+    let refused = t.create_in(t.in_rex("block:c", "thread-c"), "refused")
+    assert_true(
+      refused
+      is {
+        "origin": { "bound": false, "why": "the store refused the binding", .. },
+        ..
+      },
+      msg=refused.stringify(),
+    )
     // Identity alone: enrollment and grants are the owner's, apart.
     let state = t.runner(["status"])
     assert_true(
@@ -492,9 +512,19 @@ async test "a Claude Code origin is never typed into: it waits, saying so, until
     t.once("idle") |> ignore
     let state = t.runner(["status"]).stringify()
     assert_true(state.contains("no supported path delivers"), msg=state)
+    assert_true(
+      t.origin(0)
+      is { "delivers": false, "shown": false, "warning": String(_), .. },
+    )
     assert_false(@fs.exists(t.db + ".effects"))
     assert_false(@fs.exists(t.db + ".queue-calls"))
     t.runner(["unbind", "index"]) |> ignore
+    // Ended, it warns of nothing: no wake waits on it.
+    let ended = t.origin(0)
+    assert_true(
+      ended is { "state": "unbound", "warning": Null, .. },
+      msg=ended.stringify(),
+    )
     t.reply({ "fact": "headless step", "next": "n", "status": "waiting" })
     t.once("waiting") |> ignore
   })
