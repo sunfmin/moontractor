@@ -2,16 +2,13 @@
 /// Only fixed CLI operations cross this boundary. Never echo subprocess diagnostics.
 async fn factorium(args : Array[String], input? : String) -> Json {
   @async.with_timeout(15000, () => {
+    async fn run(stdin : @process.ProcessInput) -> @process.ProcessResult {
+      @process.run("factorium", args, stdin~, stdout=Collect, stderr=Discard, accepted_exit_code=_ => {
+        true
+      })
+    }
     let result = match input {
-      None =>
-        @process.run(
-          "factorium",
-          args,
-          stdin=Empty,
-          stdout=Collect,
-          stderr=Discard,
-          accepted_exit_code=_ => true,
-        )
+      None => run(Empty)
       Some(text) => {
         let mut sent = None
         @async.with_task_group(group => {
@@ -21,16 +18,7 @@ async fn factorium(args : Array[String], input? : String) -> Json {
             defer writer.close()
             writer.write(@utf8.encode(text))
           })
-          sent = Some(
-            @process.run(
-              "factorium",
-              args,
-              stdin=Shared(reader),
-              stdout=Collect,
-              stderr=Discard,
-              accepted_exit_code=_ => true,
-            ),
-          )
+          sent = Some(run(Shared(reader)))
         })
         sent.unwrap()
       }
@@ -52,19 +40,20 @@ fn positive(s : StringView) -> Bool {
 }
 
 ///|
+fn token_char(c : Char) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') ||
+  c is ('_' | '-')
+}
+
+///|
 fn issue_ref(s : String) -> (String, String)? {
   guard s.split_once("#") is Some((repo, n)) &&
     positive(n) &&
     !repo.is_empty() &&
     !repo.has_prefix("-") &&
-    repo
-    .iter()
-    .all(c => {
-      (c >= 'a' && c <= 'z') ||
-      (c >= 'A' && c <= 'Z') ||
-      (c >= '0' && c <= '9') ||
-      c is ('_' | '-' | '.')
-    }) else {
+    repo.iter().all(c => token_char(c) || c == '.') else {
     return None
   }
   Some((repo.to_owned(), n.to_owned()))
@@ -137,17 +126,17 @@ async fn checkpoint(p : Picture) -> Bool {
           if p.morning &&
             p.digest.contains(id) &&
             known.iter().any(pair => p.seen.get((id, pair.0)) != Some(pair.1)) {
-            p.fetch[id] = true
+            p.fetch.insert(id)
           }
           for event in events {
             let repo = label(event, "checkout")
             match label(event, "kind") {
               "goal" if source ==
                 "goal:" + label(property(event, "data"), "goal") =>
-                p.fetch[id] = true
-              "issue" if known.contains(reference(event)) => p.fetch[id] = true
+                p.fetch.insert(id)
+              "issue" if known.contains(reference(event)) => p.fetch.insert(id)
               "line" if known.keys().any(topic => topic.has_prefix(repo + "#")) =>
-                p.fetch[id] = true
+                p.fetch.insert(id)
               _ => ()
             }
           }
@@ -275,13 +264,13 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
   } else {
     work.push(source)
   }
-  let visited = Map([])
+  let visited = @set.Set([])
   for i = 0; i < work.length(); i = i + 1 {
     let link_id = work[i]
     if visited.contains(link_id) {
       continue
     }
-    visited[link_id] = true
+    visited.insert(link_id)
     guard issue_ref(link_id) is Some((repo, num)) else {
       p.unavailable.push(link_id)
       continue

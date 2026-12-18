@@ -23,7 +23,7 @@ priv struct Picture {
   sources : Map[String, String]
   digest : Array[String]
   observed : Map[String, Map[String, String]]
-  fetch : Map[String, Bool]
+  fetch : @set.Set[String]
   partial : Array[String]
   cache : Map[String, Json]
   checked : Int64
@@ -50,7 +50,7 @@ fn calendar(tx : @db.Tx) -> (String, Bool) raise {
 fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
   let sources = Map([])
   let digest = []
-  let fetch = Map([])
+  let fetch = @set.Set([])
   let observed : Map[String, Map[String, String]] = Map([])
   for
     row in tx.query("SELECT id,source,digest,observed,retry FROM following", []) {
@@ -60,7 +60,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
         digest.push(row.text(0))
       }
       if row.int(4) == 1 || row.is_null(3) {
-        fetch[row.text(0)] = true
+        fetch.insert(row.text(0))
       }
       if !row.is_null(3) {
         observed[row.text(0)] = @json.from_json(@json.parse(row.text(3)))
@@ -277,10 +277,12 @@ async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer 
   }
   if tick || verb is Acknowledge {
     let submit = store.write(dry_run=false, tx => {
-        guard tx.cursor() == p.cursor else { return None }
+        guard tx.cursor() == p.cursor else {
+          return Err(@core.Answer::usage("store changed, read again"))
+        }
         if tick {
           observe(tx, p)
-          return prepare_digest(tx, p)
+          return Ok(prepare_digest(tx, p))
         }
         let marks = p
           .delta()
@@ -295,13 +297,12 @@ async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer 
             to=Some(ToJson::to_json(marks)),
           )
         }
-        Some("")
+        Ok(None)
       }).0
-    if submit is Some(key) && key != "" {
-      return dispatch(store, key)
-    }
-    if !tick && submit is None {
-      return @core.Answer::usage("store changed, read again")
+    match submit {
+      Err(refusal) => return refusal
+      Ok(Some(key)) => return dispatch(store, key)
+      Ok(None) => ()
     }
   }
   p.answer(verb is Show(..))

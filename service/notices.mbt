@@ -23,9 +23,13 @@ fn freeze(
 }
 
 ///|
+fn control_char(c : Char) -> Bool {
+  c < ' ' || (c >= '\u007f' && c <= '\u009f')
+}
+
+///|
 fn plain(s : String) -> Bool {
-  !s.trim().is_empty() &&
-  s.iter().all(c => c == '\n' || (c >= ' ' && (c < '\u007f' || c > '\u009f')))
+  !s.trim().is_empty() && s.iter().all(c => c == '\n' || !control_char(c))
 }
 
 ///|
@@ -49,14 +53,7 @@ fn prepare_alert(
     reason is ("action" | "imminent" | "requested") &&
     key.length() <= 64 &&
     key != "" &&
-    key
-    .iter()
-    .all(c => {
-      (c >= 'A' && c <= 'Z') ||
-      (c >= 'a' && c <= 'z') ||
-      (c >= '0' && c <= '9') ||
-      c is ('_' | '-')
-    }) &&
+    key.iter().all(token_char) &&
     [text, recommend, without].iter().all(plain) else {
     return @core.Answer::usage(
       "explicit alert consent, allowed reason, stable key and all three plain fields required",
@@ -93,16 +90,7 @@ fn prepare_digest(tx : @db.Tx, p : Picture) -> String? raise {
       continue
     }
     let text = String::from_iter(
-      item.text
-      .iter()
-      .map(c => {
-        if c < ' ' || (c >= '\u007f' && c <= '\u009f') {
-          ' '
-        } else {
-          c
-        }
-      })
-      .take(500),
+      item.text.iter().map(c => if control_char(c) { ' ' } else { c }).take(500),
     )
     let bytes = @utf8.encode(text).length()
     if bytes > left || changes.length() == 20 {
