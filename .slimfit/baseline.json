@@ -51,6 +51,14 @@
       "end": 870,
       "hash": "f81efd314e27049b",
       "reason": "run through the built program by cmd/main/story_wbtest.mbt (\"a Chinese conversation tells the story: what is new, why it matters and what it enables, once each\" and its siblings), which assert the text of each update the origin is sent"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/runner.mbt",
+      "start": 3,
+      "end": 382,
+      "hash": "b7b3e644b326c6dd",
+      "reason": "run through the built program by cmd/main/runner_wbtest.mbt (\"start watches changes without idle probes and stop preserves enrollment\" and its siblings), which assert the runner's status, control verbs and what it dispatches"
     }
   ],
   "kept_mutants": [
