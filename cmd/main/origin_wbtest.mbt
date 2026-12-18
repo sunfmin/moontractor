@@ -521,6 +521,55 @@ async test "a closed origin block stops its mandate once, keeps its history and 
 }
 
 ///|
+async test "a block closed while its delivery is typed stops its mandate, and is not tried again" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
+    @fs.write_text(t.db + ".deliver-hang", "")
+    let job = queued_id(t.runner(["once"]))
+    @async.with_timeout(10000, () => {
+      while !@fs.exists(t.db + ".deliver-calls") {
+        @async.sleep(10)
+      }
+    })
+    // Live when checked, closed before Rex takes the text: refused.
+    t.close_block("block:a")
+    @fs.remove(t.db + ".deliver-hang")
+    let (code, _, _) = run(
+      ["--db", t.db, "job", "wait", job, "--timeout", "10"],
+      exe=t.exe,
+    )
+    assert_eq(code, 0)
+    assert_eq(t.shown("index"), "stopped")
+    t.clock(1100000L)
+    t.once("idle") |> ignore
+    assert_eq(@fs.read_text(t.db + ".deliver-calls").split("\n").count() - 1, 1)
+  })
+}
+
+///|
+async test "an origin of an engine no supported path delivers to is parked by the schedule, saying why" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
+    let store = @db.open(t.db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute("UPDATE origins SET engine='gemini'", [])
+    })
+    |> ignore
+    store.close()
+    assert_true(t.pass() is { "runner": "idle", .. })
+    assert_true(
+      t.plan("index") is { "due_reason": String(why), .. } &&
+      why.contains("gemini conversation") &&
+      why.contains("runner bind index"),
+      msg=t.plan("index").stringify(),
+    )
+    assert_false(@fs.exists(t.db + ".deliver-calls"))
+  })
+}
+
+///|
 async test "server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure" {
   trial(t => {
     t.conversation("block:a", "thread-a")
@@ -585,6 +634,16 @@ async test "Claude Code and agy origins take their turns by the same Rex deliver
       let block = "block:\{engine}"
       @fs.write_text(t.db + ".rex-pid." + block, "300")
       t.conversation(block, "conversation-1", engine~)
+      if engine == "agy" {
+        // Its own conversation's SQLite sidecar, held open beside it, is
+        // no other conversation.
+        let lsof = t.db + ".lsof.300"
+        @fs.write_text(
+          lsof,
+          @fs.read_text(lsof) +
+          "f13\nn\{t.db}.home/.gemini/antigravity-cli/conversations/conversation-1.db-wal\n",
+        )
+      }
       let here = t.in_rex(block, "conversation-1", engine~)
       let created = t.create_in(here, "index")
       assert_true(
