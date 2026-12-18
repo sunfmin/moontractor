@@ -225,48 +225,80 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // Waiting with no timer of its own, a mandate needs no call until a
   // signal: time passing is none.
   let untimed = waiting && timer is None
-  let phase = if review {
-    "experiment"
-  } else if stalls >= 2 && !fruitless && !untimed {
-    "review"
-  } else if timer is Some(_) {
-    "unblock"
-  } else if waiting || finished {
-    "explore"
-  } else if !current.evidence.is_empty() {
-    "verify"
-  } else {
-    "act"
-  }
-  let (due, why) = if review {
-    (Some(at), "the experiment the review designed")
-  } else if fruitless && timer is None {
-    (None, "a review and its experiment changed nothing")
-  } else if timer is Some(delay) {
-    let floor = if phase == "review" { backoff(stalls) } else { 0L }
-    (
-      Some(at + delay.max(floor)),
-      if not_before {
-        "the agent's not-before"
-      } else {
-        "the agent's fallback check; new evidence comes first"
-      },
+  // An exploring mandate goes on elsewhere while a check waits, and
+  // reviews only a repair that failed twice (docs/adr/0020).
+  let exploring = plan.explore && !review
+  let (phase, due, why, awaits) = if exploring {
+    self.pursue(
+      tx,
+      json,
+      current,
+      finished~,
+      stalled~,
+      failed~,
+      stalls~,
+      timer~,
+      not_before~,
+      awaited=awaited.unwrap_or(None),
     )
-  } else if untimed {
-    (
-      None,
-      match awaited {
-        Ok(Some(a)) => "the agent awaits \{a}"
-        _ => "the agent waits for outside evidence"
-      },
-    )
-  } else if finished || stalled {
-    (Some(at + backoff(stalls)), "backoff after an unchanged result")
   } else {
-    (Some(at), "ready work")
+    let phase = if review {
+      "experiment"
+    } else if stalls >= 2 && !fruitless && !untimed {
+      "review"
+    } else if timer is Some(_) {
+      "unblock"
+    } else if waiting || finished {
+      "explore"
+    } else if !current.evidence.is_empty() {
+      "verify"
+    } else {
+      "act"
+    }
+    let (due, why) = if review {
+      (Some(at), "the experiment the review designed")
+    } else if fruitless && timer is None {
+      (None, "a review and its experiment changed nothing")
+    } else if timer is Some(delay) {
+      let floor = if phase == "review" { backoff(stalls) } else { 0L }
+      (
+        Some(at + delay.max(floor)),
+        if not_before {
+          "the agent's not-before"
+        } else {
+          "the agent's fallback check; new evidence comes first"
+        },
+      )
+    } else if untimed {
+      (
+        None,
+        match awaited {
+          Ok(Some(a)) => "the agent awaits \{a}"
+          _ => "the agent waits for outside evidence"
+        },
+      )
+    } else if finished || stalled {
+      (Some(at + backoff(stalls)), "backoff after an unchanged result")
+    } else {
+      (Some(at), "ready work")
+    }
+    let awaits = match awaited {
+      Ok(Some(a)) if waiting => Some(a)
+      // A review names no wait: an exploring mandate's check keeps its own.
+      _ if plan.explore =>
+        tx
+        .query(
+          "SELECT awaits FROM enrollment WHERE id=? AND awaits IS NOT NULL",
+          [Text(b.id)],
+        )
+        .get(0)
+        .map(r => r.text(0))
+      _ => None
+    }
+    (phase, due, why, awaits)
   }
   tx.execute(
-    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaits=?,awaited=NULL WHERE id=?",
+    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",
     [
       Int(current.revision),
       Text(phase),
@@ -277,10 +309,10 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       },
       Int(if not_before { 1 } else { 0 }),
       Text(why),
-      match awaited {
-        Ok(Some(a)) if waiting => Text(a)
-        _ => Null
-      },
+      // An exploring mandate's kept await keeps what was last seen of it.
+      Int(if plan.explore { 1 } else { 0 }),
+      awaits.map_or(Null, a => Text(a)),
+      awaits.map_or(Null, a => Text(a)),
       Text(b.id),
     ],
   )
@@ -539,7 +571,8 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         working_instructions +
         "\n" +
         report_format +
-        (if grant is Some(_) { "\n" + granted_instructions } else { "" }),
+        (if grant is Some(_) { "\n" + granted_instructions } else { "" }) +
+        (if self.plan.explore { "\n" + exploration_instructions } else { "" }),
       )
       details["answer"] = Json::string(
         "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person, in their language and a sentence or two, what you actually found or did, what it changes for the work and the next step; or, when they must decide, the choice and its real tradeoff. Say what was verified and what risk remains. Do not restate the update or the report: no JSON, no field names, no greeting or sign-off.",
@@ -736,7 +769,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
   let answered = job.store.read(tx => {
     tx
     .query(
-      "SELECT turn,id,phase,revision,answer,origin,shown,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown) FROM attempts a WHERE outcome='answered' ORDER BY turn",
+      "SELECT turn,id,phase,revision,answer,origin,shown,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown),COALESCE(wake,'') FROM attempts a WHERE outcome='answered' ORDER BY turn",
       [],
     )
     .map(r => {
@@ -757,12 +790,13 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
         } else {
           Some(r.text(7))
         },
+        r.text(8),
       )
     })
   })
   let mut first = None
   for row in answered {
-    let (number, id, phase, revision, text, serial, shown, checkout) = row
+    let (number, id, phase, revision, text, serial, shown, checkout, wake) = row
     // Read fresh at the write boundary, and only for an answer that asks
     // for a write: every duplicate check runs on what the tracker holds
     // now, open and closed (docs/adr/0007).
@@ -785,7 +819,12 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           }
           return (superseded, None)
         }
-        let turn : Turn = { plan: { ..p, phase, }, number, job, }
+        // Judged by why it was due, as it was delivered.
+        let turn : Turn = {
+          plan: { ..p, phase, due_reason: wake, },
+          number,
+          job,
+        }
         guard @jobs.owns(tx, job.id, @jobs.pid()) &&
           p.brief.revision == revision &&
           p.brief.status is ("ready" | "waiting" | "blocked") &&

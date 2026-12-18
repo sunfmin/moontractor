@@ -62,6 +62,9 @@ pub(all) enum RunnerVerb {
   Enable(id~ : String, budget~ : Int32?, seconds~ : Int32?, unlimited~ : Bool)
   /// `runner disable`: Withdraw a mandate.
   Disable(id~ : String)
+  /// `runner explore`: Let an enrolled ongoing mandate explore other directions
+  /// while a check waits; --off stops it.
+  Explore(id~ : String, off~ : Bool)
   /// `runner resolve`: Confirm an uncertain external attempt is reconciled.
   Resolve(id~ : String)
   /// `runner compare`: Compare paired timings for one mandate.
@@ -165,6 +168,8 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("budget", @help.nullable(budget)), ("seconds", @help.nullable(seconds)), ("unlimited", ToJson::to_json(unlimited))], verb="enable")
     Runner(Disable(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="disable")
+    Runner(Explore(id~, off~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("off", ToJson::to_json(off))], verb="explore")
     Runner(Resolve(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="resolve")
     Runner(Compare(id~)) =>
@@ -245,6 +250,8 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("runner", Some("enable")) =>
       Runner(Enable(id=fields.need("id"), budget=fields.optional("budget"), seconds=fields.optional("seconds"), unlimited=fields.or("unlimited", false)))
     ("runner", Some("disable")) => Runner(Disable(id=fields.need("id")))
+    ("runner", Some("explore")) =>
+      Runner(Explore(id=fields.need("id"), off=fields.or("off", false)))
     ("runner", Some("resolve")) => Runner(Resolve(id=fields.need("id")))
     ("runner", Some("compare")) => Runner(Compare(id=fields.need("id")))
     ("runner", Some("status")) => Runner(Status)

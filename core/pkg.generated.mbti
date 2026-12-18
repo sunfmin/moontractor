@@ -173,6 +173,7 @@ pub impl @json.ToJson for Request
 pub(all) enum RunnerVerb {
   Enable(id~ : String, budget~ : Int32?, seconds~ : Int32?, unlimited~ : Bool)
   Disable(id~ : String)
+  Explore(id~ : String, off~ : Bool)
   Resolve(id~ : String)
   Compare(id~ : String)
   Status

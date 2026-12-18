@@ -37,6 +37,12 @@ A change of a followed source that can end or change a wait: churn among the sta
 **Await**:
 What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, a **material change** of its followed source, or the owner.
 
+**Exploration**:
+A turn of an ongoing **mandate** in another direction of its scope while a check waits, due after a delay that grows while explorations find nothing.
+
+**Problem**:
+A concrete problem a **mandate**'s turns name in their reports, kept with its last evidence; two failed attempts in a row at one start an **independent review**.
+
 **Runner build**:
 The version of the process driving a runner job, which it records as it starts; status sets it beside the answering binary's and names the **upgrade** when they differ.
 

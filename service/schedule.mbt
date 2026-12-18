@@ -56,6 +56,13 @@ priv struct Plan {
   last_turn : Int32
   interventions : Int32
   held : Bool
+  /// Whether it explores other directions while a check waits: enrolled
+  /// so, and ongoing validation work (docs/adr/0020).
+  explore : Bool
+  /// The explorations in a row that found nothing.
+  quiet : Int32
+  /// The concrete problems its turns named, open first.
+  problems : Array[Json]?
 }
 
 ///|
@@ -170,7 +177,11 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     }
     let stored_why = if r.is_null(13) { None } else { Some(r.text(13)) }
     let named = if r.is_null(17) { None } else { Some(r.text(17)) }
-    let awaits = if off is None && due is None && b.status != "ready" {
+    let explore = r.int(20) != 0 && b.mode == "ongoing" && b.order == "validate"
+    // A check an exploring mandate keeps waiting for while it goes on.
+    let open_check = explore && off is None && named is Some(_)
+    let awaits = if (off is None && due is None && b.status != "ready") ||
+      open_check {
       Some(
         match (named, source) {
           (Some(a), _) if a.has_prefix("installed:") =>
@@ -190,7 +201,8 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       (Some(why), _) => why
       (None, Some(_)) if review =>
         match stored_why {
-          Some(w) if w.has_prefix(no_reviewer) => w
+          Some(w) if w.has_prefix(no_reviewer) || w.has_prefix(repair_review) =>
+            w
           _ =>
             "Repeated stalls require evidence review after backoff or any later requested wake."
         }
@@ -209,7 +221,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       hold: hold && due is Some(_) && !linked && !changed,
       due_reason,
       awaits,
-      wakes_on: if off is None && due is None {
+      wakes_on: if (off is None && due is None) || open_check {
         Some(
           match source {
             Some(_) =>
@@ -227,6 +239,13 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       last_turn: r.int(7),
       interventions: r.int(8),
       held,
+      explore,
+      quiet: r.int(21),
+      problems: if explore {
+        Some(problems_of(tx, b.id)).filter(p => !p.is_empty())
+      } else {
+        None
+      },
     }
   })
 }
@@ -243,7 +262,8 @@ let enrolled : String =
   #| o.engine,(SELECT MIN(a.turn) FROM attempts a JOIN origins s ON s.serial=a.origin
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
-  #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1)
+  #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
+  #| e.explore,e.quiet
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id
