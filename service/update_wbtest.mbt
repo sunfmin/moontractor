@@ -52,6 +52,8 @@ test "a linked change is each topic that moved past churn, and each new comment 
   assert_eq(sentence(true, "已装好"), "已装好。")
   assert_eq(sentence(false, "done."), "done.")
   assert_eq(sentence(false, "done"), "done.")
+  assert_eq(quote(true, "R18"), "「R18」")
+  assert_eq(quote(false, "R18"), "“R18”")
 }
 
 ///|

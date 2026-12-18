@@ -1,0 +1,47 @@
+{
+  "tree": "62fd391e133317c59e7abf17b82d6d19a92e20df+9f2025bc06950914",
+  "picker": "codex:01a28981-e3a8-74d3-980d-a70db08ae22b:default",
+  "author": "claude-code:cab2a92b-f7bb-577e-b368-638081e31b05:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:623:6: replace exe.contains(\"/\") with true in invoked [m-25737987e00774de]",
+        "why": "The locator tests pass explicit executable paths, so they may miss a bare invocation name being resolved against the runner's working directory.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/update.mbt:104:24: replace seconds % 86400L == 0L with false in spoken [m-b722ca804e13b931]",
+        "why": "The duration assertions cover minutes and hours, and the two-day replay gap is elapsed time, so they may miss a whole-day timer being rendered in hours.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:165:28: replace && with || in churn [m-3e25a783a061efa1]",
+        "why": "The direct test changes a routine stage while keeping its details, so it may miss a changed blocker being discarded as churn when both stages are routine.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/update.mbt:459:12: replace fact != \"\" with false in Turn::message [m-badc1e4a5ff9b33a]",
+        "why": "The steer assertions require the owner's words and the new purpose, leaving room for the previous result to disappear from the update.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:510:14: replace unseen with false in Turn::message [m-dcc1b50014dc44c8]",
+        "why": "The ordinary waiting sentence can still name tool>=1.2, so the replay may pass even if the update drops the explicit warning that the runner has yet to verify the claim.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/pass.mbt:485:19: replace exe.contains(\"/\") with true in Turn::deliver [m-9b332567d34207d8]",
+        "why": "The locator tests pass explicit executable paths, so they may miss a bare invocation name being resolved against the runner's working directory.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 577
+}
