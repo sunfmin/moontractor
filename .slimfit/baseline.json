@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 9914,
-      "test_lines": 7249,
-      "tests": 162,
+      "prod_lines": 10197,
+      "test_lines": 7673,
+      "tests": 168,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 1005,
+      "covered_lines": 1006,
       "uncovered_lines": 421
     }
   },
@@ -53,16 +53,6 @@
       "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; update.mbt is its one home for the text of an update sent to the origin (news, message, in Chinese or English), mostly pure helpers behind Turn::message, with no pass-through to deepen"
     }
   ],
-  "kept_spans": [
-    {
-      "suite": "moonbit",
-      "file": "service/update.mbt",
-      "start": 351,
-      "end": 870,
-      "hash": "f81efd314e27049b",
-      "reason": "run through the built program by cmd/main/story_wbtest.mbt (\"a Chinese conversation tells the story: what is new, why it matters and what it enables, once each\" and its siblings), which assert the text of each update the origin is sent"
-    }
-  ],
   "kept_mutants": [
     {
       "suite": "moonbit",
@@ -95,8 +85,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2839,
-      "test_seconds": 34.556
+      "uncovered_lines": 2936,
+      "test_seconds": 35.457
     }
   }
 }

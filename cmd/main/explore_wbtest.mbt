@@ -147,6 +147,11 @@ async test "an existing mandate opted in explores while its check waits, keeps t
     t.once("waiting") |> ignore
     let back = t.queued("thread-a")[3]
     assert_true(back.contains("and configured"), msg=back)
+    // Woken for it and not naming it again, the check no longer waits.
+    assert_false(
+      t.plan("self").stringify().contains("awaits"),
+      msg=t.plan("self").stringify(),
+    )
     t.clock(now + 120000L)
     t.once("idle") |> ignore
     t.once("idle") |> ignore
@@ -215,6 +220,9 @@ async test "explorations come 900, 1800 and 3600 seconds apart and hourly after,
     })
     t.once("waiting") |> ignore
     assert_eq(t.due_at("perf"), at + 1800000L)
+    // After progress, the conversation that heard how is only reminded.
+    let reminded = t.queued("thread-a")[6]
+    assert_true(reminded.contains("Time for another exploration"), msg=reminded)
     // The agent's own timer holds, and nothing comes before it.
     at = at + 1800000L
     t.clock(at)
@@ -224,6 +232,31 @@ async test "explorations come 900, 1800 and 3600 seconds apart and hourly after,
     t.clock(at + 299999L)
     t.once("idle") |> ignore
     assert_eq(t.messages(), 8)
+  })
+}
+
+///|
+async test "an exploring mandate's installed await keeps what the runner last saw of it across explorations" {
+  trial(t => {
+    let t = t.with_tool()
+    t.explorer("tool", follow=false)
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.reply(merged(nothing, { "await": "installed:tool>=1.2" }))
+    t.once("unchanged") |> ignore
+    t.clock(1060000L)
+    t.once("idle") |> ignore
+    let seen = "last seen: tool 1.1.0"
+    assert_true(
+      t.plan("tool") is { "awaits": String(what), .. } && what.contains(seen),
+      msg=t.plan("tool").stringify(),
+    )
+    t.clock(t.due_at("tool"))
+    t.reply(nothing)
+    t.once("unchanged") |> ignore
+    assert_true(
+      t.plan("tool") is { "awaits": String(what), .. } && what.contains(seen),
+      msg=t.plan("tool").stringify(),
+    )
   })
 }
 
@@ -356,6 +389,51 @@ async test "fruitless explorations and failures of different problems start no r
       t.once("unchanged") |> ignore
     }
     assert_eq(t.reviewers(), 1)
+    // The review started the count of failed attempts afresh: its
+    // experiment's and the two since.
+    assert_true(
+      t.plan("rev")
+      is {
+        "problems": [
+          {
+            "problem": "slow disk",
+            "failures": 3,
+            "review_waits_for_new_evidence": true,
+            ..
+          },
+          ..,
+        ],
+        ..
+      },
+      msg=t.plan("rev").stringify(),
+    )
+    // New evidence: the next failed attempt at it is reviewed again.
+    t.issue(0)
+    t.briefing([
+      "follow",
+      "rev",
+      "--source",
+      "app#1",
+      "--revision",
+      t.revision("rev"),
+    ])
+    |> ignore
+    t.briefing(["tick"]) |> ignore
+    t.issue(1, comments=[("owner", "the disk was swapped")])
+    t.briefing(["tick"]) |> ignore
+    t.reply({
+      "fact": "tried once more",
+      "problem": "slow disk",
+      "failed": "no faster",
+      "next": "try another way",
+      "status": "ready",
+    })
+    t.once("unchanged") |> ignore
+    assert_true(
+      t.plan("rev") is { "phase": "review", "due_reason": String(why), .. } &&
+      why.contains("slow disk"),
+      msg=t.plan("rev").stringify(),
+    )
   })
 }
 
