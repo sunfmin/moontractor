@@ -733,3 +733,9 @@ name = "explore-no-last-result"
 says = "Neither repeats the last result."
 source = "docs/adr/0020-explore-while-a-check-waits.md:15"
 check = ["test an exploration is told in the owner's language, briefly, and the next one says less", "test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]
+
+[[promise]]
+name = "repair-quiet-until-closed"
+says = "Filing it and work under way wake nothing."
+source = "docs/adr/0021-follow-a-repair-beside-the-source.md:9"
+check = ["test a repair opened while a followed source waits wakes its mandate once when it closes"]
