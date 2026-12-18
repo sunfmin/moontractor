@@ -226,8 +226,8 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       wakes_on: if (off is None && due is None) || open_check {
         Some(
           match source {
-            Some(_) =>
-              "new evidence on the followed source wakes it; or report or steer it"
+            Some(s) =>
+              "a material change of \{s} wakes it; or report or steer it"
             None =>
               "follow a source with briefing follow \{b.id} --revision \{b.revision} --source S, or report or steer it"
           },
@@ -257,11 +257,12 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
 /// Each enrolled mandate with its latest brief, whether an attempt of it is
 /// unfinished (by the `unfinished` index), its linked wake and source, its
 /// origin's engine, another mandate's turn outstanding in the same
-/// conversation, what it awaits, and why its last origin ended.
+/// conversation, what it awaits, and why its last origin ended. The source
+/// names the repairs followed beside it (docs/adr/0021).
 let enrolled : String =
   #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
   #| (SELECT MAX(turn) FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
-  #| e.hold,e.why,(SELECT source FROM following WHERE id=e.id),
+  #| e.hold,e.why,(SELECT source||COALESCE(' and the repair '||(SELECT group_concat(checkout||'#'||issue,', ') FROM actions WHERE id=e.id AND followed=1)||' it opened','') FROM following WHERE id=e.id),
   #| o.engine,(SELECT MIN(a.turn) FROM attempts a JOIN origins s ON s.serial=a.origin
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,

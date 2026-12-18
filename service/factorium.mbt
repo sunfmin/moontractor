@@ -119,7 +119,7 @@ async fn checkpoint(p : Picture) -> Bool {
           return true
         }
         for id, source in p.sources {
-          if source == "local" {
+          if source == "local" && !p.repairs.contains(id) {
             continue
           }
           guard p.observed.get(id) is Some(known) else { continue }
@@ -156,7 +156,10 @@ async fn checkpoint(p : Picture) -> Bool {
 ///|
 async fn refresh(p : Picture, tick : Bool) -> Unit {
   let all = !tick ||
-    (p.sources.values().any(s => s != "local") && checkpoint(p))
+    (
+      (p.sources.values().any(s => s != "local") || !p.repairs.is_empty()) &&
+      checkpoint(p)
+    )
   for b in p.briefs {
     let rank = if b.deadline is Some(_) || b.status == "expired" {
       1
@@ -181,7 +184,7 @@ async fn refresh(p : Picture, tick : Bool) -> Unit {
     )
     if (all || p.fetch.contains(b.id)) &&
       p.sources.get(b.id) is Some(source) &&
-      source != "local" {
+      (source != "local" || p.repairs.contains(b.id)) {
       let before = p.unavailable.length()
       resolve(p, b.id, source)
       if p.unavailable.length() > before {
@@ -216,6 +219,8 @@ async fn Picture::lookup(
 }
 
 ///|
+/// Reads mandate `id`'s source and the repairs followed beside it, and
+/// what each waits on, into `p`.
 async fn resolve(p : Picture, id : String, source : String) -> Unit {
   let work = []
   let stages = Map([])
@@ -261,9 +266,10 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       detail,
       card?=completion,
     )
-  } else {
+  } else if source != "local" {
     work.push(source)
   }
+  work.push_iter(p.repairs.get(id).unwrap_or([]).iter())
   let visited = @set.Set([])
   for i = 0; i < work.length(); i = i + 1 {
     let link_id = work[i]
@@ -309,6 +315,9 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       "finished in tracker"
     } else {
       status
+    }
+    if status == "closed" {
+      p.closed.insert(link_id)
     }
     let ask = status == "waiting_for_human" || group == "asks"
     let rank = if ask {
@@ -431,6 +440,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     }
     let previous = p.observed.get(b.id)
     let before = p.material.get(b.id)
+    let repairs = p.repairs.get(b.id).unwrap_or([])
     let stamps = Map([])
     let materials = Map([])
     let changed = []
@@ -447,6 +457,10 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       // before kept no material baseline, and its whole read stands in
       // once (docs/adr/0014).
       let moved = match (before, previous) {
+        // A repair's first read is its baseline: filing it, or work on it
+        // under way, wakes nothing; only its closure does (docs/adr/0021).
+        (Some(kept), _) if repairs.contains(m.topic) && !kept.contains(m.topic) =>
+          p.closed.contains(m.topic)
         (Some(kept), _) => kept.get(m.topic) != Some(item.material)
         (None, Some(old)) => old.get(m.topic) != Some(m.stamp)
         (None, None) => false
@@ -478,6 +492,20 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         Text(b.id),
       ],
     )
+    // A repair read closed twice alike, with no wake left to take, has
+    // said what it can: it is followed no more. Its closure stays in the
+    // evidence until the turn it woke has read it.
+    for r in repairs {
+      if p.closed.contains(r) &&
+        before is Some(kept) &&
+        kept.get(r) is Some(was) &&
+        materials.get(r) == Some(was) {
+        tx.execute(
+          "UPDATE actions SET followed=0 WHERE id=? AND followed=1 AND checkout||'#'||issue=? AND NOT EXISTS (SELECT 1 FROM following WHERE id=? AND wake IS NOT NULL)",
+          [Text(b.id), Text(r), Text(b.id)],
+        )
+      }
+    }
     if wake {
       tx.change(
         kind="linked",

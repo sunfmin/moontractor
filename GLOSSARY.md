@@ -34,6 +34,9 @@ A **mandate** with no **origin**: kept, read and bindable, it runs and queues no
 **Material change**:
 A change of a followed source that can end or change a wait: churn among the statuses of work under way, progress notes and echoes of our own writes are none.
 
+**Repair**:
+An issue a **mandate**'s own tracker write opened while it followed another source: followed beside that source, its first read a baseline, until a turn has read it closed.
+
 **Await**:
 What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, a **material change** of its followed source, or the owner.
 
