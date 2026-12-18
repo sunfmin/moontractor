@@ -5,14 +5,15 @@
     "close a block it never made": "agree",
     "run in a session it never made": "agree",
     "server down": "agree",
+    "the foreground process of a block it never made": "agree",
     "the title of a block it never made": "agree",
     "whoami where no server listens": "agree"
   },
   "date": "2026-12-18",
-  "digest": "a63095caa280888cbc95ea88e2ec5f172fcad6fc7e612925a9cf884a54c5d0a8",
+  "digest": "3e9aeeb004651a81cf577a33c39dd2ca3d6808e87043e68b88b57501fb5f466d",
   "inputs": {
-    "tests/standins/rex": "38a8240fc12e509c7feaffef3379099b73fffbeda63948aab3bdb624e88800ea",
-    "truefit.toml [[standin]]": "0cfbff34eb4a9fcb2b23b4d5749b4b8bc2e829be44f0cb499cc0349109823dae"
+    "tests/standins/rex": "9da5b3f389e32a6f7f92a6d707d8a000765d6c572ac6cfd8ffb7040026a279ea",
+    "truefit.toml [[standin]]": "fa01b8fffea8bb7114c33a97242f4086ceecbc3207d348ba0e0fd3c5f02a1162"
   },
   "target": null,
   "version": "rex 1.0.1"

@@ -427,7 +427,7 @@ check = ["test a mandate created in a Rex conversation is bound to it, and one o
 name = "origin-no-engine"
 says = "A due turn of a bound mandate is delivered to its origin, never to an engine the runner starts."
 source = "docs/adr/0013-origin-conversation.md:9"
-check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test a Claude Code origin is never typed into and nothing starts in its place: it waits, saying so, until bound from Codex"]
+check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it"]
 why = "Which path a turn takes is decided in one transaction from the bound origin, not by timing: tripwires for stablehand and claude, and the codex stand-in for any call but a queue or a reviewer's exec, record every engine start, and every trial asserts there is none."
 
 [[promise]]
@@ -522,9 +522,9 @@ check = ["test a bound working turn is never told to stay read-only, and a conve
 
 [[promise]]
 name = "review-in-rex"
-says = "Only a review phase with a bound, reachable Codex origin starts a reviewer: one `rex run` in the origin's session, labelled `moontractor review ID turn N`, without focus."
+says = "Only a review phase with a bound, reachable origin starts a reviewer: one `rex run` in the origin's session, labelled `moontractor review ID turn N`, without focus."
 source = "docs/adr/0015-bound-conversation.md:11"
-check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once", "test a Claude Code origin is never typed into and nothing starts in its place: it waits, saying so, until bound from Codex"]
+check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once"]
 
 [[promise]]
 name = "review-once"
@@ -623,3 +623,34 @@ name = "next-plain-words"
 says = "Versions, tracker states, the owner and known refusals are said by their meaning: tool 1.2 or later; queued, still waits, has landed; in Chinese, an observation or await refusal by what it asks, attributed to the runner."
 source = "docs/adr/0017-true-next-step.md:15"
 check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test an English conversation tells the same story, with nothing repeated across its updates"]
+
+[[promise]]
+name = "one-rex-delivery"
+says = "Every turn to a bound origin is typed into its block by `factorium-rex terminal deliver --handle BLOCK --text=MESSAGE`, with FACTORIUM_REX_SERVER set to the bound server."
+source = "docs/adr/0018-one-rex-delivery.md:7"
+check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it"]
+why = "One function builds the one call per turn, under the pass's write lock; nothing about it runs at once or out of order: the trial records each call's server and block and asserts there is one per delivered turn."
+
+[[promise]]
+name = "typed-not-receipt"
+says = "`submitted` and `queued` say only that the text was typed."
+source = "docs/adr/0018-one-rex-delivery.md:9"
+check = ["test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it", "test mandates sharing an origin take turns, and a lost receipt stays visible until resolved"]
+
+[[promise]]
+name = "typed-uncertain-once"
+says = "A delivery with no answer is uncertain and is never sent again."
+source = "docs/adr/0018-one-rex-delivery.md:9"
+check = ["test a delivery that ends without saying it was typed is held uncertain, never refused or sent again"]
+
+[[promise]]
+name = "identity-local-only"
+says = "The last two are read by `lsof`, so only for a local Rex server."
+source = "docs/adr/0018-one-rex-delivery.md:17"
+check = ["test a Claude Code or agy origin on a Rex server not on this machine is warned of and never typed into"]
+
+[[promise]]
+name = "review-codex-home"
+says = "`codex exec --ephemeral --sandbox read-only` reviews the evidence alone, in the origin's directory, and its Codex home for a Codex origin."
+source = "docs/adr/0015-bound-conversation.md:11"
+check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once"]

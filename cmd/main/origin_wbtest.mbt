@@ -1068,3 +1068,40 @@ async test "a Codex origin whose title names no thread is warned of at create, b
     )
   })
 }
+
+///|
+async test "a Claude Code or agy origin on a Rex server not on this machine is warned of and never typed into" {
+  for engine in ["claude-code", "agy"] {
+    trial(t => {
+      let block = "block:\{engine}"
+      @fs.write_text(t.db + ".rex-endpoint", "tcp://elsewhere:7000")
+      t.conversation(block, "conversation-1", engine~)
+      let created = t.create_in(
+        t.in_rex(block, "conversation-1", engine~),
+        "index",
+      )
+      assert_true(
+        created
+        is {
+          "origin": {
+            "server": "tcp://elsewhere:7000",
+            "shown": false,
+            "warning": String(why),
+            ..
+          },
+          ..
+        } &&
+        why.contains("not on this machine"),
+        msg=created.stringify(),
+      )
+      let deferred = t.once("deferred")
+      assert_true(
+        deferred is { "deferred": String(why), .. } &&
+        why.contains("not on this machine"),
+        msg=deferred.stringify(),
+      )
+      assert_false(@fs.exists(t.db + ".deliver-calls"))
+      assert_eq(t.queued("conversation-1").length(), 0)
+    })
+  }
+}

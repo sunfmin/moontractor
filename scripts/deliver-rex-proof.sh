@@ -145,7 +145,7 @@ EOF
   block=$(printf '%s' "$created" | grep -o 'block:[^"]*' | head -1)
   [ "$engine" = codex ] && printf '%s' "$block" > "$work/codex-block"
   until_file "$work/$engine.created"
-  bound=$(tr -d '\n' < "$work/$engine.created" | grep -o '"origin":{[^}]*}' || true)
+  bound=$(tr -d '\n' < "$work/$engine.created" | grep -o '"origin":{[^}]*}' | sed 's/^"origin"://' || true)
   mt runner enable "$id" > /dev/null
   calls() { grep -c " $block\$" "$work/deliver-calls" 2>/dev/null || true; }
   answer() { printf '%s' "$report" > "$out.answer"; n=0; until [ ! -e "$out.answer" ]; do sleep 0.1; n=$((n+1)); [ $n -lt 100 ] || break; done; }
@@ -258,7 +258,7 @@ cblock=$(printf '%s' "$created" | grep -o 'block:[^"]*' | head -1)
 sleep 1
 r block call -b "$cblock" write "{\"data\":\"PATH=$path CLAUDE_CODE_SESSION_ID=control-session CLAUDE_CONFIG_DIR=$work/claude TRIAL=$db $binary --db $db mandate create proof-control --key open --words Control --outcome Delivered --scope Samples --criterion Verify --next Start > $work/control.created\\r\"}" > /dev/null
 until_file "$work/control.created"
-cbound=$(tr -d '\n' < "$work/control.created" | grep -o '"origin":{[^}]*}' || true)
+cbound=$(tr -d '\n' < "$work/control.created" | grep -o '"origin":{[^}]*}' | sed 's/^"origin"://' || true)
 mt runner enable proof-control > /dev/null
 before=$(grep -c " $cblock\$" "$work/deliver-calls" || true)
 t=$(now); control=$(pass); control_s=$(since "$t")

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The last two are read by `lsof`, so only for a local Rex server.",
+  "source": "docs/adr/0018-one-rex-delivery.md:17"
+}

@@ -1,6 +1,6 @@
 # Return each wake to the conversation that created the mandate
 
-The owner wants a mandate's progress where it was made: the agent conversation in a Rex block. The person sees each wake there, answers, and keeps working in that context.
+The owner wants a mandate's progress where it was made: the agent conversation in a Rex block. The person sees each wake there, answers, and keeps working in that context. Its transport: ADR 0018.
 
 ## Decision
 
@@ -30,7 +30,7 @@ Rex `block call title` answers the title and its setter's pid. Codex's `thread-i
 
 ## Known gaps
 
-Nothing delivers into a live Claude Code TUI: `--bg --resume` copies a running session, and typing can clobber a draft. Rex reads no session id of it. Its mandates wait until bound from Codex (ADR 0015). A Codex TUI without `thread-id` in its title defers every wake. A switch between the title's read and the queue runs unseen.
+Claude Code and agy now take turns too (ADR 0018). A Codex TUI without `thread-id` in its title defers every wake.
 
 ## Considered options
 

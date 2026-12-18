@@ -2,7 +2,8 @@
 # Rex as the runner reads it: whoami, a block by its full id, and its
 # foreground program. Live blocks are the lines of $TRIAL.rex-blocks; the
 # server is down while $TRIAL.rex-down exists, and answers as another host
-# while $TRIAL.rex-host names one; $TRIAL.rex-app.<block> names the app a
+# while $TRIAL.rex-host names one, at the endpoint $TRIAL.rex-endpoint names
+# (a local socket unless set); $TRIAL.rex-app.<block> names the app a
 # block's foreground reports (codex unless set, "none" for a shell),
 # $TRIAL.rex-state.<block> its state (idle unless set), and
 # $TRIAL.rex-pid.<block> its pid (100 unless set), which `process` names
@@ -52,9 +53,11 @@ pid() { if [ -e "$TRIAL.rex-pid.$1" ]; then cat "$TRIAL.rex-pid.$1"; else echo 1
 case "$*" in
   'whoami --json')
     host=host-trial
+    endpoint=unix:///trial/rex.sock
+    [ -e "$TRIAL.rex-endpoint" ] && endpoint=$(cat "$TRIAL.rex-endpoint")
     [ -e "$TRIAL.rex-host" ] && host=$(cat "$TRIAL.rex-host")
-    printf '{"endpoint":"unix:///trial/rex.sock","host_id":"%s","session_id":"session:trial","block_id":"%s"}\n' \
-      "$host" "${REX_WHOAMI_BLOCK:-${REX_BLOCK:-}}" ;;
+    printf '{"endpoint":"%s","host_id":"%s","session_id":"session:trial","block_id":"%s"}\n' \
+      "$endpoint" "$host" "${REX_WHOAMI_BLOCK:-${REX_BLOCK:-}}" ;;
   'block inspect '*' --json')
     live "$3" || { echo "Error: block target \"$3\" not found" >&2; exit 3; }
     printf '{"session_id":"session:trial","block":{"block_id":"%s"}}\n' "$3" ;;

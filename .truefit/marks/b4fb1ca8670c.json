@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`submitted` and `queued` say only that the text was typed.",
+  "source": "docs/adr/0018-one-rex-delivery.md:9"
+}
