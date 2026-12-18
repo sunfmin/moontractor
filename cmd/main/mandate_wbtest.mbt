@@ -288,6 +288,8 @@ async test "every criterion needs evidence and ongoing success starts another ro
       )
       |> ignore
       invoke(exe, db, [..ticket, "--before", "1"], exit=2) |> ignore
+      invoke(exe, db, [..ticket, "--before=-1", "--after", "2"], exit=2)
+      |> ignore
       invoke(exe, db, ticket) |> ignore
       invoke(exe, db, action("finish", 2, "done"), exit=21) |> ignore
       invoke(exe, db, measured(revision=2)) |> ignore

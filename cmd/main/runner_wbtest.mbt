@@ -141,6 +141,21 @@ async test "depletion waits without calls then a blocked branch yields to indepe
 }
 
 ///|
+async test "manual waiting report starts the ongoing backoff at the intervention" {
+  trial(t => {
+    t.enroll("index", options=["--mode", "ongoing"])
+    t.clock(1010000L)
+    invoke(t.exe, t.db, measured()) |> ignore
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is { "plans": [{ "interventions": 2, "due_ms": "1070000", .. }], .. },
+      msg=state.stringify(),
+    )
+  })
+}
+
+///|
 async test "no-ticket exploration backs off across rounds and insists on a review before another fix" {
   trial(t => {
     t.enroll("index", options=["--mode", "ongoing"])
@@ -267,12 +282,20 @@ async test "pause and redirect fence an in-flight answer" {
 ///|
 async test "start watches changes without idle probes and stop preserves enrollment" {
   trial(t => {
-    let job = queued_id(t.runner(["start"]))
+    let job = queued_id(t.runner(["start", "--jobs", "2"]))
     @async.with_timeout(5000, () => {
       while status(t.db, job) != "running" {
         @async.sleep(20)
       }
     })
+    let second = queued_id(t.runner(["start"]))
+    let (code, out, _) = run(
+      ["--db", t.db, "job", "wait", second, "--timeout", "5"],
+      exe=t.exe,
+    )
+    assert_eq(code, 0, msg=out)
+    assert_true(@json.parse(out) is { "runner": "stopped", .. }, msg=out)
+    assert_eq(status(t.db, job), "running")
     assert_false(@fs.exists(t.db + ".calls"))
     t.reply(checked)
     t.enroll("index")
@@ -293,45 +316,51 @@ async test "start watches changes without idle probes and stop preserves enrollm
 
 ///|
 async test "performance comparisons keep pairs and flag inconsistent quality" {
-  trial(t => {
-    t.enroll("index")
-    for i in 1..<=6 {
-      let quality = if i == 6 { "changed" } else { "equal" }
-      invoke(
-        t.exe,
-        t.db,
-        [
-          ..action("report", i, i.to_string()),
-          "--fact",
-          "paired",
-          "--before",
-          "1",
-          "--after",
-          "2",
-          "--quality",
-          quality,
-          "--reference",
-          "same sample",
-          "--next",
-          "repeat",
-        ],
-      )
-      |> ignore
-      let answer = t.runner(["compare", "index"])
-      if i == 1 || i == 6 {
-        assert_true(
-          answer is { "verdict": "insufficient", .. },
-          msg=answer.stringify(),
+  for
+    (before, after, verdict) in [
+      ("1", "2", "regression"),
+      ("2", "1", "improvement"),
+    ] {
+    trial(t => {
+      t.enroll("index")
+      for i in 1..<=6 {
+        let quality = if i == 6 { "changed" } else { "equal" }
+        invoke(
+          t.exe,
+          t.db,
+          [
+            ..action("report", i, i.to_string()),
+            "--fact",
+            "paired",
+            "--before",
+            before,
+            "--after",
+            after,
+            "--quality",
+            quality,
+            "--reference",
+            "same sample",
+            "--next",
+            "repeat",
+          ],
         )
+        |> ignore
+        let answer = t.runner(["compare", "index"])
+        if i == 1 || i == 6 {
+          assert_true(
+            answer is { "verdict": "insufficient", .. },
+            msg=answer.stringify(),
+          )
+        }
+        if i == 5 {
+          assert_true(
+            answer is { "verdict": String(v), .. } && v == verdict,
+            msg=answer.stringify(),
+          )
+        }
       }
-      if i == 5 {
-        assert_true(
-          answer is { "verdict": "regression", .. },
-          msg=answer.stringify(),
-        )
-      }
-    }
-  })
+    })
+  }
 }
 
 ///|
