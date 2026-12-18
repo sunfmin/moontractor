@@ -1,0 +1,308 @@
+///|
+#derive(ToJson, @json.FromJson)
+priv struct Mark {
+  id : String
+  topic : String
+  stamp : String
+}
+
+///|
+#derive(ToJson)
+priv struct Item {
+  mark : Mark
+  rank : Int32
+  text : String
+  detail : Json
+  mut card : String?
+}
+
+///|
+priv struct Picture {
+  cursor : String
+  briefs : Array[@core.Brief]
+  sources : Map[String, String]
+  digest : Array[String]
+  observed : Map[String, Map[String, String]]
+  fetch : Map[String, Bool]
+  partial : Array[String]
+  cache : Map[String, Json]
+  checked : Int64
+  at : Int64
+  seen : Map[(String, String), String]
+  items : Array[Item]
+  unavailable : Array[String]
+  receipts : Array[Json]
+  date : String
+  mut morning : Bool
+  mut position : String?
+}
+
+///|
+fn calendar(tx : @db.Tx) -> (String, Bool) raise {
+  let row = tx.query(
+      "SELECT date(t,'unixepoch','localtime'),strftime('%H',t,'unixepoch','localtime') FROM (SELECT ? t)",
+      [Int64(now(tx))],
+    )[0]
+  (row.text(0), row.text(1) >= "08" && row.text(1) < "12")
+}
+
+///|
+fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
+  let sources = Map([])
+  let digest = []
+  let fetch = Map([])
+  let observed : Map[String, Map[String, String]] = Map([])
+  for
+    row in tx.query("SELECT id,source,digest,observed,retry FROM following", []) {
+    if id is None || id == Some(row.text(0)) {
+      sources[row.text(0)] = row.text(1)
+      if row.int(2) == 1 {
+        digest.push(row.text(0))
+      }
+      if row.int(4) == 1 || row.is_null(3) {
+        fetch[row.text(0)] = true
+      }
+      if !row.is_null(3) {
+        observed[row.text(0)] = @json.from_json(@json.parse(row.text(3)))
+      }
+    }
+  }
+  let seen = Map([])
+  for r in tx.query("SELECT id,topic,stamp FROM acknowledged", []) {
+    seen[(r.text(0), r.text(1))] = r.text(2)
+  }
+  let (date, morning) = calendar(tx)
+  let due = morning &&
+    tx
+    .query(
+      "SELECT 1 FROM submissions WHERE key=? OR (key LIKE 'digest:%' AND status IN ('queued','prepared'))",
+      [Text("digest:" + date)],
+    )
+    .is_empty()
+  let receipts : Array[Json] = tx
+    .query("SELECT key,status FROM submissions ORDER BY rowid DESC LIMIT 20", [])
+    .map(r => {
+      "key": Json::string(r.text(0)),
+      "status": Json::string(r.text(1)),
+    })
+  let last = tx.query("SELECT cursor,checked FROM tracker", []).get(0)
+  {
+    digest,
+    observed,
+    fetch,
+    partial: [],
+    cache: Map([]),
+    checked: last.map_or(-1L, r => r.int64(1)),
+    at: now(tx),
+    cursor: tx.cursor(),
+    briefs: mandates(tx).filter(b => {
+      (id is None || id == Some(b.id)) && (!tick || sources.contains(b.id))
+    }),
+    sources,
+    seen,
+    items: [],
+    unavailable: [],
+    receipts,
+    date,
+    morning: due,
+    position: last.map(r => r.text(0)),
+  }
+}
+
+///|
+fn Picture::add(
+  self : Picture,
+  id : String,
+  topic : String,
+  rank : Int32,
+  text : String,
+  detail : Json,
+  card? : String,
+) -> Unit {
+  let stamp = {
+    // Keep a fingerprint, never a second copy of issues or comments.
+    let mut h = 14695981039346656037UL
+    for byte in @utf8.encode(detail.stringify()) {
+      h = (h ^ byte.to_uint64()) * 1099511628211UL
+    }
+    h.to_string()
+  }
+  self.items.push({
+    mark: { id, topic, stamp, },
+    rank,
+    text: id + " " + text,
+    detail,
+    card,
+  })
+}
+
+///|
+fn Picture::delta(self : Picture) -> Array[Item] {
+  self.items.filter(i => {
+    self.seen.get((i.mark.id, i.mark.topic)) != Some(i.mark.stamp)
+  })
+}
+
+///|
+fn Picture::answer(self : Picture, full : Bool) -> @core.Answer {
+  let answer : Json = {
+    "cursor": Json::string(self.cursor),
+    "changes": ToJson::to_json(self.delta()),
+    "unavailable": ToJson::to_json(self.unavailable),
+    "receipts": ToJson::to_json(self.receipts),
+  }
+  if full && answer is Object(fields) {
+    fields["mandates"] = Json::array(self.briefs.map(b => b.show()))
+    fields["digest"] = ToJson::to_json(self.digest)
+    fields["sources"] = ToJson::to_json(self.sources)
+    fields["current"] = ToJson::to_json(self.items)
+  }
+  handoff(answer)
+}
+
+///|
+fn acknowledge(tx : @db.Tx, marks : Array[Mark]) -> Unit raise {
+  for m in marks {
+    tx.execute("INSERT OR REPLACE INTO acknowledged VALUES(?,?,?)", [
+      Text(m.id),
+      Text(m.topic),
+      Text(m.stamp),
+    ])
+  }
+}
+
+///|
+fn withdraw(tx : @db.Tx, id : String) -> Unit raise {
+  tx.execute("DELETE FROM following WHERE id=?", [Text(id)])
+  for
+    row in tx.query(
+      "SELECT key,marks FROM submissions WHERE status='prepared'",
+      [],
+    ) {
+    let marks : Array[Mark] = @json.from_json(@json.parse(row.text(1)))
+    if marks.iter().any(m => m.id == id) {
+      tx.execute("UPDATE submissions SET status='withdrawn' WHERE key=?", [
+        Text(row.text(0)),
+      ])
+    }
+  }
+}
+
+///|
+fn policy(
+  tx : @db.Tx,
+  verb : @core.BriefingVerb,
+  id : String,
+  revision : Int32,
+) -> @core.Answer raise {
+  guard latest(tx, id, now(tx)) is Some(b) && b.revision == revision else {
+    return @core.Answer::usage(
+      "read the mandate and supply its current revision",
+    )
+  }
+  match verb {
+    Follow(source~, digest~, alerts~, ..) => {
+      guard valid_source(source) && b.status != "stopped" else {
+        return @core.Answer::usage(
+          "choose local, goal:N or checkout#N for an active mandate",
+        )
+      }
+      let flags : Array[@moondb.Value] = [
+        Text(id),
+        Text(source),
+        Int(if digest { 1 } else { 0 }),
+        Int(if alerts { 1 } else { 0 }),
+      ]
+      if !tx
+        .query(
+          "SELECT 1 FROM following WHERE id=? AND source=? AND digest=? AND alerts=?",
+          flags,
+        )
+        .is_empty() {
+        return handoff({ "changed": false })
+      }
+      withdraw(tx, id)
+      tx.execute(
+        "INSERT INTO following(id,source,digest,alerts) VALUES(?,?,?,?)", flags,
+      )
+    }
+    Forget(..) => withdraw(tx, id)
+    Alert(..) => return prepare_alert(tx, verb, id)
+    _ => abort("not a policy operation")
+  }
+  tx.change(
+    kind="briefing",
+    id~,
+    from=None,
+    to=Some(ToJson::to_json(@core.Request::Briefing(verb))),
+  )
+  handoff({ "changed": true })
+}
+
+///|
+async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer {
+  let id = match verb {
+    Follow(mandate~, revision~, ..)
+    | Forget(mandate~, revision~)
+    | Alert(mandate~, revision~, ..) => {
+      let result = store.write(dry_run=false, tx => {
+          policy(tx, verb, mandate, revision)
+        }).0
+      if verb is Follow(..) &&
+        ToJson::to_json(result) is { "changed": true, .. } {
+        let initial = store.read(tx => snapshot(tx, None, true))
+        refresh(initial, true)
+        store.write(dry_run=false, tx => observe(tx, initial)) |> ignore
+      }
+      guard verb is Alert(key~, ..) && result is Handoff(..) else {
+        return result
+      }
+      return dispatch(store, "alert:" + key)
+    }
+    Show(id~) | Changes(id~) => id
+    Tick => {
+      reconcile_notices(store)
+      None
+    }
+    Acknowledge => None
+  }
+  let tick = verb is Tick
+  let p = store.read(tx => snapshot(tx, id, tick))
+  if id is Some(_) && p.briefs.is_empty() {
+    return @core.Answer::usage("no such mandate")
+  }
+  refresh(p, tick)
+  if tick && p.morning {
+    match_cards(p)
+  }
+  if tick || verb is Acknowledge {
+    let submit = store.write(dry_run=false, tx => {
+        guard tx.cursor() == p.cursor else { return None }
+        if tick {
+          observe(tx, p)
+          return prepare_digest(tx, p)
+        }
+        let marks = p
+          .delta()
+          .filter(i => i.mark.topic == "local" || !p.partial.contains(i.mark.id))
+          .map(i => i.mark)
+        acknowledge(tx, marks)
+        if !marks.is_empty() {
+          tx.change(
+            kind="briefing",
+            id="acknowledge",
+            from=None,
+            to=Some(ToJson::to_json(marks)),
+          )
+        }
+        Some("")
+      }).0
+    if submit is Some(key) && key != "" {
+      return dispatch(store, key)
+    }
+    if !tick && submit is None {
+      return @core.Answer::usage("store changed, read again")
+    }
+  }
+  p.answer(verb is Show(..))
+}

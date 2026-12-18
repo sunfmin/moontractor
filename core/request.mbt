@@ -11,6 +11,8 @@ pub(all) enum Request {
   Mandate(MandateVerb)
   /// `runner`, as `--help` says.
   Runner(RunnerVerb)
+  /// `briefing`, as `--help` says.
+  Briefing(BriefingVerb)
   /// `changes`, as `--help` says.
   Changes(since~ : String?, follow~ : Bool)
   /// `db`, as `--help` says.
@@ -73,6 +75,26 @@ pub(all) enum RunnerVerb {
   Start
   /// `runner stop`: Cancel all runner jobs.
   Stop
+}
+
+///|
+/// The verbs of `briefing`.
+#derive(Eq, Debug)
+pub(all) enum BriefingVerb {
+  /// `briefing show`: Read the current picture.
+  Show(id~ : String?)
+  /// `briefing changes`: Read unacknowledged changes.
+  Changes(id~ : String?)
+  /// `briefing acknowledge`: Record a local briefing.
+  Acknowledge
+  /// `briefing follow`: Replace the source and explicit notification policy.
+  Follow(mandate~ : String, revision~ : Int32, source~ : String, digest~ : Bool, alerts~ : Bool)
+  /// `briefing forget`: Withdraw the source and policy.
+  Forget(mandate~ : String, revision~ : Int32)
+  /// `briefing tick`: Refresh references and service notices.
+  Tick
+  /// `briefing alert`: Submit an authorized exception.
+  Alert(mandate~ : String, revision~ : Int32, key~ : String, reason~ : String, text~ : String, recommend~ : String, without~ : String, card~ : String?)
 }
 
 ///|
@@ -139,6 +161,18 @@ pub impl ToJson for Request with fn to_json(self) {
     Runner(Once) => @help.tagged("runner", [], verb="once")
     Runner(Start) => @help.tagged("runner", [], verb="start")
     Runner(Stop) => @help.tagged("runner", [], verb="stop")
+    Briefing(Show(id~)) =>
+      @help.tagged("briefing", [("id", @help.nullable(id))], verb="show")
+    Briefing(Changes(id~)) =>
+      @help.tagged("briefing", [("id", @help.nullable(id))], verb="changes")
+    Briefing(Acknowledge) => @help.tagged("briefing", [], verb="acknowledge")
+    Briefing(Follow(mandate~, revision~, source~, digest~, alerts~)) =>
+      @help.tagged("briefing", [("mandate", ToJson::to_json(mandate)), ("revision", ToJson::to_json(revision)), ("source", ToJson::to_json(source)), ("digest", ToJson::to_json(digest)), ("alerts", ToJson::to_json(alerts))], verb="follow")
+    Briefing(Forget(mandate~, revision~)) =>
+      @help.tagged("briefing", [("mandate", ToJson::to_json(mandate)), ("revision", ToJson::to_json(revision))], verb="forget")
+    Briefing(Tick) => @help.tagged("briefing", [], verb="tick")
+    Briefing(Alert(mandate~, revision~, key~, reason~, text~, recommend~, without~, card~)) =>
+      @help.tagged("briefing", [("mandate", ToJson::to_json(mandate)), ("revision", ToJson::to_json(revision)), ("key", ToJson::to_json(key)), ("reason", ToJson::to_json(reason)), ("text", ToJson::to_json(text)), ("recommend", ToJson::to_json(recommend)), ("without", ToJson::to_json(without)), ("card", @help.nullable(card))], verb="alert")
     Changes(since~, follow~) =>
       @help.tagged("changes", [("since", @help.nullable(since)), ("follow", ToJson::to_json(follow))])
     Db(Export) => @help.tagged("db", [], verb="export")
@@ -194,6 +228,16 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("runner", Some("once")) => Runner(Once)
     ("runner", Some("start")) => Runner(Start)
     ("runner", Some("stop")) => Runner(Stop)
+    ("briefing", Some("show")) => Briefing(Show(id=fields.optional("id")))
+    ("briefing", Some("changes")) => Briefing(Changes(id=fields.optional("id")))
+    ("briefing", Some("acknowledge")) => Briefing(Acknowledge)
+    ("briefing", Some("follow")) =>
+      Briefing(Follow(mandate=fields.need("mandate"), revision=fields.need("revision"), source=fields.need("source"), digest=fields.or("digest", false), alerts=fields.or("alerts", false)))
+    ("briefing", Some("forget")) =>
+      Briefing(Forget(mandate=fields.need("mandate"), revision=fields.need("revision")))
+    ("briefing", Some("tick")) => Briefing(Tick)
+    ("briefing", Some("alert")) =>
+      Briefing(Alert(mandate=fields.need("mandate"), revision=fields.need("revision"), key=fields.need("key"), reason=fields.need("reason"), text=fields.need("text"), recommend=fields.need("recommend"), without=fields.need("without"), card=fields.optional("card")))
     ("changes", None) =>
       Changes(since=fields.optional("since"), follow=fields.or("follow", false))
     ("db", Some("export")) => Db(Export)

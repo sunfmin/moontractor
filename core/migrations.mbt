@@ -31,4 +31,10 @@ pub let migrations : Array[String] = [
     #|CREATE INDEX prior ON attempts(id,turn);
     #|CREATE TABLE capacity (slot INTEGER PRIMARY KEY, retry INTEGER, reason TEXT);
   ),
+  (
+    #|CREATE TABLE following(id TEXT PRIMARY KEY, source TEXT NOT NULL, digest INTEGER NOT NULL, alerts INTEGER NOT NULL, observed TEXT, evidence TEXT, wake INTEGER, retry INTEGER DEFAULT 0);
+    #|CREATE TABLE acknowledged(id TEXT, topic TEXT, stamp TEXT, PRIMARY KEY(id,topic));
+    #|CREATE TABLE tracker(slot INTEGER PRIMARY KEY, cursor TEXT, checked INTEGER);
+    #|CREATE TABLE submissions(key TEXT PRIMARY KEY, payload TEXT, marks TEXT, status TEXT);
+  ),
 ]

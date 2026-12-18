@@ -39,6 +39,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
         id
       }
       Disable(id~) => {
+        tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
         tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
         id
       }
@@ -156,7 +157,9 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
 ///|
 async fn drive(job : @jobs.Job, continuous : Bool) -> @core.Answer {
   let mut result = handoff({ "runner": "idle" })
+  let mut check_at = 0L
   if !continuous {
+    follow_links(job)
     job.step("one pass", repeatable=false, () => result = pass(job))
     return result
   }
@@ -177,6 +180,11 @@ async fn drive(job : @jobs.Job, continuous : Bool) -> @core.Answer {
     guard snapshot is Some((cursor, due)) else {
       return handoff({ "runner": "stopped" })
     }
+    if job.store.read(@jobs.clock) >= check_at {
+      check_at = job.store.read(@jobs.clock) + 60000L
+      follow_links(job)
+      continue
+    }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {
       result = pass(job)
       if ToJson::to_json(result) is { "runner": "idle", .. } {
@@ -187,11 +195,27 @@ async fn drive(job : @jobs.Job, continuous : Bool) -> @core.Answer {
       continue
     }
     while job.store.read(tx => {
+            @jobs.clock(tx) < check_at &&
             tx.cursor() == cursor &&
             @jobs.owns(tx, job.id, @jobs.pid()) &&
             (due is None || @jobs.clock(tx) < due.unwrap())
           }) {
       @async.sleep(2000)
     }
+  }
+}
+
+///|
+async fn follow_links(job : @jobs.Job) -> Unit {
+  if job.store.read(tx => {
+      @jobs.owns(tx, job.id, @jobs.pid()) &&
+      !tx
+      .query(
+        "SELECT 1 FROM following UNION ALL SELECT 1 FROM submissions WHERE status='queued' LIMIT 1",
+        [],
+      )
+      .is_empty()
+    }) {
+    briefing(job.store, Tick) |> ignore
   }
 }

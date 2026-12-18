@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+if [ -z "${TRIAL:-}" ] && [ "$*" = "changes --limit 0" ]; then
+  echo '{"changes":[],"cursor":"base"}'
+  exit
+fi
+if [ "${1:-} ${2:-} ${3:-}" = 'changes --since invalid' ]; then
+  echo '{"error":{"code":"bad_cursor","message":"`invalid` is no cursor factorium handed out: pass back, as it is, the `cursor` a `changes` answer or a read gave; `factorium changes --limit 0` answers the log\u0027s current one"}}'
+  exit 1
+fi
+: "${TRIAL:?}"
+echo "$*" >> "$TRIAL.tracker"
+case "$*" in
+  'changes --limit 0') echo '{"cursor":"base","changes":[]}' ;;
+  'changes --kind notices --limit 4096') cat "$TRIAL.cards" ;;
+  'changes --since '*)
+    if [ -e "$TRIAL.events" ]; then cat "$TRIAL.events"
+    else echo '{"cursor":"base","changes":[]}'; fi ;;
+  'goal show 7') cat "$TRIAL.goal" ;;
+  'issue show api 2')
+    test ! -e "$TRIAL.partial"
+    echo '{"checkout":"api","number":2,"status":"closed","reason":"landed as abc","comments":[],"waits":[]}' ;;
+  'issue show app 1') cat "$TRIAL.issue" ;;
+  'moontractor submit')
+    cat > "$TRIAL.submitted"
+    if [ -e "$TRIAL.accepted" ]; then cmp "$TRIAL.accepted" "$TRIAL.submitted"
+    else cp "$TRIAL.submitted" "$TRIAL.accepted"; echo accepted >> "$TRIAL.queue"; fi
+    test ! -e "$TRIAL.crash"
+    cat "$TRIAL.receipt" ;;
+  'moontractor receipt '*) cat "$TRIAL.receipt" ;;
+  *) exit 2 ;;
+esac

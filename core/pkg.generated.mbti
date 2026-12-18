@@ -63,6 +63,17 @@ pub fn Brief::at(Self, Int64) -> Self
 pub fn Brief::show(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
+pub(all) enum BriefingVerb {
+  Show(id~ : String?)
+  Changes(id~ : String?)
+  Acknowledge
+  Follow(mandate~ : String, revision~ : Int32, source~ : String, digest~ : Bool, alerts~ : Bool)
+  Forget(mandate~ : String, revision~ : Int32)
+  Tick
+  Alert(mandate~ : String, revision~ : Int32, key~ : String, reason~ : String, text~ : String, recommend~ : String, without~ : String, card~ : String?)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DbVerb {
   Export
 }
@@ -147,6 +158,7 @@ pub(all) enum Request {
   Doctor
   Mandate(MandateVerb)
   Runner(RunnerVerb)
+  Briefing(BriefingVerb)
   Changes(since~ : String?, follow~ : Bool)
   Db(DbVerb)
   Briefs

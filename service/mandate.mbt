@@ -141,6 +141,9 @@ fn append(
   ])
   let current = match next {
     Some(b) => {
+      if verb is (Steer(..) | Stop(..)) {
+        withdraw(tx, id)
+      }
       if manual {
         tx.execute(
           "UPDATE enrollment SET interventions=interventions+1,changed=? WHERE id=?",
