@@ -55,4 +55,25 @@ pub let migrations : Array[String] = [
     #|CREATE TABLE actions(key TEXT PRIMARY KEY, id TEXT NOT NULL, turn INTEGER NOT NULL, checkout TEXT NOT NULL, kind TEXT NOT NULL, issue INTEGER, title TEXT, text TEXT, body TEXT, marker TEXT NOT NULL, status TEXT NOT NULL, job TEXT, runner INTEGER, prepared INTEGER NOT NULL, ended INTEGER, detail TEXT, grant_serial INTEGER);
     #|CREATE INDEX unsettled ON actions(status) WHERE ended IS NULL;
   ),
+  // An unlimited mandate, the owner's explicit choice, holds no count of
+  // calls and no timer on one (both NULL together), and an unlimited grant
+  // no count of writes; a store's finite rows keep their values. A capacity
+  // deferral is kept by the stop percent of its policy (docs/adr/0008).
+  (
+    #|CREATE TABLE enrollment2 (
+    #| id TEXT PRIMARY KEY, budget INTEGER, seconds INTEGER,
+    #| revision INTEGER NOT NULL, due INTEGER, phase TEXT NOT NULL,
+    #| stalls INTEGER DEFAULT 0, last_turn INTEGER DEFAULT 0,
+    #| interventions INTEGER DEFAULT 1, changed INTEGER NOT NULL,
+    #| CHECK ((budget IS NULL) = (seconds IS NULL))
+    #|);
+    #|INSERT INTO enrollment2 SELECT id,budget,seconds,revision,due,phase,stalls,last_turn,interventions,changed FROM enrollment;
+    #|DROP TABLE enrollment;
+    #|ALTER TABLE enrollment2 RENAME TO enrollment;
+    #|CREATE TABLE grants2(id TEXT PRIMARY KEY, checkout TEXT NOT NULL, revision INTEGER NOT NULL, writes INTEGER, granted INTEGER NOT NULL, revoked INTEGER, why TEXT, serial INTEGER NOT NULL);
+    #|INSERT INTO grants2 SELECT id,checkout,revision,writes,granted,revoked,why,serial FROM grants;
+    #|DROP TABLE grants;
+    #|ALTER TABLE grants2 RENAME TO grants;
+    #|UPDATE capacity SET slot=80 WHERE slot=1;
+  ),
 ]

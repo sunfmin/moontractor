@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Installed 0.1.4 always counted calls, timed each call and kept 80 percent for interactive sessions (ADR 0003), and capped a grant at 20 writes (ADR 0007). A spent count left a waiter idle for days.",
+  "source": "docs/adr/0008-unlimited-mandate.md:3"
+}

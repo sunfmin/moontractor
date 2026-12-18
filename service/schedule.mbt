@@ -1,12 +1,69 @@
 ///|
+/// A local limit of an enrolled mandate or a grant: a count or a time, or
+/// none, the owner's explicit choice, never a large number (docs/adr/0008).
+priv enum Limit {
+  Finite(Int32)
+  Unlimited
+}
+
+///|
+impl ToJson for Limit with fn to_json(self) {
+  match self {
+    Finite(n) => ToJson::to_json(n)
+    Unlimited => Json::string("unlimited")
+  }
+}
+
+///|
+/// The limit as the store keeps it: NULL is none.
+fn Limit::value(self : Limit) -> @moondb.Value {
+  match self {
+    Finite(n) => Int(n)
+    Unlimited => Null
+  }
+}
+
+///|
+/// The limit in column `i` of `r`: NULL is none.
+fn limit_at(r : @moondb.Row, i : Int32) -> Limit raise {
+  if r.is_null(i) {
+    Unlimited
+  } else {
+    Finite(r.int(i))
+  }
+}
+
+///|
+/// The percent of any window at which a finite mandate waits: the rest is
+/// the interactive sessions' reserve.
+const RESERVE_AT : Int32 = 80
+
+///|
+/// The percent at which an unlimited mandate waits: the window's own limit.
+const LIMIT_AT : Int32 = 100
+
+///|
+/// The capacity policy of a mandate: the percent of any window that defers
+/// it, which keys its deferral in `capacity`. A finite mandate
+/// keeps the interactive reserve; an unlimited one stops only at the limit.
+fn stop_percent(calls : Limit) -> Int32 {
+  if calls is Unlimited {
+    LIMIT_AT
+  } else {
+    RESERVE_AT
+  }
+}
+
+///|
 #derive(ToJson)
 priv struct Plan {
   brief : @core.Brief
   phase : String
   due_ms : Int64?
   due_reason : String?
-  remaining : Int32
-  seconds : Int32
+  remaining : Limit
+  seconds : Limit
+  stop_percent : Int32
   stalls : Int32
   last_turn : Int32
   interventions : Int32
@@ -40,8 +97,9 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     } else {
       r.text(3)
     }
+    let calls = limit_at(r, 4)
     let due = if held ||
-      r.int(4) <= 0 ||
+      calls is Finite(0) ||
       b.order != "validate" ||
       !(b.status is ("ready" | "waiting" | "blocked")) {
       None
@@ -71,8 +129,9 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       } else {
         None
       },
-      remaining: r.int(4),
-      seconds: r.int(5),
+      remaining: calls,
+      seconds: limit_at(r, 5),
+      stop_percent: stop_percent(calls),
       stalls: r.int(6),
       last_turn: r.int(7),
       interventions: r.int(8),
@@ -111,15 +170,30 @@ fn next_due(tx : @db.Tx) -> Int64? raise {
   }
   let mut due = None
   for p in schedule(tx) {
-    if p.due_ms is Some(t) && (due is None || due.unwrap() > t) {
+    guard p.due_ms is Some(t) else { continue }
+    let t = t.max(deferred(tx, p.stop_percent))
+    if due is None || due.unwrap() > t {
       due = Some(t)
     }
   }
-  if due is Some(t) &&
-    tx.query("SELECT retry FROM capacity", []).get(0) is Some(r) {
-    return Some(t.max(r.int64(0)))
-  }
   due
+}
+
+///|
+/// Until when the capacity policy of a mandate with `calls` is deferred: 0
+/// when it is not. Each policy's deferral holds its own mandates only.
+fn deferred(tx : @db.Tx, stop : Int32) -> Int64 raise {
+  deferral(tx, stop).map_or(0L, d => d.0)
+}
+
+///|
+/// The deferral kept for the policy that stops at `stop`: until when, and
+/// why.
+fn deferral(tx : @db.Tx, stop : Int32) -> (Int64, String)? raise {
+  tx
+  .query("SELECT retry,reason FROM capacity WHERE slot=?", [Int(stop)])
+  .get(0)
+  .map(r => (r.int64(0), r.text(1)))
 }
 
 ///|
@@ -153,8 +227,8 @@ fn claim(job : @jobs.Job) -> Turn? raise {
     guard @jobs.owns(tx, job.id, @jobs.pid()) &&
       tx
       .query(
-        "SELECT 1 FROM attempts WHERE outcome IN ('checking','external') UNION ALL SELECT 1 FROM capacity WHERE retry>?",
-        [Int64(at)],
+        "SELECT 1 FROM attempts WHERE outcome IN ('checking','external')",
+        [],
       )
       .is_empty() else {
       return None
@@ -167,7 +241,10 @@ fn claim(job : @jobs.Job) -> Turn? raise {
     for p in schedule(tx) {
       let end = p.brief.deadline.map(s => @string.parse_int64(s))
       let rank = (score(p, n), -p.last_turn, end is Some(_), -end.unwrap_or(0L))
-      if p.due_ms is Some(due) && due <= at && rank > best {
+      if p.due_ms is Some(due) &&
+        due <= at &&
+        deferred(tx, p.stop_percent) <= at &&
+        rank > best {
         best = rank
         chosen = Some(p)
       }

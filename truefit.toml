@@ -58,6 +58,11 @@ args = ["pick", "--engine", "codex", "--engine", "claude-code", "--stop-percent"
 env = { STABLEHAND_CONFIG_DIR = "empty" }
 
 [[standin.case]]
+name = "no eligible account at the limit"
+args = ["pick", "--engine", "codex", "--engine", "claude-code", "--stop-percent", "100"]
+env = { STABLEHAND_CONFIG_DIR = "empty" }
+
+[[standin.case]]
 name = "no such account"
 fault = "no_account"
 args = ["status", "--", "test"]
@@ -257,3 +262,52 @@ name = "tracker-shown"
 says = "A reply is judged under the grant its turn was shown, never under one made while the agent ran."
 source = "docs/adr/0007-tracker-grant.md:9"
 check = ["test a reply is judged under the grant its turn was shown, not one made meanwhile"]
+
+[[promise]]
+name = "unlimited-calls"
+says = "`runner enable ID --unlimited` removes, for that mandate alone, the count of calls, the timer on a call and the interactive reserve."
+source = "docs/adr/0008-unlimited-mandate.md:7"
+check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days", "test an unlimited call has no timer yet ends when its mandate is disabled", "test between 80 and 99 percent only an unlimited mandate runs, and a spent window holds it alone"]
+
+[[promise]]
+name = "unlimited-still-ends"
+says = "Pause, steer, stop, disable or a lost lease still end a call in flight."
+source = "docs/adr/0008-unlimited-mandate.md:7"
+check = ["test an unlimited call has no timer yet ends when its mandate is disabled"]
+why = "The stand-in holds the call open until the test disables the mandate, one writer at a time under the store's lock: the order is the test's own. The in-flight check that ends it is the finite call's, unchanged (ADR 0003)."
+
+[[promise]]
+name = "unlimited-writes"
+says = "`runner grant ID --checkout C --revision N --unlimited` removes the count of writes under that one grant."
+source = "docs/adr/0008-unlimited-mandate.md:9"
+check = ["test an unlimited grant files a 21st write and a finite grant counts again"]
+
+[[promise]]
+name = "unlimited-policies"
+says = "A deferral at the reserve never holds an unlimited mandate, nor the reverse."
+source = "docs/adr/0008-unlimited-mandate.md:11"
+check = ["test between 80 and 99 percent only an unlimited mandate runs, and a spent window holds it alone"]
+
+[[promise]]
+name = "unlimited-undo"
+says = "A zero or spent count stays spent."
+source = "docs/adr/0008-unlimited-mandate.md:13"
+check = ["test an unlimited grant files a 21st write and a finite grant counts again", "test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days"]
+
+[[promise]]
+name = "unlimited-upgrade"
+says = "Stores from before keep their numbers."
+source = "docs/adr/0008-unlimited-mandate.md:13"
+check = ["test a store from before unlimited keeps its finite enrollment and grant"]
+
+[[promise]]
+name = "unlimited-no-grant"
+says = "Enable never grants writes."
+source = "docs/adr/0008-unlimited-mandate.md:9"
+check = ["test an unlimited grant files a 21st write and a finite grant counts again"]
+
+[[promise]]
+name = "unlimited-null"
+says = "Each is stored as NULL, never as a large number, so nothing counts down and nothing needs renewing."
+source = "docs/adr/0008-unlimited-mandate.md:11"
+check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days", "test an unlimited grant files a 21st write and a finite grant counts again", "test a store from before unlimited keeps its finite enrollment and grant"]

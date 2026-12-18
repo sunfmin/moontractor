@@ -1,0 +1,10 @@
+{
+  "tree": "056f01bd3370fb62fdb2ec1a4dd8c703277f2b46+d1fba762150c532c",
+  "lines": 114,
+  "serves": "moontractor#16",
+  "considered": "Reused the existing enrollment and grants columns (made nullable, NULL = no limit) instead of a new unlimited flag column; reused the capacity table, keyed by stop percent, instead of a per-mandate table; reused the existing in-flight validity check instead of a new canceller for untimed calls; kept the per-call timer code and only skip it when unlimited.",
+  "reviewer": "codex:01a28842-8b8e-76b3-b55b-b9d4ab575dc7:default",
+  "author": "claude-code:b3678583-556a-5d07-b06d-bb3daed59686:opus",
+  "cut": "In service/schedule.mbt, use Int32? for nullable quotas and share one JSON renderer for numbers and \"unlimited\". In service/runner.mbt and service/tracker.mbt, share one option-to-SQL conversion for budget, seconds and writes, and reuse the renderer for status and tracker context. In service/agent.mbt, match the optional timer directly around the existing call body. In core/migrations.mbt, move the legacy capacity row from slot 1 to 80, then use the stop percentage as the key in service/schedule.mbt and service/pass.mbt to remove the slot translation while preserving existing deferrals.",
+  "answer": "Done: capacity rows move from slot 1 to 80 in migration 7 and are keyed by stop percent (slot() removed, upgrade test checks the move); one Limit::value converts budget, seconds and writes to SQL; status and tracker context share Limit's one ToJson. Not done: Int32? in place of the Limit enum, because Plan derives ToJson and a derived Option renders as absent or [n], which the issue's 'unambiguous' status forbids; the enum's ToJson is the one renderer. Not done: the timer match, already 4 lines choosing with_timeout or a direct call around the unchanged body; a match there would duplicate the body or name it, no shorter."
+}

@@ -20,8 +20,10 @@ async fn probe(args : Array[String]) -> Json {
 }
 
 ///|
-async fn capacity(refresh~ : Bool = false) -> Capacity {
-  let reserve_at = 80
+/// Whether a call may start now at `stop_percent` of any window: 80 keeps
+/// the interactive reserve, 100 (an unlimited mandate) stops only at the
+/// limit. Missing or stale readings defer either.
+async fn capacity(stop_percent : Int32, refresh~ : Bool = false) -> Capacity {
   try {
     let pick = probe([
       "pick",
@@ -30,7 +32,7 @@ async fn capacity(refresh~ : Bool = false) -> Capacity {
       "--engine",
       "claude-code",
       "--stop-percent",
-      reserve_at.to_string(),
+      stop_percent.to_string(),
     ])
     guard pick
       is {
@@ -62,8 +64,14 @@ async fn capacity(refresh~ : Bool = false) -> Capacity {
         is { "used_percent": Number(percent, ..), "stale": false, .. } else {
         return Wait("unknown limits; run stablehand read")
       }
-      if percent >= reserve_at.to_double() {
-        return Wait("interactive reserve")
+      if percent >= stop_percent.to_double() {
+        return Wait(
+          if stop_percent < LIMIT_AT {
+            "interactive reserve"
+          } else {
+            "window exhausted"
+          },
+        )
       }
     }
     Available(engine, account, if model is String(m) { Some(m) } else { None })
@@ -230,7 +238,13 @@ async fn Turn::ask(
   }
   let store = self.job.store
   let mut result = None
-  @async.with_timeout(self.plan.seconds * 1000, () => {
+  // An unlimited mandate's call has no timer: it ends with its turn, as the
+  // check below ends it on pause, steer, stop, disable or a lost lease.
+  let bounded = match self.plan.seconds {
+    Finite(s) => (f : async () -> Unit) => @async.with_timeout(s * 1000, f)
+    Unlimited => (f : async () -> Unit) => f()
+  }
+  bounded(() => {
     @async.with_task_group(group => {
       let (out, written) = @process.read_from_process()
       defer out.close()
