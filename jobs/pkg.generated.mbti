@@ -53,6 +53,7 @@ pub struct Job {
   id : String
 }
 pub fn Job::emit(Self, @json.Json) -> Unit raise @db.StoreError
+pub async fn Job::sleep(Self, Int32) -> Unit
 pub async fn Job::step(Self, String, async () -> Unit, repeatable? : Bool) -> Unit
 
 #derive(Eq, @debug.Debug)

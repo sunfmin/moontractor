@@ -36,14 +36,7 @@ async fn trial(body : async (Trial) -> Unit) -> Unit {
 
 ///|
 async fn Trial::clock(self : Trial, ms : Int64) -> Unit {
-  let store = jobs_store(self.db)
-  defer store.close()
-  store.write(dry_run=false, tx => {
-    tx.execute("INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',?)", [
-      Int64(ms),
-    ])
-  })
-  |> ignore
+  hold_clock(self.db, ms)
 }
 
 ///|

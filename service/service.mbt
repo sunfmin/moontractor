@@ -277,7 +277,7 @@ async fn perform(job : @jobs.Job, request : @core.Request, db : String) -> Json 
     Monitor(steps~, interval_ms~) => {
       for i in 1..<=steps {
         job.step("monitor \{i}", () => {
-          @async.sleep(interval_ms)
+          job.sleep(interval_ms)
           let items = job.store.read(mandates)
           let count = (status : String) => {
             ToJson::to_json(items.filter(b => b.status == status).length())
