@@ -36,6 +36,8 @@ priv struct Script {
   steered_next : String
   docs_outcome : String
   docs_next : String
+  /// What the docs agent reports: its draft is ready.
+  drafted : String
   report : String
   /// The agent's reply to the person after each update, in order.
   replies : Array[String]
@@ -66,6 +68,7 @@ let chinese_script : Script = {
   steered_next: "关窗后观察十分钟",
   docs_outcome: "帮助文本说明切换的行为",
   docs_next: "起草帮助文本",
+  drafted: "草稿已写好，等对方看",
   report: "帮助文本里要写上关窗的情况",
   replies: [
     "我查过安装路径，本机确实还是 1.1，没有这个修复。等 1.2 装好再重测。",
@@ -105,6 +108,7 @@ let english_script : Script = {
   steered_next: "watch ten minutes after closing the window",
   docs_outcome: "The help says how a switch behaves",
   docs_next: "draft the help text",
+  drafted: "the draft is ready for the owner",
   report: "the help must cover closing the window",
   replies: [
     "I checked the install path: this host really runs 1.1, without the fix. I will rerun once 1.2 is installed.",
@@ -383,7 +387,7 @@ async fn Trial::replay(self : Trial, s : Script) -> Array[String] {
   answer_as(
     "docs",
     {
-      "fact": "drafted",
+      "fact": Json::string(s.drafted),
       "next": "await the owner",
       "status": "waiting",
       "await": "owner",
@@ -442,77 +446,68 @@ async fn Trial::replay(self : Trial, s : Script) -> Array[String] {
 
 ///|
 /// The conversation as a person reads it: each update and the agent's
-/// reply, kept at `STORY_TRANSCRIPT` when set.
-fn transcript(messages : Array[String], s : Script) -> String {
+/// reply, kept at `STORY_TRANSCRIPT` when set, under `name`.
+async fn transcript(
+  name : String,
+  messages : Array[String],
+  replies : Array[String],
+) -> Unit {
+  guard @env.get_env_vars().get("STORY_TRANSCRIPT") is Some(path) else {
+    return
+  }
   let out = StringBuilder()
   for i, m in messages {
     out.write_string("Moon Tractor — \{m}\n\n")
-    out.write_string("Agent — \{s.replies[i]}\n\n")
+    out.write_string("Agent — \{replies.get(i).unwrap_or("")}\n\n")
   }
-  out.to_string()
+  @fs.write_text(path + "." + name, out.to_string())
 }
 
 ///|
-/// What a person reads across the replay of `s`: checked.
-async fn Trial::story(self : Trial, s : Script, zh : Bool) -> Unit {
-  let messages = self.replay(s)
-  if @env.get_env_vars().get("STORY_TRANSCRIPT") is Some(path) {
-    @fs.write_text(
-      path + (if zh { ".zh" } else { ".en" }),
-      transcript(messages, s),
-    )
-  }
-  let all = messages.join("\n-- next --\n")
-  assert_eq(messages.length(), 12, msg=all)
-  // Purpose once: the goal is said where the conversation meets the work
-  // or comes back to it, never as a field of every update.
-  let says = (i : Int32, what : String) => {
-    assert_true(messages[i].contains(what), msg="\{i}: \{messages[i]}")
-  }
-  says(0, s.outcome)
-  says(0, s.next)
-  // The news beyond the first line of a long comment, by its author.
-  says(1, s.news)
-  says(1, "owner")
-  assert_false(messages[1].contains(s.outcome), msg=messages[1])
-  // Someone's word that the release is there is theirs, apart from what
-  // the runner checked, and the stage churn before it is no news.
-  says(2, s.claim[:12].to_owned())
-  says(2, "tool>=1.2")
-  assert_false(messages[2].contains("ready"), msg=messages[2])
-  assert_false(messages[2].contains("tool 1.2"), msg=messages[2])
-  // Two days on: back to the work, its last result, and the release the
-  // runner saw.
-  says(3, s.outcome)
-  says(3, s.unconfirmed)
-  says(3, "tool 1.2.0")
-  says(4, s.failed)
-  says(5, s.rerun)
-  says(6, s.same)
-  for what in ["cache masks change", "cold read", "same cold timing"] {
-    says(7, what)
-  }
-  // What to correct.
-  says(8, "observation")
-  says(9, s.docs_outcome)
-  says(10, s.steer)
-  says(10, s.steered_outcome)
-  // Back to the other mandate after this one's turn.
-  says(11, s.docs_outcome)
-  says(11, s.report)
+/// How often `part` is in `text`.
+fn count(text : String, part : String) -> Int32 {
+  text.split(part).count() - 1
+}
+
+///|
+/// What a person reads in every update of a replay, read in sequence with
+/// the agent's `replies`: small, in the owner's words, never a scheduler's,
+/// a form or the tracker's raw codes, no sentence twice in it or again
+/// after it, no reply recited, and the locator last. `opening` are the
+/// updates that meet a mandate, which say more.
+fn read_through(
+  messages : Array[String],
+  replies : Array[String],
+  zh : Bool,
+  opening : Array[Int32],
+) -> Unit raise {
   for i, m in messages {
-    let budget = if i == 0 || i == 9 { 2048 } else { 1024 }
+    let budget = if opening.contains(i) { 2048 } else { 1024 }
     assert_true(@utf8.encode(m).length() <= budget, msg=m)
     for w in [..scheduler_words, ..form_words] {
       assert_false(m.contains(w), msg="\{w} in \{i}: \{m}")
     }
-    // Only the words it quotes from others may be English in Chinese.
+    // A version wanted is said as a person says it, never as a predicate,
+    // and a tracker's state by its meaning.
+    for
+      w in [
+        ">=", "installed:", "「ready", "“ready", "「working", "“working",
+      ] {
+      assert_false(m.contains(w), msg="\{w} in \{i}: \{m}")
+    }
+    // Only the words it quotes from others may be English in Chinese; the
+    // owner is named in the owner's language.
     if zh {
       assert_true(english_run(own_words(m)) < 3, msg="\{i}: \{own_words(m)}")
+      assert_false(own_words(m).contains("owner"), msg="\{i}: \{m}")
     }
-    // No sentence of one update again in another.
+    // No sentence twice in one update, nor again in a later one.
+    let own = sentences(m)
+    for k, sentence in own {
+      assert_false(own[:k].contains(sentence), msg="\{i} twice: \{sentence}")
+    }
     for j in 0..<i {
-      for sentence in sentences(m) {
+      for sentence in own {
         assert_false(
           sentences(messages[j]).contains(sentence),
           msg="\{j} and \{i} both say: \{sentence}",
@@ -520,7 +515,7 @@ async fn Trial::story(self : Trial, s : Script, zh : Bool) -> Unit {
       }
     }
     // The reply adds a result: it never recites the update.
-    for sentence in sentences(s.replies[i]) {
+    for sentence in sentences(replies[i]) {
       assert_false(m.contains(sentence), msg=sentence)
     }
     // The locator: small, apart, last; the store not named under the home.
@@ -530,6 +525,80 @@ async fn Trial::story(self : Trial, s : Script, zh : Bool) -> Unit {
       msg=m,
     )
   }
+}
+
+///|
+/// What a person reads across the replay of `s`: checked.
+async fn Trial::story(self : Trial, s : Script, zh : Bool) -> Unit {
+  let messages = self.replay(s)
+  transcript(if zh { "zh" } else { "en" }, messages, s.replies)
+  let all = messages.join("\n-- next --\n")
+  assert_eq(messages.length(), 12, msg=all)
+  let say = (en : String, cn : String) => if zh { cn } else { en }
+  // Purpose once: the goal is said where the conversation meets the work
+  // or comes back to it, never as a field of every update.
+  let says = (i : Int32, what : String) => {
+    assert_true(messages[i].contains(what), msg="\{i}: \{messages[i]}")
+  }
+  let never = (i : Int32, what : String) => {
+    assert_false(messages[i].contains(what), msg="\{i}: \{messages[i]}")
+  }
+  says(0, s.outcome)
+  says(0, s.next)
+  // The news beyond the first line of a long comment, by its author, named
+  // as a person; the issue's state by its meaning. The step the agent just
+  // set is not handed back to it, nor a generic one in its place.
+  says(1, s.news)
+  says(1, say("the owner wrote", "对方在 app#1 上写道"))
+  says(1, say("still waits for api#2", "还在等 api#2"))
+  never(1, s.outcome)
+  never(1, s.verify)
+  never(1, say("the step you planned", "计划好的那一步"))
+  // Someone's word that the release is there is theirs, apart from what
+  // the runner checked, and the stage churn before it is no news. The
+  // version the step waits for is named once: no "once it is here" before
+  // a step that says the same.
+  says(2, s.claim[:12].to_owned())
+  says(2, say("tool 1.2 or later", "tool 1.2 或更高版本"))
+  never(2, "ready")
+  never(2, say("now has", "已装上"))
+  assert_true(count(own_words(messages[2]), "1.2") <= 1, msg=messages[2])
+  // Two days on: back to the work, its last result, and the release the
+  // runner saw. The step written while it waited is never an instruction
+  // to keep waiting for what came; the tracker's met wait is said so.
+  says(3, s.outcome)
+  says(3, s.unconfirmed)
+  says(3, "tool 1.2.0")
+  says(3, say("has landed", "已合入"))
+  assert_false(own_words(messages[3]).contains(s.verify), msg=messages[3])
+  // A failure and the step the agent set to recover: once, no second
+  // recovery before it.
+  says(4, s.failed)
+  says(4, s.repair)
+  never(4, say("Recover from that first", "先处理这个问题"))
+  says(5, s.rerun)
+  says(6, s.same)
+  for what in ["cache masks change", "cold read", "same cold timing"] {
+    says(7, what)
+  }
+  // What to correct, in the owner's language.
+  says(8, "observation")
+  if zh {
+    never(8, "nonblank")
+  }
+  says(9, s.docs_outcome)
+  says(10, s.steer)
+  says(10, s.steered_outcome)
+  says(10, s.steered_next)
+  // Back to the other mandate after this one's turn: the owner's request,
+  // quoted; the draft already done is not asked for again, nor a change
+  // announced that did not happen.
+  says(11, s.docs_outcome)
+  says(11, s.drafted)
+  says(11, s.report)
+  never(11, s.docs_next)
+  never(11, say("now:", "改为"))
+  read_through(messages, s.replies, zh, [0, 9])
   // No token, ever, though each turn has one.
   let (_, dumped, _) = run(["--db", self.db, "db", "export"], exe=self.exe)
   guard @json.parse(dumped)
@@ -566,4 +635,244 @@ async test "a Chinese conversation tells the story: what is new, why it matters 
 ///|
 async test "an English conversation tells the same story, with nothing repeated across its updates" {
   trial(t => t.story(english_script, false))
+}
+
+///|
+/// A wait on the tracker through two of its comments, a timer between
+/// them, an owner's report that keeps the step, and a release wait whose
+/// step was written as what comes after it: in one language.
+priv struct Waits {
+  words : String
+  /// The first step, and the step while it waits.
+  start : String
+  next : String
+  /// What the agent found at first, and after each comment and the timer.
+  first : String
+  learned : String
+  checked : String
+  learned_again : String
+  /// Two material comments, by the watch and by the owner.
+  comment : String
+  again : String
+  /// The step once the wait is over, what came of it, and the step after.
+  ready_next : String
+  done : String
+  confirm : String
+  /// The owner's report, which keeps that step.
+  report : String
+  /// The step written for once the release is installed.
+  after_install : String
+  replies : Array[String]
+}
+
+///|
+let chinese_waits : Waits = {
+  words: "确认 app#1 合入后切换不再丢任务",
+  start: "看 app#1 现在的状态",
+  next: "等 app#1 合入的消息",
+  first: "app#1 还在排队，没有新消息",
+  learned: "watch 说修复方案已定，但还没合入",
+  checked: "定时看了一眼，跟踪器没动",
+  learned_again: "对方说合入前要先补一个测试",
+  comment: "修复方案定了：改成先关旧对话。",
+  again: "合入前先补一个切换的回归测试。",
+  ready_next: "写切换的回归测试",
+  done: "回归测试写好了，本地通过",
+  confirm: "在测试机上跑回归测试",
+  report: "测试机环境已经备好",
+  after_install: "重做切换实验，看旧对话还收不收得到任务",
+  replies: [
+    "看了 app#1：还在排队，先等合入的消息。", "watch 说方案定了，还没合入，我继续等。",
+    "定时看了一次，跟踪器没变化，继续等。", "对方要求合入前补回归测试，我先写测试。",
+    "回归测试写好了，本地通过，下面去测试机上跑。", "测试机上也通过了；我等本机装上 1.2 再重做实验。",
+    "本机装上 1.2 了，重做实验，切换后旧对话没收到任务。",
+  ],
+}
+
+///|
+let english_waits : Waits = {
+  words: "Confirm a switch loses no turn once app#1 lands",
+  start: "look at app#1's state",
+  next: "wait for news that app#1 landed",
+  first: "app#1 is still queued, with no news",
+  learned: "the watch says the fix is settled but has not landed",
+  checked: "a timed look: the tracker did not move",
+  learned_again: "the owner wants a test before it lands",
+  comment: "The fix is settled: close the old conversation first.",
+  again: "Before landing, add a regression test for the switch.",
+  ready_next: "write the switch regression test",
+  done: "the regression test is written and passes here",
+  confirm: "run the regression test on the test host",
+  report: "the test host is set up",
+  after_install: "redo the switch experiment and see whether the old conversation still gets turns",
+  replies: [
+    "Looked at app#1: still queued, so I am waiting for it to land.", "The watch says the fix is settled but not landed; still waiting.",
+    "Checked on the timer: nothing moved on the tracker; still waiting.", "The owner wants a regression test first, so I am writing it.",
+    "The regression test is written and passes here; the test host is next.", "It passes on the test host too; waiting for 1.2 here before redoing the experiment.",
+    "1.2 is installed here; redid the experiment and the old conversation got no turn after the switch.",
+  ],
+}
+
+///|
+/// Replay `w`: mandate `wait`, following the stand-in tracker's issue,
+/// waits on it; a comment comes, then its own timer, then a second comment
+/// with the same step; the agent's step, then the owner's report keeping
+/// it; a wait for the release, its step written for once it is here, met.
+async fn Trial::waits(self : Trial, w : Waits) -> Array[String] {
+  let t = self.with_tool()
+  @fs.write_text(t.db + ".tool-version", "1.1.0")
+  t.issue(0)
+  t.conversation("block:a", "thread-a")
+  let here = t.in_rex("block:a", "thread-a")
+  t.from(here, [
+    "mandate",
+    "create",
+    "wait",
+    "--key",
+    "open",
+    "--words",
+    w.words,
+    "--outcome",
+    w.words,
+    "--scope",
+    "this host",
+    "--criterion",
+    w.words,
+    "--next",
+    w.start,
+  ])
+  |> ignore
+  t.runner(["enable", "wait"]) |> ignore
+  t.briefing(["follow", "wait", "--source", "app#1", "--revision", "1"])
+  |> ignore
+  t.briefing(["tick"]) |> ignore
+  let answer = (report : Json, outcome : String) => {
+    t.reply_to(here, "wait", t.queued("thread-a").last().unwrap(), report)
+    |> ignore
+    t.once(outcome) |> ignore
+  }
+  let waiting = (fact : String, more : Map[String, Json]) => {
+    let all : Map[String, Json] = {
+      "fact": Json::string(fact),
+      "next": Json::string(w.next),
+      "status": "waiting",
+      "await": "linked",
+    }
+    for k, v in more {
+      all[k] = v
+    }
+    Json::object(all)
+  }
+  t.once("delivered") |> ignore
+  answer(waiting(w.first, {}), "waiting")
+  // A comment: the agent learns something, the step the same, and sets
+  // itself a timer. Stored as a result that moved nothing.
+  let said = [("watch", w.comment)]
+  t.issue(1, status="ready", comments=said)
+  t.once("delivered") |> ignore
+  answer(waiting(w.learned, { "wake_seconds": 600 }), "unchanged")
+  // Its timer: no news; the wait is not a fruitless attempt.
+  t.clock(1000000L + 700000L)
+  t.once("delivered") |> ignore
+  answer(waiting(w.checked, {}), "unchanged")
+  // A second comment, the same step: no generic tail again.
+  let said = [..said, ("owner", w.again)]
+  t.issue(2, status="ready", comments=said)
+  t.once("delivered") |> ignore
+  answer(
+    {
+      "fact": Json::string(w.learned_again),
+      "next": Json::string(w.ready_next),
+      "status": "ready",
+    },
+    "progress",
+  )
+  t.once("delivered") |> ignore
+  answer(
+    {
+      "fact": Json::string(w.done),
+      "next": Json::string(w.confirm),
+      "status": "ready",
+    },
+    "progress",
+  )
+  // The owner reports, keeping the step the agent set.
+  invoke(t.exe, t.db, [
+    "report",
+    "wait",
+    "--revision",
+    t.revision("wait"),
+    "--key",
+    "owner",
+    "--fact",
+    w.report,
+    "--next",
+    w.confirm,
+    "--status",
+    "ready",
+  ])
+  |> ignore
+  t.once("delivered") |> ignore
+  // A wait for the release, its step written for once it is here.
+  answer(
+    {
+      "fact": Json::string(w.confirm),
+      "next": Json::string(w.after_install),
+      "status": "waiting",
+      "await": "installed:tool>=1.2",
+    },
+    "waiting",
+  )
+  @fs.write_text(t.db + ".tool-version", "1.2.0")
+  t.once("delivered") |> ignore
+  t.queued("thread-a")
+}
+
+///|
+/// What a person reads across the replay of `w`: checked.
+async fn Trial::waited(self : Trial, w : Waits, zh : Bool) -> Unit {
+  let messages = self.waits(w)
+  transcript(if zh { "waits.zh" } else { "waits.en" }, messages, w.replies)
+  assert_eq(messages.length(), 7, msg=messages.join("\n-- next --\n"))
+  let say = (en : String, cn : String) => if zh { cn } else { en }
+  let says = (i : Int32, what : String) => {
+    assert_true(messages[i].contains(what), msg="\{i}: \{messages[i]}")
+  }
+  let never = (i : Int32, what : String) => {
+    assert_false(messages[i].contains(what), msg="\{i}: \{messages[i]}")
+  }
+  // Each comment by its author, and no generic "see whether this is it"
+  // after a step the agent just set.
+  says(1, w.comment)
+  says(1, say("watch wrote on app#1", "watch 在 app#1 上写道"))
+  says(3, w.again)
+  for i in [1, 3] {
+    never(i, say("see whether this is it", "先看这是不是你等的"))
+    never(i, say("the step you planned", "计划好的那一步"))
+  }
+  // The timer came; a wait that learned something is no attempt that
+  // changed nothing, nor one to find another way to.
+  says(2, say("10 minutes", "10 分钟"))
+  never(2, say("changed nothing", "没变"))
+  never(2, say("another way", "别的办法"))
+  // The owner's report keeps the step: quoted, and no change announced.
+  says(5, w.report)
+  never(5, say("now:", "改为"))
+  never(5, w.confirm)
+  never(5, say("first step", "第一步"))
+  // The release came: the step set for then, said as one to take now.
+  says(6, "tool 1.2.0")
+  says(6, w.after_install)
+  never(6, say("once", "装好后"))
+  read_through(messages, w.replies, zh, [0])
+}
+
+///|
+async test "a Chinese wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes" {
+  trial(t => t.waited(chinese_waits, true))
+}
+
+///|
+async test "an English wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes" {
+  trial(t => t.waited(english_waits, false))
 }

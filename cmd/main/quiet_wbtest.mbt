@@ -176,7 +176,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     t.once("delivered") |> ignore
     assert_eq(t.messages(), 3)
     let third = t.queued("thread-a")[2]
-    assert_true(third.contains("tool 1.2.0 is installed now"), msg=third)
+    assert_true(third.contains("This host now has tool 1.2.0"), msg=third)
     let (_, out, _) = run(["changes", "--db", t.db], exe=t.exe)
     let answer : @core.Answer = @json.from_json(@json.parse(out))
     guard answer is Changes(changes~, ..) else { fail(out) }

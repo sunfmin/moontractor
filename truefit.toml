@@ -562,3 +562,39 @@ name = "story-language"
 says = "Every sentence is in the owner's language; others' words, the runner's refusal included, are quoted and attributed, never restated as facts."
 source = "docs/adr/0016-told-as-a-story.md:13"
 check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each"]
+
+[[promise]]
+name = "next-heard"
+says = "A step the conversation just heard is not handed back after a comment, nor a generic tail in its place."
+source = "docs/adr/0017-true-next-step.md:9"
+check = ["test a Chinese wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes", "test an English wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes", "test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each"]
+
+[[promise]]
+name = "next-wait-met"
+says = "When the awaited build comes, a step that names its version is quoted as written, its version met; one that does not is said as the one to take now."
+source = "docs/adr/0017-true-next-step.md:10"
+check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test an English conversation tells the same story, with nothing repeated across its updates", "test a Chinese wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes", "test an English wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes"]
+
+[[promise]]
+name = "next-after-failure"
+says = "A failure is followed by the step the agent set, once: no recovery of the runner's before it."
+source = "docs/adr/0017-true-next-step.md:12"
+check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test an English conversation tells the same story, with nothing repeated across its updates"]
+
+[[promise]]
+name = "next-owner-report"
+says = "An owner report changes the step only when it did: a kept step stands; one already given and answered is not asked for again."
+source = "docs/adr/0017-true-next-step.md:13"
+check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test a Chinese wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes"]
+
+[[promise]]
+name = "next-wait-unchanged"
+says = "Only a result with status ready changed nothing; a wait that learned something is not one."
+source = "docs/adr/0017-true-next-step.md:14"
+check = ["test a Chinese wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes", "test an English wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes"]
+
+[[promise]]
+name = "next-plain-words"
+says = "Versions, tracker states, the owner and known refusals are said by their meaning."
+source = "docs/adr/0017-true-next-step.md:15"
+check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test an English conversation tells the same story, with nothing repeated across its updates"]

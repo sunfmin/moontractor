@@ -120,6 +120,152 @@ fn spoken(zh : Bool, seconds : Int64) -> String {
 }
 
 ///|
+/// `text` on one line, without the stop that would close it: a clause the
+/// sentence goes on from.
+fn clause(text : String) -> String {
+  line(text, quoted_max).trim_end(chars=".。!！").to_owned()
+}
+
+///|
+/// `text` closed as a sentence of the language, unless a quote that closes
+/// one ends it.
+fn stopped(zh : Bool, text : String) -> String {
+  let ends = [
+    ".”", "!”", "?”", "。」", "！」", "？」", "…”", "…」",
+  ]
+  if ends.iter().any(e => text.has_suffix(e)) {
+    text
+  } else if zh {
+    text + "。"
+  } else {
+    text + "."
+  }
+}
+
+///|
+/// What a report's `await` waits for, as a person says it: the program
+/// and version an `installed:` await wants, the owner's answer, or news on
+/// the tracker. Never the predicate itself.
+fn wanted(zh : Bool, awaited : String) -> String {
+  match installed(awaited) {
+    Some((program, strict, want)) => {
+      let v = want.map(n => n.to_string()).join(".")
+      match (zh, strict) {
+        (true, false) => "\{program} \{v} 或更高版本"
+        (true, true) => "高于 \{v} 的 \{program}"
+        (false, false) => "\{program} \{v} or later"
+        (false, true) => "\{program} newer than \{v}"
+      }
+    }
+    None if awaited == "owner" =>
+      if zh {
+        "对方的答复"
+      } else {
+        "the owner's answer"
+      }
+    None => if zh { "跟踪器上的进展" } else { "news on the tracker" }
+  }
+}
+
+///|
+/// Who wrote a comment, as the conversation names them: the owner in the
+/// owner's language, anyone else by their tracker name, set apart from
+/// the Chinese after it.
+fn author(zh : Bool, by : String) -> String {
+  match (by, zh) {
+    ("owner", true) => "对方"
+    ("owner", false) => "the owner"
+    (_, true) => by + " "
+    _ => by
+  }
+}
+
+///|
+/// The stages `observe` writes a topic in, longest first, by their
+/// meaning: in English and in Chinese.
+let stages : Array[(String, String, String)] = [
+  (
+    "closed without landing", "was closed without landing", "没合入就关闭了",
+  ),
+  (
+    "finished in tracker", "is finished on the tracker", "在跟踪器上已完成",
+  ),
+  ("awaiting cut", "waits for a release cut", "在等发版"),
+  ("unfinished", "was closed unfinished", "关闭了但没做完"),
+  ("waiting_for_human", "waits for a person's answer", "在等人答复"),
+  ("ready", "is queued", "在排队"),
+  ("working", "is being worked on", "正在做"),
+  ("landing", "is landing", "正在合入"),
+  ("parked", "is parked", "暂停了"),
+  ("closed", "is closed", "已关闭"),
+]
+
+///|
+/// A topic's state as `observe` writes it (its stage, why and the issues
+/// it waits for) said by its meaning: the stage, a landing, and each wait,
+/// open or met. None when a word of it is none of these: the state is then
+/// quoted as the tracker wrote it, and its details hold the rest.
+fn state_said(zh : Bool, state : String) -> String? {
+  let say = (en : String, cn : String) => if zh { cn } else { en }
+  guard stages
+    .iter()
+    .find_first(s => state == s.0 || state.has_prefix(s.0 + " "))
+    is Some((stage, en, cn)) else {
+    return None
+  }
+  let words : Array[String] = state[stage.length():]
+    .split(" ")
+    .filter(w => w != "")
+    .map(w => w.to_owned())
+    .collect()
+  let (head, from) = match (stage, words) {
+    ("closed", ["landed", "as", _, ..]) => (say("has landed", "已合入"), 3)
+    _ => (say(en, cn), 0)
+  }
+  let parts = [head]
+  let mut i = from
+  while i < words.length() {
+    let on = words[i]
+    guard on.contains("#") else { return None }
+    match words.get(i + 1) {
+      Some("landed") => {
+        parts.push(
+          say("the \{on} it waits for has landed", "它等的 \{on} 已合入"),
+        )
+        i += 2
+      }
+      Some(w) if !w.contains("#") => return None
+      _ => {
+        parts.push(say("still waits for \{on}", "还在等 \{on}"))
+        i += 1
+      }
+    }
+  }
+  Some(parts.join(say(" and ", "，")))
+}
+
+///|
+/// What a refusal the runner gives means, in Chinese; None for one it has
+/// no words for, which is then quoted as the runner gave it.
+fn refusal_meant(why : String) -> String? {
+  if why == no_observation {
+    Some(
+      "实验的回报里要写明观察到的结果（observation），不能空着",
+    )
+  } else if why == await_status {
+    Some(
+      "写了要等什么（await），状态就要是在等（waiting）或受阻（blocked）",
+    )
+  } else if why == await_unfollowed {
+    Some(
+      "这个任务没有跟踪的来源，不能等跟踪器上的进展；可以改等某个版本装好、等对方答复，或设一个定时检查",
+    )
+  } else {
+    None
+  }
+}
+
+///|
 /// A followed topic that moved since the conversation's last update: its
 /// state, when it moved past churn, and the last comment, when it is new,
 /// by its author. Someone's word, never what the runner saw.
@@ -374,12 +520,25 @@ fn Turn::message(
         Continue
       }
   }
-  // The step the conversation already heard of, unchanged since: named
-  // again only where it must be.
-  let heard = previous is Some((context, _, _, _)) &&
+  // The step the last update gave, and the step the agent last set: the
+  // step now is either, unless the owner changed it since.
+  let given = previous is Some((context, _, _, _)) &&
     property(property(context, "brief"), "next") is String(n) &&
-    n == b.next &&
-    intro is Continue
+    n == b.next
+  let planned = last.map_or("", r => label(r, "next")) == b.next
+  // The conversation goes on from an exchange that already said the step:
+  // it is named again only where it must be.
+  let heard = intro is Continue && (given || planned)
+  // What the last report waited for. A step written while waiting that
+  // names the version it waits for, said again once that came, would tell
+  // the conversation to keep waiting for it (docs/adr/0017).
+  let awaited = last.map_or("", r => label(r, "await"))
+  let waiting = last is Some(r) && label(r, "status") != "ready"
+  let version = awaited
+    .rev_find(">")
+    .map_or("", i => awaited[i + 1:].trim_start(chars="=").to_owned())
+  let names_wait = version != "" && b.next.contains(version)
+  let came = news.iter().any(n => n is Installed(_))
   let next = sentence(zh, b.next)
   let fact = last.map_or("", r => label(r, "fact"))
   let parts = []
@@ -421,7 +580,13 @@ fn Turn::message(
         parts.push(
           say(
             "Your last report was not accepted: the runner said \{quoted_(why)}. Send it again with that put right; keep what was true, and invent nothing you did not observe.",
-            "上一份回报没有被接受，运行器的理由是\{quoted_(why)}。改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
+            (match refusal_meant(why) {
+              Some(meant) =>
+                "上一份回报没有被接受，运行器的意思是：\{meant}。"
+              None =>
+                "上一份回报没有被接受，运行器的理由是\{quoted_(why)}。"
+            }) +
+            "改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
           ),
         )
       Review(review~, hypothesis~, experiment~, falsifier~) => {
@@ -438,17 +603,44 @@ fn Turn::message(
           ),
         )
       }
-      Reported(f) => {
-        parts.push(
-          say(
-            "The owner reports \{quoted_(f)}.",
-            "对方补充了情况：\{quoted_(f)}。",
-          ),
-        )
-        then = Some(
-          say("The next step now: \{next}", "下一步改为：\{next}"),
-        )
-      }
+      // A step the owner kept is no change; one the last update gave and
+      // the agent answered is not asked for again.
+      Reported(f) =>
+        if planned && intro is Continue {
+          parts.push(
+            say(
+              "The owner reports \{quoted_(f)}; the next step stands.",
+              "对方补充了情况：\{quoted_(f)}，下一步不变。",
+            ),
+          )
+        } else if planned {
+          parts.push(
+            say(
+              "The owner reports \{quoted_(f)}.",
+              "对方补充了情况：\{quoted_(f)}。",
+            ),
+          )
+          then = Some(
+            say("The next step is still: \{next}", "下一步仍是：\{next}"),
+          )
+        } else if given {
+          parts.push(
+            say(
+              "The owner reports \{quoted_(f)}.",
+              "对方补充了情况：\{quoted_(f)}。",
+            ),
+          )
+        } else {
+          parts.push(
+            say(
+              "The owner reports \{quoted_(f)}.",
+              "对方补充了情况：\{quoted_(f)}。",
+            ),
+          )
+          then = Some(
+            say("The next step now: \{next}", "下一步改为：\{next}"),
+          )
+        }
       Steered(w) => {
         parts.push(
           say(
@@ -477,90 +669,91 @@ fn Turn::message(
           .take(3)
           .map(t => {
             let state = t.state.map_or("", st => {
-              say(
-                "\{t.link} now reads \{quoted_(st)}",
-                "\{t.link} 现在是\{quoted_(st)}",
-              )
+              match state_said(zh, st) {
+                Some(meant) => "\{t.link} \{meant}"
+                None =>
+                  say(
+                    "\{t.link} now reads \{quoted_(st)}",
+                    "\{t.link} 现在是\{quoted_(st)}",
+                  )
+              }
             })
             let comment = t.comment.map_or("", c => {
               say(
-                "\{c.0} wrote on \{t.link}: \{quoted_(c.1)}",
-                "\{c.0} 在 \{t.link} 上写道：\{quoted_(c.1)}",
+                "\{author(zh, c.0)} wrote on \{t.link}: \{quoted_(c.1)}",
+                "\{author(zh, c.0)}在 \{t.link} 上写道：\{quoted_(c.1)}",
               )
             })
             [state, comment].filter(x => x != "").join(say(", and ", "，"))
           })
           .collect()
           .join(say("; ", "；"))
-        parts.push(say("On the tracker, \{said}.", "跟踪器上，\{said}。"))
-        if then is None {
-          let awaited = last.map_or("", r => label(r, "await"))
-          let waiting = last is Some(r) && label(r, "status") != "ready"
+        parts.push(
+          stopped(zh, say("On the tracker, \{said}", "跟踪器上，\{said}")),
+        )
+        if then is None && !came {
           // A comment that names the awaited version is someone's word
           // about it: the runner has not seen it, and says so.
-          let version = awaited
-            .rev_find(">")
-            .map_or("", i => awaited[i + 1:].trim_start(chars="=").to_owned())
           let unseen = awaited.has_prefix("installed:") &&
             version != "" &&
-            !news.iter().any(n => n is Installed(_)) &&
             topics
             .iter()
             .any(t => t.comment is Some((_, c)) && c.contains(version))
           if unseen {
             parts.push(
               say(
-                "That is someone's word: the runner has not yet seen \{awaited[10:]} installed here.",
-                "这是别人说的：运行器还没在本机检测到 \{awaited[10:]}。",
+                "That is someone's word: the runner has not yet seen \{wanted(zh, awaited)} on this host, so do not rely on it yet.",
+                "这是留言里的说法：运行器还没在本机检测到 \{wanted(zh, awaited)}，先别当真。",
               ),
             )
           }
-          let wait = match awaited {
-            "" | "linked" => say("news on the tracker", "跟踪器上的进展")
-            "owner" => say("the owner", "对方的答复")
-            a => a[10:].to_owned()
+          // The step the conversation just heard is not handed back, nor
+          // a generic one in its place; a step that names the version it
+          // waits for is not put after "once it is here".
+          then = if heard {
+            None
+          } else if awaited.has_prefix("installed:") && waiting {
+            Some(
+              if names_wait {
+                say("The plan stands: \{next}", "计划照旧：\{next}")
+              } else {
+                say("Once it is here: \{next}", "装上之后：\{next}")
+              },
+            )
+          } else if waiting {
+            Some(
+              say(
+                "You were waiting for \{wanted(zh, awaited)}: if this is it, go on: \{next}",
+                "你在等\{wanted(zh, awaited)}：如果就是它，接着做：\{next}",
+              ),
+            )
+          } else {
+            Some(
+              say(
+                "See whether it changes the plan: \{next}",
+                "看它是否改变计划：\{next}",
+              ),
+            )
           }
-          then = Some(
-            match (waiting, heard) {
-              _ if unseen =>
-                say(
-                  "Check for it on this host before relying on it; once it is here: \{next}",
-                  "先在本机确认，别直接当真；装上之后：\{next}",
-                )
-              (true, true) =>
-                say(
-                  "You were waiting for \{wait}: see whether this is it, and if so go on with the step you planned.",
-                  "你一直在等\{wait}：先看这是不是你等的；是的话，就接着做计划好的那一步。",
-                )
-              (true, false) =>
-                say(
-                  "You were waiting for \{wait}: see whether this is it, and if so: \{next}",
-                  "你一直在等\{wait}：先看这是不是你等的；是的话：\{next}",
-                )
-              (false, _) =>
-                say(
-                  "See whether it changes the plan: \{next}",
-                  "看它是否改变计划：\{next}",
-                )
-            },
-          )
         }
       }
       Installed(seen) => {
-        let named = last.map_or("", r => label(r, "await"))
         parts.push(
           say(
-            "The runner checked this host: \{seen} is installed now, which the wait for \{named[10:]} named.",
-            "运行器在本机检测到 \{seen} 已装好，正是你在等的（\{named[10:]}）。",
+            "This host now has \{seen}: the \{wanted(zh, awaited)} you waited for is here.",
+            "本机已装上 \{seen}，你在等的 \{wanted(zh, awaited)}到了。",
           ),
         )
+        // A step written while it waited is never said as one to keep
+        // waiting: it is quoted as written, the version it named met.
         then = Some(
-          if heard {
+          if names_wait {
             say(
-              "The step that waited for it can go ahead now.", "现在可以做等着它的那一步了。",
+              "The step you set while waiting, \{quoted_(b.next)}, no longer waits on the version.",
+              "你等它时定的下一步是\{quoted_(b.next)}，其中要等的版本已经到了。",
             )
           } else {
-            say("It can go ahead now: \{next}", "现在可以做：\{next}")
+            say("You can go on: \{next}", "可以接着做：\{next}")
           },
         )
       }
@@ -586,20 +779,17 @@ fn Turn::message(
         )
       None => ()
     }
+    // The step the agent set after a failure is its recovery: said once,
+    // with no second recovery before it.
     if failed != "" {
-      parts.push(
-        say(
-          "The last step failed: \{said(failed)}",
-          "上一步失败了：\{said(failed)}",
-        ),
-      )
       then = Some(
         say(
-          "Recover from that first, then: \{next}",
-          "先处理这个问题，再：\{next}",
+          "The last step failed: \{clause(failed)}; now: \{next}",
+          "上一步失败了：\{clause(failed)}，接下来：\{next}",
         ),
       )
-    } else if outcome == "unchanged" {
+    } else if outcome == "unchanged" && !waiting {
+      // A wait that learned something is no attempt that changed nothing.
       if intro is Continue {
         parts.push(
           say(
