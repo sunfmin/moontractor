@@ -1,0 +1,10 @@
+{
+  "tree": "11499633876096f88e6692d046c2157ad9634bd0+d1fba762150c532c",
+  "lines": 1069,
+  "serves": "Follow Factorium across repositories and deliver one evidence-based briefing",
+  "considered": "Reused the existing mandate writer, job clock, watcher, scheduler, agent prompt and generated CLI. Kept the tracker read-only, retaining fingerprints instead of a second tracker. Left delivery and card deduplication to Factorium.",
+  "reviewer": "claude-code:200ecf2a-36e9-4322-9449-e4190e6d5746:claude-opus-5-5",
+  "author": "codex:95f790a0-7fdf-5233-9d5f-3b57ac62119d:default",
+  "cut": "service/factorium.mbt: fold the two near-identical @process.run calls in factorium() into one call that picks stdin (Empty or Shared(reader)) from input, and share one character-class predicate between issue_ref's repo check and prepare_alert's key check in service/notices.mbt; service/notices.mbt: reuse one control-character predicate for plain() and prepare_digest's replace-with-space map; service/briefing.mbt: drop the Some(\"\") sentinel in briefing()'s Acknowledge branch by returning the dispatch key only from the tick branch, and make Picture.fetch a Set instead of Map[String, Bool]. I could not open the repository, so these cuts come from the diff alone and I could not check for existing helpers that property, label or rows might duplicate.",
+  "answer": "Applied all cuts. One process call, shared token and control character predicates, sets for pending and visited references, and an optional submission key separate from transaction failure. No equivalent JSON helpers found in the package."
+}
