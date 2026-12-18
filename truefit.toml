@@ -81,6 +81,79 @@ says = "While idle, check the cursor and due time every two seconds beside Tide'
 source = "docs/adr/0003-local-runner.md:13"
 check = ["test start watches changes without idle probes and stop preserves enrollment"]
 
+[[standin]]
+name = "factorium"
+run = ["tests/standins/factorium"]
+real = ["factorium"]
+version = ["factorium", "--version"]
+faults = ["bad_cursor"]
+normalise = [{ pattern = '"cursor":\s*"[^"]+"', replace = '"cursor":"opaque"' }]
+
+[[standin.case]]
+name = "take a fence"
+args = ["changes", "--limit", "0"]
+
+[[standin.case]]
+name = "rejected cursor"
+args = ["changes", "--since", "invalid"]
+fault = "bad_cursor"
+
+[[promise]]
+name = "linked-wake"
+says = "Repeated observations do not spend a turn."
+source = "docs/adr/0004-linked-evidence.md:7"
+check = ["test material release wakes one enrolled waiter once independently of a briefing", "test one unavailable mandate cannot block a healthy waiter or consume a later recovery"]
+
+[[promise]]
+name = "digest"
+says = "A lost reply retries the same key and content."
+source = "docs/adr/0004-linked-evidence.md:9"
+check = ["test one morning digest survives a lost reply and only delivery advances its marks"]
+why = "The controlled CLI commits an acceptance then loses its reply. The next real process compares the exact bytes and counts effects against the same durable key."
+why_forever = true
+
+[[promise]]
+name = "tracker-recovery"
+why = "The ordered fixture controls the source cursor, duplicate cut, receipt and job clock independently and counts model executions."
+why_forever = true
+says = "The owner asks to “reconcile missed and repeated events without polling an LLM” and “never treat queued as delivered”."
+source = "docs/adr/0004-linked-evidence.md:3"
+check = ["test material release wakes one enrolled waiter once independently of a briefing", "test one morning digest survives a lost reply and only delivery advances its marks"]
+
+[[promise]]
+name = "separate-enrollment"
+says = "Only an enrolled validation mandate can wake."
+source = "docs/adr/0004-linked-evidence.md:7"
+check = ["test quiet ticks share overlapping goals and retry partial reads after advancing the cursor", "test material release wakes one enrolled waiter once independently of a briefing"]
+
+[[promise]]
+name = "receipts"
+says = "Only confirmed delivery or existing coverage advances that digest."
+source = "docs/adr/0004-linked-evidence.md:9"
+check = ["test one morning digest survives a lost reply and only delivery advances its marks", "test existing goal cards cover only matching changes and steering retires consent"]
+
+[[promise]]
+name = "shared-reads"
+says = "Share reads within a pass."
+source = "docs/adr/0004-linked-evidence.md:13"
+check = ["test quiet ticks share overlapping goals and retry partial reads after advancing the cursor"]
+
+[[promise]]
+name = "morning"
+says = "Send at most one digest from 08:00 until noon by the local calendar."
+source = "docs/adr/0004-linked-evidence.md:13"
+check = ["test one morning digest survives a lost reply and only delivery advances its marks"]
+why = "The test drives fresh processes on the same unique date key through 07:59, 08:00, a lost reply, the next morning and noon. The sender deduplicates that key independently."
+why_forever = true
+
+[[promise]]
+name = "digest-size"
+why = "Byte limits and selection are deterministic functions of the current changes. The test checks actual UTF-8 stdin and remaining items."
+why_forever = true
+says = "These bounds keep the queue within the sender contract."
+source = "docs/adr/0004-linked-evidence.md:13"
+check = ["test digest prioritizes a deadline and carries overflow to another local day"]
+
 [[promise]]
 name = "timed-wake"
 says = "A timer from one second to a day survives an unchanged observation."

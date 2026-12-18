@@ -20,7 +20,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
   .query(
     (
       #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
-      #| EXISTS(SELECT 1 FROM attempts WHERE id=e.id AND ended IS NULL)
+      #| EXISTS(SELECT 1 FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0)
       #|FROM enrollment e JOIN history h ON h.seq=(
       #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
       #|ORDER BY e.id
@@ -31,8 +31,15 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let b = brief(r.text(0), at / 1000L)
     let changed = b.revision != r.int(1)
     let held = r.int(10) != 0
+    // A fresh signal can end an untimed wait. An explicit timer or
+    // review backoff still controls when the agent sees the new evidence.
+    let linked = !r.is_null(11) &&
+      b.status is ("waiting" | "blocked") &&
+      (changed || r.is_null(2) || r.text(3) == "explore")
     let phase = if r.text(3) == "review" {
       "review"
+    } else if linked {
+      "unblock"
     } else if changed {
       if b.status == "ready" {
         "act"
@@ -47,6 +54,8 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       b.order != "validate" ||
       !(b.status is ("ready" | "waiting" | "blocked")) {
       None
+    } else if linked {
+      Some(r.int64(11))
     } else if !changed {
       if r.is_null(2) {
         None

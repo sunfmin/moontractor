@@ -33,6 +33,7 @@ pub async fn handle(
         )
       }
       Db(Export) => Exported(store=store.dump().stringify())
+      Briefing(verb) => briefing(store, verb)
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
       Monitor(..) | Runner(Once | Start) => queued(store, request, db)

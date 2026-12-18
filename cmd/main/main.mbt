@@ -8,6 +8,7 @@ enum Command {
   Doctor
   Mandate
   Runner
+  Briefing
   Changes
   Db
   Briefs
@@ -19,6 +20,7 @@ enum Command {
 ///|
 impl @help.Command for Command with fn help(self) {
   match self {
+    Briefing => briefing_help()
     Runner => runner_help()
     Mandate => mandates()
     Doctor =>
@@ -178,7 +180,7 @@ fn manual() -> @help.Help[Command] {
   @help.Help::new(
     @core.binary,
     text=(
-      #|Moon Tractor helps agents follow a goal across sessions and verify its outcome and performance. Use `moontractor mandate --help` to create, pick up, steer and validate local work. No repository or tracker is needed. For opt-in unattended reviews see `moontractor runner --help`.
+      #|Moon Tractor helps agents follow a goal across sessions and verify its outcome and performance. Use `moontractor mandate --help` to create, pick up, steer and validate local work. No repository or tracker is needed. For a cross-repository briefing see `moontractor briefing --help`. For opt-in unattended reviews see `moontractor runner --help`.
       #|
       #|It keeps its data in its own SQLite store, `$XDG_DATA_HOME/moontractor/moontractor.db` (`~/.local/share` when unset), or `--db`, or `MOONTRACTOR_DB`; opening it migrates it. Each mandate write is one `BEGIN IMMEDIATE` transaction, and its `--dry-run` runs it and rolls it back. A read answers the store's cursor, which `moontractor changes --since` follows on from.
       #|
@@ -202,7 +204,18 @@ fn manual() -> @help.Help[Command] {
         env="MOONTRACTOR_JOBS",
       ),
     ],
-    commands=[Doctor, Mandate, Runner, Changes, Db, Briefs, Monitor, Job, Help],
+    commands=[
+      Doctor,
+      Mandate,
+      Runner,
+      Briefing,
+      Changes,
+      Db,
+      Briefs,
+      Monitor,
+      Job,
+      Help,
+    ],
   ).table("refusal", @core.Refusal::all())
 }
 

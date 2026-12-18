@@ -1,0 +1,430 @@
+///|
+/// Only fixed CLI operations cross this boundary. Never echo subprocess diagnostics.
+async fn factorium(args : Array[String], input? : String) -> Json {
+  @async.with_timeout(15000, () => {
+    async fn run(stdin : @process.ProcessInput) -> @process.ProcessResult {
+      @process.run("factorium", args, stdin~, stdout=Collect, stderr=Discard, accepted_exit_code=_ => {
+        true
+      })
+    }
+    let result = match input {
+      None => run(Empty)
+      Some(text) => {
+        let mut sent = None
+        @async.with_task_group(group => {
+          let (reader, writer) = @process.write_to_process()
+          defer reader.close()
+          group.spawn_bg(() => {
+            defer writer.close()
+            writer.write(@utf8.encode(text))
+          })
+          sent = Some(run(Shared(reader)))
+        })
+        sent.unwrap()
+      }
+    }
+    let json = @json.parse(result.stdout_text())
+    if result.exit_code == 0 || json is { "error": _, .. } {
+      json
+    } else {
+      Json::null()
+    }
+  }) catch {
+    _ => Json::null()
+  }
+}
+
+///|
+fn positive(s : StringView) -> Bool {
+  !s.is_empty() && s.iter().all(c => c >= '0' && c <= '9') && !s.has_prefix("0")
+}
+
+///|
+fn token_char(c : Char) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') ||
+  c is ('_' | '-')
+}
+
+///|
+fn issue_ref(s : String) -> (String, String)? {
+  guard s.split_once("#") is Some((repo, n)) &&
+    positive(n) &&
+    !repo.is_empty() &&
+    !repo.has_prefix("-") &&
+    repo.iter().all(c => token_char(c) || c == '.') else {
+    return None
+  }
+  Some((repo.to_owned(), n.to_owned()))
+}
+
+///|
+fn valid_source(s : String) -> Bool {
+  s == "local" ||
+  issue_ref(s) is Some(_) ||
+  (s.split_once(":") is Some(("goal", n)) && positive(n))
+}
+
+///|
+fn property(j : Json, k : String) -> Json {
+  if j is Object(obj) {
+    obj.get(k).unwrap_or(Json::null())
+  } else {
+    Json::null()
+  }
+}
+
+///|
+fn label(j : Json, k : String) -> String {
+  match property(j, k) {
+    String(s) => s
+    Number(_, ..) as n => n.stringify()
+    _ => ""
+  }
+}
+
+///|
+fn rows(j : Json, k : String) -> Array[Json] {
+  if property(j, k) is Array(a) {
+    a
+  } else {
+    []
+  }
+}
+
+///|
+/// Take the fence before resolving links. Current detail also repairs missing
+/// events and changes with no event (for instance a slow landing becoming stuck).
+fn Picture::due(self : Picture) -> Bool {
+  self.checked < 0L || self.at - self.checked >= 900L || self.at < self.checked
+}
+
+///|
+async fn checkpoint(p : Picture) -> Bool {
+  let mut cursor = p.position
+  for ;; {
+    let args = match cursor {
+      None => ["--limit", "0"]
+      Some(pos) => ["--since", pos, "--limit", "500"]
+    }
+    match factorium(["changes", ..args]) {
+      { "changes": Array(events), "cursor": String(next), .. } => {
+        if events.length() >= 500 && cursor is Some(_) {
+          cursor = None
+          continue
+        }
+        p.position = Some(next)
+        if cursor is None {
+          return true
+        }
+        for id, source in p.sources {
+          if source == "local" {
+            continue
+          }
+          guard p.observed.get(id) is Some(known) else { continue }
+          if p.morning &&
+            p.digest.contains(id) &&
+            known.iter().any(pair => p.seen.get((id, pair.0)) != Some(pair.1)) {
+            p.fetch.insert(id)
+          }
+          for event in events {
+            let repo = label(event, "checkout")
+            match label(event, "kind") {
+              "goal" if source ==
+                "goal:" + label(property(event, "data"), "goal") =>
+                p.fetch.insert(id)
+              "issue" if known.contains(reference(event)) => p.fetch.insert(id)
+              "line" if known.keys().any(topic => topic.has_prefix(repo + "#")) =>
+                p.fetch.insert(id)
+              _ => ()
+            }
+          }
+        }
+        return p.due()
+      }
+      { "error": { "code": "bad_cursor", .. }, .. } if cursor is Some(_) =>
+        cursor = None
+      _ => {
+        p.unavailable.push("changes")
+        return true
+      }
+    }
+  }
+}
+
+///|
+async fn refresh(p : Picture, tick : Bool) -> Unit {
+  let all = !tick ||
+    (p.sources.values().any(s => s != "local") && checkpoint(p))
+  for b in p.briefs {
+    let rank = if b.deadline is Some(_) || b.status == "expired" {
+      1
+    } else if b.status is ("blocked" | "waiting") {
+      2
+    } else {
+      3
+    }
+    let due = b.deadline.map_or("", s => " due " + s)
+    let result = b.findings.map_or("", f => {
+      " " +
+      label(ToJson::to_json(f), "fact") +
+      " " +
+      label(ToJson::to_json(f), "reference")
+    })
+    p.add(
+      b.id,
+      "local",
+      rank,
+      "\{b.status}\{due} r\{b.revision}\{result} Next: \{b.next}",
+      b.show(),
+    )
+    if (all || p.fetch.contains(b.id)) &&
+      p.sources.get(b.id) is Some(source) &&
+      source != "local" {
+      let before = p.unavailable.length()
+      resolve(p, b.id, source)
+      if p.unavailable.length() > before {
+        p.partial.push(b.id)
+      }
+    }
+  }
+  p.items.sort_by((x, y) => x.rank.compare(y.rank))
+}
+
+///|
+fn reference(row : Json) -> String {
+  if row is { "issue": String(s), .. } {
+    s
+  } else {
+    label(row, "checkout") + "#" + label(row, "number")
+  }
+}
+
+///|
+async fn Picture::lookup(
+  self : Picture,
+  key : String,
+  args : Array[String],
+) -> Json {
+  if self.cache.get(key) is Some(result) {
+    return result
+  }
+  let result = factorium(args)
+  self.cache[key] = result
+  result
+}
+
+///|
+async fn resolve(p : Picture, id : String, source : String) -> Unit {
+  let work = []
+  let stages = Map([])
+  let mut completion = None
+  let stuck = Map([])
+  if source.split_once(":") is Some(("goal", n)) {
+    let goal = p.lookup(source, ["goal", "show", n.to_owned()])
+    guard goal is { "state": String(state), "of": Number(total, ..), .. } &&
+      label(goal, "goal") == n.to_owned() else {
+      p.unavailable.push(source)
+      return
+    }
+    for k in ["asks", "waiting", "under_way", "done"] {
+      for row in rows(goal, k) {
+        let link_id = reference(row)
+        work.push(link_id)
+        stages[link_id] = (k, row)
+      }
+    }
+    if stages.length() != total.to_int() {
+      p.unavailable.push(source)
+    }
+    for row in rows(goal, "stuck") {
+      stuck[reference(row)] = label(row, "why")
+    }
+    work.sort()
+    let detail : Json = {
+      "name": property(goal, "name"),
+      "words": property(goal, "words"),
+      "state": Json::string(state),
+      "members": ToJson::to_json(work.copy()),
+    }
+    completion = if state == "done" {
+      Some("goal-done:\{n}/\{total.to_int()}")
+    } else {
+      None
+    }
+    p.add(
+      id,
+      source,
+      3,
+      source + " " + state + " " + label(goal, "name"),
+      detail,
+      card?=completion,
+    )
+  } else {
+    work.push(source)
+  }
+  let visited = @set.Set([])
+  for i = 0; i < work.length(); i = i + 1 {
+    let link_id = work[i]
+    if visited.contains(link_id) {
+      continue
+    }
+    visited.insert(link_id)
+    guard issue_ref(link_id) is Some((repo, num)) else {
+      p.unavailable.push(link_id)
+      continue
+    }
+    let issue = p.lookup(link_id, ["issue", "show", repo, num])
+    guard issue
+      is {
+        "status": String(status),
+        "waits": Array(waits),
+        "comments": Array(comments),
+        ..
+      } &&
+      reference(issue) == link_id else {
+      p.unavailable.push(link_id)
+      continue
+    }
+    for wait in waits {
+      let on = label(wait, "on")
+      let target = on.strip_suffix("@cut").unwrap_or(on[:]).to_owned()
+      let link = if target.has_prefix("#") { repo + target } else { target }
+      if issue_ref(link) is Some(_) {
+        work.push(link)
+      }
+    }
+    let (group, row) = stages.get(link_id).unwrap_or(("", Json::null()))
+    let reason = label(issue, "reason")
+    let stage = if group == "done" && property(row, "finished") is False {
+      "unfinished"
+    } else if group == "under_way" && label(row, "at") == "cut" {
+      "awaiting cut"
+    } else if status == "closed" &&
+      group != "done" &&
+      !reason.has_prefix("landed as ") {
+      "closed without landing"
+    } else if group == "done" && property(row, "finished") is True {
+      "finished in tracker"
+    } else {
+      status
+    }
+    let ask = status == "waiting_for_human" || group == "asks"
+    let rank = if ask {
+      0
+    } else if stuck.contains(link_id) ||
+      stage is ("unfinished" | "closed without landing") ||
+      waits.iter().any(w => property(w, "met") is Null) {
+      2
+    } else {
+      3
+    }
+    let detail : Json = {
+      "stage": Json::string(stage),
+      "title": property(issue, "title"),
+      "reason": property(issue, "reason"),
+      "waits": Json::array(waits),
+      "stuck": ToJson::to_json(stuck.get(link_id)),
+      "sees": property(row, "sees"),
+      "comments": Json::array(comments),
+      "why": property(row, "why"),
+    }
+    let releases = waits
+      .map(w => label(w, "on") + " " + label(w, "met"))
+      .join(" ")
+    let note = comments.last().map_or("", c => " " + label(c, "text"))
+    let card = if ask {
+      Some("ask:" + link_id + "@" + label(row, "since"))
+    } else if stuck.contains(link_id) && source.split_once(":") is Some((_, n)) {
+      Some("goal-stuck:" + n.to_owned() + "@")
+    } else if group == "done" && stage == "finished in tracker" {
+      completion
+    } else {
+      None
+    }
+    let why = stuck
+      .get(link_id)
+      .unwrap_or(if ask { label(row, "why") } else { reason })
+    p.add(
+      id,
+      link_id,
+      rank,
+      "\{link_id} \{stage} \{why} \{releases}\{note}",
+      detail,
+      card?,
+    )
+  }
+}
+
+///|
+/// Commit evidence, wake and source cursor together. An acknowledgement can
+/// never consume a wake. Failed links keep their fingerprints and retry
+/// independently of the shared stream position, even on a quiet tick.
+fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
+  guard tx.cursor() == p.cursor else { return }
+  if p.position is Some(pos) && !p.unavailable.contains("changes") {
+    let checked = if p.due() { p.at } else { p.checked }
+    tx.execute("INSERT OR REPLACE INTO tracker VALUES(1,?,?)", [
+      Text(pos),
+      Int64(checked),
+    ])
+  }
+  if p.cache.is_empty() {
+    return
+  }
+  for b in p.briefs {
+    if p.partial.contains(b.id) {
+      tx.execute(
+        "UPDATE following SET retry=1,observed=COALESCE(observed,'{}') WHERE id=?",
+        [Text(b.id)],
+      )
+      continue
+    }
+    let previous = p.observed.get(b.id)
+    let stamps = Map([])
+    let changed = []
+    let current = []
+    for item in p.items {
+      let m = item.mark
+      if m.id != b.id || m.topic == "local" {
+        continue
+      }
+      stamps[m.topic] = m.stamp
+      let line = String::from_iter(item.text.iter().take(600))
+      if previous is Some(old) && old.get(m.topic) != Some(m.stamp) {
+        changed.push(line)
+      } else {
+        current.push(line)
+      }
+    }
+    if stamps.is_empty() {
+      continue
+    }
+    let evidence = String::from_iter(
+      [..changed, ..current].join("\n").iter().take(3600),
+    )
+    let wake = !changed.is_empty() &&
+      b.status is ("waiting" | "blocked") &&
+      b.order == "validate" &&
+      !tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(b.id)]).is_empty()
+    tx.execute(
+      "UPDATE following SET retry=0,observed=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
+      [
+        Text(ToJson::to_json(stamps).stringify()),
+        Text(evidence),
+        Int(if wake { 1 } else { 0 }),
+        Int64(@jobs.clock(tx)),
+        Text(b.id),
+      ],
+    )
+    if wake {
+      tx.change(
+        kind="linked",
+        id=b.id,
+        from=None,
+        to=Some(ToJson::to_json(stamps)),
+      )
+    }
+  }
+}
