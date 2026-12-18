@@ -59,6 +59,14 @@
       "end": 382,
       "hash": "b7b3e644b326c6dd",
       "reason": "run through the built program by cmd/main/runner_wbtest.mbt (\"start watches changes without idle probes and stop preserves enrollment\" and its siblings), which assert the runner's status, control verbs and what it dispatches"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/review.mbt",
+      "start": 16,
+      "end": 512,
+      "hash": "b0447b22ef50f9ed",
+      "reason": "run through the built program by cmd/main/bound_wbtest.mbt (\"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\" and its siblings), which assert each review launched once, settled and its answer delivered"
     }
   ],
   "kept_mutants": [
