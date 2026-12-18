@@ -1,0 +1,15 @@
+{
+  "by": "truefit 0.1.55",
+  "cases": {
+    "rejected cursor": "agree",
+    "take a fence": "agree"
+  },
+  "date": "2026-12-18",
+  "digest": "b426d680aa407a4d255571e3fa7fe204ec7145d2887a5535c352d07228fc198a",
+  "inputs": {
+    "tests/standins/factorium": "83e515dd86161ddd48622421e8d8ab13f557b2fd589e8238711b033681c43496",
+    "truefit.toml [[standin]]": "34fef8422fb7ac5c803e2787d9dde5635be304a9f8397bc38b68c4c6972de461"
+  },
+  "target": null,
+  "version": "factorium 0.1.406"
+}
