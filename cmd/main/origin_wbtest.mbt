@@ -592,3 +592,111 @@ async test "a pause or a disable ends a delivered turn, and its late answer is r
     )
   })
 }
+
+///|
+async test "a bind again from the bound conversation keeps its turn, and an owner update before its answer is applied supersedes it" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "index") |> ignore
+    t.once("delivered") |> ignore
+    let first = t.queued("thread-a")[0]
+    assert_true(
+      t.from(here, ["runner", "bind", "index"])
+      is { "runner": "bound", "origin": { "block": "block:a", .. }, .. },
+    )
+    assert_true(
+      t.reply_to(here, "index", first, {
+        "fact": "stale step",
+        "next": "n",
+        "status": "waiting",
+      })
+      is { "runner": "answered", .. },
+    )
+    invoke(t.exe, t.db, [
+      "report",
+      "index",
+      "--revision",
+      t.revision("index"),
+      "--key",
+      "owner",
+      "--fact",
+      "build R18 published",
+      "--next",
+      "verify",
+      "--status",
+      "ready",
+    ])
+    |> ignore
+    t.runner(["once", "--wait", "--timeout", "15"]) |> ignore
+    let history = invoke(t.exe, t.db, ["history", "index"]).stringify()
+    assert_false(history.contains("stale step"), msg=history)
+    let state = t.runner(["status"])
+    assert_true(
+      state
+      is {
+        "origins": [{ "state": "bound", .. }],
+        "attempts": [.., { "turn": 1, "outcome": "superseded", .. }],
+        ..
+      },
+      msg=state.stringify(),
+    )
+  })
+}
+
+///|
+async test "a watching runner applies an origin's answer at once, with nothing else due" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    t.create_in(here, "index") |> ignore
+    t.once("delivered") |> ignore
+    let job = queued_id(t.runner(["start"]))
+    @async.with_timeout(5000, () => {
+      while status(t.db, job) != "running" {
+        @async.sleep(20)
+      }
+    })
+    t.reply_to(here, "index", t.queued("thread-a")[0], {
+      "fact": "watched step",
+      "next": "await",
+      "status": "waiting",
+    })
+    |> ignore
+    @async.with_timeout(10000, () => {
+      while t.shown("index") != "waiting" {
+        @async.sleep(50)
+      }
+    })
+    t.runner(["stop"]) |> ignore
+    assert_true(
+      invoke(t.exe, t.db, ["history", "index"])
+      .stringify()
+      .contains("watched step"),
+    )
+  })
+}
+
+///|
+async test "a queue call that ends without saying it queued is held uncertain, never refused or sent again" {
+  trial(t => {
+    // A codex that exits 0 and says nothing: it may have queued.
+    let dir = t.db + ".silent"
+    @fs.mkdir(dir)
+    @fs.write_text(
+      dir + "/codex",
+      "#!/bin/sh\necho \"$3\" >> \"$TRIAL.silent-calls\"\n",
+    )
+    @process.run("chmod", ["+x", dir + "/codex"]) |> ignore
+    let t = { ..t, path: dir + ":" + t.path, }
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
+    t.once("uncertain") |> ignore
+    t.clock(1100000L)
+    t.once("idle") |> ignore
+    assert_eq(@fs.read_text(t.db + ".silent-calls"), "thread-a\n")
+    let state = t.runner(["status"]).stringify()
+    assert_false(state.contains("refused"), msg=state)
+    assert_false(@fs.exists(t.db + ".effects"))
+  })
+}
