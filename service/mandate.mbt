@@ -176,10 +176,17 @@ fn append(
 ///|
 fn mandates(tx : @db.Tx) -> Array[@core.Brief] raise {
   let at = now(tx)
-  tx
-  .query(
-    "SELECT brief FROM history WHERE seq IN (SELECT max(seq) FROM history WHERE brief IS NOT NULL GROUP BY id) ORDER BY id",
-    [],
-  )
-  .map(row => brief(row.text(0), at))
+  tx.query(latest_briefs, []).map(row => brief(row.text(0), at))
 }
+
+///|
+/// The latest brief of each mandate, in id order. It steps from one id to
+/// the next by the `latest` index, one seek each, instead of grouping every
+/// brief ever recorded (docs/adr/0005).
+let latest_briefs : String =
+  #|WITH RECURSIVE ids(id) AS (
+  #| SELECT MIN(id) FROM history WHERE brief IS NOT NULL
+  #| UNION ALL
+  #| SELECT (SELECT MIN(id) FROM history WHERE brief IS NOT NULL AND id > ids.id) FROM ids WHERE id IS NOT NULL)
+  #|SELECT (SELECT brief FROM history WHERE id=ids.id AND brief IS NOT NULL ORDER BY seq DESC LIMIT 1)
+  #|FROM ids WHERE id IS NOT NULL ORDER BY id

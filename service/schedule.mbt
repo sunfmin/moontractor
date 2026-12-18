@@ -17,16 +17,7 @@ priv struct Plan {
 fn schedule(tx : @db.Tx) -> Array[Plan] raise {
   let at = @jobs.clock(tx)
   tx
-  .query(
-    (
-      #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
-      #| EXISTS(SELECT 1 FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0)
-      #|FROM enrollment e JOIN history h ON h.seq=(
-      #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
-      #|ORDER BY e.id
-    ),
-    [],
-  )
+  .query(enrolled, [])
   .map(r => {
     let b = brief(r.text(0), at / 1000L)
     let changed = b.revision != r.int(1)
@@ -89,6 +80,16 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     }
   })
 }
+
+///|
+/// Each enrolled mandate with its latest brief, whether an attempt of it is
+/// unfinished (by the `unfinished` index), and its linked wake.
+let enrolled : String =
+  #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
+  #| EXISTS(SELECT 1 FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0)
+  #|FROM enrollment e JOIN history h ON h.seq=(
+  #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
+  #|ORDER BY e.id
 
 ///|
 fn backoff(stalls : Int32) -> Int64 {

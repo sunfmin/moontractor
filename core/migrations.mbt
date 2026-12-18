@@ -37,4 +37,11 @@ pub let migrations : Array[String] = [
     #|CREATE TABLE tracker(slot INTEGER PRIMARY KEY, cursor TEXT, checked INTEGER);
     #|CREATE TABLE submissions(key TEXT PRIMARY KEY, payload TEXT, marks TEXT, status TEXT);
   ),
+  // Reads that run on every status, pickup and schedule reach the few
+  // unfinished attempts by seek and tally the finished ones without their
+  // rows, however long the retained history (docs/adr/0005).
+  (
+    #|CREATE INDEX unfinished ON attempts(ended, id) WHERE ended IS NULL;
+    #|CREATE INDEX tallied ON attempts(id, outcome, phase, pid, started, due, ended, retry);
+  ),
 ]

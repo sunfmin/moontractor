@@ -165,3 +165,9 @@ name = "failed-check"
 says = "A fresh agent’s failure withdraws evidence for the named check."
 source = "docs/adr/0003-local-runner.md:19"
 check = ["test failure defeats an agent attestation until a later successful check", "test a failed recheck retires earlier evidence and repeated failures require review"]
+
+[[promise]]
+name = "retained-history"
+says = "The list moves from mandate to mandate by seeks on the `latest` index rather than grouping every brief."
+source = "docs/adr/0005-retained-history-reads.md:7"
+check = ["test status, pickup and list seek retained history instead of scanning it"]
