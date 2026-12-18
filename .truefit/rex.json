@@ -2,15 +2,17 @@
   "by": "truefit 0.1.55",
   "cases": {
     "a block it never made": "agree",
+    "close a block it never made": "agree",
+    "run in a session it never made": "agree",
     "server down": "agree",
     "the title of a block it never made": "agree",
     "whoami where no server listens": "agree"
   },
   "date": "2026-12-18",
-  "digest": "0810384f2791010946b551f442d5743155a71020e760360220f76b1c9f1a273f",
+  "digest": "a63095caa280888cbc95ea88e2ec5f172fcad6fc7e612925a9cf884a54c5d0a8",
   "inputs": {
-    "tests/standins/rex": "b0434da23d537e7ca0294c4d6290cc9bf87e8f8cf68fa2b528b1ccb19f27a691",
-    "truefit.toml [[standin]]": "cf6eb4e4c3111e4272a13ddadd2d2b2e2d39292fe85d811a9e873035df0c262f"
+    "tests/standins/rex": "38a8240fc12e509c7feaffef3379099b73fffbeda63948aab3bdb624e88800ea",
+    "truefit.toml [[standin]]": "0cfbff34eb4a9fcb2b23b4d5749b4b8bc2e829be44f0cb499cc0349109823dae"
   },
   "target": null,
   "version": "rex 1.0.1"

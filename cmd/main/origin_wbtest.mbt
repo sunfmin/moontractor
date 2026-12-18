@@ -10,7 +10,6 @@ fn Trial::in_rex(
   let env = outside_rex({
     "PATH": self.path,
     "TRIAL": self.db,
-    "STABLEHAND_CONFIG_DIR": self.db + ".empty-home",
     "REX_BLOCK": block,
     "CODEX_HOME": self.db + ".codex-home",
   })

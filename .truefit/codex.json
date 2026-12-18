@@ -4,9 +4,9 @@
     "queue for a thread it does not hold": "agree"
   },
   "date": "2026-12-18",
-  "digest": "a2ec9c919a6d8520c991c0e7390339529614de5e991c954c4124a45d738e7ddb",
+  "digest": "127311792ce78b03b450ed78c5c9b855db573f5e6e5d781f5a4547e07d1e0539",
   "inputs": {
-    "tests/standins/codex": "61501ebd6363fb6fc622991922faa405037233be226360ded54e1e241bb67f2c",
+    "tests/standins/codex": "10233e9cdb614f4434c2ee1e4fcf64d78c6f70b26b9e61741abe8caa09cf409f",
     "truefit.toml [[standin]]": "7e60bea9a5d690381ee5ea5a97c19782000f0652bdfb229180e7bbc6469c98c8"
   },
   "target": null,

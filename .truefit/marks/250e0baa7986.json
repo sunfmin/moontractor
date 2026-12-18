@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "To withdraw reviews, defer them, keeping bindings, history and grants; never restore hidden engines.",
+  "source": "docs/adr/0015-bound-conversation.md:32",
+  "why": "context, history or how to reproduce, not a promise the code keeps"
+}

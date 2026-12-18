@@ -24,13 +24,13 @@ Codex-cli 0.179.0, `codex queue --thread T` in a disposable Rex TUI:
 | no such thread | 1 | nothing |
 | old thread after `/new` | 0 | ran unseen |
 
-`stablehand run` adds a flag queue refuses, so `codex` runs alone. Rex 1.0.1 `block inspect`: 0 live, 3 closed or session killed, 4 server down. A live block under a dead session's scope gives 3 too. End to end, a wake was delivered in 0.3 s, answered in 10 s, verified, with no runner engine. Close to stop took 1.6 s, and restart to stop 0.07 s.
+Rex 1.0.1 `block inspect`: 0 live, 3 closed or session killed, 4 server down. A live block under a dead session's scope gives 3 too. End to end, a wake was delivered in 0.3 s, answered in 10 s, verified, with no runner engine. Close to stop took 1.6 s, and restart to stop 0.07 s.
 
 Rex `block call title` answers the title and its setter's pid. Codex's `thread-id` item shows 29 of 36 characters, then "...", renamed at `/new` and `/resume`. Codex names it nowhere else. End to end: shown, delivered in 0.99 s and answered in sight; after `/new`, deferred in 0.91 s, its rollout unchanged 20 s on; resumed, one turn in 0.80 s.
 
 ## Known gaps
 
-Nothing delivers into a live Claude Code TUI: `--bg --resume` copies a running session, and typing can clobber a draft. Rex reads no session id of it. Its mandates wait until unbound. A Codex TUI without `thread-id` in its title defers every wake. A switch between the title's read and the queue runs unseen.
+Nothing delivers into a live Claude Code TUI: `--bg --resume` copies a running session, and typing can clobber a draft. Rex reads no session id of it. Its mandates wait until bound from Codex (ADR 0015). A Codex TUI without `thread-id` in its title defers every wake. A switch between the title's read and the queue runs unseen.
 
 ## Considered options
 

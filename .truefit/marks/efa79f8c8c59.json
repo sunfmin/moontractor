@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Turns go to the conversation that took the mandate (ADR 0013), and a review runs in a labelled Rex terminal (ADR 0015). The upgrade ends every session this decision started, keeping its turns and history: `runner status` lists them under `sessions`.",
+  "source": "docs/adr/0011-main-session.md:13",
+  "why": "context, history or how to reproduce, not a promise the code keeps"
+}
