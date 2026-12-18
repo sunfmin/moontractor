@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A manual report withdraws a check only when it names it (ADR 0006).",
+  "source": "docs/adr/0003-local-runner.md:19"
+}

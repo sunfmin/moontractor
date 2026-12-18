@@ -16,7 +16,7 @@ Score three per priority level, two for verification, unblocking or review, one 
 
 Ongoing checks start a minute apart and double after stalls up to 64 minutes. A timer from one second to a day survives an unchanged observation. Honor the first stalled wake exactly. From the second consecutive stall, schedule evidence review at the later of the requested wake and the same exponential backoff. This bounds retries without waking early. Untimed finite waits need a signal.
 
-A fresh agent’s failure withdraws evidence for the named check. Keep the failure for review and require a successful recheck. Manual reports may describe earlier failures alongside new evidence.
+A fresh agent’s failure withdraws evidence for the named check. Keep the failure for review and require a successful recheck. A manual report withdraws a check only when it names it (ADR 0006).
 
 ## Measurement
 

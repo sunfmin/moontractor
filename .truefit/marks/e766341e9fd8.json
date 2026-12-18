@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The usual key and revision rules apply, so a retry answers the same brief and a stale withdrawal is only logged.",
+  "source": "docs/adr/0006-manual-withdrawal.md:7"
+}

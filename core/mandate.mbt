@@ -289,6 +289,7 @@ fn update(
       reference~,
       validation~,
       check~,
+      withdraw~,
       failed~,
       hypothesis~,
       before~,
@@ -323,6 +324,19 @@ fn update(
       if b.status == "paused" {
         return Err(conflict("resume before reporting"))
       }
+      if withdraw is Some(n) &&
+        (
+          n <= 0 ||
+          n > b.criteria.length() ||
+          check == withdraw ||
+          failed.map_or(true, blank)
+        ) {
+        return Err(
+          Answer::usage(
+            "give --withdraw a criterion number other than --check, with --failed saying why",
+          ),
+        )
+      }
       let evidence = match (check, validation, reference) {
         (None, None, _) => b.evidence
         (Some(n), _, _) if agent_failed && n > 0 && n <= b.criteria.length() =>
@@ -341,6 +355,10 @@ fn update(
               "give a criterion number, validation (test, measurement or observation) and evidence reference",
             ),
           )
+      }
+      let evidence = match withdraw {
+        Some(n) => evidence.filter(e => e.check != n)
+        None => evidence
       }
       let findings : Findings = {
         fact,

@@ -104,6 +104,11 @@ fn append(
   let request = ToJson::to_json(@core.Request::Mandate(verb))
   if request is Object(fields) {
     fields.remove("dry_run")
+    // Absent before `--withdraw` existed: a retry of an older report keeps
+    // matching its key.
+    if fields.get("withdraw") is Some(Null) {
+      fields.remove("withdraw")
+    }
   }
 
   let at = now(tx)

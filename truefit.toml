@@ -183,3 +183,16 @@ name = "notice-bound"
 says = "A morning pass reads on from its kept cursor, 500 notices a page, at most eight pages."
 source = "docs/adr/0004-linked-evidence.md:19"
 check = ["test notice catch-up is bounded and resumes after a stuck or failed page without a repeat"]
+
+[[promise]]
+name = "manual-withdrawal"
+says = "`mandate report --withdraw N --failed WHY` removes the evidence for criterion N."
+source = "docs/adr/0006-manual-withdrawal.md:7"
+check = ["test a manual report withdraws its own refuted check until a recheck"]
+
+[[promise]]
+name = "manual-withdrawal-retry"
+says = "The usual key and revision rules apply, so a retry answers the same brief and a stale withdrawal is only logged."
+source = "docs/adr/0006-manual-withdrawal.md:7"
+check = ["test a manual report withdraws its own refuted check until a recheck"]
+why = "The real binary replays the key and the older revision one after the other, against one store under its writer lock; no two writers race, so the order is the test's own."
