@@ -90,6 +90,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     t.once("delivered") |> ignore
     let first = t.queued("thread-a")[0]
     assert_true(@utf8.encode(first).length() <= 2048, msg=first)
+    assert_true(first.contains("Tracker: you may ask"), msg=first)
     assert_false(first.contains("Earlier work"), msg=first)
     t.reply_to(here, "ship", first, {
       "fact": "tool 1.1 is installed and lacks the fix",
@@ -144,6 +145,8 @@ async test "a release wait calls no one through noise and wakes once for a block
     let second = t.queued("thread-a")[1]
     assert_true(@utf8.encode(second).length() <= 1024, msg=second)
     assert_true(second.contains("Change: app#1"), msg=second)
+    // The same grant as the last turn's: no tracker notice again.
+    assert_false(second.contains("Tracker:"), msg=second)
     t.reply_to(here, "ship", second, {
       "fact": "app#1 now waits on api#2, which ships the cursor fix",
       "next": "verify once 1.2 is installed",
@@ -170,6 +173,14 @@ async test "a release wait calls no one through noise and wakes once for a block
     assert_eq(t.messages(), 3)
     let third = t.queued("thread-a")[2]
     assert_true(third.contains("tool>=1.2 is installed"), msg=third)
+    let (_, out, _) = run(["changes", "--db", t.db], exe=t.exe)
+    let answer : @core.Answer = @json.from_json(@json.parse(out))
+    guard answer is Changes(changes~, ..) else { fail(out) }
+    let awaited = changes
+      .iter()
+      .filter(c => c.contains("\"kind\":\"await\""))
+      .count()
+    assert_eq(awaited, 1, msg=out)
     t.reply_to(here, "ship", third, checked) |> ignore
     t.once("verified") |> ignore
     assert_eq(t.shown("ship"), "completed")
@@ -194,6 +205,12 @@ async test "an appointment still calls at its time, an owner's update wakes once
     })
     |> ignore
     t.once("waiting") |> ignore
+    // An appointment pending is what it waits for: it awaits nothing else.
+    let state = t.runner(["status"])
+    assert_false(
+      state is { "plans": [{ "awaits": _, .. }], .. },
+      msg=state.stringify(),
+    )
     t.clock(1899999L)
     t.once("idle") |> ignore
     t.clock(1900000L)
