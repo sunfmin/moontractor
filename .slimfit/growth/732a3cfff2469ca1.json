@@ -1,0 +1,10 @@
+{
+  "tree": "29b4190eb3203c62a9d63218e52a949a02f604d3+d1fba762150c532c",
+  "lines": 31,
+  "serves": "moontractor#19",
+  "considered": "Reusing the single-pick capacity() and calling it twice (needed the picked engine back, so it became candidate() returning it); keeping ADR 0008's per-flag defaults (would bring back a limit nobody chose); a separate Candidate enum (dropped for an (engine?, Capacity) pair).",
+  "reviewer": "codex:01a28869-49a1-7503-9290-efb7675867d2:default",
+  "author": "claude-code:2b9ad868-5d39-5dfc-882c-09d825d54c84:opus",
+  "cut": "In service/agent.mbt, use one local constructor for the three reading failures that return the selected engine and a Wait reason. In tests/standins/stablehand, choose the preferred engine from the .claude marker once and use one membership check, keeping the first requested engine as the fallback. In cmd/main/defaults_wbtest.mbt, loop over plain enable and --unlimited to share the finite setup and reset assertions.",
+  "answer": "Made all three cuts: unusable() closure in candidate(), one preference plus one membership case in the stand-in, a loop over [] and [--unlimited] in the defaults test; suite 115/115 green after."
+}

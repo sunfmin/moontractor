@@ -22,10 +22,10 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
         },
       })
     Grant(id~, checkout~, revision~, writes~, unlimited~) => {
+      // No count unless the owner gives one (docs/adr/0009).
       let writes = match (writes, unlimited) {
-        (None, true) => Unlimited
         (Some(n), false) => Finite(n)
-        (None, false) => Finite(3)
+        (None, _) => Unlimited
         (Some(_), true) =>
           return @core.Answer::usage("give --writes or --unlimited, not both")
       }
@@ -36,28 +36,41 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
   store.write(dry_run=false, tx => {
     let id = match verb {
       Enable(id~, budget~, seconds~, unlimited~) => {
-        guard !(unlimited && (budget is Some(_) || seconds is Some(_))) else {
-          return @core.Answer::usage(
-            "give --budget and --seconds or --unlimited, not both",
-          )
+        // No count, no timer and no reserve unless the owner gives both
+        // numbers: one alone would bring in a limit nobody chose
+        // (docs/adr/0009).
+        let calls = match (budget, seconds, unlimited) {
+          (None, None, _) => None
+          (Some(b), Some(s), false) => Some((b, s))
+          (_, _, true) =>
+            return @core.Answer::usage(
+              "give --budget and --seconds or --unlimited, not both",
+            )
+          _ =>
+            return @core.Answer::usage(
+              "give --budget and --seconds together, or neither for no local quotas",
+            )
         }
-        let (budget, seconds) = (budget.unwrap_or(8), seconds.unwrap_or(120))
-        guard budget > 0 &&
-          seconds > 0 &&
-          seconds <= 900 &&
+        guard (
+            calls is None ||
+            (calls is Some((b, s)) && b > 0 && s > 0 && s <= 900)
+          ) &&
           latest(tx, id, now(tx)) is Some({ order: "validate", .. }) else {
           return @core.Answer::usage(
             "choose a validation mandate, positive budget and 1 to 900 seconds",
           )
         }
-        // Unlimited is NULL in both columns, never a large number.
-        let limit = n => (if unlimited { Unlimited } else { Finite(n) }).value()
+        // No quota is NULL in both columns, never a large number.
+        let (budget, seconds) = match calls {
+          Some((b, s)) => (Finite(b), Finite(s))
+          None => (Unlimited, Unlimited)
+        }
         tx.execute(
           (
             #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts))
             #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
           ),
-          [Text(id), limit(budget), limit(seconds), Int64(@jobs.clock(tx))],
+          [Text(id), budget.value(), seconds.value(), Int64(@jobs.clock(tx))],
         )
         id
       }

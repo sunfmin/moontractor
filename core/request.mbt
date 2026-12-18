@@ -57,7 +57,8 @@ pub(all) enum MandateVerb {
 /// The verbs of `runner`.
 #derive(Eq, Debug)
 pub(all) enum RunnerVerb {
-  /// `runner enable`: Enroll a mandate or renew its call budget.
+  /// `runner enable`: Enroll a mandate, without local quotas unless given
+  /// numbers.
   Enable(id~ : String, budget~ : Int32?, seconds~ : Int32?, unlimited~ : Bool)
   /// `runner disable`: Withdraw a mandate.
   Disable(id~ : String)

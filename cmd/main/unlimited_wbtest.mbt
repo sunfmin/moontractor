@@ -25,7 +25,8 @@ async fn Trial::plan(self : Trial, id : String) -> Json {
 async test "an unlimited mandate keeps calling where a finite one is spent, across restarts and two days" {
   trial(t => {
     t.enroll("finite")
-    t.runner(["enable", "finite", "--budget", "1"]) |> ignore
+    t.runner(["enable", "finite", "--budget", "1", "--seconds", "120"])
+    |> ignore
     t.enroll("open")
     t.runner(["enable", "open", "--unlimited"]) |> ignore
     assert_true(
@@ -97,6 +98,7 @@ async test "an unlimited mandate keeps calling where a finite one is spent, acro
 async test "between 80 and 99 percent only an unlimited mandate runs, and a spent window holds it alone" {
   trial(t => {
     t.enroll("kept", options=["--priority", "urgent"])
+    t.runner(["enable", "kept", "--budget", "8", "--seconds", "120"]) |> ignore
     t.enroll("open")
     t.runner(["enable", "open", "--unlimited"]) |> ignore
     @fs.write_text(t.db + ".used", "90")
@@ -143,7 +145,7 @@ async test "between 80 and 99 percent only an unlimited mandate runs, and a spen
 async test "an unlimited call has no timer yet ends when its mandate is disabled" {
   trial(t => {
     t.enroll("index")
-    t.runner(["enable", "index", "--seconds", "1"]) |> ignore
+    t.runner(["enable", "index", "--budget", "8", "--seconds", "1"]) |> ignore
     t.reply(checked)
     @fs.write_text(t.db + ".hold", "")
     t.once("uncertain") |> ignore

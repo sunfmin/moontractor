@@ -19,3 +19,7 @@ A global default would lift every mandate's limits, wanted for one. Renewed fini
 ## Reproducer
 
 `moon test --target native cmd/main/unlimited_wbtest.mbt` drives both engines' stand-ins on one simulated clock. It covers a spent finite mandate beside an unlimited one across two days and restarts, and 90 percent against a spent window. It also covers a call past the finite timer ended by disable, a 21st write, a finite regrant and an upgraded store.
+
+## Since
+
+ADR 0009 makes no local quotas the default for every enable and grant without numbers; `--unlimited` remains its synonym.
