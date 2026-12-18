@@ -1,0 +1,6 @@
+{
+  "kind": "model-owed",
+  "mark": "not",
+  "summary": "2 promises of what runs at once or out of order are held by cheaper checks, and the repo has no model: manual-withdrawal-retry, origin-no-engine",
+  "why": "each step runs alone under one lock: every write, a report's key and revision check and a turn's choice of path from its bound origin alike, is one BEGIN IMMEDIATE transaction that takes SQLite's write lock before it reads (db/db.mbt:156), so concurrent runners and retries are serialised and decide from what the last committed; and service/ has no path that starts an engine for a turn (only a reviewer's exec in Rex, which the promise allows), so no order of steps can reach one"
+}
