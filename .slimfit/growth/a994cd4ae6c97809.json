@@ -1,0 +1,10 @@
+{
+  "tree": "df268c083597e32c2fbfa079967ee983c7f7fe0e+d1fba762150c532c",
+  "lines": 812,
+  "serves": "moontractor#14",
+  "considered": "Reused briefing's factorium() runner, issue_ref, label/property, plain and token_char from the notice code, and moved the FNV fingerprint out of Picture::add so stamps and write markers share it; weighed reusing the submissions table (notices) for writes but its prepared/queued/receipt states are the sender's, not the tracker's, and comments have no receipt key",
+  "reviewer": "codex:01a28804-8802-76a3-ad19-f1b0c63b14de:default",
+  "author": "claude-code:1910c860-4f7e-5cb9-a27b-c89b333ea982:opus",
+  "cut": "In service/pass.mbt and Turn::apply, pass the report outcome directly and add the tracker receipt before serializing the handoff, removing both JSON reparses. In service/tracker.mbt, reuse nullable row-to-JSON conversions across context, tracker_status and receipt, share the INSERT and audit write between prepared and refused actions without the seven-field tuple, and collapse the two interrupted-send branches in settle into one conclude call with the existing reason selected from the lookup result.",
+  "answer": "Did all four: Turn::end and apply answer Json so the pass reads the outcome and adds the receipt before the one handoff; number_at/text_at serve context, status and receipt; propose keeps one INSERT built from the kept ask or the refusal; settle concludes Missing|Unread in one branch. 86 insertions, 125 deletions; 99/99 tests pass."
+}

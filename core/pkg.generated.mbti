@@ -180,6 +180,8 @@ pub(all) enum RunnerVerb {
   Once
   Start
   Stop
+  Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32)
+  Revoke(id~ : String)
 }
 
 // Type aliases

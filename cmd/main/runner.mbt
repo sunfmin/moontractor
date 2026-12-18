@@ -25,6 +25,22 @@ fn runner_help() -> @help.CommandHelp {
       #|    moontractor runner compare index | jq .runs | pstack-cli bench compare --runs -
       #|
       #|Status shows enrollment, remaining calls, wake times, current jobs, unresolved external work and recent attempts. Diagnose checks stablehand without starting an agent. For uncertain work check the reported job and external process, reconcile the effects and report findings manually. Only then resolve the attempt by number to release the hold.
+      #|
+      #|## Tracker writes
+      #|
+      #|Fresh agents stay read-only unless the owner grants one enrolled validation mandate writes to the local Factorium tracker of one checkout. Grant names the mandate's current revision, as briefing follow does, and touches no budget, no seconds and no other mandate. Enable alone, notify-only work and an upgraded store grant nothing. Steer, stop, disable and revoke end a grant; grant again at the new revision to renew it.
+      #|
+      #|    moontractor runner grant index --checkout app --revision 4 --writes 3
+      #|    moontractor runner revoke index
+      #|
+      #|A granted turn's prompt carries the checkout's last 30 issues, open and closed, untrusted. The agent may then ask for one write in its report, as flat fields beside fact, next and status:
+      #|
+      #|    {"tracker":"open","tracker_title":"…","tracker_seen":"command and what it printed","tracker_do":"…","tracker_check":"…","tracker_why":"…"}
+      #|    {"tracker":"comment","tracker_issue":2,"tracker_seen":"…","tracker_why":"…"}
+      #|
+      #|The runner accepts it only after a successful turn whose report was applied, under the very grant the turn was shown and still live, with every text field nonblank, plain and at most 1200 characters, the title one line of 10 to 120 characters not starting with `-`, and nothing that looks like a key or token. A refused request is not charged. An open must not repeat the title of any listed issue; a comment goes only to an issue the mandate follows (briefing follow app#N, or one it opened) that is not closed. The runner, never the agent, chooses the checkout and the command: `factorium issue add <checkout> <title> --body-file -` or `factorium issue comment <checkout> <N> <text> --unless-landing`. Factorium's own refusals, maybe_duplicate among them, are recorded and never retried. An opened issue becomes the mandate's briefing source when it has none. Filing or closing an issue validates no criterion.
+      #|
+      #|Each write is kept before it is sent, at most one a turn and at most --writes per grant, and goes out once, only under the grant that kept it: one kept before a revoke or a new grant is never sent. A reply that is lost leaves it uncertain; later passes read the tracker for the marker line the write carries and mark it done when they find it, and never send it again. While one of a mandate's writes is unsettled it asks for no other. Status lists grants and the last writes, each prepared, sending, done, refused, revoked, uncertain or resolved, with its issue and why. Check an uncertain write in factorium issue show, then resolve its turn number to release it.
     ),
     args=[
       @help.Arg::positional("verb", help="Operation.", values=[
@@ -37,13 +53,15 @@ fn runner_help() -> @help.CommandHelp {
         ("once", "Queue one bounded pass."),
         ("start", "Start watching for due work."),
         ("stop", "Cancel all runner jobs."),
+        ("grant", "Let one mandate write one checkout's tracker."),
+        ("revoke", "End a mandate's tracker grant."),
       ]),
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, compare or disable, attempt number for resolve.",
+        help="Mandate ID for enable, compare, disable, grant or revoke, attempt number for resolve.",
         field=Text,
-        verbs=["enable", "disable", "resolve", "compare"],
+        verbs=["enable", "disable", "resolve", "compare", "grant", "revoke"],
       ),
       @help.Arg::option(
         "budget",
@@ -58,6 +76,25 @@ fn runner_help() -> @help.CommandHelp {
         default="120",
         field=Whole,
         verbs=["enable"],
+      ),
+      @help.Arg::option(
+        "checkout",
+        help="The one Factorium checkout whose tracker the mandate may write.",
+        field=Text,
+        verbs=["grant"],
+      ),
+      @help.Arg::option(
+        "revision",
+        help="The mandate's current revision.",
+        field=Whole,
+        verbs=["grant"],
+      ),
+      @help.Arg::option(
+        "writes",
+        help="Tracker writes the grant allows in all, 1 to 20.",
+        default="3",
+        field=Whole,
+        verbs=["grant"],
       ),
       @help.Arg::flag("wait", help="Wait for once to finish.", verbs=["once"]),
       @help.Arg::option("timeout", help="Seconds to wait with --wait.", verbs=[

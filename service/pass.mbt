@@ -10,7 +10,7 @@ fn Turn::end(
   tx : @db.Tx,
   outcome : String,
   reply? : Reply,
-) -> @core.Answer raise {
+) -> Json raise {
   tx.execute(
     "UPDATE attempts SET outcome=?, ended=?, usage=?, detail=? WHERE turn=? AND outcome IN ('checking','external')",
     [
@@ -34,7 +34,7 @@ fn Turn::end(
     ],
   )
   if tx.query("SELECT changes()", [])[0].int(0) == 0 {
-    return handoff({ "runner": "superseded" })
+    return { "runner": "superseded" }
   }
   let result : Json = {
     "runner": Json::string(outcome),
@@ -42,22 +42,32 @@ fn Turn::end(
     "id": Json::string(self.plan.brief.id),
   }
   tx.change(kind="attempt", id=self.plan.brief.id, from=None, to=Some(result))
-  handoff(result)
+  result
 }
 
 ///|
 async fn pass(job : @jobs.Job) -> @core.Answer {
+  settle(job)
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
   let probe = capacity(refresh=true)
+  // A granted turn reads its checkout's issues before the call; the grant is
+  // checked again as the prompt is made and as a write is kept.
+  let fetched = match job.store.read(tx => granted(tx, turn.plan.brief.id)) {
+    Some(g) if probe is Available(_, _, _) =>
+      Some((g.serial, issues(g.checkout)))
+    _ => None
+  }
   let prepared = job.store.write(dry_run=false, tx => {
-      guard turn.valid(tx) else { return Err(turn.end(tx, "superseded")) }
+      guard turn.valid(tx) else {
+        return Err(handoff(turn.end(tx, "superseded")))
+      }
       match probe {
         Wait(reason) => {
           tx.execute("INSERT OR REPLACE INTO capacity VALUES(1,?,?)", [
             Int64(@jobs.clock(tx) + 300000L),
             Text(reason),
           ])
-          Err(turn.end(tx, "deferred"))
+          Err(handoff(turn.end(tx, "deferred")))
         }
         Available(engine, account, model) => {
           tx.execute("DELETE FROM capacity", [])
@@ -69,19 +79,40 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
             "UPDATE attempts SET outcome='external', retry=? WHERE turn=?",
             [Int(if turn.plan.stalls > 0 { 1 } else { 0 }), Int(turn.number)],
           )
-          Ok((engine, account, model, turn.prompt(tx)))
+          // The grant the turn is shown, by its serial: a reply is judged
+          // under it alone.
+          let (shown, tracker) = match
+            (granted(tx, turn.plan.brief.id), fetched) {
+            (Some(g), Some((serial, rows))) if g.serial == serial =>
+              (
+                Some((serial, rows)),
+                Some(context(tx, turn.plan.brief.id, g, rows)),
+              )
+            _ => (None, None)
+          }
+          Ok((engine, account, model, shown, turn.prompt(tx, tracker~)))
         }
       }
     }).0
-  guard prepared is Ok((engine, account, model, prompt)) else {
+  guard prepared is Ok((engine, account, model, shown, prompt)) else {
     return prepared.unwrap_err()
   }
   let reply = Some(turn.ask(engine, account, model, prompt)) catch { _ => None }
-  job.store.write(dry_run=false, tx => {
-    guard reply is Some(reply) else { return turn.end(tx, "uncertain") }
-    guard turn.valid(tx) else { return turn.end(tx, "superseded") }
-    turn.apply(tx, reply)
-  }).0
+  let (result, key) = job.store.write(dry_run=false, tx => {
+      guard reply is Some(reply) else {
+        return (turn.end(tx, "uncertain"), None)
+      }
+      guard turn.valid(tx) else { return (turn.end(tx, "superseded"), None) }
+      let result = turn.apply(tx, reply)
+      (result, propose(tx, turn, reply.report, shown, field(result, "runner")))
+    }).0
+  if key is Some(key) {
+    send(job, key)
+    if result is Object(fields) {
+      fields["tracker"] = job.store.read(tx => receipt(tx, key))
+    }
+  }
+  handoff(result)
 }
 
 ///|
@@ -122,7 +153,7 @@ fn Turn::report(self : Turn, json : Json, key : String) -> @core.MandateVerb? {
 }
 
 ///|
-fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
+fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let plan = self.plan
   let b = plan.brief
   let json = reply.report

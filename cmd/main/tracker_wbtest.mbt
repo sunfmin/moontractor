@@ -1,0 +1,494 @@
+///|
+/// Issue `n` of the stand-in's checkout `fixes`, as the tracker holds it.
+async fn Trial::seed(
+  self : Trial,
+  n : Int32,
+  title : String,
+  status~ : String = "ready",
+) -> Unit {
+  let f = "\{self.db}.fixes.\{n}"
+  @fs.write_text(f + ".title", title)
+  @fs.write_text(f + ".status", status)
+  @fs.write_text(f + ".body", "seeded")
+}
+
+///|
+/// What the stand-in tracker did: one line per issue added or comment made.
+async fn Trial::effects(self : Trial) -> String {
+  let path = self.db + ".effects.tracker"
+  if @fs.exists(path) {
+    @fs.read_text(path)
+  } else {
+    ""
+  }
+}
+
+///|
+/// The runner's answer to `args`, whatever its exit code.
+async fn Trial::refused(self : Trial, args : Array[String]) -> Json {
+  let (code, out, _) = run(["--db", self.db, "runner", ..args], exe=self.exe)
+  assert_true(code != 0, msg=out)
+  @json.parse(out)
+}
+
+///|
+fn opening(
+  title~ : String = "Retry loses the cursor on restart",
+  fact~ : String = "restart replays from zero",
+  next~ : String = "follow the repair",
+) -> Json {
+  {
+    "fact": Json::string(fact),
+    "next": Json::string(next),
+    "status": "waiting",
+    "tracker": "open",
+    "tracker_title": Json::string(title),
+    "tracker_seen": "moontractor changes --since 4 printed 0 rows after restart",
+    "tracker_do": "keep the cursor across restarts",
+    "tracker_check": "a restarted runner answers the rows after 4",
+    "tracker_why": "the mandate cannot verify without it",
+  }
+}
+
+///|
+/// The write `t.runner(["status"])` lists first.
+async fn Trial::action(self : Trial) -> Json {
+  let state = self.runner(["status"])
+  guard state is { "actions": [first, ..], .. } else {
+    fail("no write: " + state.stringify())
+  }
+  first
+}
+
+///|
+async test "a granted mandate opens one evidence-backed issue and follows it, on either engine" {
+  for engine in ["codex", "claude-code"] {
+    trial(t => {
+      if engine == "claude-code" {
+        @fs.write_text(t.db + ".claude", "")
+      }
+      t.seed(1, "Old work", status="closed")
+      t.enroll("index")
+      let granted = t.runner([
+        "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "2",
+      ])
+      assert_true(
+        granted
+        is {
+          "grants": [
+            {
+              "id": "index",
+              "checkout": "fixes",
+              "writes": 2,
+              "revoked_ms": Null,
+              ..
+            },
+          ],
+          "plans": [{ "remaining": 8, "seconds": 120, .. }],
+          ..
+        },
+        msg=granted.stringify(),
+      )
+      let reply = opening()
+      if engine == "claude-code" {
+        let event : Json = {
+          "type": "result",
+          "subtype": "success",
+          "is_error": false,
+          "result": Json::string(reply.stringify()),
+        }
+        @fs.write_text(t.db + ".reply", event.stringify() + "\n")
+        @fs.write_text(t.db + ".exit", "0")
+      } else {
+        t.reply(reply)
+      }
+      let answer = t.once("waiting")
+      assert_true(
+        answer is { "tracker": { "status": "done", "issue": 2, .. }, .. },
+        msg=answer.stringify(),
+      )
+      let prompt = @fs.read_text(t.db + ".prompt")
+      assert_true(prompt.contains("Old work"), msg=prompt)
+      assert_true(prompt.contains("tracker_title"))
+      assert_eq(t.effects(), "added 2\n")
+      let body = @fs.read_text(t.db + ".fixes.2.body")
+      for
+        part in [
+          "printed 0 rows", "keep the cursor", "answers the rows after 4", "cannot verify",
+          "moontractor-action: ", "validates no criterion",
+        ] {
+        assert_true(body.contains(part), msg=body)
+      }
+      assert_true(
+        t.runner(["status"])
+        is {
+          "grants": [{ "writes": 1, .. }],
+          "plans": [{ "remaining": 7, .. }],
+          ..
+        },
+      )
+      assert_true(
+        invoke(t.exe, t.db, ["show", "index"])
+        is { "mandate": { "evidence": [], .. }, .. },
+      )
+      let (_, dump, _) = run(["--db", t.db, "db", "export"], exe=t.exe)
+      assert_true(
+        @json.parse(dump)
+        is {
+          "tables": {
+            "following": [{ "id": "index", "source": "fixes#2", .. }],
+            ..
+          },
+          ..
+        },
+        msg=dump,
+      )
+    })
+  }
+}
+
+///|
+async test "without a live grant every tracker request stays local" {
+  trial(t => {
+    t.enroll("index")
+    invoke(t.exe, t.db, [
+      "create", "quiet", "--key", "open", "--words", "Tell", "--outcome", "Told",
+      "--scope", "Samples", "--criterion", "Tell", "--next", "Start", "--notify-only",
+    ])
+    |> ignore
+    let wrong = t.refused([
+      "grant", "index", "--checkout", "fixes", "--revision", "2",
+    ])
+    assert_true(wrong is { "error": _, .. }, msg=wrong.stringify())
+    let quiet = t.refused([
+      "grant", "quiet", "--checkout", "fixes", "--revision", "1",
+    ])
+    assert_true(quiet is { "error": _, .. }, msg=quiet.stringify())
+    let elsewhere = t.refused([
+      "grant", "index", "--checkout", "../other", "--revision", "1",
+    ])
+    assert_true(elsewhere is { "error": _, .. }, msg=elsewhere.stringify())
+    t.reply(opening())
+    assert_true(
+      t.once("waiting") is { "tracker": { "status": "refused", .. }, .. },
+    )
+    assert_false(@fs.read_text(t.db + ".prompt").contains("tracker_title"))
+    assert_eq(t.effects(), "")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "2"])
+    |> ignore
+    t.runner(["revoke", "index"]) |> ignore
+    t.clock(1100000L)
+    t.reply(opening(fact="still replays", next="wait for it"))
+    invoke(t.exe, t.db, [
+      "report", "index", "--revision", "2", "--key", "manual", "--fact", "back",
+      "--next", "go", "--status", "ready",
+    ])
+    |> ignore
+    t.once("waiting") |> ignore
+    assert_eq(t.effects(), "")
+    assert_true(
+      t.runner(["status"])
+      is {
+        "grants": [{ "revoked_ms": Number(_, ..), "why": "revoked", .. }],
+        ..
+      },
+    )
+  })
+}
+
+///|
+async test "steer and disable end a grant and a prepared write is never sent after" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    invoke(t.exe, t.db, [
+      "steer", "index", "--revision", "1", "--key", "redirect", "--words", "new",
+      "--outcome", "new", "--scope", "local", "--criterion", "new", "--next", "new",
+    ])
+    |> ignore
+    assert_true(
+      t.runner(["status"])
+      is {
+        "grants": [{ "revoked_ms": Number(_, ..), "why": "steered", .. }],
+        ..
+      },
+    )
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "2"])
+    |> ignore
+    t.runner(["disable", "index"]) |> ignore
+    assert_true(
+      t.runner(["status"])
+      is {
+        "grants": [{ "revoked_ms": Number(_, ..), "why": "disabled", .. }],
+        ..
+      },
+    )
+    t.runner(["enable", "index"]) |> ignore
+    t.reply(opening())
+    t.once("waiting") |> ignore
+    assert_eq(t.effects(), "")
+  })
+}
+
+///|
+async test "a lost reply is found by its marker and never sent again" {
+  trial(t => {
+    t.enroll("index", options=["--mode", "ongoing"])
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    @fs.write_text(t.db + ".lose", "")
+    t.reply(opening())
+    assert_true(
+      t.once("waiting") is { "tracker": { "status": "uncertain", .. }, .. },
+    )
+    @fs.remove(t.db + ".lose")
+    // The next pass reads the tracker first: the marker settles it.
+    t.once("idle") |> ignore
+    assert_true(
+      t.action() is { "status": "done", "issue": 1, .. },
+      msg=t.action().stringify(),
+    )
+    assert_eq(t.effects(), "added 1\n")
+    // A comment whose reply is lost and whose effect never landed is held.
+    t.clock(1300000L)
+    @fs.write_text(t.db + ".lose", "")
+    t.reply({
+      "fact": "still replays",
+      "next": "wait",
+      "status": "waiting",
+      "tracker": "comment",
+      "tracker_issue": 1,
+      "tracker_seen": "second restart replayed again",
+      "tracker_why": "the repair is not in yet",
+    })
+    t.once("waiting") |> ignore
+    assert_eq(t.effects(), "added 1\ncommented 1\n")
+    @fs.remove(t.db + ".lose")
+    @fs.remove(t.db + ".fixes.1.comments")
+    t.once("idle") |> ignore
+    let held = t.action()
+    assert_true(
+      held is { "status": "uncertain", "turn": 2, .. },
+      msg=held.stringify(),
+    )
+    t.clock(1900000L)
+    t.reply({
+      "fact": "again",
+      "next": "wait longer",
+      "status": "waiting",
+      "tracker": "comment",
+      "tracker_issue": 1,
+      "tracker_seen": "a third replay",
+      "tracker_why": "still broken",
+    })
+    assert_true(
+      t.once("waiting") is { "tracker": { "status": "refused", .. }, .. },
+    )
+    assert_eq(t.effects(), "added 1\ncommented 1\n")
+    t.runner(["resolve", "2"]) |> ignore
+    let resolved = t.runner(["status"])
+    assert_true(
+      resolved
+      is {
+        "actions": [
+          { "status": "refused", .. },
+          { "status": "resolved", .. },
+          ..,
+        ],
+        ..
+      },
+      msg=resolved.stringify(),
+    )
+  })
+}
+
+///|
+async test "a runner killed mid-write is reconciled after restart without a second send" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.reply(opening())
+    @fs.write_text(t.db + ".slow", "")
+    let id = queued_id(t.runner(["once"]))
+    @async.with_timeout(10000, () => {
+      while !t.action_status("sending") {
+        @async.sleep(20)
+      }
+    })
+    let store = jobs_store(t.db)
+    defer store.close()
+    let pid = store.read(tx => {
+      tx.query("SELECT runner FROM jobs WHERE id=?", [Text(id)])[0].int(0)
+    })
+    @process.run("kill", ["-KILL", pid.to_string()]) |> ignore
+    @fs.remove(t.db + ".slow")
+    @async.with_timeout(10000, () => {
+      while t.effects() == "" {
+        @async.sleep(20)
+      }
+    })
+    t.clock(1020000L)
+    t.once("idle") |> ignore
+    assert_true(t.action() is { "status": "done", "issue": 1, .. })
+    assert_eq(t.effects(), "added 1\n")
+    // The next runner takes the killed job, lost, after ours: it ends before
+    // the store's directory goes.
+    @async.with_timeout(10000, () => {
+      while status(t.db, id) is ("running" | "lost" | "queued") {
+        @async.sleep(20)
+      }
+    })
+  })
+}
+
+///|
+async fn Trial::action_status(self : Trial, status : String) -> Bool {
+  let state = self.runner(["status"])
+  state is { "actions": [{ "status": String(s), .. }, ..], .. } && s == status
+}
+
+///|
+fn comment(issue : Json, seen : String) -> Json {
+  {
+    "fact": "seen",
+    "next": "wait",
+    "status": "waiting",
+    "tracker": "comment",
+    "tracker_issue": issue,
+    "tracker_seen": Json::string(seen),
+    "tracker_why": "it matters",
+  }
+}
+
+///|
+async test "duplicates, unfollowed issues, other checkouts and leaks are refused and never retried" {
+  trial(t => {
+    t.seed(1, "Old work on cursors", status="closed")
+    t.seed(2, "Open elsewhere")
+    t.enroll("index", options=["--mode", "ongoing"])
+    t.runner([
+      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "9",
+    ])
+    |> ignore
+    let cases : Array[Json] = [
+      opening(title=" old work on CURSORS"),
+      comment(2, "not followed"),
+      comment("other#3", "another checkout"),
+      opening(title="Leak ghp_abcdefghijklmnopqrstuvwxyz0123"),
+      opening(title="two\nlines here"),
+      opening(title="- Resume loses a row after interrupt"),
+      comment(1, String::make(1201, 'x')),
+    ]
+    for i, reply in cases {
+      t.clock(1000000L + (i.to_int64() + 1L) * 600000L)
+      if reply is Object(fields) {
+        fields["fact"] = Json::string("case \{i}")
+        fields["next"] = Json::string("next \{i}")
+      }
+      t.reply(reply)
+      let answer = t.once("waiting")
+      assert_true(
+        answer
+        is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+        (i != cases.length() - 1 || why.contains("at most 1200")),
+        msg=answer.stringify(),
+      )
+    }
+    @fs.write_text(t.db + ".dup", "")
+    t.clock(9000000L)
+    t.reply(opening())
+    let dup = t.once("waiting")
+    assert_true(
+      dup
+      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+      why.contains("maybe_duplicate"),
+      msg=dup.stringify(),
+    )
+    t.once("idle") |> ignore
+    assert_eq(t.effects(), "")
+    assert_eq(
+      @fs.read_text(t.db + ".tracker").split("issue add").count() - 1,
+      1,
+    )
+    // Only the write factorium refused was charged.
+    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 8, .. }], .. })
+  })
+}
+
+///|
+async test "a write kept under one grant is never sent under a later one" {
+  trial(t => {
+    t.enroll("index")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    let store = jobs_store(t.db)
+    defer store.close()
+    // A write a runner kept and died before sending, under the grant now.
+    let keep = (key : String) => {
+      store.write(dry_run=false, tx => {
+        tx.execute(
+          (
+            #|INSERT INTO actions(key,id,turn,checkout,kind,title,body,marker,status,job,runner,prepared,grant_serial)
+            #|SELECT ?,'index',0,'fixes','open','Kept before the grant changed','body','m-'||?,'prepared','gone',0,1,serial FROM grants WHERE id='index'
+          ),
+          [Text(key), Text(key)],
+        )
+      })
+      |> ignore
+    }
+    keep("old")
+    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.reply({ "fact": "looked", "next": "wait", "status": "waiting" })
+    t.once("waiting") |> ignore
+    assert_true(
+      t.action() is { "key": "old", "status": "revoked", .. },
+      msg=t.action().stringify(),
+    )
+    assert_eq(t.effects(), "")
+    keep("new")
+    t.once("idle") |> ignore
+    assert_true(
+      t.action() is { "key": "new", "status": "done", "issue": 1, .. },
+    )
+    assert_eq(t.effects(), "added 1\n")
+  })
+}
+
+///|
+async test "a reply is judged under the grant its turn was shown, not one made meanwhile" {
+  trial(t => {
+    t.enroll("index")
+    t.runner([
+      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "3",
+    ])
+    |> ignore
+    t.reply(opening())
+    @fs.write_text(t.db + ".hold", "")
+    let id = queued_id(t.runner(["once"]))
+    @async.with_timeout(10000, () => {
+      while !@fs.exists(t.db + ".effects") {
+        @async.sleep(10)
+      }
+    })
+    t.runner(["revoke", "index"]) |> ignore
+    t.runner([
+      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "1",
+    ])
+    |> ignore
+    @fs.remove(t.db + ".hold")
+    let (code, out, _) = run(
+      ["--db", t.db, "job", "wait", id, "--timeout", "10"],
+      exe=t.exe,
+    )
+    assert_eq(code, 0, msg=out)
+    assert_true(
+      @json.parse(out) is { "tracker": { "status": "refused", .. }, .. },
+      msg=out,
+    )
+    assert_eq(t.effects(), "")
+    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 1, .. }], .. })
+  })
+}

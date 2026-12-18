@@ -149,6 +149,8 @@ fn append(
     Some(b) => {
       if verb is (Steer(..) | Stop(..)) {
         withdraw(tx, id)
+        revoke(tx, id, if verb is Steer(..) { "steered" } else { "stopped" })
+        |> ignore
       }
       if manual {
         tx.execute(

@@ -48,4 +48,11 @@ pub let migrations : Array[String] = [
   // carried them, up to the cursor kept in tracker slot 2: a digest finds a
   // card on any page by a seek, reading only what came after (docs/adr/0004).
   "CREATE TABLE notices(key TEXT PRIMARY KEY);",
+  // The owner's grants of tracker writes, one checkout a mandate, and each
+  // write kept before it is sent, its outcome after (docs/adr/0007).
+  (
+    #|CREATE TABLE grants(id TEXT PRIMARY KEY, checkout TEXT NOT NULL, revision INTEGER NOT NULL, writes INTEGER NOT NULL, granted INTEGER NOT NULL, revoked INTEGER, why TEXT, serial INTEGER NOT NULL);
+    #|CREATE TABLE actions(key TEXT PRIMARY KEY, id TEXT NOT NULL, turn INTEGER NOT NULL, checkout TEXT NOT NULL, kind TEXT NOT NULL, issue INTEGER, title TEXT, text TEXT, body TEXT, marker TEXT NOT NULL, status TEXT NOT NULL, job TEXT, runner INTEGER, prepared INTEGER NOT NULL, ended INTEGER, detail TEXT, grant_serial INTEGER);
+    #|CREATE INDEX unsettled ON actions(status) WHERE ended IS NULL;
+  ),
 ]
