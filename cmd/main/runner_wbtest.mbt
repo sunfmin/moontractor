@@ -134,17 +134,33 @@ async test "depletion waits without calls then a blocked branch yields to indepe
 }
 
 ///|
-async test "manual waiting report starts the ongoing backoff at the intervention" {
+async test "a manual waiting report on an ongoing mandate counts an intervention and calls no one" {
   trial(t => {
     t.enroll("index", options=["--mode", "ongoing"])
     t.clock(1010000L)
     invoke(t.exe, t.db, measured()) |> ignore
     let state = t.runner(["status"])
+    // A wait as the agent's: no backoff, no exploration (docs/adr/0014).
     assert_true(
       state
-      is { "plans": [{ "interventions": 2, "due_ms": "1070000", .. }], .. },
+      is {
+        "plans": [
+          {
+            "interventions": 2,
+            "awaits": String(what),
+            "due_reason": String(why),
+            ..
+          },
+        ],
+        ..
+      } &&
+      !state.stringify().contains("due_ms") &&
+      what.contains("the owner") &&
+      why.contains("the owner reported a wait"),
       msg=state.stringify(),
     )
+    t.clock(1070000L)
+    t.once("idle") |> ignore
   })
 }
 

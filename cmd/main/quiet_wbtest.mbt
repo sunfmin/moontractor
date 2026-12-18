@@ -63,8 +63,8 @@ async fn Trial::messages(self : Trial) -> Int32 {
 }
 
 ///|
-/// Mandate `id`, made in block:a's conversation, following app#1 from a
-/// read baseline.
+/// Mandate `id`, made in block:a's conversation, following the stand-in
+/// tracker's one issue from a read baseline.
 async fn Trial::bound_waiter(self : Trial, id : String) -> Map[String, String] {
   self.issue(0)
   self.conversation("block:a", "thread-a")

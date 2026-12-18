@@ -488,7 +488,7 @@ why = "Which path a turn takes is decided in one transaction from the bound orig
 
 [[promise]]
 name = "origin-receipt"
-says = "A queued message is not a receipt: the turn stays held until `runner answer` brings its report from that block and conversation, with its token, once."
+says = "A queued message is not a receipt: the turn stays held until `runner answer` brings its report from that block and conversation, once (ADR 0014)."
 source = "docs/adr/0013-origin-conversation.md:9"
 check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test mandates sharing an origin take turns, and a lost receipt stays visible until resolved"]
 
@@ -521,3 +521,27 @@ name = "origin-rebind"
 says = "A closure of an origin since rebound stops nothing."
 source = "docs/adr/0013-origin-conversation.md:11"
 check = ["test server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure"]
+
+[[promise]]
+name = "material-wake"
+says = "Since ADR 0014 only a material change is new linked evidence, an explicit await is checked without a model, and a wait the owner reports is a wait."
+source = "docs/adr/0010-evidence-driven-wakes.md:7"
+check = ["test a release wait calls no one through noise and wakes once for a blocker and once for the installation", "test an appointment still calls at its time, an owner's update wakes once and an owner's wait does not"]
+
+[[promise]]
+name = "deferred-delivery-holds"
+says = "A deferred delivery holds its linked wake for the same minute, kept."
+source = "docs/adr/0014-quiet-wakes.md:11"
+check = ["test an origin that cannot be shown defers a linked wake a minute at a time, keeps it, and delivers it once"]
+
+[[promise]]
+name = "short-origin-update"
+says = "No token is sent: `rex whoami` confirms an answer's block."
+source = "docs/adr/0014-quiet-wakes.md:13"
+check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine"]
+
+[[promise]]
+name = "await-needs-version"
+says = "A `--version` with no dotted version is never met."
+source = "docs/adr/0014-quiet-wakes.md:37"
+check = ["test an installed await is met at its version, and a --version with no dotted version is never met"]
