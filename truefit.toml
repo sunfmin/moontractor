@@ -171,3 +171,15 @@ name = "retained-history"
 says = "The list moves from mandate to mandate by seeks on the `latest` index rather than grouping every brief."
 source = "docs/adr/0005-retained-history-reads.md:7"
 check = ["test status, pickup and list seek retained history instead of scanning it"]
+
+[[promise]]
+name = "notice-pages"
+says = "A full page of the notice stream is no outage."
+source = "docs/adr/0004-linked-evidence.md:19"
+check = ["test a notice log of exactly one full page still finds a card queued after it", "test notice catch-up is bounded and resumes after a stuck or failed page without a repeat", "test a notice cursor the log refuses drops the keys kept with it"]
+
+[[promise]]
+name = "notice-bound"
+says = "A morning pass reads on from its kept cursor, 500 notices a page, at most eight pages."
+source = "docs/adr/0004-linked-evidence.md:19"
+check = ["test notice catch-up is bounded and resumes after a stuck or failed page without a repeat"]
