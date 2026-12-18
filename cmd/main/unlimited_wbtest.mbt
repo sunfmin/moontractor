@@ -286,6 +286,7 @@ async test "a store from before unlimited keeps its finite enrollment and grant"
         "INSERT INTO grants VALUES('index','fixes',1,2,0,NULL,NULL,1)",
         [],
       )
+      tx.execute("INSERT INTO capacity VALUES(1,5,'interactive reserve')", [])
     })
     |> ignore
     old.close()
@@ -293,12 +294,13 @@ async test "a store from before unlimited keeps its finite enrollment and grant"
     defer store.close()
     let kept = store.read(tx => {
       let r = tx.query(
-          "SELECT budget,seconds,(SELECT writes FROM grants) FROM enrollment",
+          "SELECT budget,seconds,(SELECT writes FROM grants),(SELECT slot FROM capacity WHERE retry=5) FROM enrollment",
           [],
         )[0]
-      (r.int(0), r.int(1), r.int(2))
+      (r.int(0), r.int(1), r.int(2), r.int(3))
     })
-    assert_eq(kept, (5, 60, 2))
+    // The reserve's deferral, now kept under its stop percent.
+    assert_eq(kept, (5, 60, 2, 80))
     // Half an unlimited policy is no state the store holds.
     let refused = try
       store.write(dry_run=false, tx => {

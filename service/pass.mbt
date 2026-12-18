@@ -64,7 +64,7 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
       match probe {
         Wait(reason) => {
           tx.execute("INSERT OR REPLACE INTO capacity VALUES(?,?,?)", [
-            Int(slot(turn.plan.stop_percent)),
+            Int(turn.plan.stop_percent),
             Int64(@jobs.clock(tx) + 300000L),
             Text(reason),
           ])
@@ -72,7 +72,7 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
         }
         Available(engine, account, model) => {
           tx.execute("DELETE FROM capacity WHERE slot=?", [
-            Int(slot(turn.plan.stop_percent)),
+            Int(turn.plan.stop_percent),
           ])
           // An unlimited mandate's NULL count stays NULL: no countdown.
           tx.execute(

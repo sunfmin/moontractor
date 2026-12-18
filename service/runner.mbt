@@ -51,13 +51,7 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
           )
         }
         // Unlimited is NULL in both columns, never a large number.
-        let limit = (n : Int32) => {
-          if unlimited {
-            @moondb.Value::Null
-          } else {
-            Int(n)
-          }
-        }
+        let limit = n => (if unlimited { Unlimited } else { Finite(n) }).value()
         tx.execute(
           (
             #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts))

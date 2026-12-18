@@ -57,8 +57,8 @@ pub let migrations : Array[String] = [
   ),
   // An unlimited mandate, the owner's explicit choice, holds no count of
   // calls and no timer on one (both NULL together), and an unlimited grant
-  // no count of writes; a store's finite rows keep their values
-  // (docs/adr/0008).
+  // no count of writes; a store's finite rows keep their values. A capacity
+  // deferral is kept by the stop percent of its policy (docs/adr/0008).
   (
     #|CREATE TABLE enrollment2 (
     #| id TEXT PRIMARY KEY, budget INTEGER, seconds INTEGER,
@@ -74,5 +74,6 @@ pub let migrations : Array[String] = [
     #|INSERT INTO grants2 SELECT id,checkout,revision,writes,granted,revoked,why,serial FROM grants;
     #|DROP TABLE grants;
     #|ALTER TABLE grants2 RENAME TO grants;
+    #|UPDATE capacity SET slot=80 WHERE slot=1;
   ),
 ]

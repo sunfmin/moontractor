@@ -15,6 +15,15 @@ impl ToJson for Limit with fn to_json(self) {
 }
 
 ///|
+/// The limit as the store keeps it: NULL is none.
+fn Limit::value(self : Limit) -> @moondb.Value {
+  match self {
+    Finite(n) => Int(n)
+    Unlimited => Null
+  }
+}
+
+///|
 /// The limit in column `i` of `r`: NULL is none.
 fn limit_at(r : @moondb.Row, i : Int32) -> Limit raise {
   if r.is_null(i) {
@@ -35,24 +44,13 @@ const LIMIT_AT : Int32 = 100
 
 ///|
 /// The capacity policy of a mandate: the percent of any window that defers
-/// it, and the `capacity` slot its deferral is kept in. A finite mandate
+/// it, which keys its deferral in `capacity`. A finite mandate
 /// keeps the interactive reserve; an unlimited one stops only at the limit.
 fn stop_percent(calls : Limit) -> Int32 {
   if calls is Unlimited {
     LIMIT_AT
   } else {
     RESERVE_AT
-  }
-}
-
-///|
-/// The `capacity` slot of the policy that stops at `stop` percent: 1, the
-/// reserve's, is the one stores before unlimited kept.
-fn slot(stop : Int32) -> Int32 {
-  if stop == RESERVE_AT {
-    1
-  } else {
-    2
   }
 }
 
@@ -193,7 +191,7 @@ fn deferred(tx : @db.Tx, stop : Int32) -> Int64 raise {
 /// why.
 fn deferral(tx : @db.Tx, stop : Int32) -> (Int64, String)? raise {
   tx
-  .query("SELECT retry,reason FROM capacity WHERE slot=?", [Int(slot(stop))])
+  .query("SELECT retry,reason FROM capacity WHERE slot=?", [Int(stop)])
   .get(0)
   .map(r => (r.int64(0), r.text(1)))
 }

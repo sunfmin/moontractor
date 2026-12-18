@@ -126,10 +126,7 @@ async fn grant(
         Text(id),
         Text(checkout),
         Int(revision),
-        match writes {
-          Finite(n) => Int(n)
-          Unlimited => Null
-        },
+        writes.value(),
         Int64(@jobs.clock(tx)),
       ],
     )
