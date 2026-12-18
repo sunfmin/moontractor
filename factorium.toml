@@ -1,0 +1,37 @@
+# How factorium gates moontractor: gate.sh is the one definition of "may land"
+# (`tide-cli help gate`).
+[gate]
+fast = "./gate.sh"
+# Set as `tide-cli help gate` says: about twice what `./gate.sh` takes cold,
+# timed at the load this host's gates run at, and never under the floor it
+# gives. Write the load and the times measured here.
+fast_limit = 600
+# Records a command rewrites whole: on a merge conflict take either side and
+# run it again.
+regenerated = [".slimfit/baseline.json", ".docfit/baseline.json", ".truefit/models/*.json"]
+# `slow` holds only what the fast gate lacks, never ./gate.sh: `truefit
+# model` and its traces, once truefit.toml declares a `[[model]]`, which
+# gate.sh then leaves to it. Name its script here once the tool has one.
+
+# What finds debt, not regressions: each fit, and tide-cli for the tool's
+# drift from its rules, files its tasks as issues here. The daemon's PATH has
+# no moon: slimfit's moonbit suite builds and tests with the one
+# scripts/moon-path names. As the line ends, red or by its limit too, it
+# removes the scratch directories its killed tests left (slimfit's
+# mutants are such runs), naming them on stderr alone.
+[idle]
+tasks = "trap 'scripts/scratch-left.sh sweep' EXIT; trap 'exit 143' TERM; . scripts/moon-path && tide-cli --version && slimfit --version && truefit --version && docfit --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && tide-cli next --all"
+every = 86400
+limit = 600
+
+# A release, as `tide-cli help release` says: the step builds moontractor for
+# macOS arm64 here; the wait, off the heavy queue, pushes the tag and runs
+# the tap's release workflow, which signs, notarizes and publishes the
+# formula, and waits for it (packaging/release.sh, at most 2400s). `limit`
+# bounds each from its own start. factorium cuts one when the checkout is
+# idle.
+[cut]
+steps = ["packaging/release.sh prepare $FACTORIUM_VERSION"]
+wait = "packaging/release.sh wait $FACTORIUM_VERSION"
+formula = "sunfmin/tap/moontractor"
+limit = 2700

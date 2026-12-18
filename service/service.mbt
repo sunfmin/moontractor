@@ -1,0 +1,332 @@
+// tide-cli skeleton 36, 86ea75d1de21b01a: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+
+///|
+/// The tables the runtime keeps beside the tool's own, which opening the
+/// store makes.
+let tables : String = @jobs.tables
+
+///|
+/// Answers every command: the one function the binary carries a `Request` to.
+/// It opens the store at `db` on this machine, migrating it, answers the
+/// request from it, and holds nothing after. A read answers in one
+/// transaction (`store.read`), a write in one `BEGIN IMMEDIATE` transaction
+/// that records each change (`store.write`).
+/// A stream command reads `input` a chunk at a time and emits on `events`;
+/// the others do neither.
+pub async fn handle(
+  request : @core.Request,
+  db~ : String,
+  input~ : &@io.BinaryReader = @stream.nothing(),
+  events~ : @stream.Events = @stream.Events::discard(),
+) -> @core.Answer {
+  try {
+    let store = @db.open(db, migrations=@core.migrations, tables~)
+    defer store.close()
+    match request {
+      Doctor => Doctor(findings=[])
+      Changes(since~, follow=true) => follow(store, since, events)
+      Changes(since~, follow=false) => {
+        let (changes, cursor) = store.changes(since)
+        Changes(
+          changes=FixedArray::from_array(
+            changes.map(change => change.stringify()),
+          ),
+          cursor~,
+        )
+      }
+      Db(Export) => Exported(store=store.dump().stringify())
+      Count => count(input, events)
+      Tick(..) => queued(store, request, db)
+      Job(verb) => job(store, verb, events, db)
+    }
+  } catch {
+    error => refused(error, db)
+  }
+}
+
+///|
+/// How often `changes --follow` reads the store again, in milliseconds.
+const POLL : Int32 = 20
+
+///|
+/// `changes --follow`: each change after `since` emitted, `{"event":
+/// <change>}`, as its write commits, the store read again every `POLL` ms,
+/// until the stream's reader is gone.
+async fn follow(
+  store : @db.Store,
+  since : String?,
+  events : @stream.Events,
+) -> @core.Answer raise @db.StoreError {
+  let mut since = since
+  for ;; {
+    let (changes, cursor) = store.changes(since)
+    for change in changes {
+      events.emit(change) catch {
+        Closed => return closed()
+      }
+    }
+    since = Some(cursor)
+    if changes.is_empty() {
+      @async.sleep(POLL)
+    }
+  }
+}
+
+///|
+/// The answer refusing for `error`, the store at `db`.
+fn refused(error : Error, db : String) -> @core.Answer {
+  match error {
+    @jobs.NoJob(id) =>
+      @core.Answer::refuse(
+        NoJob,
+        "no job has the id `\{id}`",
+        "run `\{@core.binary} job list` for the jobs there are",
+      )
+    @jobs.NotLost(id~, status~) =>
+      @core.Answer::refuse(
+        NotLost,
+        "the job `\{id}` is \{status}, not lost",
+        "resume only a lost job; `\{@core.binary} job wait \{id}` waits for this one",
+      )
+    @db.Newer(version~, known~) =>
+      @core.Answer::refuse(
+        StoreNewer,
+        "the store `\{db}` is at version \{version}; this `\{@core.binary}` knows up to \{known}",
+        "upgrade `\{@core.binary}`: an older one never writes it",
+      )
+    @db.Expired(since~) =>
+      @core.Answer::refuse(
+        CursorExpired,
+        "the changes after the cursor `\{since}` are no longer kept",
+        "read the store whole again, then follow on from the cursor it answers",
+      )
+    @db.NotACursor(since) =>
+      @core.Answer::usage(
+        "`\{since}` is not a cursor `\{@core.binary}` handed out",
+      )
+    @db.Failed(why) =>
+      @core.Answer::refuse(
+        BadStore,
+        "the store `\{db}` cannot be opened, read or written: \{why}",
+        "check its directory is writable, or point `--db` at another file",
+      )
+    error =>
+      @core.Answer::refuse(
+        BadStore,
+        "the store `\{db}` cannot be read or written: \{error}",
+        "check its directory is writable, or point `--db` at another file",
+      )
+  }
+}
+
+///|
+/// How long `tick` takes over each step, in milliseconds.
+const TICK : Int32 = 100
+
+///|
+/// Queues the job command `request` as a job of the store at `db`, spawns
+/// its runner, and answers at once.
+async fn queued(
+  store : @db.Store,
+  request : @core.Request,
+  db : String,
+) -> @core.Answer {
+  let id = @jobs.queue(store, ToJson::to_json(request))
+  spawn(id, db)
+  Queued(job=id)
+}
+
+///|
+/// Spawns the runner of the job `id`, detached: this binary, `job run <id>`
+/// on the store at `db`, the same whether the CLI or `serve` spawns it.
+async fn spawn(id : String, db : String) -> Unit {
+  @jobs.spawn(@env.args()[0], ["job", "run", id, "--db", db])
+}
+
+///|
+/// Answers `job <verb>`.
+async fn job(
+  store : @db.Store,
+  verb : @core.JobVerb,
+  events : @stream.Events,
+  db : String,
+) -> @core.Answer {
+  match verb {
+    List =>
+      Jobs(
+        jobs=FixedArray::from_array(
+          @jobs.list(store).map(job => ToJson::to_json(job).stringify()),
+        ),
+      )
+    Show(id~) => stated(@jobs.state(store, id))
+    Cancel(id~) => stated(@jobs.cancel(store, id))
+    Resume(id~) => {
+      let state = @jobs.requeue(store, id)
+      spawn(id, db)
+      stated(state)
+    }
+    Wait(id~, timeout~) => watch(store, id, @stream.Events::discard(), timeout)
+    Follow(id~) => watch(store, id, events, None)
+  }
+}
+
+///|
+/// The answer of a job's state.
+fn stated(state : @jobs.State) -> @core.Answer {
+  JobState(state=ToJson::to_json(state).stringify())
+}
+
+///|
+/// The answer of the job `state` once it has one: its command's own when
+/// done, a refusal when canceled or failed; else its state, a lost one's
+/// among them.
+fn ended(state : @jobs.State) -> @core.Answer? raise {
+  match (state.status, state.answer) {
+    ("done", Some(answer)) => Some(@json.from_json(answer))
+    ("canceled", _) =>
+      Some(
+        @core.Answer::refuse(
+          Canceled,
+          "the job `\{state.id}` was canceled",
+          "run its command again to run it",
+        ),
+      )
+    ("failed", _) =>
+      Some(
+        @core.Answer::refuse(
+          JobFailed,
+          "the job `\{state.id}` failed: \{state.why.unwrap_or("")}",
+          "run its command again",
+        ),
+      )
+    ("lost", _) => Some(stated(state))
+    _ => None
+  }
+}
+
+///|
+/// `job wait` and `job follow`: each event of the job emitted on `events` as
+/// its runner keeps it, then its answer once it has one, or its state once
+/// it is lost; past `timeout` seconds, its state, `timed_out`.
+async fn watch(
+  store : @db.Store,
+  id : String,
+  events : @stream.Events,
+  timeout : Int32?,
+) -> @core.Answer {
+  let mut after = 0L
+  let mut waited = 0
+  for ;; {
+    // Its state before its events: once it has ended, they are all kept.
+    let state = @jobs.state(store, id)
+    let (kept, last) = @jobs.events(store, id, after)
+    after = last
+    for event in kept {
+      events.emit(event) catch {
+        Closed => return closed()
+      }
+    }
+    if ended(state) is Some(answer) {
+      return answer
+    }
+    if timeout is Some(seconds) && waited >= seconds * 1000 {
+      return TimedOut(state=ToJson::to_json(state).stringify())
+    }
+    @async.sleep(POLL)
+    waited += POLL
+  }
+}
+
+///|
+/// Runs jobs in this process, `job run [<id>]`: the job `id` when it is
+/// queued or lost, then the next queued, until none is left or as many run
+/// as may (`tide-cli help jobs`). Prints nothing: each job's answer is kept
+/// in the store at `db`. Answers a refusal only when the store cannot be
+/// opened.
+pub async fn run(id : String?, db~ : String) -> @core.Answer? {
+  try {
+    let store = @db.open(db, migrations=@core.migrations, tables~)
+    defer store.close()
+    @jobs.run(store, id, pid=@jobs.pid(), (job, command) => {
+      perform(job, @json.from_json(command))
+    })
+    |> ignore
+    None
+  } catch {
+    error => Some(refused(error, db))
+  }
+}
+
+///|
+/// Runs the job command `request` as the job `job`, each step checkpointed
+/// in the store: its answer's JSON.
+async fn perform(job : @jobs.Job, request : @core.Request) -> Json {
+  let answer : @core.Answer = match request {
+    Tick(steps~) => {
+      for i in 1..<=steps {
+        job.step("tick \{i}", () => {
+          @async.sleep(TICK)
+          job.emit({ "step": Json::number(i.to_double()) })
+        })
+      }
+      Ticked(steps~)
+    }
+    _ => @core.Answer::usage("`\{@core.binary} job run` runs a job's command")
+  }
+  ToJson::to_json(answer)
+}
+
+///|
+/// Keeps `n` in the store at `db` as how many jobs run at once: `--jobs`,
+/// or `MOONTRACTOR_JOBS`.
+pub async fn limit(n : Int32, db~ : String) -> @core.Answer? {
+  try {
+    let store = @db.open(db, migrations=@core.migrations, tables~)
+    defer store.close()
+    @jobs.limit(store, n)
+    None
+  } catch {
+    error => Some(refused(error, db))
+  }
+}
+
+///|
+/// `count`: the lines and bytes of `input`, read a chunk at a time, an
+/// event `{"lines": <n>}` as each line is read. A NUL byte is not text: it
+/// is refused `bad_input`, at the byte it is.
+async fn count(
+  input : &@io.BinaryReader,
+  events : @stream.Events,
+) -> @core.Answer noraise {
+  let mut lines = 0L
+  let mut bytes = 0L
+  while (input.read() catch { _ => None }) is Some(chunk) {
+    for byte in chunk {
+      if byte == b'\x00' {
+        return @core.Answer::refuse(
+          BadInput,
+          "the input holds a NUL byte at byte \{bytes}: it is not text",
+          "give `\{@core.binary} count` text",
+        )
+      }
+      bytes += 1
+      if byte == b'\n' {
+        lines += 1
+        events.emit({ "lines": Json::number(lines.to_double()) }) catch {
+          Closed => return closed()
+        }
+      }
+    }
+  }
+  Counted(lines~, bytes~)
+}
+
+///|
+/// The answer of a stream whose reader is gone, which no one reads.
+fn closed() -> @core.Answer {
+  @core.Answer::refuse(
+    Closed,
+    "the stream's reader closed it before its answer",
+    "read a stream to its last line, its answer",
+  )
+}

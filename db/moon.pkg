@@ -1,0 +1,22 @@
+// tide-cli skeleton 36, 760a13db72663d3f: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// The runtime of the capability `db`: a tool's own SQLite store, every rule
+// of `tide-cli help database` held here, so a tool writes only its
+// migrations and its writes. `tide-cli add db` copies this package into the
+// tool as it is, each file headed as the skeleton's.
+// SQLite is linked from its C amalgamation: native only, and so is every
+// package that imports this one.
+supported_targets = "+native"
+
+import {
+  "moonbitstack/moonsqlite" @sqlite,
+  "moonbitstack/moondb",
+  "moontractor/store",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moontractor/scratch",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+} for "test"

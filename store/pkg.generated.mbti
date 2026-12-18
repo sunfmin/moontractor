@@ -1,0 +1,51 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moontractor/store"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const RETENTION : Int32 = 2592000
+
+pub fn after(String?) -> Result[Int64, String]
+
+pub fn change(cursor~ : Int64, at~ : String, kind~ : String, id~ : String, from~ : String?, to~ : String?) -> @json.Json raise
+
+pub async fn[S : Contract] dry_run_writes_nothing(S) -> Unit
+
+pub async fn[S : Contract] expired_refused(S) -> Unit
+
+pub fn kept(Int64, pruned~ : Int64) -> Bool
+
+pub async fn[S : Contract] makes_other_tables(S) -> Unit
+
+pub async fn[S : Contract] migrates_once_and_exports(S) -> Unit
+
+pub async fn[S : Contract] newer_refused_unwritten(S) -> Unit
+
+pub let notes : Array[String]
+
+pub async fn[S : Contract] rows(S, String) -> @json.Json?
+
+pub async fn[S : Contract] since_misses_none(S) -> Unit
+
+pub async fn[S : Contract] write_twice_changes_once(S) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
+pub(open) trait Contract {
+  async fn set(Self, String, String, Bool) -> Bool
+  async fn changes(Self, String?) -> (Array[@json.Json], String)
+  async fn cursor(Self) -> String
+  async fn dump(Self) -> @json.Json
+  async fn keep_none(Self) -> Bool
+  async fn reopen(Self, Array[String], String) -> Self
+  async fn image(Self) -> Bytes
+  fn refusal(Self, Error) -> String
+}

@@ -1,0 +1,40 @@
+// tide-cli skeleton 36, e4b3550a42adeea1: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// The store's driver, SQLite's C amalgamation or Postgres's sockets, is
+// native only.
+supported_targets = "+native"
+
+import {
+  "moontractor/core",
+  "moontractor/db",
+  "moontractor/help",
+  "moontractor/output",
+  "moontractor/service",
+  "moontractor/stream",
+  "moonbitlang/core/argparse",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moontractor/scratch",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/encoding/utf8",
+  "moontractor/jobs",
+  "moonbitlang/core/async/process",
+} for "wbtest"
+
+pkgtype(kind: "executable")
+
+// `--version`, stamped from moon.mod and git into version.mbt.
+
+options(
+  "pre-build": [
+    {
+      "input": "../../moon.mod",
+      "output": "version.mbt",
+      "command": "sh scripts/version.sh $input $output",
+    },
+  ],
+)

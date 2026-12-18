@@ -1,0 +1,472 @@
+// tide-cli skeleton 36, e6da5804968fcc19: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+
+///|
+/// The binary built for native: the path of its executable.
+async fn binary() -> String {
+  let built = @process.run(
+    "moon",
+    ["build", "--target", "native", "cmd/main"],
+    stdout=Collect,
+    stderr=Collect,
+  )
+  let path = built
+    .stdout_text()
+    .split("\n")
+    .filter_map(line => {
+      let line = line.trim()
+      if line.has_suffix("main.exe") {
+        line.split(" ").to_array().last().map(path => path.to_owned())
+      } else {
+        None
+      }
+    })
+  guard path.next() is Some(path) else {
+    fail("`moon build` named no main.exe: \{built.stdout_text()}")
+  }
+  path
+}
+
+///|
+/// What the real binary answers `args`: its exit code, stdout and stderr.
+/// `exe` is the binary already built, when a test has it.
+async fn run(args : Array[String], exe? : String) -> (Int32, String, String) {
+  let exe = match exe {
+    Some(exe) => exe
+    None => binary()
+  }
+  let ran = @process.run(
+    exe,
+    args,
+    stdin=Empty,
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  (ran.exit_code, ran.stdout_text(), ran.stderr_text())
+}
+
+///|
+async test "doctor answers its findings, exit 0" {
+  let root = @scratch.dir("db")
+  defer @async.protect_from_cancel(() => @scratch.remove(root))
+  // The store's directory is made.
+  let (code, out, err) = run(["doctor", "--db", "\{root}/data/moontractor.db"])
+  assert_eq((code, err), (0, ""))
+  assert_eq(@json.parse(out), { "findings": [] })
+}
+
+///|
+async test "--version names the binary and its stamped version" {
+  let (code, out, err) = run(["--version"])
+  assert_eq((code, err), (0, ""))
+  assert_true(out.has_prefix("\{@core.binary} 0.1.0"), msg=out)
+}
+
+///|
+async test "--help answers the manual's index" {
+  let (code, out, err) = run(["--help"])
+  assert_eq((code, err), (0, ""))
+  assert_eq(out, manual().index())
+}
+
+///|
+async test "a command there is not is refused: usage, exit 2" {
+  let (code, out, err) = run(["nosuch"])
+  assert_eq((code, err), (2, ""))
+  let answer : @core.Answer = @json.from_json(@json.parse(out))
+  guard answer is Refused(faults~, ..) && faults.length() == 1 else {
+    fail("not one fault: \{out}")
+  }
+  assert_eq(faults[0].code, Usage)
+  assert_eq(
+    faults[0].fix,
+    "run `\{@core.binary} --help`, then the command with what it takes",
+  )
+}
+
+///|
+test "the manual is whole" {
+  @help.check(manual())
+}
+
+///|
+/// A directory of its own for one test, which `body` uses and the test then
+/// removes, given the path of a store in it.
+async fn with_store(body : async (String) -> Unit) -> Unit {
+  @scratch.with_dir("db", async fn(root) { body("\{root}/moontractor.db") })
+}
+
+///|
+/// A write of the thing `id` to the store at `db`, recording its change.
+async fn changed(db : String, id : String) -> Unit {
+  let store = @db.open(db, migrations=@core.migrations)
+  defer store.close()
+  store.write(dry_run=false, tx => {
+    tx.change(kind="thing", id~, from=None, to=Some(Json::string(id)))
+  })
+  |> ignore
+}
+
+///|
+async test "changes --since a cursor answers each change after it once, and db export the store" {
+  with_store(db => {
+    changed(db, "a")
+    let (code, out, err) = run(["changes", "--db", db])
+    assert_eq((code, err), (0, ""))
+    let answer : @core.Answer = @json.from_json(@json.parse(out))
+    guard answer is Changes(changes~, cursor~) && changes.length() == 1 else {
+      fail(out)
+    }
+    changed(db, "b")
+    let (_, out, _) = run(["changes", "--db", db, "--since", cursor])
+    let after : @core.Answer = @json.from_json(@json.parse(out))
+    guard after is Changes(changes~, ..) &&
+      changes.length() == 1 &&
+      changes[0].contains("\"id\":\"b\"") else {
+      fail(out)
+    }
+    let (code, out, _) = run(["db", "export", "--db", db])
+    assert_eq(code, 0)
+    assert_true(out.contains("\"tables\":{"), msg=out)
+  })
+}
+
+///|
+async test "a store at a newer version is refused store_newer, exit 4, and not written" {
+  with_store(db => {
+    @db.open(db, migrations=[..@core.migrations, "SELECT 1"]).close()
+    let before = @fs.read_binary(db)
+    let (code, out, _) = run(["changes", "--db", db])
+    assert_eq(code, 4)
+    let answer : @core.Answer = @json.from_json(@json.parse(out))
+    guard answer is Refused(faults~, ..) else { fail(out) }
+    assert_eq(faults[0].code, StoreNewer)
+    assert_eq(@fs.read_binary(db), before)
+  })
+}
+
+///|
+async test "a --since older than the retention is refused cursor_expired, exit 5" {
+  with_store(db => {
+    changed(db, "a")
+    let store = @db.open(db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "UPDATE store_config SET value = 0 WHERE key = 'retention_seconds'",
+        [],
+      )
+    })
+    |> ignore
+    store.close()
+    // This write prunes the change before it.
+    changed(db, "b")
+    let (code, out, _) = run(["changes", "--db", db, "--since", "0"])
+    assert_eq(code, 5)
+    assert_true(out.contains("\"code\":\"cursor_expired\""), msg=out)
+  })
+}
+
+///|
+async test "a store that cannot be opened is refused bad_store; a cursor not handed out, usage" {
+  let (code, out, _) = run(["doctor", "--db", "/dev/null/moontractor.db"])
+  assert_eq(code, 3)
+  assert_true(out.contains("\"code\":\"bad_store\""), msg=out)
+  with_store(db => {
+    assert_eq(run(["changes", "--db", db, "--since", "x"]).0, 2)
+    assert_eq(run(["db", "nosuch", "--db", db]).0, 2)
+  })
+}
+
+///|
+/// How long a child told to end may take, in milliseconds.
+const END : Int32 = 10000
+
+///|
+/// The exit code of `process`, a child told to end: by a signal, or its
+/// input or its output closed. One still running after `END` is killed and
+/// fails the test, which says it was `name`.
+async fn exit_of(process : @process.Process, name : String) -> Int32 {
+  if @async.with_timeout_opt(END, () => process.wait()) is Some(code) {
+    return code
+  }
+  @process.run("kill", ["-KILL", process.pid.to_string()], accepted_exit_code=_ => {
+    true
+  })
+  |> ignore
+  fail("`\{name}` did not end within \{END} ms of being told to")
+}
+
+///|
+/// The binary run on `args`, its stdin fed and its stdout read by `body` as
+/// it runs, which closes each when it is done with it: its exit code and
+/// its stderr once it ends.
+async fn streamed(
+  args : Array[String],
+  body : async (@process.WriteToProcess, @process.ReadFromProcess) -> Unit,
+) -> (Int32, String) {
+  @scratch.with_dir("stream", async fn(root) {
+    let exe = binary()
+    let (input, feed) = @process.write_to_process()
+    let (out, written) = @process.read_from_process()
+    let code = Ref(0)
+    @async.with_task_group(group => {
+      let process = @process.spawn(
+        group,
+        exe,
+        args,
+        stdin=Shared(input),
+        stdout=Shared(written),
+        stderr=ToFile("\{root}/err.log"),
+        accepted_exit_code=_ => true,
+      )
+      input.close()
+      written.close()
+      body(feed, out)
+      code.val = exit_of(process, args.join(" "))
+    })
+    (code.val, @fs.read_text("\{root}/err.log"))
+  })
+}
+
+///|
+/// The next line `out` holds, without its newline.
+async fn next_line(out : @process.ReadFromProcess) -> String {
+  guard out.read_until(b"\n") is Some(line) else { fail("no line") }
+  @utf8.decode(line)
+}
+
+///|
+/// `count`, given `via` before it: each event arrives as its line is read,
+/// while stdin is still open, then its answer; a NUL byte is refused
+/// `bad_input` as its last line, exit 14; a reader that closes it early
+/// ends it quietly, exit 13.
+async fn counts(via : Array[String]) -> Unit {
+  let (code, err) = streamed([..via, "count"], (feed, out) => {
+    feed.write(b"a\n")
+    assert_eq(next_line(out), "{\"event\":{\"lines\":1}}")
+    feed.write(b"bc\n")
+    assert_eq(next_line(out), "{\"event\":{\"lines\":2}}")
+    feed.close()
+    assert_eq(next_line(out), "{\"lines\":2,\"bytes\":5}")
+    assert_eq(out.read(), None)
+  })
+  assert_eq((code, err), (0, ""))
+  let (code, err) = streamed([..via, "count"], (feed, out) => {
+    feed.write(b"a\n")
+    assert_eq(next_line(out), "{\"event\":{\"lines\":1}}")
+    feed.write(b"b\x00\n")
+    let last = next_line(out)
+    assert_true(last.contains("\"code\":\"bad_input\""), msg=last)
+    assert_eq(out.read(), None)
+    feed.close()
+  })
+  assert_eq((code, err), (14, ""))
+  let (code, err) = streamed([..via, "count"], (feed, out) => {
+    feed.write(b"a\n")
+    assert_eq(next_line(out), "{\"event\":{\"lines\":1}}")
+    out.close()
+    feed.write(b"b\n")
+    feed.close()
+  })
+  assert_eq((code, err), (13, ""))
+}
+
+///|
+async test "count prints each event as its line is read, then its answer; a refusal mid-stream is its last line" {
+  with_store(db => counts(["--db", db]))
+}
+
+///|
+/// `changes --follow` on the store at `db`, given `via` before it: each
+/// change arrives as its write commits; once its reader closes it, the
+/// next change's event ends it quietly, exit 13.
+async fn follows(db : String, via : Array[String]) -> Unit {
+  let (code, err) = streamed([..via, "changes", "--follow"], (feed, out) => {
+    feed.close()
+    changed(db, "a")
+    let mut first = next_line(out)
+    // A session or a credential a test started is a change too, before it.
+    while !first.contains("\"kind\":\"thing\"") {
+      first = next_line(out)
+    }
+    assert_true(first.has_prefix("{\"event\":{"), msg=first)
+    assert_true(first.contains("\"id\":\"a\""), msg=first)
+    changed(db, "b")
+    assert_true(next_line(out).contains("\"id\":\"b\""))
+    out.close()
+    changed(db, "c")
+  })
+  assert_eq((code, err), (13, ""))
+}
+
+///|
+async test "changes --follow prints each change as its write commits, until its reader closes it" {
+  with_store(db => follows(db, ["--db", db]))
+}
+
+///|
+/// The store at `db` with the tables of jobs, for a test to read and set.
+async fn jobs_store(db : String) -> @db.Store {
+  @db.open(db, migrations=@core.migrations, tables=@jobs.tables)
+}
+
+///|
+/// What the binary answers `args`, exit 0 and nothing on stderr, as JSON.
+async fn answered(args : Array[String]) -> Json {
+  let (code, out, err) = run(args)
+  assert_eq((code, err), (0, ""), msg=out)
+  @json.parse(out)
+}
+
+///|
+/// The id of the job `answer` says was queued, answered at once.
+fn queued_id(answer : Json) -> String raise {
+  guard answer is Object(fields) &&
+    fields.get("job") is Some(String(id)) &&
+    fields.get("status") is Some(String("queued")) else {
+    fail("not a job queued: \{answer.stringify()}")
+  }
+  id
+}
+
+///|
+/// The status `job show` answers for the job `id`.
+async fn status(db : String, id : String) -> String {
+  guard answered(["job", "show", id, "--db", db]) is Object(fields) &&
+    fields.get("status") is Some(String(status)) else {
+    fail("no status")
+  }
+  status
+}
+
+///|
+/// The step of each event the job `id` emitted, in order.
+async fn steps_of(db : String, id : String) -> Array[Int32] {
+  let store = jobs_store(db)
+  defer store.close()
+  @jobs.events(store, id, 0L).0.map(event => {
+    guard event is Object(fields) && fields.get("step") is Some(Number(n, ..)) else {
+      return -1
+    }
+    n.to_int()
+  })
+}
+
+///|
+async test "a job is answered at once, its runner finishes it, and job wait answers its answer" {
+  with_store(db => {
+    let id = queued_id(answered(["tick", "--steps", "3", "--db", db]))
+    assert_eq(answered(["job", "wait", id, "--db", db]), { "ticked": 3 })
+    assert_eq(status(db, id), "done")
+    assert_eq(steps_of(db, id), [1, 2, 3])
+    guard answered(["job", "list", "--db", db]) is Object(listed) &&
+      listed.get("jobs") is Some(Array(jobs)) &&
+      jobs.length() == 1 else {
+      fail("not one job listed")
+    }
+    // With --wait, the job's answer; a wait that times out, its state, exit 19.
+    assert_eq(answered(["tick", "--steps", "1", "--wait", "--db", db]), {
+      "ticked": 1,
+    })
+    let slow = queued_id(answered(["tick", "--steps", "50", "--db", db]))
+    let (code, out, _) = run(["job", "wait", slow, "--timeout", "0", "--db", db])
+    assert_eq(code, 19, msg=out)
+    assert_true(out.contains("\"timed_out\":true"), msg=out)
+    // Canceled, it stops at its next step, and its wait refuses canceled.
+    answered(["job", "cancel", slow, "--db", db]) |> ignore
+    let (code, out, _) = run(["job", "wait", slow, "--db", db])
+    assert_eq(code, 17, msg=out)
+    // No such job is no_job; resuming one not lost, not_lost.
+    assert_eq(run(["job", "show", "99", "--db", db]).0, 15)
+    assert_eq(run(["job", "resume", id, "--db", db]).0, 16)
+    assert_eq(run(["job", "show", "--db", db]).0, 2)
+  })
+}
+
+///|
+async test "job follow prints each step's event as its runner keeps it, then the job's answer" {
+  with_store(db => {
+    let id = queued_id(answered(["tick", "--steps", "3", "--db", db]))
+    let (code, err) = streamed(["--db", db, "job", "follow", id], (feed, out) => {
+      feed.close()
+      for i in 1..<=3 {
+        assert_eq(next_line(out), "{\"event\":{\"step\":\{i}}}")
+      }
+      assert_eq(next_line(out), "{\"ticked\":3}")
+      assert_eq(out.read(), None)
+    })
+    assert_eq((code, err), (0, ""))
+  })
+}
+
+///|
+async test "a runner killed mid-job leaves it lost, and the next run finishes it from the steps the store holds" {
+  with_store(db => {
+    let store = jobs_store(db)
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "UPDATE store_config SET value = 400 WHERE key = 'job_lease_ms'",
+        [],
+      )
+    })
+    |> ignore
+    store.close()
+    let id = queued_id(answered(["tick", "--steps", "20", "--db", db]))
+    for i = 0; i < 500 && steps_of(db, id).length() < 3; i = i + 1 {
+      @async.sleep(10)
+    }
+    let store = jobs_store(db)
+    let runner = store.read(tx => {
+      tx.query("SELECT runner FROM jobs WHERE id = ?", [Text(id)])[0].int(0)
+    })
+    store.close()
+    @process.run("kill", ["-KILL", runner.to_string()]) |> ignore
+    // Nothing runs to notice: a read finds it past its lease.
+    for i = 0; i < 300 && status(db, id) != "lost"; i = i + 1 {
+      @async.sleep(10)
+    }
+    assert_eq(status(db, id), "lost")
+    let before = steps_of(db, id)
+    assert_true(
+      before.length() >= 3 && before.length() < 20,
+      msg=ToJson::to_json(before).stringify(),
+    )
+    answered(["job", "resume", id, "--db", db]) |> ignore
+    assert_eq(answered(["job", "wait", id, "--db", db]), { "ticked": 20 })
+    // Each step done once, but the one it was killed in, which runs again.
+    let after = steps_of(db, id)
+    for i in 1..<=20 {
+      assert_true(after.contains(i), msg=ToJson::to_json(after).stringify())
+    }
+    assert_true(after.length() <= 21, msg=ToJson::to_json(after).stringify())
+  })
+}
+
+///|
+/// The core's `Request`, as committed: generated from the manual, whose one
+/// writer is the test below.
+let request_path : String = "core/request.mbt"
+
+///|
+/// The command that writes `core/request.mbt` again from the manual.
+let rewrite : String = "MOONTRACTOR_REQUEST=write moon test --target native -p moontractor/cmd/main"
+
+///|
+async test "core/request.mbt is what the manual generates" {
+  let generated = manual().request_source(rewrite~)
+  if @env.get_env_var("MOONTRACTOR_REQUEST") == Some("write") {
+    @fs.write_text(request_path, generated)
+  }
+  // The skeleton's header, while it heads the file, is the skeleton's own
+  // line, not the manual's.
+  let committed = @fs.read_text(request_path)
+  let committed = match committed.split_once("\n\n") {
+    Some((first, rest)) if first.has_prefix("// tide-cli skeleton ") &&
+      !first.contains("\n") => rest.to_owned()
+    _ => committed
+  }
+  assert_true(
+    committed == generated,
+    msg="\{request_path} is not what the manual generates: run `\{rewrite}`",
+  )
+}

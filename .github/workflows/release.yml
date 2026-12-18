@@ -1,0 +1,145 @@
+# tide-cli skeleton 36, 58d5267627544951: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# The tool this repository builds, for Linux and Windows, published as the
+# repository's GitHub release (tide-cli's ADR 0019). Its name is the last
+# part of moon.mod's `name`, as packaging/release.sh reads it, so tide-cli
+# and every tool `tide-cli new` makes run this same workflow.
+#
+# A version tag vX.Y.Z on origin (factorium's cut pushes it through
+# packaging/release.sh wait, or a person does) builds the tool at the tag on
+# each platform's own GitHub runner, with MoonBit's default channel's toolchain
+# (scripts/moon-path), and
+# runs it once before it ships: it must say `<name> X.Y.Z`. The archives
+# `<name>-X.Y.Z-<os>-<arch>.tar.gz` (Windows `.zip`) and SHA256SUMS go to the
+# release vX.Y.Z here, made or updated, and published (`release.sh publish`):
+# a draft a failed cut left is published too. sunfmin/homebrew-tap mirrors them to
+# atomgit once SHA256SUMS is there.
+#
+# macOS arm64 is not here: its signed, notarized build is sunfmin/homebrew-tap's
+# release (ADR 0006). Intel macOS has no moon (ADR 0018).
+#
+# A pull request that changes this file or packaging/release.sh builds every
+# target and publishes nothing. workflow_dispatch publishes a tag already on
+# origin again.
+name: release
+run-name: ${{ github.event_name == 'pull_request' && 'release build check' || format('release {0}', inputs.tag || github.ref_name) }}
+"on":
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A version tag vX.Y.Z on origin
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/release.sh
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+env:
+  # The tag to build; empty for a pull request, which builds its own head.
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+jobs:
+  build:
+    name: ${{ matrix.os }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: x86_64, runner: ubuntu-24.04 }
+          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm }
+          - { os: windows, arch: x86_64, runner: windows-2025 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || '' }}
+          persist-credentials: false
+      - name: The tag and the name
+        # A pull request builds at moon.mod's version, marked a check.
+        run: |
+          name=$(sed -n 's/^name = "\(.*\)"$/\1/p' moon.mod)
+          name=${name##*/}
+          [ -n "$name" ] || { echo "::error::moon.mod names no module"; exit 1; }
+          tag=$TAG
+          [ -n "$tag" ] || tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' moon.mod)-check
+          echo "NAME=$name" >>"$GITHUB_ENV"
+          echo "BUILD_TAG=$tag" >>"$GITHUB_ENV"
+          echo "VERSION=${tag#v}" >>"$GITHUB_ENV"
+      - name: moon
+        # release.sh sources scripts/moon-path itself: no later step runs
+        # moon but through it.
+        run: |
+          s=$(date +%s)
+          # MoonBit's default channel's toolchain, found or installed by
+          # scripts/moon-path; its pair held for every later step, so one
+          # run builds and tests on one toolchain however the channel moves.
+          . scripts/moon-path
+          echo "$TIDE_CLI_MOON, moonc $TIDE_CLI_MOONC"
+          {
+            echo "TIDE_CLI_MOON=$TIDE_CLI_MOON"
+            echo "TIDE_CLI_MOONC=$TIDE_CLI_MOONC"
+            echo "TIDE_CLI_MOON_HOME=$TIDE_CLI_MOON_HOME"
+            echo "MOON_HOME=$MOON_HOME"
+          } >>"$GITHUB_ENV"
+          echo "moon: $(( $(date +%s) - s ))s"
+      - name: Build, and it says its version
+        run: |
+          s=$(date +%s)
+          packaging/release.sh binary "$BUILD_TAG" bin
+          echo "build: $(( $(date +%s) - s ))s"
+      - name: Package
+        run: |
+          base=$NAME-$VERSION-${{ matrix.os }}-${{ matrix.arch }}
+          mkdir -p dist "pkg/$base"
+          cp bin/* README.md "pkg/$base/"
+          [ ! -f LICENSE ] || cp LICENSE "pkg/$base/"
+          if [ "${{ matrix.os }}" = windows ]; then
+            (cd pkg && 7z a -tzip -bso0 "../dist/$base.zip" "$base")
+          else
+            tar -czf "dist/$base.tar.gz" -C pkg "$base"
+          fi
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    name: publish
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # packaging/release.sh, which publishes, at this workflow's own commit
+      # (not the tag's): a tag dispatched again may predate `publish`.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        # Made or updated, then published: a draft a failed cut left is
+        # published too, and no tag is made (release.sh publish).
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [ "$(ls dist | wc -l)" -eq 3 ] || { ls dist; echo "::error::not three archives"; exit 1; }
+          packaging/release.sh publish "$TAG" dist
+          echo "published https://github.com/$GH_REPO/releases/tag/$TAG"

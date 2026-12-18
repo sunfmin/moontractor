@@ -1,0 +1,5 @@
+# What `tide-cli new` made this tool from: `tide-cli upgrade` and `add`
+# read it, and rewrite `skeleton` when they bring the tool to theirs.
+name = "moontractor"
+skeleton = 36
+capabilities = ["db", "stream", "jobs"]

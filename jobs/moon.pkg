@@ -1,0 +1,22 @@
+// tide-cli skeleton 36, 72b80c40876269d4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// The runtime of the capability `jobs`: a long command as a job, a row of
+// the store run by a process of its own, every rule of `tide-cli help jobs`
+// but the tool's commands held here. `tide-cli add jobs` copies this package
+// into the tool as it is, each file headed as the skeleton's, its import of
+// `db` renamed to the tool's.
+// It rests on `db`, linked from SQLite's C amalgamation: native only.
+supported_targets = "+native"
+
+import {
+  "moontractor/db",
+  "moonbitstack/moondb",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moontractor/scratch",
+  "moonbitlang/core/async",
+} for "wbtest"

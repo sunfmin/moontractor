@@ -1,0 +1,99 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moontractor/help"
+
+import {
+  "moonbitlang/core/argparse",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn[C] check(Help[C]) -> Unit raise Faults
+
+pub fn[T : @json.ToJson] nullable(T?) -> @json.Json
+
+pub fn[T : Table] table_markdown(Array[T]) -> String
+
+pub fn tagged(String, Array[(String, @json.Json)], verb? : String) -> @json.Json
+
+// Errors
+pub(all) suberror Faults {
+  Faults(Array[String])
+}
+pub impl Show for Faults
+
+// Types and methods
+pub struct Arg {
+  // private fields
+}
+pub fn Arg::flag(String, help~ : String, short? : Char, field? : FieldType, key? : String, verbs? : Array[String]) -> Self
+pub fn Arg::option(String, help~ : String, value_name? : String, default? : String, env? : String, values? : Array[(String, String)], short? : Char, repeatable? : Bool, field? : FieldType, key? : String, verbs? : Array[String]) -> Self
+pub fn Arg::positional(String, help~ : String, required? : Bool, values? : Array[(String, String)], own? : Array[String], field? : FieldType, key? : String, verbs? : Array[String]) -> Self
+
+pub struct CommandHelp {
+  // private fields
+}
+pub fn CommandHelp::new(String, group~ : String, text~ : String, args? : Array[Arg], stream? : Bool, request? : Bool) -> Self
+pub fn CommandHelp::stream(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldType {
+  Text
+  Whole
+  Switch
+  Code(String)
+  Optional(FieldType)
+  List(FieldType)
+}
+
+pub struct Fields {
+  // private fields
+}
+pub fn Fields::command(Self) -> String raise @json.JsonDecodeError
+pub fn Fields::end(Self) -> Unit raise @json.JsonDecodeError
+pub fn[T : @json.FromJson] Fields::need(Self, String) -> T raise @json.JsonDecodeError
+pub fn Fields::new(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn[T : @json.FromJson] Fields::optional(Self, String) -> T? raise @json.JsonDecodeError
+pub fn[T : @json.FromJson] Fields::or(Self, String, T) -> T raise @json.JsonDecodeError
+pub fn Fields::unknown(Self, String, String?) -> @json.JsonDecodeError
+pub fn Fields::verb(Self) -> String? raise @json.JsonDecodeError
+
+pub struct Help[C] {
+  // private fields
+}
+pub fn[C] Help::command_help(Self[C], String) -> String raise Faults
+pub fn[C, V : Show] Help::constant(Self[C], String, V) -> Self[C]
+pub fn[C] Help::index(Self[C]) -> String raise Faults
+pub fn[C] Help::manual(Self[C]) -> String raise Faults
+pub fn[C : Command] Help::new(String, text~ : String, args? : Array[Arg], commands~ : Array[C]) -> Self[C]
+pub fn[C] Help::parse(Self[C], Array[String], env? : Map[String, String]) -> Parsed[C]
+pub fn[C] Help::paths(Self[C], served~ : (C) -> Bool) -> Array[(C, String, String)]
+pub fn[C] Help::reference(Self[C], Topic) -> String
+pub fn[C : Command] Help::request(Self[C], C, @argparse.Matches) -> Result[@json.Json, String]
+pub fn[C] Help::request_source(Self[C], rewrite~ : String) -> String
+pub fn[C, T : Table] Help::table(Self[C], String, Array[T]) -> Self[C]
+pub fn[C] Help::topic(Self[C], Topic) -> Self[C]
+pub fn[C] Help::topic_help(Self[C], String) -> String raise Faults
+
+pub enum Parsed[C] {
+  Answer(String)
+  Run(C, @argparse.Matches)
+  Refused(String)
+}
+
+pub struct Topic {
+  // private fields
+}
+pub fn Topic::new(String, String) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait Command {
+  fn help(Self) -> CommandHelp
+}
+
+pub(open) trait Table {
+  fn code(Self) -> String
+  fn help(Self) -> String
+}

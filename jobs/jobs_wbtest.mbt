@@ -1,0 +1,170 @@
+// tide-cli skeleton 36, 4cd81a7cb3b15f9a: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+
+///|
+/// A store with the tables of jobs, in a directory of its own, which `body`
+/// uses and the test then removes.
+async fn with_jobs(body : async (@db.Store) -> Unit) -> Unit {
+  @scratch.with_dir("jobs", async fn(root) {
+    let store = @db.open("\{root}/jobs.db", migrations=[], tables~)
+    defer store.close()
+    body(store)
+  })
+}
+
+///|
+/// Runs the job's steps `1` to `n`, recording in `log` each one whose body
+/// ran, and answers `{"steps": n}`.
+async fn steps(job : Job, n : Int32, log : Array[Int32]) -> Json {
+  for i in 1..<=n {
+    job.step("\{i}", () => log.push(i))
+  }
+  { "steps": Json::number(n.to_double()) }
+}
+
+///|
+/// The job `id`'s lease set past, as its runner killed would leave it.
+fn expire(store : @db.Store, id : String) -> Unit raise {
+  store.write(dry_run=false, tx => {
+    tx.execute("UPDATE jobs SET lease_until = 0 WHERE id = ?", [Text(id)])
+  })
+  |> ignore
+}
+
+///|
+async test "a job is answered at once, queued, and its runner finishes it with its events kept" {
+  with_jobs(store => {
+    let id = queue(store, { "command": "tick" })
+    let queued = state(store, id)
+    assert_eq(
+      (queued.status, queued.command),
+      ("queued", { "command": "tick" }),
+    )
+    let log = []
+    let ran = run(store, None, pid=1, (job, command) => {
+      assert_eq(command, { "command": "tick" })
+      job.emit({ "step": 1 })
+      steps(job, 2, log)
+    })
+    assert_eq((ran, log), ([id], [1, 2]))
+    let done = state(store, id)
+    assert_eq((done.status, done.answer), ("done", Some({ "steps": 2 })))
+    assert_eq(events(store, id, 0L).0, [{ "step": 1 }])
+    assert_eq(list(store).map(job => job.id), [id])
+    assert_true(ToJson::to_json(done).stringify().contains("\"answer\":"))
+  })
+}
+
+///|
+async test "a job past its lease reads lost with no runner to notice and is taken on after its last step done" {
+  with_jobs(store => {
+    let id = queue(store, { "command": "tick" })
+    guard claim(store, Some(id), 1, 4) is Some(_) else { fail("not taken") }
+    let job = { store, id, }
+    let log = []
+    job.step("1", () => log.push(1))
+    // The runner is killed in step 2, before it is checkpointed.
+    job.step("2", () => fail("killed")) catch {
+      _ => ()
+    }
+    assert_eq(state(store, id).status, "running")
+    expire(store, id)
+    assert_eq(state(store, id).status, "lost")
+    assert_eq(requeue(store, id).status, "queued")
+    let ran = run(store, None, pid=2, (job, _) => steps(job, 3, log))
+    assert_eq((ran, log), ([id], [1, 2, 3]))
+    assert_eq(state(store, id).status, "done")
+    // A job that is not lost is not resumed.
+    let refused = try {
+      requeue(store, id) |> ignore
+      false
+    } catch {
+      NotLost(status="done", ..) => true
+      _ => false
+    }
+    assert_true(refused)
+  })
+}
+
+///|
+async test "a lease is beaten only by the runner that holds it" {
+  with_jobs(store => {
+    let id = queue(store, { "command": "tick" })
+    guard claim(store, Some(id), 1, 4) is Some(_) else { fail("not taken") }
+    expire(store, id)
+    beat(store, id, 2)
+    assert_eq(state(store, id).status, "lost")
+    beat(store, id, 1)
+    assert_eq(state(store, id).status, "running")
+  })
+}
+
+///|
+async test "a job lost in a step that cannot be repeated fails, saying which" {
+  with_jobs(store => {
+    let id = queue(store, { "command": "pay" })
+    guard claim(store, Some(id), 1, 4) is Some(_) else { fail("not taken") }
+    { store, id, }.step("pay", () => fail("killed"), repeatable=false) catch {
+      _ => ()
+    }
+    expire(store, id)
+    assert_eq(requeue_lost(store), [id])
+    let paid = []
+    run(store, None, pid=2, (job, _) => {
+      job.step("pay", () => paid.push(1), repeatable=false)
+      {}
+    })
+    |> ignore
+    let failed = state(store, id)
+    assert_eq(
+      (failed.status, failed.why, paid),
+      ("failed", Some("lost in the step `pay`, which cannot be repeated"), []),
+    )
+  })
+}
+
+///|
+async test "a canceled job never runs queued, and stops at its next step running" {
+  with_jobs(store => {
+    let queued = queue(store, {})
+    assert_eq(cancel(store, queued).status, "canceled")
+    assert_eq(run(store, Some(queued), pid=1, (_, _) => {}), [])
+    let id = queue(store, {})
+    let log = []
+    run(store, Some(id), pid=1, (job, _) => {
+      job.step("1", () => {
+        log.push(1)
+        cancel(store, job.id) |> ignore
+      })
+      steps(job, 2, log)
+    })
+    |> ignore
+    assert_eq((state(store, id).status, log), ("canceled", [1]))
+    // An ended job is not canceled again, and no job is no job.
+    assert_eq(cancel(store, queued).status, "canceled")
+    let missing = try {
+      state(store, "99") |> ignore
+      false
+    } catch {
+      NoJob("99") => true
+      _ => false
+    }
+    assert_true(missing)
+  })
+}
+
+///|
+async test "at most the configured number of jobs run at once; the rest stay queued" {
+  with_jobs(store => {
+    limit(store, 1)
+    let first = queue(store, {})
+    let second = queue(store, {})
+    guard claim(store, Some(first), 1, capacity(store)) is Some(_) else {
+      fail("not taken")
+    }
+    assert_eq(run(store, Some(second), pid=2, (_, _) => {}), [])
+    assert_eq(state(store, second).status, "queued")
+    // Half the cores, at least one, when the config holds 0.
+    limit(store, 0)
+    assert_true(capacity(store) >= 1)
+  })
+}
