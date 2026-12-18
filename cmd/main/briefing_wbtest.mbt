@@ -530,13 +530,19 @@ async test "a missed cut is found on refresh and a full change page takes a fres
 }
 
 ///|
-async test "a linked change supplies fresh evidence without shortening a requested timer" {
+async test "a linked change supplies fresh evidence without shortening a not-before" {
   trial(t => {
     t.link()
     t.enroll("index")
     t.briefing(["follow", "index", "--source", "app#1", "--revision", "1"])
     |> ignore
-    t.reply(timed)
+    t.reply({
+      "fact": "still settling",
+      "next": "Start",
+      "status": "waiting",
+      "wake_seconds": 5,
+      "not_before": true,
+    })
     t.once("unchanged") |> ignore
     @fs.write_text(
       t.db + ".events",

@@ -151,13 +151,25 @@ fn append(
         withdraw(tx, id)
         revoke(tx, id, if verb is Steer(..) { "steered" } else { "stopped" })
         |> ignore
+        // A new direction, or none, starts a new conversation from the
+        // store: the old one's authority and reasoning stay behind.
+        close_session(
+          tx,
+          id,
+          if verb is Steer(..) {
+            "the owner steered the mandate"
+          } else {
+            "the mandate was stopped"
+          },
+        )
       }
       // A new direction starts unstalled: the old one's review and stalls
       // would judge, and delay, the new one's first evidence.
       if verb is Steer(..) {
-        tx.execute("UPDATE enrollment SET phase='act',stalls=0 WHERE id=?", [
-          Text(id),
-        ])
+        tx.execute(
+          "UPDATE enrollment SET phase='act',stalls=0,hold=0,why=NULL WHERE id=?",
+          [Text(id)],
+        )
       }
       if manual {
         tx.execute(

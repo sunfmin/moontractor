@@ -80,6 +80,9 @@ pub(all) enum RunnerVerb {
   Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32?, unlimited~ : Bool)
   /// `runner revoke`: End a mandate's tracker grant.
   Revoke(id~ : String)
+  /// `runner reset`: Close a mandate's main session: its next turn starts a new
+  /// one from the store.
+  Reset(id~ : String)
 }
 
 ///|
@@ -170,6 +173,8 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("checkout", ToJson::to_json(checkout)), ("revision", ToJson::to_json(revision)), ("writes", @help.nullable(writes)), ("unlimited", ToJson::to_json(unlimited))], verb="grant")
     Runner(Revoke(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="revoke")
+    Runner(Reset(id~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id))], verb="reset")
     Briefing(Show(id~)) =>
       @help.tagged("briefing", [("id", @help.nullable(id))], verb="show")
     Briefing(Changes(id~)) =>
@@ -240,6 +245,7 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("runner", Some("grant")) =>
       Runner(Grant(id=fields.need("id"), checkout=fields.need("checkout"), revision=fields.need("revision"), writes=fields.optional("writes"), unlimited=fields.or("unlimited", false)))
     ("runner", Some("revoke")) => Runner(Revoke(id=fields.need("id")))
+    ("runner", Some("reset")) => Runner(Reset(id=fields.need("id")))
     ("briefing", Some("show")) => Briefing(Show(id=fields.optional("id")))
     ("briefing", Some("changes")) => Briefing(Changes(id=fields.optional("id")))
     ("briefing", Some("acknowledge")) => Briefing(Acknowledge)

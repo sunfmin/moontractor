@@ -182,6 +182,7 @@ pub(all) enum RunnerVerb {
   Stop
   Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32?, unlimited~ : Bool)
   Revoke(id~ : String)
+  Reset(id~ : String)
 }
 
 // Type aliases

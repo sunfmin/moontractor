@@ -76,4 +76,26 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE grants2 RENAME TO grants;
     #|UPDATE capacity SET slot=80 WHERE slot=1;
   ),
+  // Whether a mandate's due time is a not-before that new evidence waits
+  // for (hold 1) or a fallback check it pre-empts (hold 0), and why the
+  // next call is due or waiting. An upgraded store's timed waits keep their
+  // old hold (docs/adr/0010).
+  (
+    #|ALTER TABLE enrollment ADD COLUMN hold INTEGER NOT NULL DEFAULT 0;
+    #|ALTER TABLE enrollment ADD COLUMN why TEXT;
+    #|UPDATE enrollment SET hold=1 WHERE due IS NOT NULL AND phase='unblock';
+  ),
+  // Each mandate's main sessions, at most one live (`live`): the engine's
+  // own conversation, by its id, on the engine and account that keep it, in
+  // the directory it began in; each attempt's session (none for an
+  // independent review), why it was due and its prompt's size; what the
+  // main session is told once on its next turn (docs/adr/0011).
+  (
+    #|CREATE TABLE sessions(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, engine TEXT NOT NULL, account TEXT NOT NULL, session TEXT, dir TEXT NOT NULL, first_turn INTEGER NOT NULL, ended INTEGER, why TEXT, turns INTEGER NOT NULL DEFAULT 0, context INTEGER, window INTEGER);
+    #|CREATE UNIQUE INDEX live ON sessions(id) WHERE ended IS NULL;
+    #|ALTER TABLE attempts ADD COLUMN session INTEGER;
+    #|ALTER TABLE attempts ADD COLUMN wake TEXT;
+    #|ALTER TABLE attempts ADD COLUMN prompt_bytes INTEGER;
+    #|ALTER TABLE enrollment ADD COLUMN pending TEXT;
+  ),
 ]

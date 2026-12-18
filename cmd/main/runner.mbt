@@ -16,6 +16,12 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Use a dedicated store and trusted working directory. Stablehand picks Codex (read-only sandbox) or Claude Code (tools disabled) and supplies its login. The agent gets a bounded history and can report evidence and request finish. It cannot steer. A nonblank failed field prevents completion and withdraws evidence for the named check until a successful recheck. A manual report's failed beside a check describes an earlier attempt; it withdraws a check only with `--withdraw`. Missing or stale windows, a window at its limit and, for a mandate with numbers, usage of 80 percent or more defer work; when stablehand's pick is unusable, the other engine is asked once under the same stop and its own reading judged. Diagnose reads the books. Refresh with stablehand read ACCOUNT, which can spend a turn on Claude. Old Codex readings refresh on demand.
       #|
+      #|## Main sessions
+      #|
+      #|Each enrolled mandate has one main session: the engine's own conversation, started on its first real turn and resumed by its explicit id on every later one, in the directory it began in (docs/adr/0011). A resumed turn gets a delta: why it woke, the brief as the store holds it now, new linked evidence, the tracker it may write now, and once anything pending, such as an independent review's answer. The same read-only sandbox or disabled tools hold on every turn. A review runs outside the session and keeps nothing. The store, never the session, is the authority. A steer, stop, disable, lost reply, missing session, change of engine or account, or a context past half its window closes the session; the next turn starts a new one from the store's checkpoint: the brief, the last six requests and three results, linked evidence. No turn runs and nothing is charged when the engine no longer holds the session. Status lists sessions (id, engine, account, dir, turns, context, why each ended) and gives each attempt its session, wake and prompt_bytes. To continue one by hand, run `claude --resume ID` or `codex resume ID` in its dir on its account, while the runner is stopped. Reset closes the session and keeps everything else:
+      #|
+      #|    moontractor runner reset index
+      #|
       #|## Local quotas
       #|
       #|Enable with no numbers holds no local quotas: no count of calls, no timer on a call and no 80 percent reserve. Stablehand picks its account with --stop-percent 100, and a window at 100 percent, a missing or stale reading, no eligible account or stablehand unavailable still defer it five minutes. Every other rule holds: one call a turn, duplicate checks, holds on uncertain work, backoff, review, the time box, and the end of a call on pause, steer, stop, disable or a lost lease. --unlimited says the same explicitly. To opt one mandate into a count, a timer and the reserve, give --budget and --seconds together; one alone is refused, as is either beside --unlimited:
@@ -24,9 +30,9 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Enabling again sets the policy again: with numbers, a count and a timer; with none, no quotas. A stored count, a spent 0 among them, stays until the owner enables again. Each mandate keeps its own policy in a shared store; a deferral at one policy does not hold the other. Status shows remaining and seconds as "unlimited" and stop_percent 100, or the numbers and 80; diagnose adds unlimited_capacity while a mandate without quotas is enrolled. Calls are still counted in totals. Enabling grants no tracker writes.
       #|
-      #|Each pass takes one due mandate. Priorities are urgent, high, normal (including other labels), low. Within priority, unblock and verify ahead of ordinary work, then explore. Waiting improves rank. The earliest deadline wins otherwise equal ties. Split independent branches into separate mandates. Report with status ready when a named event arrives. An agent may request a timed wake even when nothing changed. Repeated stalls delay review until both the timer and backoff have elapsed. Status shows the effective wake in due_ms and explains review delays in due_reason. A finite wait without a timer needs a signal. Ongoing work also explores after quiet periods, backing off on unchanged results. Repeated failures require a review of evidence, an alternative with a falsifier and a separate experiment.
+      #|Each pass takes one due mandate. Priorities are urgent, high, normal (including other labels), low. Within priority, unblock and verify ahead of ordinary work, then explore. Waiting improves rank. The earliest deadline wins otherwise equal ties. Split independent branches into separate mandates. Report with status ready when a named event arrives. Whether a call is due is decided without a model (docs/adr/0010). A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing, however long it waits: only new linked evidence from its followed source or an owner update (a manual report or steer) wakes it, once, however many changes arrive meanwhile, also while a turn is in flight. An agent may ask for a timed wake (wake_seconds): a fallback check that new evidence comes before, or with not_before a time before which new evidence waits too. Repeated stalls delay review until both the timer and backoff have elapsed; a review whose experiment changed nothing is not run again until something new arrives. Status shows the effective wake in due_ms, hold true for a not-before, why in due_reason, and for a mandate that waits, wakes_on: what wakes it, and how to follow a source when it has none. Steering drops the followed source: follow the right one again at the new revision; a tracker grant never makes one. Ready work and an ongoing mandate's next round back off on unchanged results. Repeated failures require a review of evidence, an alternative with a falsifier and a separate experiment.
       #|
-      #|Stop, disable or mandate pause to interrupt. A failed process or incomplete engine turn is uncertain even if it printed a report. A rejected report requires a fresh manual report or steer. Inspect remaining budget before renewing a counted mandate with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count launches, including failed ones. Unknown token usage is null. All history is local plaintext.
+      #|Stop, disable or mandate pause to interrupt. A failed process or incomplete engine turn is uncertain even if it printed a report. A refused report keeps nothing; the main session is asked once, on its next turn, due immediately, to send it again corrected, with the reason (docs/adr/0012). A refused correction or review waits, its reason in due_reason, until new evidence or an owner report or steer. Inspect remaining budget before renewing a counted mandate with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count launches, including failed ones. Unknown token usage is null. All history is local plaintext.
       #|
       #|For compare, run alternating before and after trials on one fixed workload. Record each pair in order with mandate report, --before and --after in seconds, the same --reference naming the benchmark and --quality equal after checking both outputs. Record failures too. A steer starts a new series. Five comparable pairs with separated ranges show improvement or regression. Overlap gives noise. Other series are insufficient.
       #|
@@ -67,13 +73,18 @@ fn runner_help() -> @help.CommandHelp {
         ("stop", "Cancel all runner jobs."),
         ("grant", "Let one mandate write one checkout's tracker."),
         ("revoke", "End a mandate's tracker grant."),
+        (
+          "reset", "Close a mandate's main session: its next turn starts a new one from the store.",
+        ),
       ]),
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, compare, disable, grant or revoke, attempt number for resolve.",
+        help="Mandate ID for enable, compare, disable, grant, revoke or reset, attempt number for resolve.",
         field=Text,
-        verbs=["enable", "disable", "resolve", "compare", "grant", "revoke"],
+        verbs=[
+          "enable", "disable", "resolve", "compare", "grant", "revoke", "reset",
+        ],
       ),
       @help.Arg::option(
         "budget",

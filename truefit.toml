@@ -358,3 +358,81 @@ name = "shared-decision"
 says = "Diagnose and a turn share this decision."
 source = "docs/adr/0009-no-local-quotas-by-default.md:11"
 check = ["test a stale first pick falls back once to the other engine, in diagnosis and in the turn"]
+
+[[promise]]
+name = "untimed-wait"
+says = "A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing."
+source = "docs/adr/0010-evidence-driven-wakes.md:7"
+check = ["test an untimed ongoing wait spends no call for six minutes or two days"]
+
+[[promise]]
+name = "fallback-check"
+says = "`wake_seconds` is a fallback check: new evidence comes before it."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test new linked evidence comes before a fallback check, and a not-before keeps it"]
+
+[[promise]]
+name = "not-before"
+says = "With `not_before: true` it is a not-before: evidence waits for it, remembered."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test new linked evidence comes before a fallback check, and a not-before keeps it", "test a linked change supplies fresh evidence without shortening a not-before"]
+
+[[promise]]
+name = "no-review-loop"
+says = "A review whose experiment changed nothing is not run again until something new arrives."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test no-ticket exploration backs off across rounds, insists on a review before another fix and never loops on it", "test a repeated next step keeps its first timed wake and backs off into review"]
+
+[[promise]]
+name = "one-session"
+says = "The session starts on its first real turn and is resumed by its explicit id, never `--last` and never a person's."
+source = "docs/adr/0011-main-session.md:7"
+check = ["test a new signal wakes the same main session once with a delta, on either engine", "test the main session keeps context beyond six requests and three attempts"]
+
+[[promise]]
+name = "review-once"
+says = "Its answer goes to the main session once."
+source = "docs/adr/0011-main-session.md:9"
+check = ["test an independent review returns to its own main session once, never another"]
+
+[[promise]]
+name = "session-rehydrate"
+says = "The next turn starts a new session from the checkpoint."
+source = "docs/adr/0011-main-session.md:11"
+check = ["test a steer, a reset and a missing session each start a new one from the store", "test a lost reply holds its turn and the next starts a new session", "test a session past half its context window rolls over to a new one"]
+
+[[promise]]
+name = "missing-uncharged"
+says = "A missing session ran no turn and is not charged."
+source = "docs/adr/0011-main-session.md:11"
+check = ["test a steer, a reset and a missing session each start a new one from the store"]
+
+[[promise]]
+name = "session-id"
+says = "A reply must carry the id asked for."
+source = "docs/adr/0011-main-session.md:7"
+check = ["test a new signal wakes the same main session once with a delta, on either engine"]
+
+[[promise]]
+name = "one-correction"
+says = "A main session is asked once, on its next turn, to send the report again corrected; that turn is due immediately."
+source = "docs/adr/0012-recoverable-replies.md:9"
+check = ["test a report with after alone gets one precise correction in the same session", "test a waiting report that asks to finish is told why and finishes when ready"]
+
+[[promise]]
+name = "visible-wait"
+says = "A refused correction, or a refused review, which has no session to correct in, waits visibly: status names the reason, and new linked evidence or an owner update resumes it with no repair of the store."
+source = "docs/adr/0012-recoverable-replies.md:9"
+check = ["test a correction refused again waits visibly until a later signal resumes it"]
+
+[[promise]]
+name = "no-invention"
+says = "The runner invents no missing timing, accepts no invalid verification and sends no write from a refused report."
+source = "docs/adr/0012-recoverable-replies.md:7"
+check = ["test a report with after alone gets one precise correction in the same session", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
+
+[[promise]]
+name = "upgrade-hold"
+says = "Stores from before keep each timed wait as a not-before."
+source = "docs/adr/0010-evidence-driven-wakes.md:9"
+check = ["test a store from before keeps each timed wait as a not-before"]
