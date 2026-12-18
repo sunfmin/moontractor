@@ -362,6 +362,7 @@ fn Turn::correct(
         "correction": Json::string(
           "Your last report was refused: \{why}. Send it again corrected, as the same flat JSON. Never invent a value you did not observe or measure.",
         ),
+        "why": Json::string(why),
         "refused": json,
       }).stringify(),
     ),
@@ -480,6 +481,15 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
     return result
   }
   let secret = token()
+  let exe = @env.args()[0]
+  let binary = if exe.contains("/") { absolute(exe) } else { @core.binary }
+  // What the conversation is shown: the same command, as short as it runs.
+  let short = spelled(
+    binary,
+    which(@core.binary),
+    absolute(db),
+    @env.get_env_vars(),
+  )
   let prepared = store.write(dry_run=false, tx => {
       guard self.valid(tx) &&
         bound(tx, id) is Some(now) &&
@@ -495,8 +505,6 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
       let grant = granted(tx, id)
       let shown = grant.map(g => g.serial)
       // Named whole: the conversation runs it in a directory of its own.
-      let exe = @env.args()[0]
-      let binary = if exe.contains("/") { absolute(exe) } else { @core.binary }
       let command = "\{binary} --db \{quoted(absolute(db))} runner"
       let tracker = match grant {
         Some(g) =>
@@ -513,7 +521,6 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
       }
       let first = o.turns == 0
       let (details, fresh) = self.framed(tx, tracker~, first~)
-      let change = self.change(tx, details, fresh)
       details["turn"] = ToJson::to_json(self.number)
       details["rules"] = Json::string(
         working_instructions +
@@ -522,15 +529,16 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         (if grant is Some(_) { "\n" + granted_instructions } else { "" }),
       )
       details["answer"] = Json::string(
-        "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person the outcome, or the decision you need, in a line or two: no JSON there.",
+        "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person, in their language and a sentence or two, what you actually found or did, what it changes for the work and the next step; or, when they must decide, the choice and its real tradeoff. Say what was verified and what risk remains. Do not restate the update or the report: no JSON, no field names, no greeting or sign-off.",
       )
       let message = self.message(
         tx,
-        change~,
+        details~,
+        fresh~,
+        origin=o,
         grant=grant.map(g => (g.serial, g.checkout)),
-        first~,
         retold=!first && o.rules == 0,
-        details="\{command} turn \{id} --turn \{self.number}",
+        locator="\{short} turn \{id} --turn \{self.number}",
       )
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
         Text(Json::object(details).stringify()),
@@ -618,6 +626,49 @@ fn absolute(path : String) -> String {
       "/" +
       (if path.has_prefix("./") { path[2:].to_owned() } else { path })
     _ => path
+  }
+}
+
+///|
+/// The runner's command for the store `db`, as an origin conversation is
+/// shown it: the program by its name when `found` on the PATH is it, no
+/// `--db` for the default store, and a path under the home from `~`, so
+/// the message names no home directory (docs/adr/0016).
+fn spelled(
+  binary : String,
+  found : String?,
+  db : String,
+  env : Map[String, String],
+) -> String {
+  let home = env.get("HOME").unwrap_or("")
+  let shell = (path : String) => {
+    let safe = (s : String) => {
+      s
+      .iter()
+      .all(c => {
+        c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '.' | '_' | '-' | '/')
+      })
+    }
+    match path.strip_prefix(home + "/") {
+      Some(rest) if home != "" =>
+        "~/" +
+        (if safe(rest.to_owned()) {
+          rest.to_owned()
+        } else {
+          quoted(rest.to_owned())
+        })
+      _ => if safe(path) { path } else { quoted(path) }
+    }
+  }
+  let program = if found == Some(binary) { @core.binary } else { shell(binary) }
+  // The default as the conversation, without the runner's environment,
+  // finds it.
+  let plain = env.iter().filter(kv => kv.0 != "MOONTRACTOR_DB")
+    |> Map::from_iter
+  if db == @db.path("", name=@core.binary, env=plain) {
+    "\{program} runner"
+  } else {
+    "\{program} --db \{shell(db)} runner"
   }
 }
 

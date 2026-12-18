@@ -143,7 +143,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     assert_eq(t.messages(), 2)
     let second = t.queued("thread-a")[1]
     assert_true(@utf8.encode(second).length() <= 1024, msg=second)
-    assert_true(second.contains("Change: app#1"), msg=second)
+    assert_true(second.contains("app#1"), msg=second)
     t.reply_to(here, "ship", second, {
       "fact": "app#1 now waits on api#2, which ships the cursor fix",
       "next": "verify once 1.2 is installed",
@@ -169,7 +169,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     t.once("delivered") |> ignore
     assert_eq(t.messages(), 3)
     let third = t.queued("thread-a")[2]
-    assert_true(third.contains("tool>=1.2 is installed"), msg=third)
+    assert_true(third.contains("tool 1.2.0 is installed now"), msg=third)
     t.reply_to(here, "ship", third, checked) |> ignore
     t.once("verified") |> ignore
     assert_eq(t.shown("ship"), "completed")
@@ -235,7 +235,7 @@ async test "an appointment still calls at its time, an owner's update wakes once
     t.once("idle") |> ignore
     assert_eq(t.messages(), 3)
     assert_true(
-      t.queued("thread-a")[2].contains("the owner reported: owner note"),
+      t.queued("thread-a")[2].contains("The owner reports “owner note”"),
     )
   })
 }
@@ -260,7 +260,7 @@ async test "an await nothing could show is refused, and corrected once" {
     )
     t.once("delivered") |> ignore
     assert_true(
-      t.queued("thread-a")[1].contains("Change: Your last report was refused"),
+      t.queued("thread-a")[1].contains("Your last report was not accepted"),
     )
   })
 }

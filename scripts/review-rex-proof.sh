@@ -154,7 +154,7 @@ until printf '%s' "$applied" | grep -q '"runner":"reviewed"'; do
 done
 reviewed_s=$(since "$t")
 delivered=$(mt runner once --wait --timeout 30)
-told=$(grep -c "independent review answered" "$db.queued.thread-proof" || true)
+told=$(grep -c "An independent review" "$db.queued.thread-proof" || true)
 again=$(mt runner once --wait --timeout 30)
 reviewers=$(grep -c "" "$work/reviewer.log")
 launches=$("$real_rex" -S "$server" --autostart=false block ls -s "$session" --json | grep -c '"label": "moontractor review' || true)

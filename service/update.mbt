@@ -1,54 +1,56 @@
 ///|
-/// What changed for this turn, in a line, from its `details` as
-/// `Turn::framed` made them: a correction or a review's answer it is told
-/// once, else the first line of linked evidence when it is `fresh`,
-/// changes first, else what the owner said since the last turn. None when
-/// the reason it is due says it all.
-fn Turn::change(
-  self : Turn,
-  tx : @db.Tx,
-  details : Map[String, Json],
-  fresh : Bool,
-) -> String? raise {
-  let id = self.plan.brief.id
-  match details.get("pending") {
-    Some({ "correction": String(c), .. }) => return Some(c)
-    Some({ "independent_review": review, .. }) =>
-      return Some(
-        "an independent review answered: \{label(review, "hypothesis")}",
-      )
-    _ => ()
-  }
-  // As `ToJson` keeps an optional text: the text, or it in an array.
-  if fresh &&
-    details.get("linked") is Some(String(evidence) | Array([String(evidence)])) {
-    return evidence
-      .split("\n")
-      .next()
-      .map(line => line.strip_prefix(id + " ").unwrap_or(line).to_owned())
-  }
-  // An owner update since the last turn: what the owner said.
-  guard tx
-    .query(
-      "SELECT h.request FROM history h JOIN enrollment e ON e.id=h.id WHERE h.id=? AND e.revision<>? ORDER BY h.seq DESC LIMIT 1",
-      [Text(id), Int(self.plan.brief.revision)],
-    )
-    .get(0)
-    is Some(r) else {
-    return None
-  }
-  match @json.parse(r.text(0)) {
-    { "verb": "report", "fact": String(f), .. } =>
-      Some("the owner reported: \{f}")
-    { "verb": "steer", "words": String(w), .. } =>
-      Some("the owner steered it: \{w}")
-    _ => None
-  }
+/// What a turn tells its origin conversation, as Moon Tractor's side of a
+/// conversation a person reads (docs/adr/0016): the new fact first, then
+/// what it changes for the work and the step or decision it enables. The
+/// mandate's purpose is said where the conversation needs it, never as a
+/// form filled in each time.
+priv enum News {
+  /// The first turn of a mandate: nothing has happened yet.
+  Begin
+  /// The last report was refused, and why.
+  Correction(String)
+  /// An independent review's objection and its discriminating test.
+  Review(
+    review~ : String,
+    hypothesis~ : String,
+    experiment~ : String,
+    falsifier~ : String,
+  )
+  /// The owner's report, in the owner's words.
+  Reported(String)
+  /// The owner's new direction, in the owner's words.
+  Steered(String)
+  /// What the followed source shows that the last update did not.
+  Linked(Array[Moved])
+  /// The awaited program, as the runner saw it installed.
+  Installed(String)
 }
 
 ///|
+/// How much of the work the conversation must be reminded of.
+priv enum Intro {
+  /// It meets the mandate for the first time.
+  First
+  /// It takes over a mandate another conversation worked on.
+  Rebound
+  /// It comes back to the mandate: after a long gap, another mandate's
+  /// turn, or an update it never answered.
+  Back
+  /// It goes on from the last exchange.
+  Continue
+}
+
+///|
+/// A gap after which the conversation is reminded what the work is.
+let long_gap_ms : Int64 = 4L * 3600000L
+
+///|
+/// The most text of one quoted piece, in characters.
+let quoted_max : Int32 = 240
+
+///|
 /// Whether `text` holds Chinese: the owner's words decide the language of
-/// the labels of an update.
+/// an update.
 fn chinese(text : String) -> Bool {
   text.iter().any(c => c >= '\u{4E00}' && c <= '\u{9FFF}')
 }
@@ -56,7 +58,13 @@ fn chinese(text : String) -> Bool {
 ///|
 /// `text` on one line, at most `n` characters.
 fn line(text : String, n : Int32) -> String {
-  let flat = text.replace_all(old="\n", new=" ").trim().to_owned()
+  let flat = text
+    .replace_all(old="\n", new=" ")
+    .split(" ")
+    .filter(w => w != "")
+    .map(w => w.to_owned())
+    .collect()
+    .join(" ")
   if flat.length() > n {
     clip(flat, n - 1) + "…"
   } else {
@@ -65,89 +73,593 @@ fn line(text : String, n : Int32) -> String {
 }
 
 ///|
-/// The update a delivered turn puts in its origin conversation: short and
-/// legible, in the owner's language (docs/adr/0014). The mandate, why now,
-/// what changed and the next step; the tracker grant when it changed since
-/// the last turn delivered there, so a compacted conversation never acts
-/// on one it lost or one it no longer holds; and the one command that reads
+/// `text` on one line, closed as a sentence of the language.
+fn sentence(zh : Bool, text : String) -> String {
+  let flat = line(text, quoted_max)
+  if flat == "" {
+    return ""
+  }
+  let last = flat.iter().last().unwrap_or(' ')
+  if last is ('.' | '!' | '?' | '。' | '！' | '？' | '…') {
+    flat
+  } else if zh {
+    flat + "。"
+  } else {
+    flat + "."
+  }
+}
+
+///|
+/// `text`, someone else's words, quoted: never restated as a fact.
+fn quote(zh : Bool, text : String) -> String {
+  let flat = line(text, quoted_max)
+  if zh {
+    "「\{flat}」"
+  } else {
+    "“\{flat}”"
+  }
+}
+
+///|
+/// A delay in whole seconds, as a person says it.
+fn spoken(zh : Bool, seconds : Int64) -> String {
+  let (n, en, cn) = if seconds % 86400L == 0L {
+    (seconds / 86400L, "day", "天")
+  } else if seconds % 3600L == 0L {
+    (seconds / 3600L, "hour", "小时")
+  } else if seconds % 60L == 0L {
+    (seconds / 60L, "minute", "分钟")
+  } else {
+    (seconds, "second", "秒")
+  }
+  if zh {
+    "\{n} \{cn}"
+  } else if n == 1L {
+    "1 \{en}"
+  } else {
+    "\{n} \{en}s"
+  }
+}
+
+///|
+/// A followed topic that moved since the conversation's last update: its
+/// state, when it moved past churn, and the last comment, when it is new,
+/// by its author. Someone's word, never what the runner saw.
+priv struct Moved {
+  link : String
+  state : String?
+  comment : (String, String)?
+}
+
+///|
+/// A line of linked evidence of mandate `id`: the topic, its state and
+/// its last comment, `by` and `text` (`observe`).
+fn topic(id : String, text : String) -> (String, String, (String, String)?) {
+  let l = text.trim()
+  let l = l.strip_prefix(id + " ").unwrap_or(l)
+  let (head, comment) = match l.split_once(" — ") {
+    Some((h, c)) =>
+      (
+        h,
+        c.split_once(": ").map(bc => (bc.0.to_owned(), bc.1.trim().to_owned())),
+      )
+    None => (l, None)
+  }
+  match head.split_once(" ") {
+    Some((link, state)) =>
+      (link.to_owned(), line(state.to_owned(), 200), comment)
+    None => (head.to_owned(), "", comment)
+  }
+}
+
+///|
+/// Whether a topic's state moved only among the stages of work under way:
+/// churn, never news (docs/adr/0014).
+fn churn(before : String, after : String) -> Bool {
+  let split = (s : String) => {
+    match s.split_once(" ") {
+      Some((stage, rest)) => (stage.to_owned(), rest.to_owned())
+      None => (s, "")
+    }
+  }
+  let (b, b_rest) = split(before)
+  let (a, a_rest) = split(after)
+  routine(b) && routine(a) && b_rest == a_rest
+}
+
+///|
+/// What the linked evidence `now` of mandate `id` shows that `before`, the
+/// evidence the conversation was last shown, did not, topic by topic,
+/// wherever it is in the text. Every topic when nothing was shown before.
+fn moved(id : String, now : String, before : String?) -> Array[Moved] {
+  let shown : Map[String, (String, (String, String)?)] = Map([])
+  for l in before.map_or([], b => b.split("\n").collect()) {
+    let (link, state, comment) = topic(id, l.to_owned())
+    shown[link] = (state, comment)
+  }
+  let out = []
+  for l in now.split("\n") {
+    if l.trim() == "" {
+      continue
+    }
+    let (link, state, comment) = topic(id, l.to_owned())
+    let (was, said) = match shown.get(link) {
+      Some((w, c)) => (Some(w), c)
+      None => (None, None)
+    }
+    let state = match was {
+      Some(w) if w == state || churn(w, state) => None
+      _ => if state == "" { None } else { Some(state) }
+    }
+    let comment = if comment != said { comment } else { None }
+    if state is Some(_) || comment is Some(_) {
+      out.push({ link, state, comment, })
+    }
+  }
+  out
+}
+
+///|
+/// The text of linked evidence as `details` hold it: as `ToJson` keeps an
+/// optional text, the text or it in an array.
+fn linked_text(details : Json) -> String? {
+  match property(details, "linked") {
+    String(e) | Array([String(e)]) => Some(e)
+    _ => None
+  }
+}
+
+///|
+/// What this turn's conversation learns that it has not: a correction or
+/// a review's answer it is told once, what the owner said since the last
+/// turn, what the followed source shows since the last update, and an
+/// awaited program now installed. Begin when nothing has happened yet.
+fn Turn::news(
+  self : Turn,
+  tx : @db.Tx,
+  details : Map[String, Json],
+  fresh : Bool,
+  shown : String?,
+  last : Json?,
+) -> Array[News] raise {
+  let b = self.plan.brief
+  let news = []
+  match details.get("pending") {
+    Some({ "correction": String(c), .. } as p) =>
+      news.push(
+        Correction(
+          match p {
+            { "why": String(w), .. } => w
+            _ => c
+          },
+        ),
+      )
+    Some({ "independent_review": r, .. }) =>
+      news.push(
+        Review(
+          review=label(r, "review"),
+          hypothesis=label(r, "hypothesis"),
+          experiment=label(r, "experiment"),
+          falsifier=label(r, "falsifier"),
+        ),
+      )
+    _ => ()
+  }
+  // An owner update since the last turn: what the owner said.
+  if tx
+    .query(
+      "SELECT h.request FROM history h JOIN enrollment e ON e.id=h.id WHERE h.id=? AND e.revision<>? ORDER BY h.seq DESC LIMIT 1",
+      [Text(b.id), Int(b.revision)],
+    )
+    .get(0)
+    is Some(r) {
+    match @json.parse(r.text(0)) {
+      { "verb": "report", "fact": String(f), .. } => news.push(Reported(f))
+      { "verb": "steer", "words": String(w), .. } => news.push(Steered(w))
+      _ => ()
+    }
+  }
+  if fresh && linked_text(Json::object(details)) is Some(evidence) {
+    let topics = moved(b.id, evidence, shown)
+    if !topics.is_empty() {
+      news.push(Linked(topics))
+    }
+  }
+  // An `installed:` await met since the last report: the runner cleared it
+  // and kept what it saw (`check_awaits`).
+  if last is Some(report) &&
+    label(report, "await").has_prefix("installed:") &&
+    tx
+    .query(
+      "SELECT awaited FROM enrollment WHERE id=? AND awaits IS NULL AND awaited IS NOT NULL",
+      [Text(b.id)],
+    )
+    .get(0)
+    is Some(r) {
+    news.push(Installed(r.text(0)))
+  }
+  if news.is_empty() && last is None {
+    news.push(Begin)
+  }
+  news
+}
+
+///|
+/// The update a delivered turn puts in its origin conversation, in the
+/// owner's language (docs/adr/0016): what is new, in the context of the
+/// last result where the conversation needs it, and the step or decision
+/// it enables; the tracker grant when it changed since the last turn
+/// delivered there, so a compacted conversation never acts on one it lost
+/// or one it no longer holds; and, last and apart, the command that reads
 /// the turn's details and says how to report. No rules, brief, inventory,
-/// history or token: those are the details' (`runner turn`).
+/// history, scheduler reason or token: those are the details' (`runner
+/// turn`).
 fn Turn::message(
   self : Turn,
   tx : @db.Tx,
-  change~ : String?,
+  details~ : Map[String, Json],
+  fresh~ : Bool,
+  origin~ : Origin,
   grant~ : (Int32, String)?,
-  first~ : Bool,
   retold~ : Bool,
-  details~ : String,
+  locator~ : String,
 ) -> String raise {
   let b = self.plan.brief
   let zh = chinese(b.words + b.outcome + b.next)
+  let say = (en : String, cn : String) => if zh { cn } else { en }
+  // The last report applied: the work's latest result, and how it ended.
+  let (last, outcome) = tx
+    .query(
+      "SELECT detail,outcome FROM attempts WHERE id=? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT 1",
+      [Text(b.id)],
+    )
+    .get(0)
+    .map_or((None, ""), r => (Some(@json.parse(r.text(0))), r.text(1)))
+  // What the last turn of this mandate delivered to a conversation showed,
+  // and when; it was answered or not. A review's turn went to its
+  // reviewer, never to the conversation.
   let previous = tx
     .query(
-      "SELECT shown FROM attempts WHERE id=? AND origin IS NOT NULL AND turn<? ORDER BY turn DESC LIMIT 1",
+      "SELECT context,started,shown,answer IS NOT NULL FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? ORDER BY turn DESC LIMIT 1",
       [Text(b.id), Int(self.number)],
     )
     .get(0)
-    .map(r => if r.is_null(0) { None } else { Some(r.int(0)) })
-  let moved = match previous {
-    None => grant is Some(_)
-    Some(serial) => serial != grant.map(g => g.0)
+    .map(r => {
+      (
+        if r.is_null(0) {
+          Json::null()
+        } else {
+          @json.parse(r.text(0))
+        },
+        r.int64(1),
+        if r.is_null(2) {
+          None
+        } else {
+          Some(r.int(2))
+        },
+        r.int(3) == 1,
+      )
+    })
+  // The linked evidence the conversation was last shown, among the last
+  // few turns delivered.
+  let mut shown = None
+  for
+    r in tx.query(
+      "SELECT context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
+      [Text(b.id), Int(self.number)],
+    ) {
+    if shown is None {
+      shown = linked_text(@json.parse(r.text(0)))
+    }
   }
-  let lines = [
-    if zh {
-      "Moon Tractor · 任务 \{b.id} · 第 \{self.number} 轮"
-    } else {
-      "Moon Tractor · mandate \{b.id} · turn \{self.number}"
-    },
-    (if zh { "目标：" } else { "Mandate: " }) + line(b.outcome, 120),
-    (if zh { "为何现在：" } else { "Why now: " }) +
-    line(self.plan.due_reason, 160),
-  ]
-  if change is Some(c) {
-    lines.push((if zh { "变化：" } else { "Change: " }) + line(c, 240))
+  // Whose turn this conversation saw last: another mandate's means it
+  // comes back to this one.
+  let other = tx
+    .query(
+      "SELECT a.id FROM attempts a JOIN origins s ON s.serial=a.origin WHERE s.block=? AND s.conversation=? AND a.phase<>'review' AND a.turn<? ORDER BY a.turn DESC LIMIT 1",
+      [Text(origin.block), Text(origin.conversation), Int(self.number)],
+    )
+    .get(0)
+    .map(r => r.text(0))
+  // A conversation that has had updates already knows how they come.
+  let told = other is Some(_)
+  let other = other.map_or(false, last => last != b.id)
+  let news = self.news(tx, details, fresh, shown, last)
+  let steered = news.iter().any(n => n is Steered(_))
+  let intro = match previous {
+    _ if origin.turns == 0 => if last is None { First } else { Rebound }
+    _ if steered => Continue
+    None => Back
+    Some((_, at, _, answered)) =>
+      if other || !answered || @jobs.clock(tx) - at >= long_gap_ms {
+        Back
+      } else {
+        Continue
+      }
   }
-  lines.push((if zh { "下一步：" } else { "Next: " }) + line(b.next, 160))
-  if moved {
-    lines.push(
-      match (grant, zh) {
-        (Some((_, c)), false) =>
-          "Tracker: you may ask for one write to \{c}'s tracker this turn; the details say how."
-        (Some((_, c)), true) =>
-          "跟踪器：本轮可请求向 \{c} 写入一次；详情里有做法。"
-        (None, false) => "Tracker: no grant now; ask for no write."
-        (None, true) => "跟踪器：现在没有授权，不要请求写入。"
-      },
+  // The step the conversation already heard of, unchanged since: named
+  // again only where it must be.
+  let heard = previous is Some((context, _, _, _)) &&
+    property(property(context, "brief"), "next") is String(n) &&
+    n == b.next &&
+    intro is Continue
+  let next = sentence(zh, b.next)
+  let fact = last.map_or("", r => label(r, "fact"))
+  let parts = []
+  match intro {
+    First | Rebound if told =>
+      parts.push(
+        say(
+          "This conversation now also carries mandate \{b.id}: \{sentence(false, b.outcome)}",
+          "这个对话也负责任务 \{b.id}：\{sentence(true, b.outcome)}",
+        ),
+      )
+    First | Rebound =>
+      parts.push(
+        say(
+          "This conversation carries mandate \{b.id}: \{sentence(false, b.outcome)} Moon Tractor brings its news here one update at a time; work on it here, under this project's rules and the person's scope. The command at the end of each update shows its details and how to report.",
+          "这个对话负责任务 \{b.id}：\{sentence(true, b.outcome)}Moon Tractor 有新进展会逐条送到这里；请在这里按本项目的规则和对方给的范围推进。每条消息末尾的命令可查看这一轮的细节和回报方式。",
+        ),
+      )
+    Back =>
+      parts.push(
+        say(
+          "Back to \{b.id}: \{sentence(false, b.outcome)}",
+          "回到任务 \{b.id}：\{sentence(true, b.outcome)}",
+        ),
+      )
+    Continue => ()
+  }
+  if intro is (Rebound | Back) && fact != "" {
+    parts.push(
+      say(
+        "The last result: \{sentence(false, fact)}",
+        "最近的结果：\{sentence(true, fact)}",
+      ),
     )
   }
-  if first {
-    lines.push(
-      if zh {
-        "这个对话创建了此任务或被绑定到它：Moon Tractor 把它的每次唤醒依次送到这里。按本项目自己的规则和对方给的范围，在这里做下一步。"
-      } else {
-        "This conversation created or was bound to this mandate: Moon Tractor brings each of its wakes here, one at a time. Take the next step here, under this project's own rules and the person's scope."
+  // The step it enables, once, after the news.
+  let mut then : String? = None
+  for item in news {
+    match item {
+      Begin => then = Some(say("Start with: \{next}", "先做：\{next}"))
+      Correction(why) =>
+        parts.push(
+          say(
+            "Your last report was not accepted: the runner said \{quote(false, why)}. Send it again with that put right; keep what was true, and invent nothing you did not observe.",
+            "上一份回报没有被接受，运行器的理由是\{quote(true, why)}。改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
+          ),
+        )
+      Review(review~, hypothesis~, experiment~, falsifier~) => {
+        parts.push(
+          say(
+            "An independent review, from the evidence alone, doubts the current explanation: \{quote(false, review)}. Its alternative: \{quote(false, hypothesis)}. The test that tells them apart: \{quote(false, experiment)}; the alternative is wrong if \{quote(false, falsifier)}.",
+            "一次只看证据的独立评审对现在的解释有疑问：\{quote(true, review)}。它的另一种解释：\{quote(true, hypothesis)}。能区分两者的实验：\{quote(true, experiment)}；若结果是\{quote(true, falsifier)}，这个解释就不成立。",
+          ),
+        )
+        then = Some(
+          say(
+            "Run that test here before changing course, and say what it showed.",
+            "先在这里做这个实验，再决定是否改方向，并说明结果。",
+          ),
+        )
+      }
+      Reported(f) => {
+        parts.push(
+          say(
+            "The owner reports \{quote(false, f)}.",
+            "对方补充了情况：\{quote(true, f)}。",
+          ),
+        )
+        then = Some(
+          say("The next step now: \{next}", "下一步改为：\{next}"),
+        )
+      }
+      Steered(w) => {
+        parts.push(
+          say(
+            "The owner changed the direction of \{b.id}: \{quote(false, w)}. The work now aims at: \{sentence(false, b.outcome)}",
+            "对方调整了任务 \{b.id} 的方向：\{quote(true, w)}。现在要做到：\{sentence(true, b.outcome)}",
+          ),
+        )
+        if fact != "" {
+          parts.push(
+            say(
+              "The last result before the change: \{sentence(false, fact)}",
+              "调整前的最新结果：\{sentence(true, fact)}",
+            ),
+          )
+        }
+        then = Some(
+          say(
+            "The first step on it: \{next}",
+            "新方向的第一步：\{next}",
+          ),
+        )
+      }
+      Linked(topics) => {
+        let said = topics
+          .iter()
+          .take(3)
+          .map(t => {
+            let state = t.state.map_or("", st => {
+              say(
+                "\{t.link} now reads \{quote(false, st)}",
+                "\{t.link} 现在是\{quote(true, st)}",
+              )
+            })
+            let comment = t.comment.map_or("", c => {
+              say(
+                "\{c.0} wrote on \{t.link}: \{quote(false, c.1)}",
+                "\{c.0} 在 \{t.link} 上写道：\{quote(true, c.1)}",
+              )
+            })
+            [state, comment].filter(x => x != "").join(say(", and ", "，"))
+          })
+          .collect()
+          .join(say("; ", "；"))
+        parts.push(say("On the tracker, \{said}.", "跟踪器上，\{said}。"))
+        if then is None {
+          let awaited = last.map_or("", r => label(r, "await"))
+          let waiting = last is Some(r) && label(r, "status") != "ready"
+          // A comment that names the awaited version is someone's word
+          // about it: the runner has not seen it, and says so.
+          let version = awaited
+            .rev_find(">")
+            .map_or("", i => awaited[i + 1:].trim_start(chars="=").to_owned())
+          let unseen = awaited.has_prefix("installed:") &&
+            version != "" &&
+            !news.iter().any(n => n is Installed(_)) &&
+            topics
+            .iter()
+            .any(t => t.comment is Some((_, c)) && c.contains(version))
+          if unseen {
+            parts.push(
+              say(
+                "That is someone's word: the runner has not yet seen \{awaited[10:]} installed here.",
+                "这是别人说的：运行器还没在本机检测到 \{awaited[10:]}。",
+              ),
+            )
+          }
+          let wait = match awaited {
+            "" | "linked" => say("news on the tracker", "跟踪器上的进展")
+            "owner" => say("the owner", "对方的答复")
+            a => a[10:].to_owned()
+          }
+          then = Some(
+            match (waiting, heard) {
+              _ if unseen =>
+                say(
+                  "Check for it on this host before relying on it; once it is here: \{next}",
+                  "先在本机确认，别直接当真；装上之后：\{next}",
+                )
+              (true, true) =>
+                say(
+                  "You were waiting for \{wait}: see whether this is it, and if so go on with the step you planned.",
+                  "你一直在等\{wait}：先看这是不是你等的；是的话，就接着做计划好的那一步。",
+                )
+              (true, false) =>
+                say(
+                  "You were waiting for \{wait}: see whether this is it, and if so: \{next}",
+                  "你一直在等\{wait}：先看这是不是你等的；是的话：\{next}",
+                )
+              (false, _) =>
+                say(
+                  "See whether it changes the plan: \{next}",
+                  "看它是否改变计划：\{next}",
+                )
+            },
+          )
+        }
+      }
+      Installed(seen) => {
+        let named = last.map_or("", r => label(r, "await"))
+        parts.push(
+          say(
+            "The runner checked this host: \{seen} is installed now, which the wait for \{named[10:]} named.",
+            "运行器在本机检测到 \{seen} 已装好，正是你在等的（\{named[10:]}）。",
+          ),
+        )
+        then = Some(
+          if heard {
+            say(
+              "The step that waited for it can go ahead now.", "现在可以做等着它的那一步了。",
+            )
+          } else {
+            say("It can go ahead now: \{next}", "现在可以做：\{next}")
+          },
+        )
+      }
+    }
+  }
+  // No news: the agent's own timer, a retry after a result that moved
+  // nothing, or the next step after progress.
+  if news.is_empty() {
+    let failed = last.map_or("", r => label(r, "failed"))
+    let timer = last.bind(r => {
+      match property(r, "wake_seconds") {
+        Number(s, ..) => Some(s.to_int64())
+        _ => None
+      }
+    })
+    match timer {
+      Some(s) =>
+        parts.push(
+          say(
+            "The check you set for \{spoken(false, s)} later is due.",
+            "你约在 \{spoken(true, s)} 后的检查到了。",
+          ),
+        )
+      None => ()
+    }
+    if failed != "" {
+      parts.push(
+        say(
+          "The last step failed: \{sentence(false, failed)}",
+          "上一步失败了：\{sentence(true, failed)}",
+        ),
+      )
+      then = Some(
+        say(
+          "Recover from that first, then: \{next}",
+          "先处理这个问题，再：\{next}",
+        ),
+      )
+    } else if outcome == "unchanged" {
+      if intro is Continue {
+        parts.push(
+          say(
+            "The last attempt changed nothing: \{sentence(false, fact)}",
+            "上一次尝试结果没变：\{sentence(true, fact)}",
+          ),
+        )
+      }
+      then = Some(
+        say(
+          "Before repeating it, look for another way to: \{next}",
+          "重复之前，先想想有没有别的办法：\{next}",
+        ),
+      )
+    } else if timer is Some(_) {
+      then = Some(say("Planned: \{next}", "计划是：\{next}"))
+    } else {
+      then = Some(say("Go on: \{next}", "接着：\{next}"))
+    }
+  }
+  if then is Some(t) {
+    parts.push(t)
+  }
+  // The tracker grant, when it changed since the last turn delivered there.
+  let moved = match previous {
+    None => grant is Some(_)
+    Some((_, _, serial, _)) => serial != grant.map(g => g.0)
+  }
+  if moved {
+    parts.push(
+      match grant {
+        Some((_, c)) =>
+          say(
+            "You may now ask for one write to \{c}'s tracker; the details say how.",
+            "现在可以请求向 \{c} 的跟踪器写入一次，做法见细节。",
+          )
+        None =>
+          say(
+            "There is no tracker grant now: ask for no write.", "现在没有跟踪器授权，不要请求写入。",
+          )
       },
     )
   }
   // A conversation an earlier turn told to take one read-only step hears,
   // once, that this no longer holds (docs/adr/0015).
   if retold {
-    lines.push(
-      if zh {
-        "先前几轮要求的只读、无副作用的一步不再适用：按本项目自己的规则和对方给的范围，在这里做该做的修改和验证；详情里有规则。"
-      } else {
-        "The read-only, no-side-effect step earlier turns asked for no longer holds: make the edits and checks this step needs here, under this project's own rules and the person's scope; the details give the rules."
-      },
+    parts.push(
+      say(
+        "The read-only, no-side-effect step earlier turns asked for no longer holds: make the edits and checks this step needs here, under this project's own rules and the person's scope; the details give the rules.",
+        "先前几轮要求的只读、无副作用的一步不再适用：按本项目自己的规则和对方给的范围，在这里做该做的修改和验证；详情里有规则。",
+      ),
     )
   }
-  lines.push(
-    if zh {
-      "做完后照详情回报，再用一两句话告诉对方结果或需要的决定。详情：\{details}"
-    } else {
-      "When done, report as the details say, then tell the person the outcome, or the decision you need, in a line or two. Details: \{details}"
-    },
-  )
-  lines.join("\n")
+  parts.join(say(" ", "")) + "\n\n↳ " + locator
 }
 
 ///|

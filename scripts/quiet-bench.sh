@@ -138,6 +138,11 @@ pass 172980
 clock $((1000000 + 2 * 86400000 + 240000))
 pass 173040
 end=$(date +%s)
+# Text repeated across messages: each line or sentence (split at a
+# full stop) seen in an earlier message, the turn's locator apart.
+repeated=$(LC_ALL=C awk 'BEGIN{RS="\n-- queued --\n"} NF{n=split($0,l,/\n|\. |。/); delete here; for(i=1;i<=n;i++){s=l[i]; if(s==""||s~/--turn/||(s in here)) continue; here[s]=1; if(s in seen) r+=length(s); seen[s]=1}} END{print r+0}' "$db.queued.thread-a")
+# QUIET_BENCH_TRANSCRIPT, when set, keeps the messages queued.
+[ -z "${QUIET_BENCH_TRANSCRIPT:-}" ] || cp "$db.queued.thread-a" "$QUIET_BENCH_TRANSCRIPT"
 sizes=$(LC_ALL=C awk 'BEGIN{RS="\n-- queued --\n"} NF{print length($0)}' "$db.queued.thread-a")
 outcome=$(mt mandate show ship | jq -c '.mandate | {status, rounds}')
 jq -n \
@@ -149,9 +154,10 @@ jq -n \
   --argjson engines "$(grep -c '^run$' "$db.procs" 2>/dev/null || echo 0)" \
   --argjson factorium_calls "$(wc -l < "$db.fetched" | tr -d ' ')" \
   --argjson fetched_bytes "$(paste -sd+ "$db.fetched" | bc)" \
+  --argjson repeated_bytes "$repeated" \
   --argjson rex_calls "$(wc -l < "$db.rex-calls" | tr -d ' ')" \
   --argjson filed "$(ls "$db".fixes.*.title | wc -l | tr -d ' ')" \
   --argjson outcome "$outcome" \
   --argjson seconds "$((end - start))" \
   --arg trace "${trace# }" \
-  '{passes: $trace, messages: $messages, messages_during_noise: $during_noise, message_bytes: $bytes, first_bytes: $first, largest_resumed_bytes: $largest_resumed, engine_starts: $engines, factorium_calls: $factorium_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, tracker_issues: $filed, outcome: $outcome, wall_seconds: $seconds}'
+  '{passes: $trace, messages: $messages, messages_during_noise: $during_noise, message_bytes: $bytes, first_bytes: $first, largest_resumed_bytes: $largest_resumed, engine_starts: $engines, factorium_calls: $factorium_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, repeated_bytes: $repeated_bytes, tracker_issues: $filed, outcome: $outcome, wall_seconds: $seconds}'

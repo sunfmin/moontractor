@@ -544,3 +544,21 @@ name = "sessions-retired"
 says = "The upgrade ends engine sessions, keeping their history, and drops capacity readings."
 source = "docs/adr/0015-bound-conversation.md:15"
 check = ["test a store from before retires its engine sessions and capacity, keeps their history, parks an unbound mandate and tells a bound conversation once"]
+
+[[promise]]
+name = "story-purpose"
+says = "The purpose is said where the conversation meets the mandate, takes it over, or comes back to it: four hours since, another mandate's update in between, or an update it never answered."
+source = "docs/adr/0016-told-as-a-story.md:11"
+check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test an English conversation tells the same story, with nothing repeated across its updates"]
+
+[[promise]]
+name = "story-second-mandate"
+says = "A conversation that has had updates hears only what the new mandate is."
+source = "docs/adr/0016-told-as-a-story.md:11"
+check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each", "test an English conversation tells the same story, with nothing repeated across its updates"]
+
+[[promise]]
+name = "story-language"
+says = "Every sentence is in the owner's language; others' words, the runner's refusal included, are quoted and attributed, never restated as facts."
+source = "docs/adr/0016-told-as-a-story.md:13"
+check = ["test a Chinese conversation tells the story: what is new, why it matters and what it enables, once each"]
