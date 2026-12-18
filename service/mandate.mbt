@@ -152,6 +152,13 @@ fn append(
         revoke(tx, id, if verb is Steer(..) { "steered" } else { "stopped" })
         |> ignore
       }
+      // A new direction starts unstalled: the old one's review and stalls
+      // would judge, and delay, the new one's first evidence.
+      if verb is Steer(..) {
+        tx.execute("UPDATE enrollment SET phase='act',stalls=0 WHERE id=?", [
+          Text(id),
+        ])
+      }
       if manual {
         tx.execute(
           "UPDATE enrollment SET interventions=interventions+1,changed=? WHERE id=?",
