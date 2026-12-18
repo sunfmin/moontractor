@@ -1,0 +1,16 @@
+{
+  "tree": "42159ce6eb21c01bf595587b2b1cc872e737cdf7+d1fba762150c532c",
+  "picker": "codex:01a28779-b618-7e31-b379-489adee7265a:default",
+  "author": "claude-code:01256e9b-d76d-57ac-ba85-b7974db0b622:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "core/request.mbt:212:131: replace false with true in from_json [m-e6367d738baa3ed1]",
+        "why": "If the CLI supplies dry_run explicitly, the withdrawal tests can pass while a JSON report that omits the field silently stops writing.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 34
+}
