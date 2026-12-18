@@ -690,7 +690,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
       Some(c) => issues(c)
       None => None
     }
-    let (result, key, turn) = job.store.write(dry_run=false, tx => {
+    let (result, key) = job.store.write(dry_run=false, tx => {
         // Disabled since: no plan to judge it by, nothing of it kept.
         guard schedule(tx).iter().find_first(p => p.brief.id == id) is Some(p) else {
           tx.execute(
@@ -701,7 +701,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
             "runner": "superseded",
             "turn": ToJson::to_json(number),
           }
-          return (superseded, None, None)
+          return (superseded, None)
         }
         let turn : Turn = { plan: { ..p, phase, }, number, job, }
         guard @jobs.owns(tx, job.id, @jobs.pid()) &&
@@ -709,7 +709,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           p.brief.status is ("ready" | "waiting" | "blocked") &&
           bound(tx, id) is Some(o) &&
           o.serial == serial else {
-          return (turn.end(tx, "superseded"), None, None)
+          return (turn.end(tx, "superseded"), None)
         }
         let parsed = @json.parse(text) catch { _ => Json::null() }
         let report = match parsed {
@@ -728,9 +728,9 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           shown.map(n => (n, rows)),
           field(result, "runner"),
         )
-        (result, key, Some(turn))
+        (result, key)
       }).0
-    if key is Some(key) && turn is Some(_) {
+    if key is Some(key) {
       send(job, key)
       if result is Object(fields) {
         fields["tracker"] = job.store.read(tx => receipt(tx, key))

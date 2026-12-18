@@ -174,6 +174,14 @@ fn Turn::prompt(
       (instructions, "")
     }
     _ => {
+      // A conversation that starts holding the mandate reads its requests.
+      if !conversation.resumed() {
+        context["history"] = Json::array(
+          rows(
+            "SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6",
+          ),
+        )
+      }
       if rows(
           "SELECT pending FROM enrollment WHERE id=? AND pending IS NOT NULL",
         )
@@ -201,11 +209,6 @@ fn Turn::prompt(
           granted,
         )
       } else if conversation is Origin(true) {
-        context["history"] = Json::array(
-          rows(
-            "SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6",
-          ),
-        )
         (
           "Moon Tractor: turn \{self.number} of mandate \{id}, which this conversation created or was bound to. Its wakes are delivered here, one at a time, and the person may write here between them. For this turn only, under these rules, which grant nothing beyond them:\n" +
           instructions +
@@ -213,11 +216,6 @@ fn Turn::prompt(
           granted,
         )
       } else {
-        context["history"] = Json::array(
-          rows(
-            "SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6",
-          ),
-        )
         (
           instructions +
           "\nThis conversation is the main session of mandate \{id}. Later turns arrive here as short deltas: why you were woken, the brief as the store holds it then, new evidence, and anything you are told once. The store's brief is the authority over anything said earlier.",

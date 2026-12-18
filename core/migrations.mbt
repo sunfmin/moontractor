@@ -106,7 +106,7 @@ pub let migrations : Array[String] = [
   // was shown (docs/adr/0013). Stores from before hold none: no origin is
   // guessed.
   (
-    #|CREATE TABLE origins(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, server TEXT NOT NULL, host TEXT NOT NULL, rex_session TEXT NOT NULL, block TEXT NOT NULL, engine TEXT NOT NULL, conversation TEXT NOT NULL, home TEXT, dir TEXT, bound INTEGER NOT NULL, ended INTEGER, why TEXT, turns INTEGER NOT NULL DEFAULT 0, checked INTEGER, state TEXT);
+    #|CREATE TABLE origins(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, server TEXT NOT NULL, host TEXT NOT NULL, rex_session TEXT NOT NULL, block TEXT NOT NULL, engine TEXT NOT NULL, conversation TEXT NOT NULL, home TEXT, dir TEXT, bound INTEGER NOT NULL, ended INTEGER, why TEXT, turns INTEGER NOT NULL DEFAULT 0, state TEXT);
     #|CREATE UNIQUE INDEX bound ON origins(id) WHERE ended IS NULL;
     #|ALTER TABLE attempts ADD COLUMN origin INTEGER;
     #|ALTER TABLE attempts ADD COLUMN token TEXT;

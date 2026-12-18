@@ -1,0 +1,10 @@
+{
+  "tree": "5fa5ad28fe230866e1e3a56b65cee08d476d8d56+c78907203c33e128",
+  "lines": 886,
+  "serves": "moontractor#21",
+  "considered": "Reusing the main-session path (Conversation, Turn::prompt, Turn::apply, propose/send, refuse/correct) for origin turns instead of a second reply path; reusing mandate stop (append Stop) for closure; reusing runner resolve for a lost receipt. The new code is the origin store and its Rex/Codex calls (service/origin.mbt), the delivery and answer path (pass.mbt), and the acceptance tests with rex and codex stand-ins.",
+  "reviewer": "codex:01a288bc-9f63-7623-b67a-88412d7f5dc8:default",
+  "author": "claude-code:38f01310-f9f1-5670-be78-18774ebde683:opus",
+  "cut": "In service/agent.mbt, load recent history once for both fresh prompt branches. In service/schedule.mbt, join the latest unfinished attempt in `enrolled` and read its turn and outcome from that row, dropping the per-plan lookup. In service/pass.mbt, drop the `Turn?` returned by `receive_answers`: a proposal key already implies a turn was built. In service/runner.mbt, wrap `watch_origins` and event emission in one helper reused by all three scan sites. In service/origin.mbt, drop the unused `answer` and `checked` columns from the SELECTs in `answer` and `origins_json`.",
+  "answer": "Done: history loaded once in Turn::prompt; receive_answers returns (result, key) only; one watch_blocks helper at all three scan sites; the answer column dropped from answer's SELECT and the checked column dropped from origins (schema, writes and reads). Not done: reading the unfinished attempt's outcome in enrolled makes the unfinished index non-covering, which service/history_wbtest.mbt (ADR 0005) forbids; the outcome is read by primary key only for a held mandate."
+}

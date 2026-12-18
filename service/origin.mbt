@@ -455,8 +455,8 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
 fn seen(store : @db.Store, o : Origin, state : String) -> Unit raise {
   store.write(dry_run=false, tx => {
     tx.execute(
-      "UPDATE origins SET state=?,checked=? WHERE serial=? AND ended IS NULL AND COALESCE(state,'')<>?",
-      [Text(state), Int64(@jobs.clock(tx)), Int(o.serial), Text(state)],
+      "UPDATE origins SET state=? WHERE serial=? AND ended IS NULL AND COALESCE(state,'')<>?",
+      [Text(state), Int(o.serial), Text(state)],
     )
   })
   |> ignore
@@ -468,7 +468,7 @@ fn origins_json(tx : @db.Tx) -> Json raise {
   Json::array(
     tx
     .query(
-      "SELECT \{origin_columns},ended,why,state,checked,bound FROM origins WHERE ended IS NULL OR serial IN (SELECT serial FROM origins ORDER BY serial DESC LIMIT 20) ORDER BY serial DESC",
+      "SELECT \{origin_columns},ended,why,state,bound FROM origins WHERE ended IS NULL OR serial IN (SELECT serial FROM origins ORDER BY serial DESC LIMIT 20) ORDER BY serial DESC",
       [],
     )
     .map(r => {
@@ -482,7 +482,7 @@ fn origins_json(tx : @db.Tx) -> Json raise {
         },
       )
       if json is Object(fields) {
-        fields["bound_ms"] = Json::number(r.int64(15).to_double())
+        fields["bound_ms"] = Json::number(r.int64(14).to_double())
         fields["ended_ms"] = if r.is_null(11) {
           Json::null()
         } else {
@@ -571,7 +571,7 @@ fn answer(
   store.write(dry_run=false, tx => {
     guard tx
       .query(
-        "SELECT outcome,token,origin,answer FROM attempts WHERE turn=? AND id=?",
+        "SELECT outcome,token,origin FROM attempts WHERE turn=? AND id=?",
         [Int(turn), Text(id)],
       )
       .get(0)

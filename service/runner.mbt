@@ -255,17 +255,13 @@ async fn drive(job : @jobs.Job, continuous : Bool, db : String) -> @core.Answer 
   let mut check_at = 0L
   if !continuous {
     follow_links(job)
-    for closed in watch_origins(job.store) {
-      job.emit(closed)
-    }
+    watch_blocks(job)
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
   }
   job.store.write(dry_run=false, reconcile) |> ignore
   // A closure missed while no runner watched stops its mandate now.
-  for closed in watch_origins(job.store) {
-    job.emit(closed)
-  }
+  watch_blocks(job)
   for ;; {
     let snapshot = job.store.read(tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) else { return None }
@@ -306,11 +302,18 @@ async fn drive(job : @jobs.Job, continuous : Bool, db : String) -> @core.Answer 
       // Each origin's block, with no model call: a confirmed closure
       // stops its mandate, and its change ends this wait. A runner
       // stopped meanwhile writes nothing.
-      if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
-        for closed in watch_origins(job.store) {
-          job.emit(closed)
-        }
-      }
+      watch_blocks(job)
+    }
+  }
+}
+
+///|
+/// Check every origin's block while this runner owns its job, emitting
+/// each closure: a runner stopped meanwhile writes nothing.
+async fn watch_blocks(job : @jobs.Job) -> Unit {
+  if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
+    for closed in watch_origins(job.store) {
+      job.emit(closed)
     }
   }
 }
