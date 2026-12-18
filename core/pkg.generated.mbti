@@ -10,7 +10,7 @@ import {
 // Values
 pub let binary : String
 
-pub fn decide(MandateVerb, Brief?, Int64) -> Result[Brief?, Answer]
+pub fn decide(MandateVerb, Brief?, Int64, agent_failed? : Bool) -> Result[Brief?, Answer]
 
 pub let migrations : Array[String]
 

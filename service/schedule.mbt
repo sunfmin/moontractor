@@ -4,6 +4,7 @@ priv struct Plan {
   brief : @core.Brief
   phase : String
   due_ms : Int64?
+  due_reason : String?
   remaining : Int32
   seconds : Int32
   stalls : Int32
@@ -63,6 +64,13 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       brief: b,
       phase,
       due_ms: due,
+      due_reason: if due is Some(_) && !changed && phase == "review" {
+        Some(
+          "Repeated stalls require evidence review after backoff or any later requested wake.",
+        )
+      } else {
+        None
+      },
       remaining: r.int(4),
       seconds: r.int(5),
       stalls: r.int(6),
