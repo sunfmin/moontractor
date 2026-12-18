@@ -1,0 +1,10 @@
+{
+  "tree": "53947149906b39ce8e216b5a788464ff2459b195+4c5f7dc6c3cd7a9d",
+  "lines": 806,
+  "serves": "Carry local mandates across agent sessions and require evidence before completion",
+  "considered": "Use the existing SQLite transactions, typed request generator, job runner and stream. Replace tick and count. The pruned change stream cannot supply permanent history.",
+  "reviewer": "grok:01a286e8-4569-77b1-b577-790e129eb3eb:grok-4.7-build",
+  "author": "codex:97c50ce7-15d2-531a-b9c1-a8527ef9245c:default",
+  "cut": "core/mandate.mbt: delete may_finish and keep Finish as the missing-criteria check plus the ready-status conflict, since decide already rejects a mismatched revision and a completed, stopped, or expired brief; take failed and hypothesis with Option::or from the previous findings. cmd/main/mandate.mbt: build words, outcome, scope, next, and fact with one Text-argument helper, reusing how detail builds the optional report arguments.",
+  "answer": "Shared the required text option builder across six arguments. Used one retain function for failure, hypothesis and deadline because this toolchain lacks Option::or. Kept may_finish to preserve the proved contract tying completion to revision, expiry and evidence coverage."
+}

@@ -98,6 +98,15 @@ fn may_finish(
 }
 
 ///|
+fn retain(given : String?, previous : String?) -> String? {
+  if given is None {
+    previous
+  } else {
+    given
+  }
+}
+
+///|
 fn blank(value : String) -> Bool {
   value.trim().is_empty()
 }
@@ -200,10 +209,10 @@ pub fn decide(
         current.map_or("normal", b => b.priority)
       })
       let mode = mode.unwrap_or_else(() => current.map_or("finite", b => b.mode))
-      let deadline = if clear || deadline is Some(_) {
-        deadline
+      let deadline = if clear {
+        None
       } else {
-        current.bind(b => b.deadline)
+        retain(deadline, current.bind(b => b.deadline))
       }
       let restricted = current is Some({ order: "notify-only", .. })
       if id.contains("\n") ||
@@ -332,16 +341,8 @@ fn update(
       let findings : Findings = {
         fact,
         reference,
-        failed: if failed is None {
-          b.findings.bind(f => f.failed)
-        } else {
-          failed
-        },
-        hypothesis: if hypothesis is None {
-          b.findings.bind(f => f.hypothesis)
-        } else {
-          hypothesis
-        },
+        failed: retain(failed, b.findings.bind(f => f.failed)),
+        hypothesis: retain(hypothesis, b.findings.bind(f => f.hypothesis)),
         before_seconds: baseline,
         after_seconds: measured,
         resources,

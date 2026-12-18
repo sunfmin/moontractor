@@ -5,6 +5,13 @@ fn mandates() -> @help.CommandHelp {
   ]
   let direction = ["create", "steer"]
   let report = ["report"]
+  fn required(
+    name : String,
+    help : String,
+    verbs : Array[String],
+  ) -> @help.Arg {
+    @help.Arg::option(name, help~, field=Text, verbs~)
+  }
   fn detail(name : String, help : String) -> @help.Arg {
     @help.Arg::option(name, help~, field=Optional(Text), verbs=report)
   }
@@ -58,12 +65,7 @@ fn mandates() -> @help.CommandHelp {
         default="0",
         verbs=["history"],
       ),
-      @help.Arg::option(
-        "key",
-        help="Unique retry key per mandate and write.",
-        field=Text,
-        verbs=writes,
-      ),
+      required("key", "Unique retry key per mandate and write.", writes),
       @help.Arg::option(
         "revision",
         help="Current revision for writes after creation.",
@@ -76,24 +78,11 @@ fn mandates() -> @help.CommandHelp {
         field=Switch,
         verbs=writes,
       ),
-      @help.Arg::option(
-        "words",
-        help="Original request or new direction verbatim.",
-        field=Text,
-        verbs=direction,
+      required(
+        "words", "Original request or new direction verbatim.", direction,
       ),
-      @help.Arg::option(
-        "outcome",
-        help="Your interpretation of success.",
-        field=Text,
-        verbs=direction,
-      ),
-      @help.Arg::option(
-        "scope",
-        help="Boundaries and permissions.",
-        field=Text,
-        verbs=direction,
-      ),
+      required("outcome", "Your interpretation of success.", direction),
+      required("scope", "Boundaries and permissions.", direction),
       @help.Arg::option(
         "criterion",
         help="Measurable condition. Repeat in order.",
@@ -137,11 +126,10 @@ fn mandates() -> @help.CommandHelp {
         field=Switch,
         verbs=["steer"],
       ),
-      @help.Arg::option(
+      required(
         "next",
-        help="Next action, wake event or blocker.",
-        field=Text,
-        verbs=[..direction, "report"],
+        "Next action, wake event or blocker.",
+        [..direction, "report"],
       ),
       @help.Arg::option(
         "status",
@@ -150,11 +138,8 @@ fn mandates() -> @help.CommandHelp {
         default="ready",
         verbs=report,
       ),
-      @help.Arg::option(
-        "fact",
-        help="Observed result. A ticket status alone is no validation.",
-        field=Text,
-        verbs=report,
+      required(
+        "fact", "Observed result. A ticket status alone is no validation.", report,
       ),
       detail("reference", "Evidence location."),
       @help.Arg::option(
