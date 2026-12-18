@@ -55,11 +55,9 @@ async fn Trial::conversation(
   thread : String,
   engine~ : String = "codex",
 ) -> Unit {
-  for pair in [(".rex-blocks", block)] {
-    let path = self.db + pair.0
-    let kept = if @fs.exists(path) { @fs.read_text(path) } else { "" }
-    @fs.write_text(path, kept + pair.1 + "\n")
-  }
+  let path = self.db + ".rex-blocks"
+  let kept = if @fs.exists(path) { @fs.read_text(path) } else { "" }
+  @fs.write_text(path, kept + block + "\n")
   self.shows(block, thread, engine~)
 }
 

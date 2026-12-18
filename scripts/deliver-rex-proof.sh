@@ -28,50 +28,9 @@
 # each block received, seconds, sessions, calls, launches and applied
 # answers, and exits nonzero unless each held.
 set -eu
-binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-repo=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/deliver-proof.XXXXXX")
-sock=$(mktemp -d /tmp/mtrx.XXXXXX)
-server=unix://$sock/s
-pid=
-cleanup() {
-  [ -n "$pid" ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
-  rm -rf "$work" "$sock"
-}
-trap cleanup EXIT
-db=$work/store.db
-mkdir -p "$work/bin" "$work/project" "$work/home"
-real_rex=$(command -v rex)
-real_frex=$(command -v factorium-rex)
-cat > "$work/bin/rex" <<EOF
-#!/bin/sh
-# Codex's program and title, for the block $work/codex-block names: the
-# thread $work/codex-shows names (simulated).
-case "\$*" in
-  *" block call -s "*" -b "*" program_status {}"|*" block call -s "*" -b "*" title {}")
-    for b in "\$@"; do :; done
-    if [ -e "$work/codex-block" ] && printf '%s' "\$*" | grep -q "\$(cat "$work/codex-block")"; then
-      case "\$*" in
-        *program_status*) echo '{"records":[{"state":"idle","app":"codex","effective_app":"codex","owner":{"pid":100,"name":"codex"}}]}' ;;
-        *) printf '{"title":"%s | proof","owner":{"pid":100,"name":"codex"}}\n' "\$(cat "$work/codex-shows")" ;;
-      esac
-      exit 0
-    fi ;;
-esac
-case "\${REX_BLOCK:+in} \$* " in
-  "in "*" whoami --json "*)
-    who=\$("$real_rex" -S "$server" --autostart=false whoami --json) || exit \$?
-    at=\$("$real_rex" -S "$server" --autostart=false block inspect "\$REX_BLOCK" --json) || exit \$?
-    sid=\$(printf '%s' "\$at" | sed -n 's/^  "session_id": "\\([^"]*\\)".*/\\1/p')
-    printf '%s' "\$who" | sed '\$d'
-    printf ',"session_id":"%s","block_id":"%s"}\n' "\$sid" "\$REX_BLOCK"
-    exit 0 ;;
-esac
-case " \$* " in
-  *" -S "*) exec "$real_rex" "\$@" ;;
-  *) exec "$real_rex" -S "$server" "\$@" ;;
-esac
-EOF
+proof=deliver-proof
+. "$(dirname "$0")/rex-proof-lib.sh"
+mkdir -p "$work/claude" "$work/home/.gemini/antigravity-cli"
 cat > "$work/bin/factorium-rex" <<EOF
 #!/bin/sh
 echo "\${FACTORIUM_REX_SERVER:-} \$4" >> "$work/deliver-calls"
@@ -84,12 +43,6 @@ done
 chmod +x "$work/bin/"*
 path="$work/bin:/bin:/usr/bin:/usr/sbin"
 export PATH="$path" TRIAL="$db"
-unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME CLAUDE_CONFIG_DIR FACTORIUM_REX_SERVER
-now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
-since() { perl -e "printf '%.2f', $(now) - $1"; }
-mt() { "$binary" --db "$db" "$@"; }
-sql() { sqlite3 -cmd ".timeout 10000" "$db" "$1"; }
-r() { "$real_rex" -S "$server" --autostart=false "$@"; }
 until_file() { n=0; until [ -s "$1" ]; do sleep 0.1; n=$((n + 1)); [ "$n" -lt 150 ] || { echo "no $1" >&2; exit 1; }; done; }
 # A fresh runner process for each pass: what a restart is.
 pass() { mt runner once --wait --timeout 60 | tr -d '\n'; }
@@ -103,20 +56,11 @@ front() {
 }
 due() { sql "UPDATE enrollment SET due=0,why=NULL WHERE id='$1'"; }
 
-# The server: no environment of this session's, no agent's id among it.
-env -i HOME="$work/home" PATH="$path" TERM=xterm-256color LANG=en_US.UTF-8 \
-  "$real_rex" server run --listen "$server" --state-dir "$work/state" --restore=false > "$work/server.log" 2>&1 &
-pid=$!
-t=$(now)
-until r whoami --json > /dev/null 2>&1; do
-  sleep 0.1
-  [ "$(perl -e "print $(now) - $t > 10 ? 1 : 0")" = 0 ] || { echo "rex server did not start" >&2; exit 1; }
-done
+proof_serve "$path"
 sessions_at_start=$(r session ls --json | grep -c '"session_id"' || true)
 
 var() { case "$1" in codex) echo CODEX_THREAD_ID ;; claude-code) echo CLAUDE_CODE_SESSION_ID ;; agy) echo ANTIGRAVITY_CONVERSATION_ID ;; esac; }
 home() { case "$1" in codex) echo "$work/codex-home" ;; claude-code) echo "$work/claude" ;; agy) echo "$work/home/.gemini/antigravity-cli" ;; esac; }
-mkdir -p "$work/codex-home" "$work/claude" "$work/home/.gemini/antigravity-cli"
 report='{"fact":"read the delivered update","next":"take the next step","status":"ready"}'
 
 # The payload of each bracketed paste in a receiver's bytes, and the

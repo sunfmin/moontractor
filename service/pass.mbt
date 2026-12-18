@@ -580,25 +580,20 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
   let closed = sent is Refused(_) && liveness(o) is Closed
   store.write(dry_run=false, tx => {
     match sent {
-      Typed(_) if !self.valid(tx) => {
-        // Paused, steered, stopped or disabled while it was being typed,
-        // or its runner's lease lost: its answer is refused, nothing of it
-        // kept.
+      Typed(how) => {
+        // Told the rules that hold now, in this message or before it.
         tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
           Int(o.serial),
         ])
-        self.end(tx, "superseded")
-      }
-      Typed(how) => {
+        // Paused, steered, stopped or disabled while it was being typed,
+        // or its runner's lease lost: its answer is refused, nothing of it
+        // kept.
+        guard self.valid(tx) else { return self.end(tx, "superseded") }
         // Typed is not received: the turn stays held until its answer.
         tx.execute(
           "UPDATE attempts SET outcome='delivered' WHERE turn=? AND outcome='external'",
           [Int(self.number)],
         )
-        // Told the rules that hold now, in this message or before it.
-        tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
-          Int(o.serial),
-        ])
         let result : Json = {
           "runner": "delivered",
           "turn": ToJson::to_json(self.number),
@@ -609,19 +604,15 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         tx.change(kind="attempt", id~, from=None, to=Some(result))
         result
       }
-      Refused(_) if closed => {
-        tx.execute(
-          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-          [Text(id)],
-        )
-        close_origin(tx, o.serial) |> ignore
-        self.end(tx, "superseded")
-      }
       Refused(said) => {
         tx.execute(
           "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
           [Text(id)],
         )
+        if closed {
+          close_origin(tx, o.serial) |> ignore
+          return self.end(tx, "superseded")
+        }
         let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
         // The refusals in a row to this origin, this one among them.
         let tries = tx

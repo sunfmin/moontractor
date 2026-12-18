@@ -10,9 +10,9 @@
     "whoami where no server listens": "agree"
   },
   "date": "2026-12-18",
-  "digest": "3e9aeeb004651a81cf577a33c39dd2ca3d6808e87043e68b88b57501fb5f466d",
+  "digest": "92c1a950f2169e0b8e0a506be4aa8af7c0099de0a03d02b178fa13f4e0a0626e",
   "inputs": {
-    "tests/standins/rex": "9da5b3f389e32a6f7f92a6d707d8a000765d6c572ac6cfd8ffb7040026a279ea",
+    "tests/standins/rex": "1edba949c5fb66d552dce5773ddc05798de7d2eae2ffa520cbc089415b17751d",
     "truefit.toml [[standin]]": "fa01b8fffea8bb7114c33a97242f4086ceecbc3207d348ba0e0fd3c5f02a1162"
   },
   "target": null,

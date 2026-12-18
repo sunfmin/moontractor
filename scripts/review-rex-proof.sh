@@ -23,59 +23,10 @@
 # reaches the origin once. Prints one JSON object of what it saw, the
 # seconds of each step, and exits nonzero unless each held.
 set -eu
-binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-repo=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/review-proof.XXXXXX")
-# A Unix socket's path is short: its own directory under /tmp.
-sock=$(mktemp -d /tmp/mtrx.XXXXXX)
-server=unix://$sock/s
-pid=
-cleanup() {
-  [ -n "$pid" ] && kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
-  rm -rf "$work" "$sock"
-}
-trap cleanup EXIT
-db=$work/store.db
-mkdir "$work/bin" "$work/project" "$work/codex-home"
-real_rex=$(command -v rex)
-real_frex=$(command -v factorium-rex)
-# Rex, but for the origin block's program and title: those of a Codex
-# showing thread-proof. A session made unknown while $work/refuse exists.
-cat > "$work/bin/rex" <<EOF
-#!/bin/sh
-case "\$*" in
-  *" block call -s "*" program_status {}")
-    echo '{"records":[{"state":"idle","app":"codex","effective_app":"codex","owner":{"pid":100,"name":"codex"}}]}'; exit 0 ;;
-  *" block call -s "*" title {}")
-    echo '{"title":"thread-proof | proof","owner":{"pid":100,"name":"codex"}}'; exit 0 ;;
-esac
-if [ -e "$work/refuse" ]; then
-  n=\$#
-  for a in "\$@"; do
-    case "\$a" in session:*) a=session:00000000-0000-7000-8000-000000000000 ;; esac
-    set -- "\$@" "\$a"
-  done
-  shift "\$n"
-fi
-# A server of \`rex server run\` tells whoami no block's location, as the
-# owner's default server does: it is filled in from that server's own
-# inspection of the block Rex named to the caller.
-case "\${REX_BLOCK:+in} \$* " in
-  "in "*" whoami --json "*)
-    who=\$("$real_rex" -S "$server" --autostart=false whoami --json) || exit \$?
-    at=\$("$real_rex" -S "$server" --autostart=false block inspect "\$REX_BLOCK" --json) || exit \$?
-    sid=\$(printf '%s' "\$at" | sed -n 's/^  "session_id": "\\([^"]*\\)".*/\\1/p')
-    printf '%s' "\$who" | sed '\$d'
-    printf ',"session_id":"%s","block_id":"%s"}\n' "\$sid" "\$REX_BLOCK"
-    exit 0 ;;
-esac
-# The disposable server stands where the owner's default one would: Rex
-# names no server to a block's process, so a call naming none is sent here.
-case " \$* " in
-  *" -S "*) exec "$real_rex" "\$@" ;;
-  *) exec "$real_rex" -S "$server" "\$@" ;;
-esac
-EOF
+proof=review-proof
+. "$(dirname "$0")/rex-proof-lib.sh"
+# The origin block's Codex shows thread-proof.
+printf thread-proof > "$work/codex-shows"
 # Codex: its exec is the reviewer stand-in, which records where it runs,
 # takes two seconds, and answers; anything else is refused.
 cat > "$work/bin/codex" <<EOF
@@ -91,21 +42,9 @@ fi
 exec "$repo/tests/standins/codex" "\$@"
 EOF
 ln -s "$real_frex" "$work/bin/factorium-rex"
-chmod +x "$work/bin/rex" "$work/bin/codex"
+chmod +x "$work/bin/codex"
 export PATH="$work/bin:/bin:/usr/bin" TRIAL="$db"
-unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
-now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
-since() { perl -e "printf '%.2f', $(now) - $1"; }
-mt() { "$binary" --db "$db" "$@"; }
-sql() { sqlite3 -cmd ".timeout 10000" "$db" "$1"; }
-
-"$real_rex" server run --listen "$server" --state-dir "$work/state" --restore=false > "$work/server.log" 2>&1 &
-pid=$!
-t=$(now)
-until "$real_rex" -S "$server" --autostart=false whoami --json > /dev/null 2>&1; do
-  sleep 0.1
-  [ "$(perl -e "print $(now) - $t > 10 ? 1 : 0")" = 0 ] || { echo "rex server did not start" >&2; exit 1; }
-done
+proof_serve "$PATH"
 # The origin: a block whose process creates the mandate, then stays.
 # Rex puts its own directory first on a block's PATH: the wrapper goes back
 # in front.
