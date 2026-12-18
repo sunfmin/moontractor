@@ -1,0 +1,197 @@
+///|
+fn active(tx : @db.Tx) -> Array[@jobs.State] raise {
+  [
+    ..@jobs.active(tx, ToJson::to_json(@core.Request::Runner(Start))),
+    ..@jobs.active(tx, ToJson::to_json(@core.Request::Runner(Once))),
+  ]
+}
+
+///|
+async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
+  match verb {
+    Compare(id~) => return store.read(tx => compare(tx, id))
+    Status => return store.read(status)
+    Diagnose =>
+      return handoff({
+        "runner": "diagnosis",
+        "capacity": ToJson::to_json(capacity()),
+      })
+    _ => ()
+  }
+  store.write(dry_run=false, tx => {
+    let id = match verb {
+      Enable(id~, budget~, seconds~) => {
+        guard budget > 0 &&
+          seconds > 0 &&
+          seconds <= 900 &&
+          latest(tx, id, now(tx)) is Some({ order: "validate", .. }) else {
+          return @core.Answer::usage(
+            "choose a validation mandate, positive budget and 1 to 900 seconds",
+          )
+        }
+        tx.execute(
+          (
+            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts))
+            #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
+          ),
+          [Text(id), Int(budget), Int(seconds), Int64(@jobs.clock(tx))],
+        )
+        id
+      }
+      Disable(id~) => {
+        tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
+        id
+      }
+      Resolve(id~) => {
+        reconcile(tx)
+        tx.execute(
+          "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome='uncertain'",
+          [Int64(@jobs.clock(tx)), Text(id)],
+        )
+        if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+          return @core.Answer::usage(
+            "resolve an uncertain attempt number shown by runner status",
+          )
+        }
+        id
+      }
+      Stop => {
+        tx.execute(
+          "UPDATE jobs SET status='canceled' WHERE status IN ('queued','running') AND command IN (?,?)",
+          [
+            Text(ToJson::to_json(@core.Request::Runner(Start)).stringify()),
+            Text(ToJson::to_json(@core.Request::Runner(Once)).stringify()),
+          ],
+        )
+        "stop"
+      }
+      _ => return @core.Answer::usage("see runner --help")
+    }
+    tx.change(
+      kind="runner",
+      id~,
+      from=None,
+      to=Some(ToJson::to_json(@core.Request::Runner(verb))),
+    )
+    status(tx)
+  }).0
+}
+
+///|
+fn status(tx : @db.Tx) -> @core.Answer raise {
+  let plans = schedule(tx)
+  let rows = tx.query(
+    (
+      #|SELECT turn,id,job,phase,outcome,CAST(pid AS TEXT),started-due,CAST(ended-started AS TEXT),usage,detail,runner
+      #|FROM attempts WHERE ended IS NULL OR turn IN (SELECT turn FROM attempts ORDER BY turn DESC LIMIT 20)
+      #|ORDER BY turn DESC
+    ),
+    [],
+  )
+  handoff({
+    "runner": "status",
+    "totals": totals(tx),
+    "jobs": ToJson::to_json(active(tx)),
+    "cursor": Json::string(tx.cursor()),
+    "plans": ToJson::to_json(plans),
+    "capacity": ToJson::to_json(
+      tx
+      .query("SELECT retry,reason FROM capacity", [])
+      .get(0)
+      .map(r => {
+        "retry_ms": Json::number(r.int64(0).to_double()),
+        "reason": Json::string(r.text(1)),
+      }),
+    ),
+    "attempts": Json::array(
+      rows.map(r => {
+        fn optional(i : Int32) -> Json raise {
+          if r.is_null(i) {
+            Json::null()
+          } else {
+            @json.parse(r.text(i))
+          }
+        }
+        let outcome = if r.text(4) == "external" &&
+          !@jobs.owns(tx, r.text(2), r.int(10)) {
+          "uncertain"
+        } else {
+          r.text(4)
+        }
+        {
+          "turn": ToJson::to_json(r.int(0)),
+          "id": Json::string(r.text(1)),
+          "job": Json::string(r.text(2)),
+          "phase": Json::string(r.text(3)),
+          "outcome": Json::string(outcome),
+          "external_pid": optional(5),
+          "wait_ms": Json::number(r.int64(6).to_double()),
+          "elapsed_ms": optional(7),
+          "usage": optional(8),
+          "detail": optional(9),
+        }
+      }),
+    ),
+  })
+}
+
+///|
+/// Only the probe is safe to repeat. An external call without a committed
+/// result remains held even if the mandate changed in the meantime.
+fn reconcile(tx : @db.Tx) -> Unit raise {
+  for
+    row in tx.query(
+      "SELECT turn,job,runner,outcome FROM attempts WHERE outcome IN ('checking','external')",
+      [],
+    ) {
+    if !@jobs.owns(tx, row.text(1), row.int(2)) {
+      tx.execute(
+        "UPDATE attempts SET outcome=CASE WHEN outcome='external' THEN 'uncertain' ELSE 'interrupted' END, ended=CASE WHEN outcome='checking' THEN ? END WHERE turn=?",
+        [Int64(@jobs.clock(tx)), Int(row.int(0))],
+      )
+    }
+  }
+}
+
+///|
+async fn drive(job : @jobs.Job, continuous : Bool) -> @core.Answer {
+  let mut result = handoff({ "runner": "idle" })
+  if !continuous {
+    job.step("one pass", repeatable=false, () => result = pass(job))
+    return result
+  }
+  job.store.write(dry_run=false, reconcile) |> ignore
+  for ;; {
+    let snapshot = job.store.read(tx => {
+      guard @jobs.owns(tx, job.id, @jobs.pid()) else { return None }
+      for
+        other in @jobs.active(tx, ToJson::to_json(@core.Request::Runner(Start))) {
+        if other.status == "running" &&
+          other.id != job.id &&
+          @string.parse_int64(other.id) < @string.parse_int64(job.id) {
+          return None
+        }
+      }
+      Some((tx.cursor(), next_due(tx)))
+    })
+    guard snapshot is Some((cursor, due)) else {
+      return handoff({ "runner": "stopped" })
+    }
+    if due is Some(at) && at <= job.store.read(@jobs.clock) {
+      result = pass(job)
+      if ToJson::to_json(result) is { "runner": "idle", .. } {
+        @async.sleep(2000)
+      } else {
+        job.emit(ToJson::to_json(result))
+      }
+      continue
+    }
+    while job.store.read(tx => {
+            tx.cursor() == cursor &&
+            @jobs.owns(tx, job.id, @jobs.pid()) &&
+            (due is None || @jobs.clock(tx) < due.unwrap())
+          }) {
+      @async.sleep(2000)
+    }
+  }
+}

@@ -8,13 +8,19 @@ import {
 }
 
 // Values
+pub fn active(@db.Tx, @json.Json) -> Array[State] raise
+
 pub fn cancel(@db.Store, String) -> State raise
+
+pub fn clock(@db.Tx) -> Int64 raise
 
 pub fn events(@db.Store, String, Int64) -> (Array[@json.Json], Int64) raise
 
 pub fn limit(@db.Store, Int32) -> Unit raise @db.StoreError
 
 pub fn list(@db.Store) -> Array[State] raise
+
+pub fn owns(@db.Tx, String, Int32) -> Bool raise
 
 pub fn pid() -> Int32
 

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "While idle, check the cursor and due time every two seconds beside Tide's heartbeat.",
+  "source": "docs/adr/0003-local-runner.md:13"
+}

@@ -1,6 +1,6 @@
 # Moon Tractor
 
-Moon Tractor keeps an owner's request, the agent's interpretation and the evidence for each acceptance criterion in local SQLite. A new session can pick up the current brief or read earlier reports. The agent does the work and checks the evidence. No tracker, repository or network is needed at runtime.
+Moon Tractor keeps an owner's request, the agent's interpretation and the evidence for each acceptance criterion in local SQLite. A new session can pick up the current brief or read earlier reports. The agent does the work and checks the evidence. Manual handoff works offline. For unattended read-only reviews see `moontractor runner --help`. Enroll each mandate explicitly and start a local watcher. Fresh agents require stablehand and access to their engine.
 
 ## Use
 

@@ -146,6 +146,7 @@ pub impl @help.Table for Refusal
 pub(all) enum Request {
   Doctor
   Mandate(MandateVerb)
+  Runner(RunnerVerb)
   Changes(since~ : String?, follow~ : Bool)
   Db(DbVerb)
   Briefs
@@ -155,6 +156,19 @@ pub(all) enum Request {
 pub fn Request::job(Self) -> Bool
 pub impl @json.FromJson for Request
 pub impl @json.ToJson for Request
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RunnerVerb {
+  Enable(id~ : String, budget~ : Int32, seconds~ : Int32)
+  Disable(id~ : String)
+  Resolve(id~ : String)
+  Compare(id~ : String)
+  Status
+  Diagnose
+  Once
+  Start
+  Stop
+}
 
 // Type aliases
 

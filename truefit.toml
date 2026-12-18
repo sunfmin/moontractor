@@ -43,3 +43,40 @@ name = "steer-constraints"
 says = "Steering preserves every omitted constraint."
 source = "docs/adr/0001-local-history.md:7"
 check = ["test steer preserves omitted constraints and requires explicit relaxation even on retry"]
+
+[[standin]]
+name = "stablehand"
+run = ["tests/standins/stablehand"]
+real = ["stablehand"]
+version = ["stablehand", "--version"]
+faults = ["no_account"]
+normalise = [{ pattern = '"why":\[.*\]', replace = '"why":[]' }]
+
+[[standin.case]]
+name = "no eligible account"
+args = ["pick", "--engine", "codex", "--engine", "claude-code", "--stop-percent", "80"]
+env = { STABLEHAND_CONFIG_DIR = "empty" }
+
+[[standin.case]]
+name = "no such account"
+fault = "no_account"
+args = ["status", "--", "test"]
+env = { STABLEHAND_CONFIG_DIR = "empty" }
+
+[[promise]]
+name = "read-only"
+says = "Fresh agents reason and validate read-only."
+source = "docs/adr/0003-local-runner.md:3"
+check = ["test depletion waits without calls then a blocked branch yields to independent verification"]
+
+[[promise]]
+name = "uncertain"
+says = "An uncertain external call is never retried automatically."
+source = "docs/adr/0003-local-runner.md:7"
+check = ["test simultaneous runners and loss after an effect never dispatch it twice"]
+
+[[promise]]
+name = "idle"
+says = "While idle, check the cursor and due time every two seconds beside Tide's heartbeat."
+source = "docs/adr/0003-local-runner.md:13"
+check = ["test start watches changes without idle probes and stop preserves enrollment"]

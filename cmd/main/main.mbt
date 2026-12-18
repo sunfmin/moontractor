@@ -7,6 +7,7 @@ let by_the_agent : String = "Run by the agent"
 enum Command {
   Doctor
   Mandate
+  Runner
   Changes
   Db
   Briefs
@@ -18,6 +19,7 @@ enum Command {
 ///|
 impl @help.Command for Command with fn help(self) {
   match self {
+    Runner => runner_help()
     Mandate => mandates()
     Doctor =>
       @help.CommandHelp::new(
@@ -176,7 +178,7 @@ fn manual() -> @help.Help[Command] {
   @help.Help::new(
     @core.binary,
     text=(
-      #|Moon Tractor helps agents follow a goal across sessions and verify its outcome and performance. Use `moontractor mandate --help` to create, pick up, steer and validate local work. No repository or tracker is needed.
+      #|Moon Tractor helps agents follow a goal across sessions and verify its outcome and performance. Use `moontractor mandate --help` to create, pick up, steer and validate local work. No repository or tracker is needed. For opt-in unattended reviews see `moontractor runner --help`.
       #|
       #|It keeps its data in its own SQLite store, `$XDG_DATA_HOME/moontractor/moontractor.db` (`~/.local/share` when unset), or `--db`, or `MOONTRACTOR_DB`; opening it migrates it. Each mandate write is one `BEGIN IMMEDIATE` transaction, and its `--dry-run` runs it and rolls it back. A read answers the store's cursor, which `moontractor changes --since` follows on from.
       #|
@@ -200,7 +202,7 @@ fn manual() -> @help.Help[Command] {
         env="MOONTRACTOR_JOBS",
       ),
     ],
-    commands=[Doctor, Mandate, Changes, Db, Briefs, Monitor, Job, Help],
+    commands=[Doctor, Mandate, Runner, Changes, Db, Briefs, Monitor, Job, Help],
   ).table("refusal", @core.Refusal::all())
 }
 
@@ -251,7 +253,8 @@ async fn main {
     Answer(text) => @output.markdown(text)
     Refused(why) => finish(@core.Answer::usage(why))
     Run(Help, args) => help(manual, args)
-    Run(Monitor, args) => monitor(manual, args)
+    Run(command, args) if command is (Monitor | Runner) =>
+      submit(manual, command, args)
     Run(Job, args) => job(manual, args)
     // Every other command: its `Request`, read as its help declares it.
     Run(command, args) => {
@@ -312,15 +315,18 @@ async fn stream(request : @core.Request, args : @argparse.Matches) -> Unit {
 }
 
 ///|
-/// `monitor`: queued as a job, answered at once; with `--wait`, its answer,
-/// waited for as `job wait` waits.
-async fn monitor(
+/// Job commands share one submission and wait path.
+async fn submit(
   manual : @help.Help[Command],
+  command : Command,
   args : @argparse.Matches,
 ) -> Unit {
-  guard limited(args) else { return }
-  guard request(manual, Monitor, args) is Some(request) else { return }
-  guard request is Monitor(steps~, interval_ms~) && steps > 0 && interval_ms > 0 else {
+  guard request(manual, command, args) is Some(request) else { return }
+  if request.job() && !limited(args) {
+    return
+  }
+  if request is Monitor(steps~, interval_ms~) &&
+    (steps <= 0 || interval_ms <= 0) {
     return finish(
       @core.Answer::usage(
         "give positive whole numbers for --steps and --interval-ms",

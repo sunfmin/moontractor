@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+case "${TRUEFIT_FAULT:-}" in
+  no_account)
+    echo '{"code":"no_account","error":"no account `test`: `stablehand account list` names those kept; add it with `stablehand account add test --engine <engine>`"}'
+    exit 1 ;;
+esac
+if [ -z "${TRIAL:-}" ]; then
+  echo '{"model_in_no_group":[],"none":true,"until":null,"why":[]}'
+  exit
+fi
+echo "$1" >> "$TRIAL.calls"
+case "$1" in
+  pick)
+    if [ -e "$TRIAL.empty" ]; then echo '{"none":true,"until":null}'; exit; fi
+    engine=codex
+    if [ -e "$TRIAL.claude" ]; then engine=claude-code; fi
+    echo '{"engine":"'"$engine"'","account":"test","model":null}' ;;
+  status)
+    used=12
+    if [ -e "$TRIAL.used" ]; then used=$(cat "$TRIAL.used"); fi
+    echo '{"accounts":[{"reading":"fresh","windows":[{"used_percent":'"$used"',"stale":false}]}]}' ;;
+  run)
+    if [ -e "$TRIAL.claude" ]; then
+      [ "$*" = "run --bare --account test -- claude -p --tools  --strict-mcp-config --no-session-persistence --output-format json" ]
+    else
+      [ "$*" = "run --bare --account test -- codex exec --ignore-user-config --ephemeral --skip-git-repo-check --sandbox read-only --json -" ]
+    fi
+    cat > "$TRIAL.prompt"
+    echo effect >> "$TRIAL.effects"
+    for i in $(seq 1 200); do
+      [ -e "$TRIAL.hold" ] || break
+      sleep 0.05
+    done
+    cat "$TRIAL.reply"
+    if [ -e "$TRIAL.exit" ]; then exit "$(cat "$TRIAL.exit")"; fi
+    echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}' ;;
+  *) exit 2 ;;
+esac
