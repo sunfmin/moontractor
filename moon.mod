@@ -6,7 +6,7 @@ readme = "README.md"
 
 preferred_target = "native"
 
-description = "Keep goals moving across agent sessions and verify outcomes and performance"
+description = "Carry mandates across agent sessions and track evidence for each outcome"
 
 import {
   "moonbitstack/moonsqlite@0.4.3",

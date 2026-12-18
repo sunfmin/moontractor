@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Retrying the same request never appends a second row.",
+  "source": "docs/adr/0001-local-history.md:5"
+}

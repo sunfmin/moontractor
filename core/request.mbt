@@ -1,5 +1,3 @@
-// tide-cli skeleton 36, 68476f1d85cf5047: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 // Generated from the manual by `MOONTRACTOR_REQUEST=write moon test --target native -p moontractor/cmd/main`: never edit it by hand.
 
 ///|
@@ -9,16 +7,46 @@
 pub(all) enum Request {
   /// `doctor`, as `--help` says.
   Doctor
+  /// `mandate`, as `--help` says.
+  Mandate(MandateVerb)
   /// `changes`, as `--help` says.
   Changes(since~ : String?, follow~ : Bool)
   /// `db`, as `--help` says.
   Db(DbVerb)
-  /// `count`, as `--help` says.
-  Count
-  /// `tick`, as `--help` says.
-  Tick(steps~ : Int32)
+  /// `briefs`, as `--help` says.
+  Briefs
+  /// `monitor`, as `--help` says.
+  Monitor(interval_ms~ : Int32, steps~ : Int32)
   /// `job`, as `--help` says.
   Job(JobVerb)
+}
+
+///|
+/// The verbs of `mandate`.
+#derive(Eq, Debug)
+pub(all) enum MandateVerb {
+  /// `mandate list`: List mandates.
+  List
+  /// `mandate show`: Pick up the current brief.
+  Show(id~ : String)
+  /// `mandate history`: Read up to 50 records oldest first.
+  History(id~ : String, since~ : Int32)
+  /// `mandate create`: Record the request and your interpretation.
+  Create(id~ : String, key~ : String, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String?, mode~ : String?, deadline~ : String?, notify_only~ : Bool, next~ : String)
+  /// `mandate steer`: Replace the instructions and criteria, keeping omitted
+  /// constraints. Revalidate all criteria.
+  Steer(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String?, mode~ : String?, deadline~ : String?, notify_only~ : Bool, allow_validation~ : Bool, clear_deadline~ : Bool, next~ : String)
+  /// `mandate report`: Record findings and the next step.
+  Report(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, next~ : String, status~ : String, fact~ : String, reference~ : String?, check~ : Int32?, validation~ : String?, failed~ : String?, hypothesis~ : String?, before~ : String?, after~ : String?, resources~ : String?, quality~ : String?, unknowns~ : String?)
+  /// `mandate finish`: Require validation of each criterion. Close finite or
+  /// time-boxed work, or start another ongoing round.
+  Finish(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+  /// `mandate pause`: Suspend action.
+  Pause(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+  /// `mandate resume`: Continue paused work.
+  Resume(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+  /// `mandate stop`: End without claiming success.
+  Stop(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
 }
 
 ///|
@@ -53,11 +81,31 @@ pub(all) enum JobVerb {
 pub impl ToJson for Request with fn to_json(self) {
   match self {
     Doctor => @help.tagged("doctor", [])
+    Mandate(List) => @help.tagged("mandate", [], verb="list")
+    Mandate(Show(id~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id))], verb="show")
+    Mandate(History(id~, since~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("since", ToJson::to_json(since))], verb="history")
+    Mandate(Create(id~, key~, dry_run~, words~, outcome~, scope~, criterion~, priority~, mode~, deadline~, notify_only~, next~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("dry_run", ToJson::to_json(dry_run)), ("words", ToJson::to_json(words)), ("outcome", ToJson::to_json(outcome)), ("scope", ToJson::to_json(scope)), ("criterion", ToJson::to_json(criterion)), ("priority", @help.nullable(priority)), ("mode", @help.nullable(mode)), ("deadline", @help.nullable(deadline)), ("notify_only", ToJson::to_json(notify_only)), ("next", ToJson::to_json(next))], verb="create")
+    Mandate(Steer(id~, key~, revision~, dry_run~, words~, outcome~, scope~, criterion~, priority~, mode~, deadline~, notify_only~, allow_validation~, clear_deadline~, next~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run)), ("words", ToJson::to_json(words)), ("outcome", ToJson::to_json(outcome)), ("scope", ToJson::to_json(scope)), ("criterion", ToJson::to_json(criterion)), ("priority", @help.nullable(priority)), ("mode", @help.nullable(mode)), ("deadline", @help.nullable(deadline)), ("notify_only", ToJson::to_json(notify_only)), ("allow_validation", ToJson::to_json(allow_validation)), ("clear_deadline", ToJson::to_json(clear_deadline)), ("next", ToJson::to_json(next))], verb="steer")
+    Mandate(Report(id~, key~, revision~, dry_run~, next~, status~, fact~, reference~, check~, validation~, failed~, hypothesis~, before~, after~, resources~, quality~, unknowns~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run)), ("next", ToJson::to_json(next)), ("status", ToJson::to_json(status)), ("fact", ToJson::to_json(fact)), ("reference", @help.nullable(reference)), ("check", @help.nullable(check)), ("validation", @help.nullable(validation)), ("failed", @help.nullable(failed)), ("hypothesis", @help.nullable(hypothesis)), ("before", @help.nullable(before)), ("after", @help.nullable(after)), ("resources", @help.nullable(resources)), ("quality", @help.nullable(quality)), ("unknowns", @help.nullable(unknowns))], verb="report")
+    Mandate(Finish(id~, key~, revision~, dry_run~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run))], verb="finish")
+    Mandate(Pause(id~, key~, revision~, dry_run~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run))], verb="pause")
+    Mandate(Resume(id~, key~, revision~, dry_run~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run))], verb="resume")
+    Mandate(Stop(id~, key~, revision~, dry_run~)) =>
+      @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run))], verb="stop")
     Changes(since~, follow~) =>
       @help.tagged("changes", [("since", @help.nullable(since)), ("follow", ToJson::to_json(follow))])
     Db(Export) => @help.tagged("db", [], verb="export")
-    Count => @help.tagged("count", [])
-    Tick(steps~) => @help.tagged("tick", [("steps", ToJson::to_json(steps))])
+    Briefs => @help.tagged("briefs", [])
+    Monitor(interval_ms~, steps~) =>
+      @help.tagged("monitor", [("interval_ms", ToJson::to_json(interval_ms)), ("steps", ToJson::to_json(steps))])
     Job(List) => @help.tagged("job", [], verb="list")
     Job(Show(id~)) =>
       @help.tagged("job", [("id", ToJson::to_json(id))], verb="show")
@@ -79,11 +127,30 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
   let fields = @help.Fields::new(json, path)
   let request : Request = match (fields.command(), fields.verb()) {
     ("doctor", None) => Doctor
+    ("mandate", Some("list")) => Mandate(List)
+    ("mandate", Some("show")) => Mandate(Show(id=fields.need("id")))
+    ("mandate", Some("history")) =>
+      Mandate(History(id=fields.need("id"), since=fields.or("since", 0)))
+    ("mandate", Some("create")) =>
+      Mandate(Create(id=fields.need("id"), key=fields.need("key"), dry_run=fields.or("dry_run", false), words=fields.need("words"), outcome=fields.need("outcome"), scope=fields.need("scope"), criterion=fields.need("criterion"), priority=fields.optional("priority"), mode=fields.optional("mode"), deadline=fields.optional("deadline"), notify_only=fields.or("notify_only", false), next=fields.need("next")))
+    ("mandate", Some("steer")) =>
+      Mandate(Steer(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false), words=fields.need("words"), outcome=fields.need("outcome"), scope=fields.need("scope"), criterion=fields.need("criterion"), priority=fields.optional("priority"), mode=fields.optional("mode"), deadline=fields.optional("deadline"), notify_only=fields.or("notify_only", false), allow_validation=fields.or("allow_validation", false), clear_deadline=fields.or("clear_deadline", false), next=fields.need("next")))
+    ("mandate", Some("report")) =>
+      Mandate(Report(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false), next=fields.need("next"), status=fields.or("status", "ready"), fact=fields.need("fact"), reference=fields.optional("reference"), check=fields.optional("check"), validation=fields.optional("validation"), failed=fields.optional("failed"), hypothesis=fields.optional("hypothesis"), before=fields.optional("before"), after=fields.optional("after"), resources=fields.optional("resources"), quality=fields.optional("quality"), unknowns=fields.optional("unknowns")))
+    ("mandate", Some("finish")) =>
+      Mandate(Finish(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false)))
+    ("mandate", Some("pause")) =>
+      Mandate(Pause(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false)))
+    ("mandate", Some("resume")) =>
+      Mandate(Resume(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false)))
+    ("mandate", Some("stop")) =>
+      Mandate(Stop(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false)))
     ("changes", None) =>
       Changes(since=fields.optional("since"), follow=fields.or("follow", false))
     ("db", Some("export")) => Db(Export)
-    ("count", None) => Count
-    ("tick", None) => Tick(steps=fields.or("steps", 3))
+    ("briefs", None) => Briefs
+    ("monitor", None) =>
+      Monitor(interval_ms=fields.or("interval_ms", 60000), steps=fields.or("steps", 3))
     ("job", Some("list")) => Job(List)
     ("job", Some("show")) => Job(Show(id=fields.need("id")))
     ("job", Some("wait")) =>

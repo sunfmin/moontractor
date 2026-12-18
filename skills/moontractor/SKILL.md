@@ -1,6 +1,6 @@
 ---
 name: moontractor
-description: Use when a task names Moon Tractor or moontractor, or asks to inspect its local store, follow changes, or resume an interrupted Moon Tractor job.
+description: Use when asked to follow an outcome across sessions, hand off a mandate, verify completion from evidence, or inspect Moon Tractor jobs and changes.
 ---
 
 # moontractor

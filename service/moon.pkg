@@ -1,4 +1,3 @@
-// tide-cli skeleton 36, ede981dd0c50dc9d: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 // The effect package: `handle` reads the world, asks the core what to do,
 // and does it.
 // The store's driver, SQLite's C amalgamation or Postgres's sockets, is
@@ -14,4 +13,5 @@ import {
   "moonbitlang/core/async/io",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
 }

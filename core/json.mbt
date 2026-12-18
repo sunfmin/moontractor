@@ -1,5 +1,3 @@
-// tide-cli skeleton 36, 2466b3998429bb5e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 pub impl ToJson for Finding with fn to_json(self) {
   { "finding": ToJson::to_json(self.finding), "fix": ToJson::to_json(self.fix) }
@@ -61,7 +59,8 @@ pub impl ToJson for Answer with fn to_json(self) {
         "cursor": ToJson::to_json(cursor),
       }
     Exported(store~) => parsed(store)
-    Counted(lines~, bytes~) =>
+    Handoff(body~) => parsed(body)
+    Streamed(lines~, bytes~) =>
       {
         "lines": Json::number(lines.to_double()),
         "bytes": Json::number(bytes.to_double()),
@@ -77,7 +76,7 @@ pub impl ToJson for Answer with fn to_json(self) {
         state => state
       }
     Jobs(jobs~) => { "jobs": ToJson::to_json(jobs.map(parsed)) }
-    Ticked(steps~) => { "ticked": Json::number(steps.to_double()) }
+    Monitored(steps~) => { "samples": Json::number(steps.to_double()) }
     Refused(error~, faults~) =>
       { "error": ToJson::to_json(error), "faults": ToJson::to_json(faults) }
   }
@@ -89,7 +88,11 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
   guard json is Object(object) else {
     raise path.error("an answer is an object")
   }
-  if object.get("findings") is Some(findings) {
+  if object.contains("mandate") ||
+    object.contains("mandates") ||
+    object.contains("history") {
+    Handoff(body=json.stringify())
+  } else if object.get("findings") is Some(findings) {
     Doctor(findings=@json.from_json(findings, path~))
   } else if object.get("changes") is Some(Array(changes)) &&
     object.get("cursor") is Some(String(cursor)) {
@@ -101,11 +104,11 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
     Exported(store=json.stringify())
   } else if object.get("lines") is Some(Number(lines, ..)) &&
     object.get("bytes") is Some(Number(bytes, ..)) {
-    Counted(lines=lines.to_int64(), bytes=bytes.to_int64())
+    Streamed(lines=lines.to_int64(), bytes=bytes.to_int64())
   } else if object.get("jobs") is Some(Array(jobs)) {
     Jobs(jobs=FixedArray::from_array(jobs.map(job => job.stringify())))
-  } else if object.get("ticked") is Some(Number(steps, ..)) {
-    Ticked(steps=steps.to_int())
+  } else if object.get("samples") is Some(Number(steps, ..)) {
+    Monitored(steps=steps.to_int())
   } else if object.get("job") is Some(String(_)) &&
     object.get("command") is Some(_) {
     if object.get("timed_out") is Some(True) {
