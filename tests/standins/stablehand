@@ -84,7 +84,7 @@ case "$1" in
       { cat "$TRIAL.prompt"; echo; echo "-- end of turn --"; } >> "$TRIAL.session.$session"
     fi
     echo effect >> "$TRIAL.effects"
-    if [ "$engine" = claude ]; then echo claude >> "$TRIAL.runs"; else echo test >> "$TRIAL.runs"; fi
+    echo "$account" >> "$TRIAL.runs"
     for i in $(seq 1 200); do
       [ -e "$TRIAL.hold" ] || break
       sleep 0.05

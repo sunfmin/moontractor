@@ -145,6 +145,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       None =>
         "an owner update: no source is followed, so no evidence can wake it"
     }
+    let stored_why = if r.is_null(13) { None } else { Some(r.text(13)) }
     let due_reason = match (off, due) {
       (Some(why), _) => why
       (None, Some(_)) if review =>
@@ -153,10 +154,9 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       (None, Some(_)) if changed => "an owner update at revision \{b.revision}"
       (None, Some(_)) if hold =>
         "the agent's not-before; new evidence waits for it"
-      (None, Some(_)) if !r.is_null(13) => r.text(13)
-      (None, Some(_)) => "ready work"
-      (None, None) if !r.is_null(13) => r.text(13) + "; waits for " + waits_for
-      (None, None) => "waits for " + waits_for
+      (None, Some(_)) => stored_why.unwrap_or("ready work")
+      (None, None) =>
+        stored_why.map_or("", w => w + "; ") + "waits for " + waits_for
     }
     {
       brief: b,

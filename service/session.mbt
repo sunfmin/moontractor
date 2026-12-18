@@ -125,27 +125,18 @@ fn Conversation::command(
         )
     }
   } else {
-    let common = ["claude", "-p", "--tools", "", "--strict-mcp-config"]
-    match self {
-      Independent =>
-        (
-          [..common, "--no-session-persistence", "--output-format", "json"],
-          None,
-        )
-      Start(_, named, dir) =>
-        (
-          [
-            ..common,
-            "--session-id",
-            named.unwrap_or(""),
-            "--output-format",
-            "json",
-          ],
-          Some(dir),
-        )
-      Resume(_, session, dir) =>
-        ([..common, "--resume", session, "--output-format", "json"], Some(dir))
+    let (mode, dir) = match self {
+      Independent => (["--no-session-persistence"], None)
+      Start(_, named, dir) => (["--session-id", named.unwrap_or("")], Some(dir))
+      Resume(_, session, dir) => (["--resume", session], Some(dir))
     }
+    (
+      [
+        "claude", "-p", "--tools", "", "--strict-mcp-config", ..mode, "--output-format",
+        "json",
+      ],
+      dir,
+    )
   }
 }
 
@@ -209,8 +200,8 @@ fn Conversation::took(
     } => (Some(used.to_int64()), Some(window.to_int64()))
     _ => (None, None)
   }
-  tx.execute(
-    "UPDATE sessions SET session=COALESCE(session,?),turns=turns+1,context=?,window=? WHERE serial=?",
+  let turns = tx.query(
+    "UPDATE sessions SET session=COALESCE(session,?),turns=turns+1,context=?,window=? WHERE serial=? RETURNING turns",
     [
       match reply.session {
         Some(s) => Text(s)
@@ -226,10 +217,7 @@ fn Conversation::took(
       },
       Int(serial),
     ],
-  )
-  let turns = tx.query("SELECT turns FROM sessions WHERE serial=?", [
-    Int(serial),
-  ])[0].int(0)
+  )[0].int(0)
   match (used, window) {
     (Some(u), Some(w)) if w > 0L && u * 100L >= w * PRESSURE_PERCENT =>
       close_session(tx, id, "its context reached half its window")

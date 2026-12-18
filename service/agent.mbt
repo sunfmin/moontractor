@@ -137,17 +137,9 @@ fn Turn::prompt(
   conversation~ : Conversation,
 ) -> String raise {
   let id = self.plan.brief.id
-  let past = tx
-    .query("SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6", [
-      Text(id),
-    ])
-    .map(r => @json.parse(r.text(0)))
-  let previous = tx
-    .query(
-      "SELECT detail FROM attempts WHERE id=? AND detail IS NOT NULL ORDER BY turn DESC LIMIT 3",
-      [Text(id)],
-    )
-    .map(r => @json.parse(r.text(0)))
+  let rows = (sql : String) => {
+    tx.query(sql, [Text(id)]).map(r => @json.parse(r.text(0)))
+  }
   let (linked, fresh) = tx
     .query(
       "SELECT evidence,wake IS NOT NULL FROM following WHERE id=? AND evidence IS NOT NULL",
@@ -155,66 +147,69 @@ fn Turn::prompt(
     )
     .get(0)
     .map_or((None, false), r => (Some(r.text(0)), r.int(1) == 1))
-  let pending = tx
-    .query(
-      "SELECT pending FROM enrollment WHERE id=? AND pending IS NOT NULL",
-      [Text(id)],
-    )
-    .get(0)
-    .map(r => @json.parse(r.text(0)))
   let context : Map[String, Json] = {
     "phase": Json::string(self.plan.phase),
     "trigger": Json::string(self.plan.due_reason),
     "brief": self.plan.brief.show(),
   }
-  if conversation is Independent {
+  // A new session and a review read what the store remembers; a resumed
+  // session remembers it itself, and gets linked evidence only when new.
+  if !(conversation is Resume(_, _, _)) || fresh {
+    context["linked"] = ToJson::to_json(linked)
+  }
+  if !(conversation is Resume(_, _, _)) {
+    context["previous"] = Json::array(
+      rows(
+        "SELECT detail FROM attempts WHERE id=? AND detail IS NOT NULL ORDER BY turn DESC LIMIT 3",
+      ),
+    )
+  }
+  let (head, granted) = match conversation {
     // Its own question and evidence alone: no history, no tracker, nothing
     // it could act on, and the main session's wake and pending untouched.
-    context["question"] = Json::string(
-      "You are an independent reviewer of mandate \{id}, outside its main session, which will get your answer once. Judge the evidence below on its own.",
-    )
-    context["previous"] = ToJson::to_json(previous)
-    context["linked"] = ToJson::to_json(linked)
-    return instructions + "\n" + Json::object(context).stringify()
-  }
-  tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
-  tx.execute("UPDATE enrollment SET pending=NULL WHERE id=?", [Text(id)])
-  if pending is Some(p) {
-    context["pending"] = p
-  }
-  let granted = match tracker {
-    Some(t) => {
-      context["tracker"] = t
-      "\n" + granted_instructions
-    }
-    None => {
-      context["tracker"] = Json::string(
-        "no grant now: the runner refuses any tracker write",
+    Independent => {
+      context["question"] = Json::string(
+        "You are an independent reviewer of mandate \{id}, outside its main session, which will get your answer once. Judge the evidence below on its own.",
       )
-      ""
-    }
-  }
-  match conversation {
-    Resume(_, _, _) => {
-      if fresh {
-        context["linked"] = ToJson::to_json(linked)
-      }
-      "Turn \{self.number} of mandate \{id}, in its main session: same rules and the same flat JSON reply as before. The brief below is the store's, the authority over anything said earlier." +
-      granted +
-      "\n" +
-      Json::object(context).stringify()
+      (instructions, "")
     }
     _ => {
-      context["linked"] = ToJson::to_json(linked)
-      context["history"] = ToJson::to_json(past)
-      context["previous"] = ToJson::to_json(previous)
-      instructions +
-      "\nThis conversation is the main session of mandate \{id}. Later turns arrive here as short deltas: why you were woken, the brief as the store holds it then, new evidence, and anything you are told once. The store's brief is the authority over anything said earlier." +
-      granted +
-      "\n" +
-      Json::object(context).stringify()
+      if rows(
+          "SELECT pending FROM enrollment WHERE id=? AND pending IS NOT NULL",
+        )
+        is [p, ..] {
+        context["pending"] = p
+      }
+      tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
+      tx.execute("UPDATE enrollment SET pending=NULL WHERE id=?", [Text(id)])
+      context["tracker"] = tracker.unwrap_or(
+        Json::string("no grant now: the runner refuses any tracker write"),
+      )
+      let granted = if tracker is Some(_) {
+        "\n" + granted_instructions
+      } else {
+        ""
+      }
+      if conversation is Resume(_, _, _) {
+        (
+          "Turn \{self.number} of mandate \{id}, in its main session: same rules and the same flat JSON reply as before. The brief below is the store's, the authority over anything said earlier.",
+          granted,
+        )
+      } else {
+        context["history"] = Json::array(
+          rows(
+            "SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6",
+          ),
+        )
+        (
+          instructions +
+          "\nThis conversation is the main session of mandate \{id}. Later turns arrive here as short deltas: why you were woken, the brief as the store holds it then, new evidence, and anything you are told once. The store's brief is the authority over anything said earlier.",
+          granted,
+        )
+      }
     }
   }
+  head + granted + "\n" + Json::object(context).stringify()
 }
 
 ///|
@@ -374,35 +369,18 @@ async fn Turn::ask(
       defer out.close()
       let (err, said) = @process.read_from_process()
       defer err.close()
-      let child = match dir {
-        Some(d) =>
-          @process.spawn(
-            group,
-            "stablehand",
-            [
-              "run", "--bare", "--account", account, ..model_args, "--", ..command,
-            ],
-            accepted_exit_code=_ => true,
-            stdin=FeedFromParent,
-            stdout=Shared(written),
-            stderr=Shared(said),
-            cwd=d,
-            cancel_handler=@process.graceful_cancel(timeout=1000),
-          )
-        None =>
-          @process.spawn(
-            group,
-            "stablehand",
-            [
-              "run", "--bare", "--account", account, ..model_args, "--", ..command,
-            ],
-            accepted_exit_code=_ => true,
-            stdin=FeedFromParent,
-            stdout=Shared(written),
-            stderr=Shared(said),
-            cancel_handler=@process.graceful_cancel(timeout=1000),
-          )
-      }
+      // No directory of its own (a review): the runner's, as before.
+      let child = @process.spawn(
+        group,
+        "stablehand",
+        ["run", "--bare", "--account", account, ..model_args, "--", ..command],
+        accepted_exit_code=_ => true,
+        stdin=FeedFromParent,
+        stdout=Shared(written),
+        stderr=Shared(said),
+        cwd=dir.unwrap_or("."),
+        cancel_handler=@process.graceful_cancel(timeout=1000),
+      )
       written.close()
       said.close()
       store.write(dry_run=false, tx => {
