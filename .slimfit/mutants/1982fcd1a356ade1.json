@@ -1,0 +1,40 @@
+{
+  "tree": "5652ceeddfac22cf7ebcac9f16d077b90f505b26+fec5a771201ec173",
+  "picker": "claude-code:c664339c-2553-42ef-9fa4-ac80b6aae5c5:claude-opus-5-5",
+  "author": "codex:1adfb3ff-ce42-56d0-a05f-e4a4a9295f75:default",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "core/mandate.mbt:314:38: replace && with || in update [m-d7c3128de5e84e0e]",
+        "why": "Tests only use nonnegative timings, so a negative before value with a valid after value is likely accepted unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/schedule.mbt:58:23: replace + with - in schedule [m-02c5c237b2218094]",
+        "why": "The backoff for an ongoing, waiting mandate after a manual change is not visibly tested, so subtracting it would make the mandate due early.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/performance.mbt:63:13: replace low_a > high_b with false in compare [m-34aa87ceea70755a]",
+        "why": "The comparison test only reaches regression and insufficient verdicts, so the improvement verdict appears unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/runner.mbt:171:41: replace < with > in drive [m-37ffe5f4c668caf4]",
+        "why": "The tie-break between two running start jobs (the older one wins) needs two concurrent start runners, which no test appears to create.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/mandate.mbt:144:10: replace manual with false in append [m-81b986b801e32b64]",
+        "why": "No test seems to assert that manual writes bump the enrollment's interventions count and changed time.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 1970
+}

@@ -1,0 +1,34 @@
+{
+  "tip": "5652ceeddfac22cf7ebcac9f16d077b90f505b26",
+  "from": "bd5d592a69bf0a166d9cb11ce960d0a5a04cddf4",
+  "pool": 433,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "core/request.mbt:182:130: replace false with true in from_json [m-9ac5215952d90965]",
+        "outcome": "killed",
+        "at": "182:130"
+      },
+      {
+        "name": "service/pass.mbt:185:19: replace review with true in Turn::apply [m-81775e976c21f218]",
+        "outcome": "killed",
+        "at": "185:19"
+      },
+      {
+        "name": "service/service.mbt:313:11: replace == with != in briefs [m-8fb9225bf58c2076]",
+        "outcome": "killed",
+        "at": "313:11"
+      },
+      {
+        "name": "service/agent.mbt:46:8: replace refresh && engine == \"codex\" && !(reading is { \"accounts\": [{ \"reading\": \"fresh\", .. }], .. }) with true in capacity [m-b4628f93e78b92f1]",
+        "outcome": "killed",
+        "at": "46:8"
+      },
+      {
+        "name": "service/pass.mbt:131:27: replace == with != in Turn::apply [m-067d6f8ddf87e1a0]",
+        "outcome": "killed",
+        "at": "131:27"
+      }
+    ]
+  }
+}
