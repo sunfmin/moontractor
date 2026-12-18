@@ -189,7 +189,11 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let due_reason = match (off, due) {
       (Some(why), _) => why
       (None, Some(_)) if review =>
-        "Repeated stalls require evidence review after backoff or any later requested wake."
+        match stored_why {
+          Some(w) if w.has_prefix(no_reviewer) => w
+          _ =>
+            "Repeated stalls require evidence review after backoff or any later requested wake."
+        }
       (None, Some(_)) if linked => "new linked evidence from \{source.unwrap()}"
       (None, Some(_)) if changed => "an owner update at revision \{b.revision}"
       (None, Some(_)) if hold =>

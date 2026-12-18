@@ -152,6 +152,11 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
 }
 
 ///|
+/// How the reason of a review that started no reviewer begins: its plan
+/// shows it while the review is due again.
+let no_reviewer : String = "an independent review started no reviewer"
+
+///|
 /// A review that started no reviewer: due again in a minute, at its
 /// revision, saying why; nothing runs anywhere else meanwhile.
 fn unlaunched(
@@ -164,7 +169,7 @@ fn unlaunched(
     Int(revision),
     Int64(@jobs.clock(tx) + 60000L),
     Text(
-      "\{why}: tried again in a minute; no reviewer runs anywhere else, and none is called independent that is not",
+      "\{no_reviewer}: \{why}: tried again in a minute; no reviewer runs anywhere else, and none is called independent that is not",
     ),
     Text(id),
   ])
@@ -343,7 +348,10 @@ async fn Review::settle(self : Review, job : @jobs.Job) -> Json? {
           "runner": "superseded",
           "turn": ToJson::to_json(self.turn),
           "id": Json::string(self.id),
-          "closed": ToJson::to_json(block),
+          "closed": match block {
+            Some(b) => Json::string(b)
+            None => Json::null()
+          },
         }
         tx.change(kind="attempt", id=self.id, from=None, to=Some(result))
         Some(result)
