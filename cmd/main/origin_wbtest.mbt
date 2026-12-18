@@ -236,7 +236,10 @@ async test "two wakes reach the creator's conversation once each and its answers
     assert_eq(first.length(), 1)
     // Short and legible: no rules, brief, token or JSON in the person's
     // conversation; the details are read on demand (docs/adr/0014).
-    assert_true(first[0].contains("created or was bound"), msg=first[0])
+    assert_true(
+      first[0].contains("This conversation carries mandate index"),
+      msg=first[0],
+    )
     assert_false(first[0].contains("Perform one bounded read-only step"))
     assert_false(first[0].contains("--token"), msg=first[0])
     assert_false(first[0].contains("{"), msg=first[0])
@@ -785,7 +788,10 @@ async test "a granted origin's answer opens its issue from the tracker read agai
     let message = t.queued("thread-a")[0]
     // The inventory is read on demand, never put in the conversation.
     assert_false(message.contains("Old work"), msg=message)
-    assert_true(message.contains("Tracker: you may ask"), msg=message)
+    assert_true(
+      message.contains("You may now ask for one write to fixes"),
+      msg=message,
+    )
     assert_true(message.contains("/main.exe --db "), msg=message)
     let listed = t.from(here, [
       "runner", "turn", "index", "--turn", "1", "--issues",

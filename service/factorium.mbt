@@ -334,7 +334,14 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       .map(w => label(w, "on") + " " + label(w, "met"))
       .join(" ")
     let said = comments.filter(material_comment)
-    let note = said.last().map_or("", c => " " + label(c, "text"))
+    // The last word of a person, the watch or a worker's decision, on one
+    // line, by its author: what someone said, never what the runner saw.
+    let note = said
+      .last()
+      .map_or("", c => {
+        " — \{label(c, "by")}: " +
+        label(c, "text").replace_all(old="\n", new=" ")
+      })
     let card = if ask {
       Some("ask:" + link_id + "@" + label(row, "since"))
     } else if stuck.contains(link_id) && source.split_once(":") is Some((_, n)) {
@@ -370,7 +377,7 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       id,
       link_id,
       rank,
-      "\{link_id} \{stage} \{why} \{releases}\{note}",
+      "\{link_id} \{stage} \{why} \{releases}".trim().to_owned() + note,
       detail,
       material~,
       card?,

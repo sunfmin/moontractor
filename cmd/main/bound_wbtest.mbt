@@ -151,7 +151,7 @@ async test "an independent review runs once in a labelled Rex terminal of its or
     // Once, to the origin, with the experiment.
     assert_true(t.pass() is { "runner": "delivered", "turn": 4, .. })
     let message = t.queued("thread-a").last().unwrap()
-    assert_true(message.contains("independent review answered"), msg=message)
+    assert_true(message.contains("An independent review"), msg=message)
     assert_true(message.contains("cache masks change"), msg=message)
     t.clock(1400000L)
     assert_true(t.pass() is { "runner": "idle", .. })
@@ -431,7 +431,7 @@ async test "a review runs while its origin is busy with another mandate's turn, 
     assert_true(t.pass() is { "runner": "delivered", "id": "index", .. })
     let told = t
       .queued("thread-a")
-      .filter(m => m.contains("independent review answered"))
+      .filter(m => m.contains("An independent review"))
     assert_eq(told.length(), 1)
     assert_eq(t.reviewers(), 1)
   })
