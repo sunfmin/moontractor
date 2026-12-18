@@ -528,21 +528,37 @@ fn read_through(
 }
 
 ///|
+/// A reader of `messages`: the words of their language, and that update
+/// `i` says, or never says, `what`.
+fn reader(
+  messages : Array[String],
+  zh : Bool,
+) -> (
+  (String, String) -> String,
+  (Int32, String) -> Unit raise,
+  (Int32, String) -> Unit raise,
+) {
+  (
+    (en, cn) => if zh { cn } else { en },
+    (i, what) => {
+      assert_true(messages[i].contains(what), msg="\{i}: \{messages[i]}")
+    },
+    (i, what) => {
+      assert_false(messages[i].contains(what), msg="\{i}: \{messages[i]}")
+    },
+  )
+}
+
+///|
 /// What a person reads across the replay of `s`: checked.
 async fn Trial::story(self : Trial, s : Script, zh : Bool) -> Unit {
   let messages = self.replay(s)
   transcript(if zh { "zh" } else { "en" }, messages, s.replies)
   let all = messages.join("\n-- next --\n")
   assert_eq(messages.length(), 12, msg=all)
-  let say = (en : String, cn : String) => if zh { cn } else { en }
+  let (say, says, never) = reader(messages, zh)
   // Purpose once: the goal is said where the conversation meets the work
   // or comes back to it, never as a field of every update.
-  let says = (i : Int32, what : String) => {
-    assert_true(messages[i].contains(what), msg="\{i}: \{messages[i]}")
-  }
-  let never = (i : Int32, what : String) => {
-    assert_false(messages[i].contains(what), msg="\{i}: \{messages[i]}")
-  }
   says(0, s.outcome)
   says(0, s.next)
   // The news beyond the first line of a long comment, by its author, named
@@ -834,13 +850,7 @@ async fn Trial::waited(self : Trial, w : Waits, zh : Bool) -> Unit {
   let messages = self.waits(w)
   transcript(if zh { "waits.zh" } else { "waits.en" }, messages, w.replies)
   assert_eq(messages.length(), 7, msg=messages.join("\n-- next --\n"))
-  let say = (en : String, cn : String) => if zh { cn } else { en }
-  let says = (i : Int32, what : String) => {
-    assert_true(messages[i].contains(what), msg="\{i}: \{messages[i]}")
-  }
-  let never = (i : Int32, what : String) => {
-    assert_false(messages[i].contains(what), msg="\{i}: \{messages[i]}")
-  }
+  let (say, says, never) = reader(messages, zh)
   // Each comment by its author, and no generic "see whether this is it"
   // after a step the agent just set.
   says(1, w.comment)

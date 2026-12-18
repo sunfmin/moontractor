@@ -218,26 +218,27 @@ fn state_said(zh : Bool, state : String) -> String? {
     .filter(w => w != "")
     .map(w => w.to_owned())
     .collect()
-  let (head, from) = match (stage, words) {
-    ("closed", ["landed", "as", _, ..]) => (say("has landed", "已合入"), 3)
-    _ => (say(en, cn), 0)
+  let parts = []
+  let mut rest = words[:]
+  if (stage, rest) is ("closed", ["landed", "as", _, .. more]) {
+    parts.push(say("has landed", "已合入"))
+    rest = more
+  } else {
+    parts.push(say(en, cn))
   }
-  let parts = [head]
-  let mut i = from
-  while i < words.length() {
-    let on = words[i]
+  while rest is [on, .. more] {
     guard on.contains("#") else { return None }
-    match words.get(i + 1) {
-      Some("landed") => {
+    match more {
+      ["landed", .. after] => {
         parts.push(
           say("the \{on} it waits for has landed", "它等的 \{on} 已合入"),
         )
-        i += 2
+        rest = after
       }
-      Some(w) if !w.contains("#") => return None
+      [w, ..] if !w.contains("#") => return None
       _ => {
         parts.push(say("still waits for \{on}", "还在等 \{on}"))
-        i += 1
+        rest = more
       }
     }
   }
@@ -580,13 +581,11 @@ fn Turn::message(
         parts.push(
           say(
             "Your last report was not accepted: the runner said \{quoted_(why)}. Send it again with that put right; keep what was true, and invent nothing you did not observe.",
-            (match refusal_meant(why) {
-              Some(meant) =>
-                "上一份回报没有被接受，运行器的意思是：\{meant}。"
-              None =>
-                "上一份回报没有被接受，运行器的理由是\{quoted_(why)}。"
+            "上一份回报没有被接受，" +
+            refusal_meant(why).map_or("运行器的理由是\{quoted_(why)}", m => {
+              "运行器的意思是：\{m}"
             }) +
-            "改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
+            "。改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
           ),
         )
       Review(review~, hypothesis~, experiment~, falsifier~) => {
@@ -692,29 +691,23 @@ fn Turn::message(
           // The step the conversation just heard is not handed back, nor
           // a generic one in its place; a step that names the version it
           // waits for is not put after "once it is here".
-          then = if heard {
-            None
-          } else if awaited.has_prefix("installed:") && waiting {
-            Some(
-              if names_wait {
+          if !heard {
+            then = Some(
+              if awaited.has_prefix("installed:") && waiting && names_wait {
                 say("The plan stands: \{next}", "计划照旧：\{next}")
-              } else {
+              } else if awaited.has_prefix("installed:") && waiting {
                 say("Once it is here: \{next}", "装上之后：\{next}")
+              } else if waiting {
+                say(
+                  "You were waiting for \{wanted(zh, awaited)}: if this is it, go on: \{next}",
+                  "你在等\{wanted(zh, awaited)}：如果就是它，接着做：\{next}",
+                )
+              } else {
+                say(
+                  "See whether it changes the plan: \{next}",
+                  "看它是否改变计划：\{next}",
+                )
               },
-            )
-          } else if waiting {
-            Some(
-              say(
-                "You were waiting for \{wanted(zh, awaited)}: if this is it, go on: \{next}",
-                "你在等\{wanted(zh, awaited)}：如果就是它，接着做：\{next}",
-              ),
-            )
-          } else {
-            Some(
-              say(
-                "See whether it changes the plan: \{next}",
-                "看它是否改变计划：\{next}",
-              ),
             )
           }
         }
