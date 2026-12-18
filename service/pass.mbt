@@ -255,7 +255,18 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let (due, why) = if review {
     (Some(at), "the experiment the review designed")
   } else if repair is Some(problem) {
-    (Some(at), repair_review + problem)
+    // The review waits for the agent's own timer, a not-before or a
+    // fallback check alike (docs/adr/0020).
+    (
+      Some(at + timer.unwrap_or(0L)),
+      repair_review +
+      problem +
+      (match timer {
+        None => ""
+        Some(_) if not_before => ", at the agent's not-before"
+        Some(_) => ", at the agent's fallback check; new evidence comes first"
+      }),
+    )
   } else if fruitless && timer is None && !exploring {
     (None, "a review and its experiment changed nothing")
   } else if timer is Some(delay) {

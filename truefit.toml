@@ -711,6 +711,12 @@ source = "docs/adr/0020-explore-while-a-check-waits.md:13"
 check = ["test fruitless explorations and failures of different problems start no review; two failures of one start one, and its fruitless experiment moves on"]
 
 [[promise]]
+name = "explore-review-waits-for-timer"
+says = "That review waits for the timer its report asks for: a not-before holds it against evidence, a fallback check yields to evidence."
+source = "docs/adr/0020-explore-while-a-check-waits.md:13"
+check = ["test a review a second failure makes due keeps its not-before across restarts and evidence, and a fallback yields to evidence"]
+
+[[promise]]
 name = "explore-experiment-moves-on"
 says = "If its experiment moves nothing, the problem waits for new evidence and exploration goes on."
 source = "docs/adr/0020-explore-while-a-check-waits.md:13"

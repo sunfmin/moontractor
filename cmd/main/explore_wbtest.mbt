@@ -391,3 +391,130 @@ async test "an exploration is told in the owner's language, briefly, and the nex
     assert_true(@utf8.encode(second).length() < 400, msg=second)
   })
 }
+
+///|
+/// Explorer `id` failing at "slow read" at 1000000 ms, then reporting
+/// `second` on its exploration at 1900000 ms.
+async fn Trial::failed_again(self : Trial, id : String, second : Json) -> Unit {
+  self.explorer(id)
+  self.reply({
+    "fact": "a read takes 4 s",
+    "problem": "slow read",
+    "failed": "a cache did not help",
+    "next": "try batching",
+    "status": "waiting",
+  })
+  self.once("unchanged") |> ignore
+  assert_eq(self.due_at(id), 1900000L)
+  self.clock(1900000L)
+  self.reply(second)
+  self.once("unchanged") |> ignore
+}
+
+///|
+/// A second failure at `problem`, waiting with `timer`'s fields.
+fn second_failure(problem : String, timer : Map[String, Json]) -> Json {
+  merged(
+    {
+      "fact": "batching did not help either",
+      "problem": problem,
+      "failed": "still 4 s",
+      "next": "measure again after the nightly build",
+      "status": "waiting",
+    },
+    timer,
+  )
+}
+
+///|
+async test "a review a second failure makes due keeps its not-before across restarts and evidence, and a fallback yields to evidence" {
+  let not_before : Map[String, Json] = {
+    "wake_seconds": 3600,
+    "not_before": true,
+  }
+  // The hard wait holds the review: nothing at the report time, nor 1 ms
+  // before, linked evidence and new runners between; exactly one when due.
+  trial(t => {
+    t.failed_again("hard", second_failure("slow read", not_before))
+    assert_true(
+      t.plan("hard") is { "phase": "review", "hold": true, .. },
+      msg=t.plan("hard").stringify(),
+    )
+    assert_eq(t.due_at("hard"), 5500000L)
+    let told = t.messages()
+    t.once("idle") |> ignore
+    t.issue(1, comments=[("owner", "nightly build started")])
+    t.briefing(["tick"]) |> ignore
+    t.clock(5499999L)
+    for _ in 0..<2 {
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.due_at("hard"), 5500000L)
+    assert_eq(t.reviewers(), 0)
+    assert_eq(t.messages(), told)
+    t.clock(5500000L)
+    @fs.write_text(t.db + ".review-reply", review.stringify())
+    t.once("reviewed") |> ignore
+    assert_eq(t.reviewers(), 1)
+    assert_eq(t.messages(), told)
+    // The evidence the not-before held comes next, remembered.
+    assert_true(
+      t.plan("hard") is { "phase": "unblock", .. },
+      msg=t.plan("hard").stringify(),
+    )
+  })
+  // A fallback check waits for its time, with no evidence before it.
+  trial(t => {
+    t.failed_again(
+      "soft",
+      second_failure("slow read", { "wake_seconds": 3600 }),
+    )
+    assert_true(
+      t.plan("soft") is { "phase": "review", "hold": false, .. },
+      msg=t.plan("soft").stringify(),
+    )
+    assert_eq(t.due_at("soft"), 5500000L)
+    t.clock(5499999L)
+    t.once("idle") |> ignore
+    assert_eq(t.reviewers(), 0)
+    t.clock(5500000L)
+    @fs.write_text(t.db + ".review-reply", review.stringify())
+    t.once("reviewed") |> ignore
+    assert_eq(t.reviewers(), 1)
+  })
+  // Material evidence comes before a fallback check.
+  trial(t => {
+    t.failed_again(
+      "early",
+      second_failure("slow read", { "wake_seconds": 3600 }),
+    )
+    t.clock(2000000L)
+    t.issue(1, comments=[("owner", "nightly build started")])
+    t.briefing(["tick"]) |> ignore
+    assert_true(t.due_at("early") <= 2000000L, msg=t.plan("early").stringify())
+    @fs.write_text(t.db + ".review-reply", review.stringify())
+    t.once("reviewed") |> ignore
+    assert_eq(t.reviewers(), 1)
+  })
+  // With no timer the review is due at once.
+  trial(t => {
+    t.failed_again("now", second_failure("slow read", {}))
+    assert_true(t.plan("now") is { "phase": "review", .. })
+    assert_eq(t.due_at("now"), 1900000L)
+    @fs.write_text(t.db + ".review-reply", review.stringify())
+    t.once("reviewed") |> ignore
+    assert_eq(t.reviewers(), 1)
+  })
+  // Failures of two problems start no review; the not-before holds.
+  trial(t => {
+    t.failed_again("two", second_failure("slow write", not_before))
+    assert_true(
+      t.plan("two") is { "phase": "unblock", "hold": true, .. },
+      msg=t.plan("two").stringify(),
+    )
+    assert_eq(t.due_at("two"), 5500000L)
+    t.clock(5499999L)
+    t.once("idle") |> ignore
+    assert_eq(t.reviewers(), 0)
+  })
+}
