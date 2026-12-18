@@ -22,4 +22,4 @@ An editable scratch workspace would hand the agent a shell. Continued manual han
 
 ## Reproducer
 
-`moon test --target native cmd/main/tracker_wbtest.mbt` covers the no-grant, revocation, lost-reply, killed-runner and duplicate cases. It also covers cross-checkout requests and earlier grants, on both engines, against `tests/standins/factorium`. The seven tests took 13.5 s at host load 110 to 130.
+`moon test --target native cmd/main/tracker_wbtest.mbt` covers the no-grant, revocation, lost-reply, killed-runner and duplicate cases. It also covers cross-checkout requests, earlier grants and a regrant while the agent ran, on both engines, against `tests/standins/factorium`. The eight tests took 10 s at host load 97 percent.
