@@ -84,5 +84,11 @@ check = ["test start watches changes without idle probes and stop preserves enro
 [[promise]]
 name = "timed-wake"
 says = "A timer from one second to a day survives an unchanged observation."
-source = "docs/adr/0003-local-runner.md:15"
+source = "docs/adr/0003-local-runner.md:17"
 check = ["test a repeated next step keeps its first timed wake and backs off into review", "test explicit unchanged keeps the wake but an external signal alone spends no calls", "test a failed timed wait survives a restarted watcher and spends one remaining call"]
+
+[[promise]]
+name = "failed-check"
+says = "A fresh agent’s failure withdraws evidence for the named check."
+source = "docs/adr/0003-local-runner.md:19"
+check = ["test failure defeats an agent attestation until a later successful check", "test a failed recheck retires earlier evidence and repeated failures require review"]

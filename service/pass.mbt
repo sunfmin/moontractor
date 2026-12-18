@@ -137,6 +137,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
     .get(0)
     .map(r => @json.parse(r.text(0)))
   let same = previous is Some(old) && field(old, "fact") == field(json, "fact")
+  let failed = field(json, "failed") != ""
   let invalid = if review {
     ["review", "hypothesis", "experiment", "falsifier"]
     .iter()
@@ -153,14 +154,15 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
   }
   guard !invalid &&
     self.report(json, key) is Some(verb) &&
-    append(tx, verb, b.id, key) is Handoff(..) else {
+    append(tx, verb, b.id, key, agent_failed=failed) is Handoff(..) else {
     tx.execute(
       "UPDATE enrollment SET revision=?,phase='review',due=NULL,stalls=stalls+1 WHERE id=?",
       [Int(b.revision), Text(b.id)],
     )
     return self.end(tx, "rejected", reply~)
   }
-  let finished = json is { "finish": true, .. } &&
+  let finished = !failed &&
+    json is { "finish": true, .. } &&
     append(
       tx,
       Finish(
@@ -176,7 +178,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
   let current = latest(tx, b.id, now(tx)).unwrap()
   let stalled = same ||
     json is { "unchanged": true, .. } ||
-    field(json, "failed") != "" ||
+    failed ||
     (
       !finished &&
       current.evidence.length() == b.evidence.length() &&
