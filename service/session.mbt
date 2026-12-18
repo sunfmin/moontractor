@@ -12,6 +12,16 @@ priv enum Conversation {
   Resume(Int32, String, String)
   /// An independent review, isolated from the main session.
   Independent
+  /// The mandate's origin conversation, in Rex (docs/adr/0013), which the
+  /// runner does not start: true on the first turn delivered to it.
+  Origin(Bool)
+}
+
+///|
+/// Whether a turn in this conversation continues one that already holds
+/// the mandate's instructions and checkpoint, and gets a delta.
+fn Conversation::resumed(self : Conversation) -> Bool {
+  self is (Resume(_, _, _) | Origin(false))
 }
 
 ///|
@@ -101,7 +111,7 @@ fn Conversation::command(
   if engine == "codex" {
     let common = ["--ignore-user-config", "--skip-git-repo-check"]
     match self {
-      Independent =>
+      Independent | Origin(_) =>
         (
           [
             "codex", "exec", ..common, "--ephemeral", "--sandbox", "read-only", "--json",
@@ -126,7 +136,7 @@ fn Conversation::command(
     }
   } else {
     let (mode, dir) = match self {
-      Independent => (["--no-session-persistence"], None)
+      Independent | Origin(_) => (["--no-session-persistence"], None)
       Start(_, named, dir) => (["--session-id", named.unwrap_or("")], Some(dir))
       Resume(_, session, dir) => (["--resume", session], Some(dir))
     }
@@ -147,7 +157,7 @@ fn Conversation::expected(self : Conversation) -> String? {
   match self {
     Start(_, named, _) => named
     Resume(_, session, _) => Some(session)
-    Independent => None
+    Independent | Origin(_) => None
   }
 }
 
@@ -156,7 +166,7 @@ fn Conversation::expected(self : Conversation) -> String? {
 fn Conversation::serial(self : Conversation) -> Int32? {
   match self {
     Start(serial, _, _) | Resume(serial, _, _) => Some(serial)
-    Independent => None
+    Independent | Origin(_) => None
   }
 }
 

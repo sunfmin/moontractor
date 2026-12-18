@@ -1,0 +1,16 @@
+{
+  "by": "truefit 0.1.55",
+  "cases": {
+    "a block it never made": "agree",
+    "server down": "agree",
+    "whoami where no server listens": "agree"
+  },
+  "date": "2026-12-18",
+  "digest": "d106111acb53c52e1a0c85ee032f38aabcfc6a67503f77cb983afeabd6f79922",
+  "inputs": {
+    "tests/standins/rex": "f73648b65df3db46cc1f3bf74377cd37d8e990301e2b1917249d6d4fdf18881d",
+    "truefit.toml [[standin]]": "3a4ff02c4843690e4c4e9f50a19af8381b0b63735ca175e76625628d8b70e587"
+  },
+  "target": null,
+  "version": "rex 1.0.1"
+}

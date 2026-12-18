@@ -34,6 +34,19 @@ pub async fn handle(
       }
       Db(Export) => Exported(store=store.dump().stringify())
       Briefing(verb) => briefing(store, verb)
+      Mandate(Create(id~, dry_run=false, ..) as verb) => {
+        let answer = mandate(store, verb)
+        // The conversation that created it, if it runs in Rex, is its
+        // origin (docs/adr/0013); a retry binds nothing again.
+        guard answer is Handoff(body~) &&
+          @json.parse(body) is Object(fields) &&
+          fields.get("changed") is Some(True) &&
+          origin_at_create(store, id) is Some(origin) else {
+          return answer
+        }
+        fields["origin"] = origin
+        Handoff(body=Json::object(fields).stringify())
+      }
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
       Monitor(..) | Runner(Once | Start) => queued(store, request, db)
@@ -245,7 +258,7 @@ pub async fn run(id : String?, db~ : String) -> @core.Answer? {
     let store = @db.open(db, migrations=@core.migrations, tables~)
     defer store.close()
     @jobs.run(store, id, pid=@jobs.pid(), (job, command) => {
-      perform(job, @json.from_json(command))
+      perform(job, @json.from_json(command), db)
     })
     |> ignore
     None
@@ -257,10 +270,10 @@ pub async fn run(id : String?, db~ : String) -> @core.Answer? {
 ///|
 /// Runs the job command `request` as the job `job`, each step checkpointed
 /// in the store: its answer's JSON.
-async fn perform(job : @jobs.Job, request : @core.Request) -> Json {
+async fn perform(job : @jobs.Job, request : @core.Request, db : String) -> Json {
   let answer : @core.Answer = match request {
-    Runner(Once) => drive(job, false)
-    Runner(Start) => drive(job, true)
+    Runner(Once) => drive(job, false, db)
+    Runner(Start) => drive(job, true, db)
     Monitor(steps~, interval_ms~) => {
       for i in 1..<=steps {
         job.step("monitor \{i}", () => {

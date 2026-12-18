@@ -154,10 +154,10 @@ fn Turn::prompt(
   }
   // A new session and a review read what the store remembers; a resumed
   // session remembers it itself, and gets linked evidence only when new.
-  if !(conversation is Resume(_, _, _)) || fresh {
+  if !conversation.resumed() || fresh {
     context["linked"] = ToJson::to_json(linked)
   }
-  if !(conversation is Resume(_, _, _)) {
+  if !conversation.resumed() {
     context["previous"] = Json::array(
       rows(
         "SELECT detail FROM attempts WHERE id=? AND detail IS NOT NULL ORDER BY turn DESC LIMIT 3",
@@ -174,6 +174,14 @@ fn Turn::prompt(
       (instructions, "")
     }
     _ => {
+      // A conversation that starts holding the mandate reads its requests.
+      if !conversation.resumed() {
+        context["history"] = Json::array(
+          rows(
+            "SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6",
+          ),
+        )
+      }
       if rows(
           "SELECT pending FROM enrollment WHERE id=? AND pending IS NOT NULL",
         )
@@ -190,17 +198,24 @@ fn Turn::prompt(
       } else {
         ""
       }
-      if conversation is Resume(_, _, _) {
+      if conversation is Origin(false) {
+        (
+          "Moon Tractor: turn \{self.number} of mandate \{id}, delivered to this conversation, its origin: same rules and the same flat JSON report as before. The brief below is the store's, the authority over anything said earlier.",
+          granted,
+        )
+      } else if conversation is Resume(_, _, _) {
         (
           "Turn \{self.number} of mandate \{id}, in its main session: same rules and the same flat JSON reply as before. The brief below is the store's, the authority over anything said earlier.",
           granted,
         )
-      } else {
-        context["history"] = Json::array(
-          rows(
-            "SELECT request FROM history WHERE id=? ORDER BY seq DESC LIMIT 6",
-          ),
+      } else if conversation is Origin(true) {
+        (
+          "Moon Tractor: turn \{self.number} of mandate \{id}, which this conversation created or was bound to. Its wakes are delivered here, one at a time, and the person may write here between them. For this turn only, under these rules, which grant nothing beyond them:\n" +
+          instructions +
+          "\nLater turns arrive here as short deltas. The store's brief is the authority over anything said earlier.",
+          granted,
         )
+      } else {
         (
           instructions +
           "\nThis conversation is the main session of mandate \{id}. Later turns arrive here as short deltas: why you were woken, the brief as the store holds it then, new evidence, and anything you are told once. The store's brief is the authority over anything said earlier.",
@@ -312,6 +327,21 @@ fn decode(engine : String, output : String) -> Reply raise {
   }
   guard complete && report is Some(text) else { fail("incomplete turn") }
   guard @json.parse(text) is Object(obj) else { fail("expected report object") }
+  {
+    report: reported(obj),
+    usage: if usage.is_empty() {
+      Json::null()
+    } else {
+      Json::object(usage)
+    },
+    session,
+  }
+}
+
+///|
+/// The fields of a report that may cross from model output, flat values
+/// only: whatever else it holds is dropped.
+fn reported(obj : Map[String, Json]) -> Json {
   let fields : Map[String, Json] = Map([])
   for
     k in [
@@ -322,15 +352,7 @@ fn decode(engine : String, output : String) -> Reply raise {
       fields[k] = v
     }
   }
-  {
-    report: Json::object(fields),
-    usage: if usage.is_empty() {
-      Json::null()
-    } else {
-      Json::object(usage)
-    },
-    session,
-  }
+  Json::object(fields)
 }
 
 ///|
@@ -398,7 +420,12 @@ async fn Turn::ask(
           @async.sleep(500)
         }
       })
-      child.stdin.write(@utf8.encode(prompt))
+      // An engine that exits before reading its prompt (a session it no
+      // longer holds) is judged by its exit and its words, not by the
+      // broken pipe.
+      child.stdin.write(@utf8.encode(prompt)) catch {
+        _ => ()
+      }
       child.stdin.close()
       // Both pipes drained together: a full one never stalls the engine.
       let mut text = ""

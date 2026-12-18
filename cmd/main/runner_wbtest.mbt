@@ -51,11 +51,11 @@ async fn Trial::runner(self : Trial, args : Array[String]) -> Json {
   let result = @process.run(
     self.exe,
     ["--db", self.db, "runner", ..args],
-    extra_env={
+    extra_env=outside_rex({
       "PATH": self.path,
       "TRIAL": self.db,
       "STABLEHAND_CONFIG_DIR": self.db + ".empty-home",
-    },
+    }),
     stdout=Collect,
     stderr=Collect,
     accepted_exit_code=_ => true,

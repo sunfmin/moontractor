@@ -35,12 +35,30 @@ async fn run(args : Array[String], exe? : String) -> (Int32, String, String) {
   let ran = @process.run(
     exe,
     args,
+    extra_env=outside_rex({}),
     stdin=Empty,
     stdout=Collect,
     stderr=Collect,
     accepted_exit_code=_ => true,
   )
   (ran.exit_code, ran.stdout_text(), ran.stderr_text())
+}
+
+///|
+/// The environment of a process outside Rex and any agent conversation,
+/// whatever the test runs in: the binary takes an empty one for none, so a
+/// test never binds, or messages, the conversation that runs the suite.
+/// `env` is set beside them, and may name them.
+fn outside_rex(env : Map[String, String]) -> Map[String, String] {
+  let all = {
+    "REX_BLOCK": "",
+    "CODEX_THREAD_ID": "",
+    "CLAUDE_CODE_SESSION_ID": "",
+  }
+  for k, v in env {
+    all[k] = v
+  }
+  all
 }
 
 ///|
@@ -230,6 +248,7 @@ async fn streamed(
         group,
         exe,
         args,
+        extra_env=outside_rex({}),
         stdin=Shared(input),
         stdout=Shared(written),
         stderr=ToFile("\{root}/err.log"),

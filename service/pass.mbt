@@ -12,7 +12,7 @@ fn Turn::end(
   reply? : Reply,
 ) -> Json raise {
   tx.execute(
-    "UPDATE attempts SET outcome=?, ended=?, usage=?, detail=? WHERE turn=? AND outcome IN ('checking','external')",
+    "UPDATE attempts SET outcome=?, ended=?, usage=?, detail=? WHERE turn=? AND outcome IN ('checking','external','answered')",
     [
       Text(outcome),
       if outcome == "uncertain" {
@@ -46,9 +46,17 @@ fn Turn::end(
 }
 
 ///|
-async fn pass(job : @jobs.Job) -> @core.Answer {
+async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
   settle(job)
+  if receive_answers(job) is Some(result) {
+    return handoff(result)
+  }
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
+  // A bound origin gets the turn: the runner starts no engine of its own.
+  if turn.plan.phase != "review" &&
+    job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) {
+    return handoff(turn.deliver(o, db))
+  }
   let probe = capacity(turn.plan.stop_percent, refresh=true)
   // A granted turn reads its checkout's issues before the call; the grant is
   // checked again as the prompt is made and as a write is kept.
@@ -480,4 +488,257 @@ fn Turn::refuse(
     fields["refused"] = Json::string(why)
   }
   result
+}
+
+///|
+/// Deliver this turn to origin `o`, the conversation that created the
+/// mandate or was bound to it (docs/adr/0013), by its engine's own path to
+/// that exact conversation, once: never typed into a terminal, never sent
+/// again. It is held, `delivered`, until that conversation answers it
+/// (`runner answer`), the owner resolves it, or the origin ends. A block
+/// that does not show the engine now (a shell, another program), or a
+/// server that cannot be verified, defers it, sending nothing; a confirmed
+/// closure stops the mandate instead.
+async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
+  let id = self.plan.brief.id
+  let store = self.job.store
+  let state = if o.engine == "codex" {
+    liveness(o, app=true)
+  } else {
+    Unknown("no supported path delivers to a Claude Code conversation")
+  }
+  match state {
+    Closed =>
+      return store.write(dry_run=false, tx => {
+          close_origin(tx, o.serial) |> ignore
+          self.end(tx, "superseded")
+        }).0
+    Live(Some(app)) if app == o.engine => ()
+    _ => {
+      let why = match state {
+        Unknown(why) => why
+        _ => "its block does not show \{o.engine} now"
+      }
+      return store.write(dry_run=false, tx => {
+          // At its revision: the deferral holds, an owner update ends it.
+          tx.execute(
+            "UPDATE enrollment SET revision=?,due=?,why=? WHERE id=?",
+            [
+              Int(self.plan.brief.revision),
+              Int64(@jobs.clock(tx) + 60000L),
+              Text("delivery to its origin deferred, nothing sent: \{why}"),
+              Text(id),
+            ],
+          )
+          let result = self.end(tx, "deferred")
+          if result is Object(fields) {
+            fields["deferred"] = Json::string(why)
+          }
+          result
+        }).0
+    }
+  }
+  let fetched = match store.read(tx => granted(tx, id)) {
+    Some(g) => Some((g.serial, issues(g.checkout)))
+    None => None
+  }
+  let secret = token()
+  let prepared = store.write(dry_run=false, tx => {
+      guard self.valid(tx) &&
+        bound(tx, id) is Some(now) &&
+        now.serial == o.serial else {
+        return Err(self.end(tx, "superseded"))
+      }
+      tx.execute(
+        "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
+        [Int(self.number), Text(id)],
+      )
+      let (shown, tracker) = match (granted(tx, id), fetched) {
+        (Some(g), Some((serial, rows))) if g.serial == serial =>
+          (Some(serial), Some(context(tx, id, g, rows)))
+        _ => (None, None)
+      }
+      let prompt = self.prompt(tx, tracker~, conversation=Origin(o.turns == 0))
+      // Named whole: the conversation runs it in a directory of its own.
+      let exe = @env.args()[0]
+      let binary = if exe.contains("/") { absolute(exe) } else { @core.binary }
+      let db = absolute(db)
+      let message = prompt +
+        "\nWhen the step is done, send your report, the flat JSON object, by running this command here, once; its answer says it was received:\n" +
+        "\{binary} --db \{quoted(db)} runner answer \{id} --turn \{self.number} --token \{secret} --report '<the JSON object>'"
+      tx.execute(
+        "UPDATE attempts SET outcome='external',origin=?,token=?,shown=?,wake=?,prompt_bytes=? WHERE turn=?",
+        [
+          Int(o.serial),
+          Text(secret),
+          match shown {
+            Some(n) => Int(n)
+            None => Null
+          },
+          Text(self.plan.due_reason),
+          Int(@utf8.encode(message).length()),
+          Int(self.number),
+        ],
+      )
+      Ok(message)
+    }).0
+  guard prepared is Ok(message) else { return prepared.unwrap_err() }
+  let (code, out, said) = queue(o, message)
+  store.write(dry_run=false, tx => {
+    if code == 0 && out.contains("Queued message") {
+      // Queued is not received: the turn stays held until its answer.
+      tx.execute(
+        "UPDATE attempts SET outcome='delivered' WHERE turn=? AND outcome='external'",
+        [Int(self.number)],
+      )
+      tx.execute("UPDATE origins SET turns=turns+1 WHERE serial=?", [
+        Int(o.serial),
+      ])
+      let result : Json = {
+        "runner": "delivered",
+        "turn": ToJson::to_json(self.number),
+        "id": Json::string(id),
+        "origin": ToJson::to_json(o.serial),
+      }
+      tx.change(kind="attempt", id~, from=None, to=Some(result))
+      result
+    } else if code > 0 && out.trim().is_empty() {
+      // Refused, nothing queued: shown, not tried again until a signal.
+      tx.execute(
+        "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
+        [Text(id)],
+      )
+      let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
+      tx.execute(
+        "UPDATE enrollment SET revision=?,due=NULL,hold=0,why=? WHERE id=?",
+        [
+          Int(self.plan.brief.revision),
+          Text(
+            "its origin refused the delivery (\{why}): bind it again from its conversation, or unbind it to run headless",
+          ),
+          Text(id),
+        ],
+      )
+      let result = self.end(tx, "undelivered")
+      if result is Object(fields) {
+        fields["refused"] = Json::string(why)
+      }
+      result
+    } else {
+      // No answer: it may have been queued. Held, never sent again.
+      self.end(tx, "uncertain")
+    }
+  }).0
+}
+
+///|
+/// `path` from the runner's directory, when it is relative.
+fn absolute(path : String) -> String {
+  match @env.current_dir() {
+    Some(dir) if !path.has_prefix("/") =>
+      dir +
+      "/" +
+      (if path.has_prefix("./") { path[2:].to_owned() } else { path })
+    _ => path
+  }
+}
+
+///|
+/// `s` quoted for a POSIX shell.
+fn quoted(s : String) -> String {
+  "'" + s.replace_all(old="'", new="'\\''") + "'"
+}
+
+///|
+/// Apply each answer an origin sent back (`runner answer`), as a turn's
+/// reply: under the runner's lease, the mandate's revision, its origin
+/// bound still the same, and the tracker grant its turn was shown, read
+/// again. One that no longer holds is superseded, and nothing of it kept.
+/// Answers the result of the first applied, if any.
+async fn receive_answers(job : @jobs.Job) -> Json? {
+  let answered = job.store.read(tx => {
+    tx
+    .query(
+      "SELECT turn,id,phase,revision,answer,origin,shown,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown) FROM attempts a WHERE outcome='answered' ORDER BY turn",
+      [],
+    )
+    .map(r => {
+      (
+        r.int(0),
+        r.text(1),
+        r.text(2),
+        r.int(3),
+        r.text(4),
+        r.int(5),
+        if r.is_null(6) {
+          None
+        } else {
+          Some(r.int(6))
+        },
+        if r.is_null(7) {
+          None
+        } else {
+          Some(r.text(7))
+        },
+      )
+    })
+  })
+  let mut first = None
+  for row in answered {
+    let (number, id, phase, revision, text, serial, shown, checkout) = row
+    let rows = match checkout {
+      Some(c) => issues(c)
+      None => None
+    }
+    let (result, key) = job.store.write(dry_run=false, tx => {
+        // Disabled since: no plan to judge it by, nothing of it kept.
+        guard schedule(tx).iter().find_first(p => p.brief.id == id) is Some(p) else {
+          tx.execute(
+            "UPDATE attempts SET outcome='superseded',ended=? WHERE turn=? AND outcome='answered'",
+            [Int64(@jobs.clock(tx)), Int(number)],
+          )
+          let superseded : Json = {
+            "runner": "superseded",
+            "turn": ToJson::to_json(number),
+          }
+          return (superseded, None)
+        }
+        let turn : Turn = { plan: { ..p, phase, }, number, job, }
+        guard @jobs.owns(tx, job.id, @jobs.pid()) &&
+          p.brief.revision == revision &&
+          p.brief.status is ("ready" | "waiting" | "blocked") &&
+          bound(tx, id) is Some(o) &&
+          o.serial == serial else {
+          return (turn.end(tx, "superseded"), None)
+        }
+        let parsed = @json.parse(text) catch { _ => Json::null() }
+        let report = match parsed {
+          Object(obj) => reported(obj)
+          _ => Json::object({})
+        }
+        let result = turn.apply(tx, {
+          report,
+          usage: Json::null(),
+          session: None,
+        })
+        let key = propose(
+          tx,
+          turn,
+          report,
+          shown.map(n => (n, rows)),
+          field(result, "runner"),
+        )
+        (result, key)
+      }).0
+    if key is Some(key) {
+      send(job, key)
+      if result is Object(fields) {
+        fields["tracker"] = job.store.read(tx => receipt(tx, key))
+      }
+    }
+    if first is None {
+      first = Some(result)
+    }
+  }
+  first
 }

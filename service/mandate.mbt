@@ -147,6 +147,9 @@ fn append(
   ])
   let current = match next {
     Some(b) => {
+      if verb is (Steer(..) | Stop(..) | Pause(..)) {
+        supersede_delivered(tx, id)
+      }
       if verb is (Steer(..) | Stop(..)) {
         withdraw(tx, id)
         revoke(tx, id, if verb is Steer(..) { "steered" } else { "stopped" })
