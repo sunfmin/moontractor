@@ -14,15 +14,34 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
     Diagnose =>
       return handoff({
         "runner": "diagnosis",
-        "capacity": ToJson::to_json(capacity()),
+        "capacity": ToJson::to_json(capacity(RESERVE_AT)),
+        "unlimited_capacity": if store.read(any_unlimited) {
+          ToJson::to_json(capacity(LIMIT_AT))
+        } else {
+          Json::null()
+        },
       })
-    Grant(id~, checkout~, revision~, writes~) =>
+    Grant(id~, checkout~, revision~, writes~, unlimited~) => {
+      let writes = match (writes, unlimited) {
+        (None, true) => Unlimited
+        (Some(n), false) => Finite(n)
+        (None, false) => Finite(3)
+        (Some(_), true) =>
+          return @core.Answer::usage("give --writes or --unlimited, not both")
+      }
       return grant(store, id, checkout, revision, writes)
+    }
     _ => ()
   }
   store.write(dry_run=false, tx => {
     let id = match verb {
-      Enable(id~, budget~, seconds~) => {
+      Enable(id~, budget~, seconds~, unlimited~) => {
+        guard !(unlimited && (budget is Some(_) || seconds is Some(_))) else {
+          return @core.Answer::usage(
+            "give --budget and --seconds or --unlimited, not both",
+          )
+        }
+        let (budget, seconds) = (budget.unwrap_or(8), seconds.unwrap_or(120))
         guard budget > 0 &&
           seconds > 0 &&
           seconds <= 900 &&
@@ -31,12 +50,20 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
             "choose a validation mandate, positive budget and 1 to 900 seconds",
           )
         }
+        // Unlimited is NULL in both columns, never a large number.
+        let limit = (n : Int32) => {
+          if unlimited {
+            @moondb.Value::Null
+          } else {
+            Int(n)
+          }
+        }
         tx.execute(
           (
             #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts))
             #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
           ),
-          [Text(id), Int(budget), Int(seconds), Int64(@jobs.clock(tx))],
+          [Text(id), limit(budget), limit(seconds), Int64(@jobs.clock(tx))],
         )
         id
       }
@@ -107,15 +134,8 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
     "jobs": ToJson::to_json(active(tx)),
     "cursor": Json::string(tx.cursor()),
     "plans": ToJson::to_json(plans),
-    "capacity": ToJson::to_json(
-      tx
-      .query("SELECT retry,reason FROM capacity", [])
-      .get(0)
-      .map(r => {
-        "retry_ms": Json::number(r.int64(0).to_double()),
-        "reason": Json::string(r.text(1)),
-      }),
-    ),
+    "capacity": deferral_json(tx, RESERVE_AT),
+    "unlimited_capacity": deferral_json(tx, LIMIT_AT),
     "attempts": Json::array(
       rows.map(r => {
         fn optional(i : Int32) -> Json raise {
@@ -146,6 +166,25 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
       }),
     ),
   })
+}
+
+///|
+/// The deferral of one capacity policy, as status shows it.
+fn deferral_json(tx : @db.Tx, stop : Int32) -> Json raise {
+  ToJson::to_json(
+    deferral(tx, stop).map(d => {
+      "retry_ms": Json::number(d.0.to_double()),
+      "reason": Json::string(d.1),
+    }),
+  )
+}
+
+///|
+/// Whether any enrolled mandate is unlimited.
+fn any_unlimited(tx : @db.Tx) -> Bool raise {
+  !tx
+  .query("SELECT 1 FROM enrollment WHERE budget IS NULL LIMIT 1", [])
+  .is_empty()
 }
 
 ///|

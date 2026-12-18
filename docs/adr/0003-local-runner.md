@@ -10,7 +10,7 @@ Reserve the slot under the writer lock. Recheck lease and revision before chargi
 
 One concurrent call per store limits how far actual usage can outrun readings. At 80 percent used we reserve the remaining fifth for interactive sessions. Absent or exhausted readings defer probes for five minutes. Two ten-second probes normally suffice. Refreshing old Codex readings can take two more. Use `stablehand pick --engine codex --engine claude-code --stop-percent 80` and `stablehand status` to inspect availability.
 
-The default eight calls allow two failures, review, experiment and four further steps. Two minutes per call by default and a fifteen-minute ceiling bound hangs. Check the lease and direction twice a second in flight. While idle, check the cursor and due time every two seconds beside Tide's heartbeat. A cursor read avoids rescanning history or launching a model.
+The default eight calls allow two failures, review, experiment and four further steps. Two minutes per call by default and a fifteen-minute ceiling bound hangs. ADR 0008 lifts these limits by the owner's choice. Check the lease and direction twice a second in flight. While idle, check the cursor and due time every two seconds beside Tide's heartbeat. A cursor read avoids rescanning history or launching a model.
 
 Score three per priority level, two for verification, unblocking or review, one for ordinary work and one per two turns waited. Break ties by earliest deadline then ID. Keep the last six requests and three results in the prompt. Status shows twenty attempts plus open ones.
 

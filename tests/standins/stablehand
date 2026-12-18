@@ -13,6 +13,15 @@ echo "$1" >> "$TRIAL.calls"
 case "$1" in
   pick)
     if [ -e "$TRIAL.empty" ]; then echo '{"none":true,"until":null}'; exit; fi
+    # As the real pick, none on an account with a window at --stop-percent
+    # used; each stop asked is kept, a line a pick, in $TRIAL.stops.
+    stop=90; prev=
+    for a in "$@"; do [ "$prev" = --stop-percent ] && stop=$a; prev=$a; done
+    echo "$stop" >> "$TRIAL.stops"
+    if [ -e "$TRIAL.used" ] && [ "$(cat "$TRIAL.used")" != null ] &&
+      [ "$(cat "$TRIAL.used")" -ge "$stop" ]; then
+      echo '{"none":true,"until":null}'; exit
+    fi
     engine=codex
     if [ -e "$TRIAL.claude" ]; then engine=claude-code; fi
     echo '{"engine":"'"$engine"'","account":"test","model":null}' ;;

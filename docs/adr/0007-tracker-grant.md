@@ -14,7 +14,7 @@ A write is kept, its grant's serial with it, before it is sent. It goes from pre
 
 ## Limits
 
-Each write is limited to one per turn and to `--writes` per grant, 1 to 20 with a default of 3. Text fields may hold at most 1200 characters. A title is one line of 10 to 120 characters and does not start with `-`. Factorium's call limit is 15 s. Anything that looks like a key or this prompt's text is refused.
+Each write is limited to one per turn and to `--writes` per grant, 1 to 20 with a default of 3, or without a count by the owner's `--unlimited` (ADR 0008). Text fields may hold at most 1200 characters. A title is one line of 10 to 120 characters and does not start with `-`. Factorium's call limit is 15 s. Anything that looks like a key or this prompt's text is refused.
 
 ## Considered options
 

@@ -16,6 +16,14 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Use a dedicated store and trusted working directory. Stablehand picks Codex (read-only sandbox) or Claude Code (tools disabled) and supplies its login. The agent gets a bounded history and can report evidence and request finish. It cannot steer. A nonblank failed field prevents completion and withdraws evidence for the named check until a successful recheck. A manual report's failed beside a check describes an earlier attempt; it withdraws a check only with `--withdraw`. Missing or stale windows and usage of 80 percent or more defer work. Diagnose reads the books. Refresh with stablehand read ACCOUNT, which can spend a turn on Claude. Old Codex readings refresh on demand.
       #|
+      #|## Unlimited mandates
+      #|
+      #|For one mandate the owner chooses to run without local quotas, enable it with --unlimited instead of --budget and --seconds:
+      #|
+      #|    moontractor runner enable index --unlimited
+      #|
+      #|It then has no count of calls, no timer on a call and no 80 percent reserve: stablehand picks its account with --stop-percent 100, and a window at 100 percent, a missing or stale reading, no eligible account or stablehand unavailable still defer it five minutes. Every other rule holds: one call a turn, duplicate checks, holds on uncertain work, backoff, review, the time box, and the end of a call on pause, steer, stop, disable or a lost lease. Each mandate keeps its own policy in a shared store; a deferral at one policy does not hold the other. Status shows remaining and seconds as "unlimited" and stop_percent 100; diagnose adds unlimited_capacity while one is enrolled. Calls are still counted in totals. To undo, enable it again with numbers (or none, for 8 and 120). Enabling grants no tracker writes.
+      #|
       #|Each pass takes one due mandate. Priorities are urgent, high, normal (including other labels), low. Within priority, unblock and verify ahead of ordinary work, then explore. Waiting improves rank. The earliest deadline wins otherwise equal ties. Split independent branches into separate mandates. Report with status ready when a named event arrives. An agent may request a timed wake even when nothing changed. Repeated stalls delay review until both the timer and backoff have elapsed. Status shows the effective wake in due_ms and explains review delays in due_reason. A finite wait without a timer needs a signal. Ongoing work also explores after quiet periods, backing off on unchanged results. Repeated failures require a review of evidence, an alternative with a falsifier and a separate experiment.
       #|
       #|Stop, disable or mandate pause to interrupt. A failed process or incomplete engine turn is uncertain even if it printed a report. A rejected report requires a fresh manual report or steer. Inspect remaining budget before renewing with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count launches, including failed ones. Unknown token usage is null. All history is local plaintext.
@@ -32,6 +40,8 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|    moontractor runner grant index --checkout app --revision 4 --writes 3
       #|    moontractor runner revoke index
+      #|
+      #|Grant with --unlimited instead of --writes to allow any number of writes under that one grant, still at most one a turn; status and the agent's tracker context show writes "unlimited". Grant again with --writes, or revoke, to undo. A grant spent to 0 stays spent until the owner grants again.
       #|
       #|A granted turn's prompt carries the checkout's last 30 issues, open and closed, untrusted. The agent may then ask for one write in its report, as flat fields beside fact, next and status:
       #|
@@ -65,16 +75,14 @@ fn runner_help() -> @help.CommandHelp {
       ),
       @help.Arg::option(
         "budget",
-        help="Total fresh calls to allow, including reviews.",
-        default="8",
-        field=Whole,
+        help="Total fresh calls to allow, including reviews; 8 when not given.",
+        field=Optional(Whole),
         verbs=["enable"],
       ),
       @help.Arg::option(
         "seconds",
-        help="Time limit per call, at most 900 seconds.",
-        default="120",
-        field=Whole,
+        help="Time limit per call, at most 900 seconds; 120 when not given.",
+        field=Optional(Whole),
         verbs=["enable"],
       ),
       @help.Arg::option(
@@ -91,10 +99,15 @@ fn runner_help() -> @help.CommandHelp {
       ),
       @help.Arg::option(
         "writes",
-        help="Tracker writes the grant allows in all, 1 to 20.",
-        default="3",
-        field=Whole,
+        help="Tracker writes the grant allows in all, 1 to 20; 3 when not given.",
+        field=Optional(Whole),
         verbs=["grant"],
+      ),
+      @help.Arg::flag(
+        "unlimited",
+        field=Switch,
+        help="Enable: no call count, no call timer and no 80 percent reserve for this mandate. Grant: no count of writes. Not with --budget, --seconds or --writes.",
+        verbs=["enable", "grant"],
       ),
       @help.Arg::flag("wait", help="Wait for once to finish.", verbs=["once"]),
       @help.Arg::option("timeout", help="Seconds to wait with --wait.", verbs=[

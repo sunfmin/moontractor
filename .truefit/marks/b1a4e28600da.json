@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Enable never grants writes.",
+  "source": "docs/adr/0008-unlimited-mandate.md:9"
+}

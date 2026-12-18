@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Each is stored as NULL, never as a large number, so nothing counts down and nothing needs renewing.",
+  "source": "docs/adr/0008-unlimited-mandate.md:11"
+}

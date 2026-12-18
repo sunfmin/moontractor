@@ -22,7 +22,7 @@ let unsettled : String = "'prepared','sending','uncertain'"
 ///|
 priv struct Grant {
   checkout : String
-  writes : Int32
+  writes : Limit
   /// Which grant this is: every grant of the store a number of its own, so a
   /// write kept under one is never sent under another.
   serial : Int32
@@ -42,7 +42,7 @@ fn granted(tx : @db.Tx, id : String) -> Grant? raise {
     grantable(tx, id, None) else {
     return None
   }
-  Some({ checkout: row.text(0), writes: row.int(1), serial: row.int(2), })
+  Some({ checkout: row.text(0), writes: limit_at(row, 1), serial: row.int(2), })
 }
 
 ///|
@@ -91,16 +91,18 @@ fn checkout_name(s : String) -> Bool {
 
 ///|
 /// `runner grant`: the owner's one way to let mandate `id` write the tracker
-/// of `checkout`. It names the mandate's current revision and changes no
-/// budget, no seconds and no other mandate.
+/// of `checkout`, `writes` times or, by the owner's explicit choice, without
+/// a count. It names the mandate's current revision and changes no budget,
+/// no seconds and no other mandate.
 async fn grant(
   store : @db.Store,
   id : String,
   checkout : String,
   revision : Int32,
-  writes : Int32,
+  writes : Limit,
 ) -> @core.Answer {
-  guard checkout_name(checkout) && writes >= 1 && writes <= 20 else {
+  guard checkout_name(checkout) &&
+    (writes is Unlimited || (writes is Finite(n) && n >= 1 && n <= 20)) else {
     return @core.Answer::usage(
       "name one checkout as factorium does and 1 to 20 --writes",
     )
@@ -124,7 +126,10 @@ async fn grant(
         Text(id),
         Text(checkout),
         Int(revision),
-        Int(writes),
+        match writes {
+          Finite(n) => Int(n)
+          Unlimited => Null
+        },
         Int64(@jobs.clock(tx)),
       ],
     )
@@ -414,7 +419,7 @@ fn propose(
     Err("no live tracker grant")
   } else if shown is None || shown.unwrap().0 != g.unwrap().serial {
     Err("the turn was shown no grant, or another than the one live now")
-  } else if g.unwrap().writes <= 0 {
+  } else if g.unwrap().writes is Finite(n) && n <= 0 {
     Err("the grant has no writes left")
   } else if !tx
     .query("SELECT 1 FROM actions WHERE id=? AND status IN (\{unsettled})", [
@@ -456,6 +461,7 @@ fn propose(
   })
   let status = if kept is Some(_) { "prepared" } else { "refused" }
   if kept is Some(_) {
+    // An unlimited grant's NULL stays NULL: no countdown.
     tx.execute("UPDATE grants SET writes=writes-1 WHERE id=?", [Text(b.id)])
   }
   tx.execute(
@@ -767,7 +773,7 @@ fn tracker_status(tx : @db.Tx) -> (Json, Json) raise {
         "id": ToJson::to_json(r.text(0)),
         "checkout": ToJson::to_json(r.text(1)),
         "revision": ToJson::to_json(r.int(2)),
-        "writes": ToJson::to_json(r.int(3)),
+        "writes": ToJson::to_json(limit_at(r, 3)),
         "granted_ms": number_at(r, 4),
         "revoked_ms": number_at(r, 5),
         "why": text_at(r, 6),

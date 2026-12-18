@@ -49,7 +49,7 @@ fn Turn::end(
 async fn pass(job : @jobs.Job) -> @core.Answer {
   settle(job)
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
-  let probe = capacity(refresh=true)
+  let probe = capacity(turn.plan.stop_percent, refresh=true)
   // A granted turn reads its checkout's issues before the call; the grant is
   // checked again as the prompt is made and as a write is kept.
   let fetched = match job.store.read(tx => granted(tx, turn.plan.brief.id)) {
@@ -63,14 +63,18 @@ async fn pass(job : @jobs.Job) -> @core.Answer {
       }
       match probe {
         Wait(reason) => {
-          tx.execute("INSERT OR REPLACE INTO capacity VALUES(1,?,?)", [
+          tx.execute("INSERT OR REPLACE INTO capacity VALUES(?,?,?)", [
+            Int(slot(turn.plan.stop_percent)),
             Int64(@jobs.clock(tx) + 300000L),
             Text(reason),
           ])
           Err(handoff(turn.end(tx, "deferred")))
         }
         Available(engine, account, model) => {
-          tx.execute("DELETE FROM capacity", [])
+          tx.execute("DELETE FROM capacity WHERE slot=?", [
+            Int(slot(turn.plan.stop_percent)),
+          ])
+          // An unlimited mandate's NULL count stays NULL: no countdown.
           tx.execute(
             "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
             [Int(turn.number), Text(turn.plan.brief.id)],
