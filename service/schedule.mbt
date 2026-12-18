@@ -99,8 +99,6 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let source = match (r.is_null(14), r.is_null(22)) {
       (true, _) => None
       (false, true) => Some(r.text(14))
-      (false, false) if r.text(14) == "local" =>
-        Some("the repair \{r.text(22)} it opened")
       (false, false) =>
         Some("\{r.text(14)} and the repair \{r.text(22)} it opened")
     }
