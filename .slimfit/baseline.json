@@ -84,6 +84,12 @@
       "metric": "uncovered_lines",
       "level": 2684.0,
       "reason": "the rise is effect code of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33), in service/ and driven by Rex and Codex; cmd/main's tests run it through the built program, which coverage does not record, and assert it there (spans kept in moontractor#35 tasks 1-5)"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "test_seconds",
+      "level": 34.078,
+      "reason": "the rise is cmd/main's trials of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33): each runs the built program against the rex, codex and factorium stand-ins, real processes being what those features are; the run records no time per test (every test is given the suite's average, 0.29 s), so no one test stands out to make cheaper"
     }
   ],
   "measured": {
