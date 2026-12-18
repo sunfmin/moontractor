@@ -152,8 +152,18 @@ fn callers() -> Result[Array[Caller], String] {
 
 ///|
 /// What `rex` answered: its exit code and stdout, or -1 when it did not
-/// answer in time. Never starts a server (`--autostart=false`).
-async fn rex(server : String?, args : Array[String]) -> (Int32, String) {
+/// answer in time. Never starts a server (`--autostart=false`). Given
+/// `asked`, one watch pass's answers by server and command, a command asked
+/// already in that pass is answered from it, not asked again.
+async fn rex(
+  server : String?,
+  args : Array[String],
+  asked? : Map[String, (Int32, String)],
+) -> (Int32, String) {
+  let key = "\{server.unwrap_or("")} \{args.join(" ")}"
+  if asked.bind(a => a.get(key)) is Some(answer) {
+    return answer
+  }
   let target = match server {
     Some(s) => ["-S", s]
     None => []
@@ -172,10 +182,14 @@ async fn rex(server : String?, args : Array[String]) -> (Int32, String) {
   ) catch {
     _ => None
   }
-  match ran {
+  let answer = match ran {
     Some(r) => (r.exit_code, r.stdout_text())
     None => (-1, "")
   }
+  if asked is Some(a) {
+    a[key] = answer
+  }
+  answer
 }
 
 ///|
@@ -476,8 +490,11 @@ priv enum Liveness {
 /// another session is still found. Only "not found" (exit 3) on the
 /// verified server is closure; a timeout, a failure or another server is
 /// never.
-async fn liveness(o : Origin) -> Liveness {
-  let (code, out) = rex(Some(o.server), ["whoami", "--json"])
+async fn liveness(
+  o : Origin,
+  asked? : Map[String, (Int32, String)],
+) -> Liveness {
+  let (code, out) = rex(Some(o.server), ["whoami", "--json"], asked?)
   let who = @json.parse(out) catch { _ => Json::null() }
   guard code == 0 && who is { "host_id": String(host), .. } else {
     return Unknown("its Rex server did not answer (exit \{code})")
@@ -485,7 +502,7 @@ async fn liveness(o : Origin) -> Liveness {
   guard host == o.host else {
     return Unknown("another Rex server answers at \{o.server}")
   }
-  match rex(Some(o.server), ["block", "inspect", o.block, "--json"]).0 {
+  match rex(Some(o.server), ["block", "inspect", o.block, "--json"], asked?).0 {
     0 => Live
     3 => Closed
     code => Unknown("rex block inspect exited \{code}")
@@ -540,9 +557,13 @@ async fn showing(o : Origin) -> Liveness {
 ///   session.
 /// - agy: a process of that group holds its data directory's
 ///   `conversations/<id>.db` open, and no other conversation's.
-async fn displays(o : Origin, wake~ : Bool = false) -> String? {
+async fn displays(
+  o : Origin,
+  wake~ : Bool = false,
+  asked? : Map[String, (Int32, String)],
+) -> String? {
   match o.engine {
-    "codex" if !wake => untitled(o)
+    "codex" if !wake => untitled(o, asked?)
     "codex" => {
       guard block_call(o, "program_status")
         is {
@@ -679,17 +700,16 @@ fn go_on(o : Origin) -> String {
 
 ///|
 /// What the method `what` of `o`'s block answers, or null.
-async fn block_call(o : Origin, what : String) -> Json {
-  let (code, out) = rex(Some(o.server), [
-    "block",
-    "call",
-    "-s",
-    o.rex_session,
-    "-b",
-    o.block,
-    what,
-    "{}",
-  ])
+async fn block_call(
+  o : Origin,
+  what : String,
+  asked? : Map[String, (Int32, String)],
+) -> Json {
+  let (code, out) = rex(
+    Some(o.server),
+    ["block", "call", "-s", o.rex_session, "-b", o.block, what, "{}"],
+    asked?,
+  )
   if code == 0 {
     @json.parse(out) catch {
       _ => Json::null()
@@ -704,8 +724,12 @@ async fn block_call(o : Origin, what : String) -> Json {
 /// (Codex's `thread-id` title item), set by codex, by process `by` when
 /// given; or None when it does. The title alone asks no program: what
 /// create, bind and a watch check, before a wake asks more.
-async fn untitled(o : Origin, by? : Json) -> String? {
-  match block_call(o, "title") {
+async fn untitled(
+  o : Origin,
+  by? : Json,
+  asked? : Map[String, (Int32, String)],
+) -> String? {
+  match block_call(o, "title", asked?) {
     {
       "title": String(title),
       "owner": { "pid": setter, "name": "codex", .. },
@@ -810,7 +834,9 @@ fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
 ///|
 /// Check every bound origin's block once, without a model: a confirmed
 /// closure stops its mandate; an unknown answer is only shown. Answers what
-/// closed.
+/// closed. Origins sharing a server, block or title ask Rex each once in
+/// this pass; each judges the answer by its own host and conversation, and
+/// the next pass asks again.
 async fn watch_origins(store : @db.Store) -> Array[Json] {
   let live = store.read(tx => {
     tx
@@ -821,8 +847,9 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
     .map(origin_of)
   })
   let closed = []
+  let asked = Map([])
   for o in live {
-    match liveness(o) {
+    match liveness(o, asked~) {
       Closed =>
         if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
           is Some(c) {
@@ -831,7 +858,7 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
       Live => {
         seen(store, o, "live")
         // What a wake would find, kept for status before one comes.
-        seen(store, o, displays(o).unwrap_or("shown"), column="shown")
+        seen(store, o, displays(o, asked~).unwrap_or("shown"), column="shown")
       }
       Unknown(why) => seen(store, o, why)
     }
