@@ -27,10 +27,17 @@ async fn trial(body : async (Trial) -> Unit) -> Unit {
     let t : Trial = {
       db,
       exe: binary(),
-      path: here + "/tests/standins:/bin:/usr/bin",
+      path: here + "/tests/standins:" + here + "/tests/tripwires:/bin:/usr/bin",
     }
     t.clock(1000000L)
     body(t)
+    // No engine, headless or not, is ever started but a reviewer in Rex
+    // (docs/adr/0015): the tripwires and the codex stand-in keep each.
+    let launches = t.db + ".launches"
+    assert_false(
+      @fs.exists(launches),
+      msg=if @fs.exists(launches) { @fs.read_text(launches) } else { "" },
+    )
   })
 }
 
@@ -64,6 +71,27 @@ async fn Trial::enroll(
   id : String,
   options~ : Array[String] = [],
 ) -> Unit {
+  // Made by the conversation every wake of it goes to (docs/adr/0015).
+  self.conversation("block:main", "thread-main")
+  self.from(
+    self.in_rex("block:main", "thread-main"),
+    [
+      "mandate", "create", id, "--key", "open", "--words", "Review", "--outcome",
+      "Validated", "--scope", "Samples", "--criterion", "Verify", "--next", "Start",
+      ..options,
+    ],
+  )
+  |> ignore
+  self.runner(["enable", id]) |> ignore
+}
+
+///|
+/// Mandate `id`, created outside Rex, with no origin, and enrolled.
+async fn Trial::enroll_outside(
+  self : Trial,
+  id : String,
+  options~ : Array[String] = [],
+) -> Unit {
   invoke(
     self.exe,
     self.db,
@@ -77,17 +105,117 @@ async fn Trial::enroll(
 }
 
 ///|
+/// The report the conversation sends for each turn delivered to it, and a
+/// reviewer for each review, until another is set.
 async fn Trial::reply(self : Trial, json : Json) -> Unit {
-  let event : Json = {
-    "type": "item.completed",
-    "item": { "type": "agent_message", "text": Json::string(json.stringify()) },
-  }
-  @fs.write_text(self.db + ".reply", event.stringify() + "\n")
+  @fs.write_text(self.db + ".reply", json.stringify())
+  @fs.write_text(self.db + ".review-reply", json.stringify())
 }
 
 ///|
+/// A turn a model took, a line each in `.effects`: one answered in its
+/// origin, or a reviewer's.
+async fn Trial::effect(self : Trial) -> Unit {
+  @fs.write_text(self.db + ".effects", "effect\n", append=true)
+}
+
+///|
+/// The environment of the conversation bound to mandate `id`.
+async fn Trial::origin_env(self : Trial, id : String) -> Map[String, String] {
+  guard self.runner(["status"]) is { "origins": Array(origins), .. } else {
+    fail("no origins")
+  }
+  for o in origins {
+    if o
+      is {
+        "id": String(i),
+        "state": "bound",
+        "block": String(block),
+        "conversation": String(thread),
+        ..
+      } &&
+      i == id {
+      return self.in_rex(block.to_string(), thread.to_string())
+    }
+  }
+  fail("no origin of \{id}")
+}
+
+///|
+/// Answer turn `turn` of mandate `id`, delivered to its origin, there, with
+/// the report `reply` set, as its conversation would: it reads the turn's
+/// details, kept with the message in `.prompt`, and sends its report. The
+/// next pass applies it.
+async fn Trial::answer_turn(self : Trial, id : String, turn : Int32) -> Unit {
+  let env = self.origin_env(id)
+  let details = self.from(env, [
+    "runner",
+    "turn",
+    id,
+    "--turn",
+    turn.to_string(),
+    "--issues",
+  ])
+  let thread = env.get("CODEX_THREAD_ID").unwrap()
+  @fs.write_text(
+    self.db + ".prompt",
+    self.queued(thread).last().unwrap() + "\n" + details.stringify(),
+  )
+  self.from(env, [
+    "runner",
+    "answer",
+    id,
+    "--turn",
+    turn.to_string(),
+    "--report",
+    @fs.read_text(self.db + ".reply"),
+  ])
+  |> ignore
+  self.effect()
+}
+
+///|
+/// Deliver mandate `id`'s due turn and answer it there with `reply`: the
+/// next pass applies it.
+async fn Trial::answer_due(self : Trial, id : String) -> Unit {
+  guard self.pass() is { "runner": "delivered", "turn": Number(n, ..), .. } else {
+    fail("nothing delivered")
+  }
+  self.answer_turn(id, n.to_int())
+}
+
+///|
+/// One pass that ends as `outcome`. A turn delivered to an origin is
+/// answered there with the report `reply` set, as its conversation would,
+/// and a review's reviewer answers in its Rex terminal; the pass after
+/// applies it. What each read is kept in `.prompt`. Asked for `delivered`
+/// or `reviewing`, the pass as it answers.
 async fn Trial::once(self : Trial, outcome : String) -> Json {
-  let response = self.runner(["once", "--wait", "--timeout", "15"])
+  let mut response = self.pass()
+  let replied = self.db + ".reply"
+  if outcome != "delivered" && outcome != "reviewing" {
+    match response {
+      { "runner": "delivered", "turn": Number(n, ..), "id": String(id), .. } if @fs.exists(
+          replied,
+        ) => {
+        self.answer_turn(id.to_string(), n.to_int())
+        response = self.pass()
+      }
+      { "runner": "reviewing", .. } => {
+        self.effect()
+        let prompts = @fs.read_text(self.db + ".review-prompts")
+          .split("\n-- reviewed --\n")
+          .filter(p => p != "")
+          .map(p => p.to_owned())
+          .collect()
+        if prompts.last() is Some(p) {
+          @fs.write_text(self.db + ".prompt", p)
+        }
+        response = self.pass()
+      }
+      _ => ()
+    }
+  }
   guard response is { "runner": String(s), .. } && s == outcome else {
     fail(response.stringify() + " expected " + outcome)
   }
@@ -106,15 +234,10 @@ let checked : Json = {
 }
 
 ///|
-async test "depletion waits without calls then a blocked branch yields to independent verification" {
+async test "a blocked branch yields to independent verification" {
   trial(t => {
     t.enroll("independent")
     t.enroll("blocked", options=["--priority", "urgent"])
-    @fs.write_text(t.db + ".empty", "")
-    t.once("deferred") |> ignore
-    @fs.remove(t.db + ".empty")
-    t.once("idle") |> ignore
-    assert_eq(@fs.read_text(t.db + ".calls"), "pick\n")
     t.clock(1300000L)
     t.reply({ "fact": "no signal", "next": "input", "status": "blocked" })
     assert_true(t.once("waiting") is { "id": "blocked", .. })
@@ -126,10 +249,6 @@ async test "depletion waits without calls then a blocked branch yields to indepe
     )
     t.once("idle") |> ignore
     assert_eq(@fs.read_text(t.db + ".effects"), "effect\neffect\n")
-    assert_true(
-      t.runner(["status"])
-      is { "attempts": [{ "usage": { "input_tokens": 10, .. }, .. }, ..], .. },
-    )
   })
 }
 
@@ -220,13 +339,15 @@ async test "no-ticket exploration backs off across rounds, insists on a review b
 }
 
 ///|
+/// A pass of mandate `index` held in its delivery: the queue call to its
+/// conversation not yet returned. Answers the pass's job.
 async fn Trial::held(self : Trial) -> String {
   self.enroll("index")
   self.reply(checked)
-  @fs.write_text(self.db + ".hold", "")
+  @fs.write_text(self.db + ".queue-hang", "")
   let id = queued_id(self.runner(["once"]))
   @async.with_timeout(10000, () => {
-    while !@fs.exists(self.db + ".effects") {
+    while !@fs.exists(self.db + ".queue-calls") {
       @async.sleep(10)
     }
   })
@@ -244,21 +365,21 @@ async test "simultaneous runners and loss after an effect never dispatch it twic
       tx.query("SELECT runner FROM jobs WHERE id=?", [Text(id)])[0].int(0)
     })
     @process.run("kill", ["-KILL", pid.to_string()]) |> ignore
-    @fs.remove(t.db + ".hold")
+    // Its message reaches the conversation after the runner is gone.
+    @fs.remove(t.db + ".queue-hang")
+    @async.with_timeout(10000, () => {
+      while t.queued("thread-main").is_empty() {
+        @async.sleep(10)
+      }
+    })
     t.clock(1020000L)
     t.once("idle") |> ignore
     let state = t.runner(["status"])
     assert_true(
-      state
-      is {
-        "attempts": [
-          { "outcome": "uncertain", "external_pid": Number(_, ..), .. },
-        ],
-        ..
-      },
+      state is { "attempts": [{ "outcome": "uncertain", .. }], .. },
       msg=state.stringify(),
     )
-    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
+    assert_eq(t.queued("thread-main").length(), 1)
     t.runner(["resolve", "1"]) |> ignore
     assert_true(
       t.runner(["status"]) is { "plans": [{ "held": false, .. }], .. },
@@ -276,7 +397,7 @@ async test "pause and redirect fence an in-flight answer" {
       "--outcome", "new", "--scope", "local", "--criterion", "new", "--next", "new",
     ])
     |> ignore
-    @fs.remove(t.db + ".hold")
+    @fs.remove(t.db + ".queue-hang")
     let (code, _, _) = run(
       ["--db", t.db, "job", "wait", id, "--timeout", "10"],
       exe=t.exe,
@@ -316,9 +437,20 @@ async test "start watches changes without idle probes and stop preserves enrollm
     assert_eq(code, 0, msg=out)
     assert_true(@json.parse(out) is { "runner": "stopped", .. }, msg=out)
     assert_eq(status(t.db, job), "running")
-    assert_false(@fs.exists(t.db + ".calls"))
-    t.reply(checked)
     t.enroll("index")
+    @async.with_timeout(10000, () => {
+      while t.queued("thread-main").is_empty() {
+        @async.sleep(100)
+      }
+    })
+    t.reply_to(
+      t.origin_env("index"),
+      "index",
+      t.queued("thread-main")[0],
+      checked,
+    )
+    |> ignore
+    t.effect()
     @async.with_timeout(10000, () => {
       while !(t.runner(["status"])
             is { "attempts": [{ "outcome": "verified", .. }], .. }) {
@@ -384,19 +516,12 @@ async test "performance comparisons keep pairs and flag inconsistent quality" {
 }
 
 ///|
-async test "missing limits, interactive reserve, deadline and spent budget prevent dispatch" {
+async test "a deadline and a spent budget prevent dispatch" {
   trial(t => {
     t.enroll("index", options=["--deadline", "1600"])
-    // The interactive reserve is a finite mandate's.
-    t.runner(["enable", "index", "--budget", "8", "--seconds", "120"]) |> ignore
-    for value in ["null", "81"] {
-      @fs.write_text(t.db + ".used", value)
-      t.once("deferred") |> ignore
-      t.clock(if value == "null" { 1300000L } else { 1600000L })
-    }
+    t.clock(1600000L)
     t.once("idle") |> ignore
     assert_false(@fs.exists(t.db + ".effects"))
-    @fs.remove(t.db + ".used")
     t.enroll("limited")
     t.runner(["enable", "limited", "--budget", "1", "--seconds", "120"])
     |> ignore
@@ -443,92 +568,11 @@ async test "queue timing starts at enrollment and retains millisecond precision"
     assert_true(
       answer
       is {
-        "totals": [{ "calls": 1, "wait_ms": 76, "end_to_end_ms": 76, .. }],
+        "totals": [{ "verified": 1, "wait_ms": 76, "end_to_end_ms": 76, .. }],
         ..
       },
       msg=answer.stringify(),
     )
-  })
-}
-
-///|
-async test "an overdue call is held for reconciliation" {
-  trial(t => {
-    t.enroll("index")
-    t.runner(["enable", "index", "--budget", "8", "--seconds", "1"]) |> ignore
-    t.reply(checked)
-    @fs.write_text(t.db + ".hold", "")
-    t.once("uncertain") |> ignore
-    @fs.remove(t.db + ".hold")
-    t.once("idle") |> ignore
-    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
-  })
-}
-
-///|
-async test "Codex terminal success and exit zero are both required before accepting evidence" {
-  trial(t => {
-    let results = []
-    for
-      i, (terminal, code) in [
-        ("turn.failed", "1"),
-        ("turn.completed", "7"),
-        ("", "0"),
-        ("turn.failed", "0"),
-      ] {
-      let id = i.to_string()
-      t.enroll(id)
-      t.reply(checked)
-      if terminal != "" {
-        let event : Json = { "type": Json::string(terminal) }
-        @fs.write_text(t.db + ".reply", event.stringify() + "\n", append=true)
-      }
-      @fs.write_text(t.db + ".exit", code)
-      let answer = t.runner(["once", "--wait", "--timeout", "10"])
-      let state = invoke(t.exe, t.db, ["show", id])
-      results.push(
-        answer is { "runner": "uncertain", .. } &&
-        state is { "mandate": { "revision": 1, "status": "ready", .. }, .. },
-      )
-    }
-    assert_eq(results, [true, true, true, true])
-    t.once("idle") |> ignore
-    assert_eq(
-      @fs.read_text(t.db + ".effects"),
-      "effect\neffect\neffect\neffect\n",
-    )
-  })
-}
-
-///|
-async test "Claude accepts only its own successful terminal result with exit zero" {
-  trial(t => {
-    @fs.write_text(t.db + ".claude", "")
-    let results = []
-    for
-      i, (subtype, code) in [
-        ("error_max_turns", "0"),
-        ("success", "1"),
-        ("success", "0"),
-      ] {
-      t.enroll(i.to_string())
-      let event : Json = {
-        "type": "result",
-        "subtype": Json::string(subtype),
-        "is_error": false,
-        "result": Json::string(checked.stringify()),
-      }
-      @fs.write_text(t.db + ".reply", event.stringify() + "\n")
-      @fs.write_text(t.db + ".exit", code)
-      let answer = t.runner(["once", "--wait", "--timeout", "10"])
-      results.push(answer is { "runner": "uncertain", .. })
-    }
-    assert_eq(results, [true, true, false])
-    assert_true(
-      invoke(t.exe, t.db, ["show", "2"])
-      is { "mandate": { "status": "completed", .. }, .. },
-    )
-    t.once("idle") |> ignore
   })
 }
 

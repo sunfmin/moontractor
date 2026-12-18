@@ -104,11 +104,33 @@ async test "a failed timed wait survives a restarted watcher and spends one rema
 }
 
 ///|
+/// Wait until the last attempt ends as `outcome`, answering each turn a
+/// watching runner delivers meanwhile, once, as its conversation would.
 async fn Trial::await_outcome(self : Trial, outcome : String) -> Unit {
+  let answered : Array[Int32] = []
   @async.with_timeout(10000, () => {
-    while !(self.runner(["status"])
-          is { "attempts": [{ "outcome": String(s), .. }, ..], .. } &&
-          s == outcome) {
+    for ;; {
+      let state = self.runner(["status"])
+      match state {
+        { "attempts": [{ "outcome": String(s), .. }, ..], .. } if s == outcome =>
+          break
+        {
+          "attempts": [
+            {
+              "outcome": "delivered",
+              "turn": Number(n, ..),
+              "id": String(id),
+              ..
+            },
+            ..,
+          ],
+          ..
+        } if !answered.contains(n.to_int()) => {
+          answered.push(n.to_int())
+          self.answer_turn(id.to_string(), n.to_int())
+        }
+        _ => ()
+      }
       @async.sleep(100)
     }
   })

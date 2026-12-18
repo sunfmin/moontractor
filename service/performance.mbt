@@ -104,6 +104,6 @@ fn totals(tx : @db.Tx) -> Json raise {
 let tallies : String =
   #|SELECT id,COUNT(pid),SUM(outcome='verified'),SUM(outcome='progress'),
   #| SUM(outcome='unchanged'),SUM(outcome='deferred'),SUM(phase='experiment'),
-  #| SUM(CASE WHEN pid IS NOT NULL THEN started-due ELSE 0 END),
+  #| SUM(CASE WHEN pid IS NOT NULL OR outcome NOT IN ('deferred','unlaunched','superseded','interrupted','checking') THEN started-due ELSE 0 END),
   #| SUM(COALESCE(ended,?)-started), SUM(retry), MAX(COALESCE(ended,?))-MIN(due)
   #|FROM attempts GROUP BY id ORDER BY id

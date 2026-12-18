@@ -12,7 +12,7 @@ fn Turn::end(
   reply? : Reply,
 ) -> Json raise {
   tx.execute(
-    "UPDATE attempts SET outcome=?, ended=?, usage=?, detail=? WHERE turn=? AND outcome IN ('checking','external','answered')",
+    "UPDATE attempts SET outcome=?, ended=?, usage=?, detail=? WHERE turn=? AND outcome IN ('checking','external','answered','reviewing')",
     [
       Text(outcome),
       if outcome == "uncertain" {
@@ -46,127 +46,30 @@ fn Turn::end(
 }
 
 ///|
+/// One pass: answers an origin sent back and reviewers' answers come
+/// first; then at most one due turn, which goes to the conversation bound
+/// to its mandate, its origin, or, for an independent review, to a fresh
+/// reviewer in a Rex terminal beside it. The runner starts no engine of its
+/// own, and a mandate with no origin is never due (docs/adr/0015).
 async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
   settle(job)
   if receive_answers(job) is Some(result) {
     return handoff(result)
   }
+  if settle_reviews(job) is Some(result) {
+    return handoff(result)
+  }
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
-  // A bound origin gets the turn: the runner starts no engine of its own.
-  if turn.plan.phase != "review" &&
-    job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) {
-    return handoff(turn.deliver(o, db))
+  guard job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) else {
+    // Unbound since it was claimed: nothing is sent, nothing runs.
+    return handoff(
+      job.store.write(dry_run=false, tx => turn.end(tx, "superseded")).0,
+    )
   }
-  let probe = capacity(turn.plan.stop_percent, refresh=true)
-  // A granted turn reads its checkout's issues before the call; the grant is
-  // checked again as the prompt is made and as a write is kept.
-  let fetched = match job.store.read(tx => granted(tx, turn.plan.brief.id)) {
-    Some(g) if probe is Available(_, _, _) && turn.plan.phase != "review" =>
-      Some((g.serial, issues(g.checkout)))
-    _ => None
+  if turn.plan.phase == "review" {
+    return handoff(turn.review(o, db))
   }
-  // The directory a new main session begins in, and resumes in after.
-  let dir = @env.current_dir().unwrap_or(".")
-  let prepared = job.store.write(dry_run=false, tx => {
-      guard turn.valid(tx) else {
-        return Err(handoff(turn.end(tx, "superseded")))
-      }
-      match probe {
-        Wait(reason) => {
-          tx.execute("INSERT OR REPLACE INTO capacity VALUES(?,?,?)", [
-            Int(turn.plan.stop_percent),
-            Int64(@jobs.clock(tx) + 300000L),
-            Text(reason),
-          ])
-          Err(handoff(turn.end(tx, "deferred")))
-        }
-        Available(engine, account, model) => {
-          tx.execute("DELETE FROM capacity WHERE slot=?", [
-            Int(turn.plan.stop_percent),
-          ])
-          // An unlimited mandate's NULL count stays NULL: no countdown.
-          tx.execute(
-            "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
-            [Int(turn.number), Text(turn.plan.brief.id)],
-          )
-          tx.execute(
-            "UPDATE attempts SET outcome='external', retry=? WHERE turn=?",
-            [Int(if turn.plan.stalls > 0 { 1 } else { 0 }), Int(turn.number)],
-          )
-          // An independent review speaks outside the main session, with no
-          // tracker and no session of its own.
-          let conversation = if turn.plan.phase == "review" {
-            Independent
-          } else {
-            converse(tx, turn.plan.brief.id, turn.number, engine, account, dir)
-          }
-          // The grant the turn is shown, by its serial: a reply is judged
-          // under it alone.
-          let (shown, tracker) = match
-            (granted(tx, turn.plan.brief.id), fetched, conversation) {
-            (_, _, Independent) => (None, None)
-            (Some(g), Some((serial, rows)), _) if g.serial == serial =>
-              (
-                Some((serial, rows)),
-                Some(context(tx, turn.plan.brief.id, g, rows)),
-              )
-            _ => (None, None)
-          }
-          let prompt = turn.prompt(tx, tracker~, conversation~)
-          tx.execute(
-            "UPDATE attempts SET session=?,wake=?,prompt_bytes=? WHERE turn=?",
-            [
-              match conversation.serial() {
-                Some(n) => Int(n)
-                None => Null
-              },
-              Text(turn.plan.due_reason),
-              Int(@utf8.encode(prompt).length()),
-              Int(turn.number),
-            ],
-          )
-          Ok((engine, account, model, shown, conversation, prompt))
-        }
-      }
-    }).0
-  guard prepared is Ok((engine, account, model, shown, conversation, prompt)) else {
-    return prepared.unwrap_err()
-  }
-  let asked = Some(turn.ask(engine, account, model, prompt, conversation)) catch {
-    _ => None
-  }
-  let id = turn.plan.brief.id
-  let (result, key) = job.store.write(dry_run=false, tx => {
-      guard asked is Some(answer) else {
-        // The session may hold a turn the store never saw: the next turn
-        // starts a new one from the checkpoint, and this one stays held.
-        if conversation.serial() is Some(_) {
-          close_session(tx, id, "a reply was lost")
-        }
-        return (turn.end(tx, "uncertain"), None)
-      }
-      guard answer is Replied(reply) else {
-        // No turn ran: the call is not charged, and the next pass starts a
-        // new session from the checkpoint.
-        close_session(tx, id, "its engine no longer holds it")
-        tx.execute(
-          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-          [Text(id)],
-        )
-        return (turn.end(tx, "missing"), None)
-      }
-      conversation.took(tx, id, reply)
-      guard turn.valid(tx) else { return (turn.end(tx, "superseded"), None) }
-      let result = turn.apply(tx, reply)
-      (result, propose(tx, turn, reply.report, shown, field(result, "runner")))
-    }).0
-  if key is Some(key) {
-    send(job, key)
-    if result is Object(fields) {
-      fields["tracker"] = job.store.read(tx => receipt(tx, key))
-    }
-  }
-  handoff(result)
+  handoff(turn.deliver(o, db))
 }
 
 ///|
@@ -381,7 +284,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       Text(b.id),
     ],
   )
-  // A finish refused beside a report that was kept: the main session is
+  // A finish refused beside a report that was kept: the origin is
   // told why once, and may finish properly at once.
   // When only the status stood in its way, at once; when evidence is
   // missing, on the next wake, which that evidence needs anyway.
@@ -393,7 +296,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       now=!(current.show() is { "missing": [_, ..], .. }),
     )
   }
-  // The review's answer goes to the main session once, on its next turn.
+  // The review's answer goes to the origin once, on its next turn.
   if review {
     let answer : Map[String, Json] = { "turn": ToJson::to_json(self.number) }
     for k in ["review", "hypothesis", "experiment", "falsifier", "fact"] {
@@ -434,7 +337,7 @@ fn refusal(answer : @core.Answer) -> String? {
 }
 
 ///|
-/// Tell the main session, once on its next turn, why its report was
+/// Tell the origin, once on its next turn, why its report was
 /// refused and what it sent; with `now`, that turn is due immediately.
 fn Turn::correct(
   self : Turn,
@@ -467,7 +370,7 @@ fn Turn::correct(
 }
 
 ///|
-/// A refused report: nothing of it is kept. A main session gets one
+/// A refused report: nothing of it is kept. The origin gets one
 /// precise correction (`Turn::correct`); a refused correction, or a
 /// refused review, which has no session to correct in, waits visibly
 /// until new evidence or an owner update.
@@ -511,27 +414,28 @@ fn Turn::refuse(
 }
 
 ///|
-/// Deliver this turn to origin `o`, the conversation that created the
-/// mandate or was bound to it (docs/adr/0013), by its engine's own path to
-/// that exact conversation, once: never typed into a terminal, never sent
-/// again. It is held, `delivered`, until that conversation answers it
-/// (`runner answer`), the owner resolves it, or the origin ends. A block
-/// that does not show that very conversation now (a shell, another
-/// program, another thread of the engine), or a server that cannot be
-/// verified, defers it, sending nothing; a confirmed closure stops the
-/// mandate instead.
-async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
+/// Whether origin `o` shows its conversation now, as a turn sent there or
+/// a review answered to it needs: None when it does. A confirmed closure
+/// stops the mandate (`close_origin`); a block that does not show that very
+/// conversation now (a shell, another program, another thread of the
+/// engine), a Claude Code origin, or a server that cannot be verified
+/// defers the turn a minute, nothing sent or started. Answers the turn's
+/// end otherwise.
+async fn Turn::reach(self : Turn, o : Origin) -> Json? {
   let id = self.plan.brief.id
   let store = self.job.store
   match showing(o) {
+    Live => None
     Closed =>
-      return store.write(dry_run=false, tx => {
+      Some(
+        store.write(dry_run=false, tx => {
           close_origin(tx, o.serial) |> ignore
           self.end(tx, "superseded")
-        }).0
-    Live => ()
+        }).0,
+      )
     Unknown(why) =>
-      return store.write(dry_run=false, tx => {
+      Some(
+        store.write(dry_run=false, tx => {
           // At its revision: the deferral holds, an owner update ends it.
           tx.execute(
             "UPDATE enrollment SET revision=?,due=?,why=? WHERE id=?",
@@ -554,7 +458,26 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
             fields["deferred"] = Json::string(why)
           }
           result
-        }).0
+        }).0,
+      )
+  }
+}
+
+///|
+/// Deliver this turn to origin `o`, the conversation that created the
+/// mandate or was bound to it (docs/adr/0013), by its engine's own path to
+/// that exact conversation, once: never typed into a terminal, never sent
+/// again. It is held, `delivered`, until that conversation answers it
+/// (`runner answer`), the owner resolves it, or the origin ends. A block
+/// that does not show that very conversation now (a shell, another
+/// program, another thread of the engine), or a server that cannot be
+/// verified, defers it, sending nothing; a confirmed closure stops the
+/// mandate instead.
+async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
+  let id = self.plan.brief.id
+  let store = self.job.store
+  if self.reach(o) is Some(result) {
+    return result
   }
   let secret = token()
   let prepared = store.write(dry_run=false, tx => {
@@ -589,15 +512,13 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         None => None
       }
       let first = o.turns == 0
-      let (_, details, fresh) = self.framed(
-        tx,
-        tracker~,
-        conversation=Origin(first),
-      )
+      let (details, fresh) = self.framed(tx, tracker~, first~)
       let change = self.change(tx, details, fresh)
       details["turn"] = ToJson::to_json(self.number)
       details["rules"] = Json::string(
-        instructions +
+        working_instructions +
+        "\n" +
+        report_format +
         (if grant is Some(_) { "\n" + granted_instructions } else { "" }),
       )
       details["answer"] = Json::string(
@@ -608,6 +529,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         change~,
         grant=grant.map(g => (g.serial, g.checkout)),
         first~,
+        retold=!first && o.rules == 0,
         details="\{command} turn \{id} --turn \{self.number}",
       )
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
@@ -633,13 +555,21 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
   guard prepared is Ok(message) else { return prepared.unwrap_err() }
   let (code, out, said) = queue(o, message)
   store.write(dry_run=false, tx => {
-    if code == 0 && out.contains("Queued message") {
+    if code == 0 && out.contains("Queued message") && !self.valid(tx) {
+      // Paused, steered, stopped or disabled while it was being queued, or
+      // its runner's lease lost: its answer is refused, nothing of it kept.
+      tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
+        Int(o.serial),
+      ])
+      self.end(tx, "superseded")
+    } else if code == 0 && out.contains("Queued message") {
       // Queued is not received: the turn stays held until its answer.
       tx.execute(
         "UPDATE attempts SET outcome='delivered' WHERE turn=? AND outcome='external'",
         [Int(self.number)],
       )
-      tx.execute("UPDATE origins SET turns=turns+1 WHERE serial=?", [
+      // Told the rules that hold now, in this message or before it.
+      tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
         Int(o.serial),
       ])
       let result : Json = {
@@ -662,7 +592,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         [
           Int(self.plan.brief.revision),
           Text(
-            "its origin refused the delivery (\{why}): bind it again from its conversation, or unbind it to run headless",
+            "its origin refused the delivery (\{why}): nothing runs until it is bound again from its conversation (runner bind \{id} there)",
           ),
           Text(id),
         ],
@@ -769,11 +699,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           Object(obj) => reported(obj)
           _ => Json::object({})
         }
-        let result = turn.apply(tx, {
-          report,
-          usage: Json::null(),
-          session: None,
-        })
+        let result = turn.apply(tx, { report, usage: Json::null(), })
         let key = propose(
           tx,
           turn,

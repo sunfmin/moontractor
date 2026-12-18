@@ -34,27 +34,6 @@ fn limit_at(r : @moondb.Row, i : Int32) -> Limit raise {
 }
 
 ///|
-/// The percent of any window at which a finite mandate waits: the rest is
-/// the interactive sessions' reserve.
-const RESERVE_AT : Int32 = 80
-
-///|
-/// The percent at which an unlimited mandate waits: the window's own limit.
-const LIMIT_AT : Int32 = 100
-
-///|
-/// The capacity policy of a mandate: the percent of any window that defers
-/// it, which keys its deferral in `capacity`. A finite mandate
-/// keeps the interactive reserve; an unlimited one stops only at the limit.
-fn stop_percent(calls : Limit) -> Int32 {
-  if calls is Unlimited {
-    LIMIT_AT
-  } else {
-    RESERVE_AT
-  }
-}
-
-///|
 #derive(ToJson)
 priv struct Plan {
   brief : @core.Brief
@@ -73,7 +52,6 @@ priv struct Plan {
   awaits : String?
   remaining : Limit
   seconds : Limit
-  stop_percent : Int32
   stalls : Int32
   last_turn : Int32
   interventions : Int32
@@ -96,14 +74,15 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let held = !r.is_null(10)
     // A held turn's outcome, by its number: one delivered to an origin
     // waits for its report there.
-    let delivered = held &&
+    let outcome = if held {
       tx
-      .query(
-        "SELECT 1 FROM attempts WHERE turn=? AND outcome IN ('delivered','answered')",
-        [Int(r.int(10))],
-      )
-      .length() ==
-      1
+      .query("SELECT outcome FROM attempts WHERE turn=?", [Int(r.int(10))])
+      .get(0)
+      .map(row => row.text(0))
+    } else {
+      None
+    }
+    let delivered = outcome is Some("delivered" | "answered")
     let stored = if r.is_null(2) { None } else { Some(r.int64(2)) }
     let hold = r.int(12) != 0
     let source = if r.is_null(14) { None } else { Some(r.text(14)) }
@@ -131,8 +110,10 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
     let off = if delivered {
       let turn = r.int(10)
       Some(
-        "turn \{turn} was delivered to its origin conversation and awaits its report there; runner resolve \{turn} gives it up, runner unbind \{b.id} runs the mandate headless",
+        "turn \{turn} was delivered to its origin conversation and awaits its report there; runner resolve \{turn} gives it up",
       )
+    } else if outcome is Some("reviewing") {
+      Some(reviewing(tx, r.int(10)))
     } else if held {
       Some(
         "an attempt is unfinished: runner status shows it, and runner resolve TURN releases an uncertain one",
@@ -143,9 +124,22 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       Some("notify-only work stays manual")
     } else if !active {
       Some("the mandate is \{b.status}")
-    } else if !r.is_null(15) && r.text(15) != "codex" && r.text(3) != "review" {
+    } else if r.is_null(15) {
+      // Never run on its own: no model, no queue (docs/adr/0015).
       Some(
-        "its origin is a \{r.text(15)} conversation, to which no supported path delivers (docs/adr/0013): runner unbind \{b.id} runs it headless",
+        "no origin conversation (" +
+        (if r.is_null(19) {
+          "none was bound: created outside Rex, before origins or unverified"
+        } else {
+          r.text(19)
+        }) +
+        "): " +
+        parked(b.id),
+      )
+    } else if r.text(15) != "codex" {
+      Some(
+        "its origin is a \{r.text(15)} conversation, to which no supported path delivers (docs/adr/0013): " +
+        parked(b.id),
       )
     } else if !r.is_null(16) && r.text(3) != "review" {
       // One turn at a time in one conversation: the next waits for the
@@ -225,7 +219,6 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       },
       remaining: calls,
       seconds: limit_at(r, 5),
-      stop_percent: stop_percent(calls),
       stalls: r.int(6),
       last_turn: r.int(7),
       interventions: r.int(8),
@@ -236,14 +229,17 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
 
 ///|
 /// Each enrolled mandate with its latest brief, whether an attempt of it is
-/// unfinished (by the `unfinished` index), its linked wake and source.
+/// unfinished (by the `unfinished` index), its linked wake and source, its
+/// origin's engine, another mandate's turn outstanding in the same
+/// conversation, what it awaits, and why its last origin ended.
 let enrolled : String =
   #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
   #| (SELECT MAX(turn) FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
   #| e.hold,e.why,(SELECT source FROM following WHERE id=e.id),
   #| o.engine,(SELECT MIN(a.turn) FROM attempts a JOIN origins s ON s.serial=a.origin
-  #|  WHERE a.ended IS NULL AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
-  #| e.awaits,e.awaited
+  #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
+  #| e.awaits,e.awaited,
+  #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1)
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id
@@ -272,32 +268,22 @@ fn next_due(tx : @db.Tx) -> Int64? raise {
     .is_empty() {
     return Some(0L)
   }
-  let mut due = None
+  // A reviewer running in Rex is looked at every few seconds, with no
+  // model: its answer, its terminal's closure, its lifetime.
+  let mut due = if tx
+    .query("SELECT 1 FROM attempts WHERE outcome='reviewing' LIMIT 1", [])
+    .is_empty() {
+    None
+  } else {
+    Some(@jobs.clock(tx) + REVIEW_POLL_MS)
+  }
   for p in schedule(tx) {
     guard p.due_ms is Some(t) else { continue }
-    let t = t.max(deferred(tx, p.stop_percent))
     if due is None || due.unwrap() > t {
       due = Some(t)
     }
   }
   due
-}
-
-///|
-/// Until when the capacity policy of a mandate with `calls` is deferred: 0
-/// when it is not. Each policy's deferral holds its own mandates only.
-fn deferred(tx : @db.Tx, stop : Int32) -> Int64 raise {
-  deferral(tx, stop).map_or(0L, d => d.0)
-}
-
-///|
-/// The deferral kept for the policy that stops at `stop`: until when, and
-/// why.
-fn deferral(tx : @db.Tx, stop : Int32) -> (Int64, String)? raise {
-  tx
-  .query("SELECT retry,reason FROM capacity WHERE slot=?", [Int(stop)])
-  .get(0)
-  .map(r => (r.int64(0), r.text(1)))
 }
 
 ///|
@@ -345,10 +331,7 @@ fn claim(job : @jobs.Job) -> Turn? raise {
     for p in schedule(tx) {
       let end = p.brief.deadline.map(s => @string.parse_int64(s))
       let rank = (score(p, n), -p.last_turn, end is Some(_), -end.unwrap_or(0L))
-      if p.due_ms is Some(due) &&
-        due <= at &&
-        deferred(tx, p.stop_percent) <= at &&
-        rank > best {
+      if p.due_ms is Some(due) && due <= at && rank > best {
         best = rank
         chosen = Some(p)
       }

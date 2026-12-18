@@ -21,11 +21,14 @@ priv struct Origin {
   dir : String?
   /// The turns delivered to it.
   turns : Int32
+  /// Whether it has been told the rules that replace the read-only step
+  /// earlier turns asked for (docs/adr/0015).
+  rules : Int32
 }
 
 ///|
 /// The columns of `origins` an `Origin` reads, in its order.
-let origin_columns : String = "serial,id,server,host,rex_session,block,engine,conversation,home,dir,turns"
+let origin_columns : String = "serial,id,server,host,rex_session,block,engine,conversation,home,dir,turns,rules"
 
 ///|
 fn origin_of(r : @moondb.Row) -> Origin raise {
@@ -49,6 +52,7 @@ fn origin_of(r : @moondb.Row) -> Origin raise {
       Some(r.text(9))
     },
     turns: r.int(10),
+    rules: r.int(11),
   }
 }
 
@@ -181,6 +185,10 @@ fn bind_origin(
     } else {
     fail("unverified")
   }
+  // A reviewer is never an origin: its answer goes to the origin once.
+  if reviewer_block(tx, c.block) {
+    fail("an independent reviewer's terminal")
+  }
   if bound(tx, id) is Some(o) {
     if o.host == host.to_string() &&
       o.block == c.block &&
@@ -190,7 +198,7 @@ fn bind_origin(
     end_origin(tx, o, "rebound to another conversation", "rebound")
   }
   tx.execute(
-    "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,home,dir,bound,why,state) VALUES(?,?,?,?,?,?,?,?,?,?,?,'bound')",
+    "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,home,dir,bound,why,state,rules) VALUES(?,?,?,?,?,?,?,?,?,?,?,'bound',1)",
     [
       Text(id),
       Text(server.to_string()),
@@ -285,6 +293,13 @@ async fn origin_at_create(store : @db.Store, id : String) -> Json? {
           store,
           id,
           store.write(dry_run=false, tx => {
+            if reviewer_block(tx, c.block) {
+              let refused : Json = {
+                "bound": false,
+                "why": "an independent reviewer's terminal is never an origin",
+              }
+              return refused
+            }
             bind_origin(tx, id, c, who, "the conversation that created it")
           }).0 catch {
             _ => { "bound": false, "why": "the store refused the binding" }
@@ -297,7 +312,8 @@ async fn origin_at_create(store : @db.Store, id : String) -> Json? {
 ///|
 /// `runner bind ID`: the calling conversation, verified, becomes the
 /// mandate's origin, replacing any other. `runner unbind ID`: none, and the
-/// mandate runs headless.
+/// mandate is parked: recorded and readable, it runs nothing and queues
+/// nothing until bound again (docs/adr/0015).
 async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
   let captured = if bind { Some(capture()) } else { None }
   if captured is Some(Err(why)) {
@@ -319,6 +335,13 @@ async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
               ),
             )
           }
+          if reviewer_block(tx, c.block) {
+            return Err(
+              @core.Answer::usage(
+                "an independent reviewer's terminal is never an origin: run bind from the conversation that works on `\{id}`",
+              ),
+            )
+          }
           Ok(bind_origin(tx, id, c, who, "bound by the owner"))
         }
         _ => {
@@ -327,9 +350,13 @@ async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
               @core.Answer::usage("mandate `\{id}` has no bound origin"),
             )
           }
-          end_origin(tx, o, "unbound by the owner: it runs headless", "unbound")
+          end_origin(tx, o, "unbound by the owner", "unbound")
           Err(
-            handoff({ "runner": "unbound", "origin": origin_json(o, "unbound") }),
+            handoff({
+              "runner": "unbound",
+              "origin": origin_json(o, "unbound"),
+              "parked": Json::string(parked(id)),
+            }),
           )
         }
       }
@@ -339,6 +366,24 @@ async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
       handoff({ "runner": "bound", "origin": checked(store, id, origin) })
     Err(answer) => answer
   }
+}
+
+///|
+/// How a parked mandate, one with no origin, goes on: nothing runs or is
+/// queued for it until a conversation binds it (docs/adr/0015).
+fn parked(id : String) -> String {
+  "it runs nothing and queues nothing until bound: run `\{@core.binary} runner bind \{id}` from the agent conversation in Rex that should take its turns"
+}
+
+///|
+/// Whether `block` is a reviewer's terminal now (docs/adr/0015).
+fn reviewer_block(tx : @db.Tx, block : String) -> Bool raise {
+  !tx
+  .query(
+    "SELECT 1 FROM attempts WHERE review_block=? AND outcome='reviewing'",
+    [Text(block)],
+  )
+  .is_empty()
 }
 
 ///|
@@ -438,7 +483,7 @@ let no_path : String = "no supported path delivers to a Claude Code conversation
 /// run (measured on codex-cli 0.179.0).
 fn go_on(o : Origin) -> String {
   (
-    $|To go on, with no setting changed: show it there again, its thread id in the title for that run only (`codex resume \{o.conversation} -c 'tui.terminal_title=["thread-id","project"]'`), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns, or `\{@core.binary} runner unbind \{o.id}` to run it headless.
+    $|To go on, with no setting changed: show it there again, its thread id in the title for that run only (`codex resume \{o.conversation} -c 'tui.terminal_title=["thread-id","project"]'`), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns. Nothing runs anywhere else meanwhile.
   )
 }
 
@@ -524,7 +569,7 @@ fn readiness(o : Origin, seen : String?) -> (Json, Json) {
       (
         Json::boolean(false),
         Json::string(
-          "\{no_path}: its wakes wait until `\{@core.binary} runner unbind \{o.id}` runs it headless",
+          "\{no_path}: its wakes wait, nothing typed and nothing started, until `\{@core.binary} runner bind \{o.id}` binds it from a Codex conversation in Rex",
         ),
       )
   }
@@ -637,26 +682,26 @@ fn origins_json(tx : @db.Tx) -> Json raise {
       let o = origin_of(r)
       let json = origin_json(
         o,
-        if r.is_null(11) {
+        if r.is_null(12) {
           "bound"
         } else {
-          r.text(13)
+          r.text(14)
         },
       )
       if json is Object(fields) {
-        fields["bound_ms"] = Json::number(r.int64(14).to_double())
-        fields["ended_ms"] = if r.is_null(11) {
+        fields["bound_ms"] = Json::number(r.int64(15).to_double())
+        fields["ended_ms"] = if r.is_null(12) {
           Json::null()
         } else {
-          Json::number(r.int64(11).to_double())
+          Json::number(r.int64(12).to_double())
         }
-        fields["why"] = if r.is_null(12) {
+        fields["why"] = if r.is_null(13) {
           Json::null()
         } else {
-          Json::string(r.text(12))
-        }
-        fields["checked"] = if r.is_null(11) && !r.is_null(13) {
           Json::string(r.text(13))
+        }
+        fields["checked"] = if r.is_null(12) && !r.is_null(14) {
+          Json::string(r.text(14))
         } else {
           Json::null()
         }
@@ -664,14 +709,14 @@ fn origins_json(tx : @db.Tx) -> Json raise {
         fields["delivers"] = Json::boolean(o.engine == "codex")
         let (shown, warning) = readiness(
           o,
-          if r.is_null(11) && !r.is_null(15) {
-            Some(r.text(15))
+          if r.is_null(12) && !r.is_null(16) {
+            Some(r.text(16))
           } else {
             None
           },
         )
         fields["shown"] = shown
-        fields["warning"] = if r.is_null(11) { warning } else { Json::null() }
+        fields["warning"] = if r.is_null(12) { warning } else { Json::null() }
       }
       json
     }),

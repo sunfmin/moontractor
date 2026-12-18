@@ -11,16 +11,6 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
   match verb {
     Compare(id~) => return store.read(tx => compare(tx, id))
     Status => return store.read(status)
-    Diagnose =>
-      return handoff({
-        "runner": "diagnosis",
-        "capacity": ToJson::to_json(capacity(RESERVE_AT)),
-        "unlimited_capacity": if store.read(any_unlimited) {
-          ToJson::to_json(capacity(LIMIT_AT))
-        } else {
-          Json::null()
-        },
-      })
     Bind(id~) => return rebind(store, id, true)
     Unbind(id~) => return rebind(store, id, false)
     Answer(id~, turn~, token~, report~) => {
@@ -91,7 +81,6 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
       }
       Disable(id~) => {
         revoke(tx, id, "disabled") |> ignore
-        close_session(tx, id, "the mandate was disabled")
         supersede_delivered(tx, id)
         tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
         tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
@@ -121,19 +110,6 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
         guard revoke(tx, id, "revoked") else {
           return @core.Answer::usage("mandate `\{id}` holds no live grant")
         }
-        id
-      }
-      Reset(id~) => {
-        guard !tx
-          .query("SELECT 1 FROM sessions WHERE id=? AND ended IS NULL", [
-            Text(id),
-          ])
-          .is_empty() else {
-          return @core.Answer::usage("mandate `\{id}` holds no live session")
-        }
-        // The store's brief, evidence and grants stay as they are: only
-        // the conversation is new from the next turn.
-        close_session(tx, id, "the owner reset it")
         id
       }
       Stop => {
@@ -173,8 +149,7 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
     "plans": ToJson::to_json(plans),
     "sessions": sessions_json(tx),
     "origins": origins_json(tx),
-    "capacity": deferral_json(tx, RESERVE_AT),
-    "unlimited_capacity": deferral_json(tx, LIMIT_AT),
+    "reviews": reviews_json(tx),
     "attempts": Json::array(
       rows.map(r => {
         fn optional(i : Int32) -> Json raise {
@@ -216,22 +191,39 @@ fn status(tx : @db.Tx) -> @core.Answer raise {
 }
 
 ///|
-/// The deferral of one capacity policy, as status shows it.
-fn deferral_json(tx : @db.Tx, stop : Int32) -> Json raise {
-  ToJson::to_json(
-    deferral(tx, stop).map(d => {
-      "retry_ms": Json::number(d.0.to_double()),
-      "reason": Json::string(d.1),
+/// Each independent review running in Rex and the last 5 ended, newest
+/// first: its mandate and turn, its terminal's label, block and server,
+/// and how to see it (docs/adr/0015).
+fn reviews_json(tx : @db.Tx) -> Json raise {
+  Json::array(
+    tx
+    .query(
+      "SELECT a.turn,a.id,a.outcome,a.review_label,a.review_block,o.server,o.rex_session,a.review_until FROM attempts a JOIN origins o ON o.serial=a.origin WHERE a.review_label IS NOT NULL AND (a.outcome='reviewing' OR a.turn IN (SELECT turn FROM attempts WHERE review_label IS NOT NULL ORDER BY turn DESC LIMIT 5)) ORDER BY a.turn DESC",
+      [],
+    )
+    .map(r => {
+      let block = if r.is_null(4) {
+        Json::null()
+      } else {
+        Json::string(r.text(4))
+      }
+      {
+        "turn": ToJson::to_json(r.int(0)),
+        "id": Json::string(r.text(1)),
+        "outcome": Json::string(r.text(2)),
+        "label": Json::string(r.text(3)),
+        "block": block,
+        "server": Json::string(r.text(5)),
+        "rex_session": Json::string(r.text(6)),
+        "until_ms": Json::number(r.int64(7).to_double()),
+        "find": if r.text(2) == "reviewing" && !r.is_null(4) {
+          Json::string("rex -S \{r.text(5)} block focus \{r.text(4)}")
+        } else {
+          Json::null()
+        },
+      }
     }),
   )
-}
-
-///|
-/// Whether any enrolled mandate is unlimited.
-fn any_unlimited(tx : @db.Tx) -> Bool raise {
-  !tx
-  .query("SELECT 1 FROM enrollment WHERE budget IS NULL LIMIT 1", [])
-  .is_empty()
 }
 
 ///|
@@ -347,9 +339,9 @@ async fn follow_links(job : @jobs.Job) -> Unit {
 }
 
 ///|
-/// Each live main session and the last 20 ended, newest first: where to
-/// resume it by hand (`claude --resume ID` or `codex resume ID`, run in
-/// `dir` under the account), how many turns it held and why it ended.
+/// The engine sessions an earlier runner kept, the last 20, newest first:
+/// history only, each retired (docs/adr/0015), with how many turns it held
+/// and why it ended.
 fn sessions_json(tx : @db.Tx) -> Json raise {
   Json::array(
     tx

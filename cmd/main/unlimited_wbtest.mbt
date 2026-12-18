@@ -29,19 +29,10 @@ async test "an unlimited mandate keeps calling where a finite one is spent, acro
     |> ignore
     t.enroll("open")
     t.runner(["enable", "open", "--unlimited"]) |> ignore
-    assert_true(
-      t.plan("finite")
-      is { "remaining": 1, "seconds": 120, "stop_percent": 80, .. },
-    )
+    assert_true(t.plan("finite") is { "remaining": 1, "seconds": 120, .. })
     let open = t.plan("open")
     assert_true(
-      open
-      is {
-        "remaining": "unlimited",
-        "seconds": "unlimited",
-        "stop_percent": 100,
-        ..
-      },
+      open is { "remaining": "unlimited", "seconds": "unlimited", .. },
       msg=open.stringify(),
     )
     // Each `once` is a fresh runner process: nothing counts down in memory.
@@ -51,130 +42,31 @@ async test "an unlimited mandate keeps calling where a finite one is spent, acro
       t.reply(step(i))
       assert_true(t.once("progress") is { "id": "open", .. })
     }
-    // Two days on, and on the other engine.
+    // Two days on, the same.
     t.clock(1000000L + 2L * 86400000L)
-    @fs.write_text(t.db + ".claude", "")
-    @fs.write_text(t.db + ".exit", "0")
     for i in 5..<=6 {
-      let event : Json = {
-        "type": "result",
-        "subtype": "success",
-        "is_error": false,
-        "result": Json::string(step(i).stringify()),
-      }
-      @fs.write_text(t.db + ".reply", event.stringify() + "\n")
+      t.reply(step(i))
       assert_true(t.once("progress") is { "id": "open", .. })
     }
-    @fs.remove(t.db + ".claude")
-    @fs.remove(t.db + ".exit")
     let spent = t.plan("finite")
     assert_true(
       spent is { "remaining": 0, .. } && !(spent is { "due_ms": _, .. }),
       msg=spent.stringify(),
     )
     assert_true(t.plan("open") is { "remaining": "unlimited", .. })
-    assert_eq(@fs.read_text(t.db + ".stops"), "80\n100\n100\n100\n100\n100\n")
-    // The calls are still measured, each in totals and its attempt.
+    // The turns are still measured, each in totals and its attempt.
     let state = t.runner(["status"])
     assert_true(
-      state is { "totals": [_, { "calls": 5, .. }], .. } ||
-      state is { "totals": [{ "calls": 5, .. }, _], .. },
+      state is { "totals": [{ "progress": 1, .. }, { "progress": 5, .. }], .. },
       msg=state.stringify(),
     )
-    // A finite enable restores a count and a timer: one call, then none.
+    // A finite enable restores a count: one turn, then none.
     t.runner(["enable", "open", "--budget", "1", "--seconds", "60"]) |> ignore
-    assert_true(
-      t.plan("open")
-      is { "remaining": 1, "seconds": 60, "stop_percent": 80, .. },
-    )
+    assert_true(t.plan("open") is { "remaining": 1, "seconds": 60, .. })
     t.reply(step(7))
     assert_true(t.once("progress") is { "id": "open", .. })
     t.reply(step(8))
     t.once("idle") |> ignore
-  })
-}
-
-///|
-async test "between 80 and 99 percent only an unlimited mandate runs, and a spent window holds it alone" {
-  trial(t => {
-    t.enroll("kept", options=["--priority", "urgent"])
-    t.runner(["enable", "kept", "--budget", "8", "--seconds", "120"]) |> ignore
-    t.enroll("open")
-    t.runner(["enable", "open", "--unlimited"]) |> ignore
-    @fs.write_text(t.db + ".used", "90")
-    let diagnosis = t.runner(["diagnose"])
-    assert_true(
-      diagnosis is { "capacity": c, "unlimited_capacity": u, .. } &&
-      c.stringify().contains("Wait") &&
-      u.stringify().contains("Available"),
-      msg=diagnosis.stringify(),
-    )
-    assert_true(t.once("deferred") is { "id": "kept", .. })
-    t.reply(step(1))
-    assert_true(t.once("progress") is { "id": "open", .. })
-    let state = t.runner(["status"])
-    assert_true(
-      state is { "capacity": [_], "unlimited_capacity": Null, .. },
-      msg=state.stringify(),
-    )
-    // A spent window, then a missing reading, holds the unlimited one too;
-    // the missing reading holds both policies.
-    for value in ["100", "null"] {
-      @fs.write_text(t.db + ".used", value)
-      if value == "null" {
-        t.clock(1300000L)
-        assert_true(t.once("deferred") is { "id": "kept", .. })
-      }
-      assert_true(t.once("deferred") is { "id": "open", .. })
-      assert_true(
-        t.runner(["status"])
-        is { "unlimited_capacity": [{ "retry_ms": Number(_, ..), .. }], .. },
-      )
-    }
-    t.once("idle") |> ignore
-    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
-    // Each policy's deferral lifts on its own clock.
-    @fs.remove(t.db + ".used")
-    t.clock(1600000L)
-    t.reply(step(2))
-    assert_true(t.once("progress") is { "id": "kept", .. })
-  })
-}
-
-///|
-async test "an unlimited call has no timer yet ends when its mandate is disabled" {
-  trial(t => {
-    t.enroll("index")
-    t.runner(["enable", "index", "--budget", "8", "--seconds", "1"]) |> ignore
-    t.reply(checked)
-    @fs.write_text(t.db + ".hold", "")
-    t.once("uncertain") |> ignore
-    t.runner(["resolve", "1"]) |> ignore
-    t.runner(["enable", "index", "--unlimited"]) |> ignore
-    let id = queued_id(t.runner(["once"]))
-    @async.with_timeout(10000, () => {
-      while @fs.read_text(t.db + ".effects") != "effect\neffect\n" {
-        @async.sleep(10)
-      }
-    })
-    // Past the second a finite call was allowed, it is still in flight.
-    @async.sleep(1500)
-    assert_true(
-      t.runner(["status"])
-      is { "attempts": [{ "turn": 2, "outcome": "external", .. }, ..], .. },
-    )
-    t.runner(["disable", "index"]) |> ignore
-    let (code, out, _) = run(
-      ["--db", t.db, "job", "wait", id, "--timeout", "5"],
-      exe=t.exe,
-    )
-    assert_eq(code, 0, msg=out)
-    assert_true(@fs.exists(t.db + ".hold"))
-    assert_false(
-      t.runner(["status"])
-      is { "attempts": [{ "turn": 2, "outcome": "external", .. }, ..], .. },
-    )
-    @fs.remove(t.db + ".hold")
   })
 }
 
@@ -296,13 +188,13 @@ async test "a store from before unlimited keeps its finite enrollment and grant"
     defer store.close()
     let kept = store.read(tx => {
       let r = tx.query(
-          "SELECT budget,seconds,(SELECT writes FROM grants),(SELECT slot FROM capacity WHERE retry=5) FROM enrollment",
+          "SELECT budget,seconds,(SELECT writes FROM grants) FROM enrollment",
           [],
         )[0]
-      (r.int(0), r.int(1), r.int(2), r.int(3))
+      (r.int(0), r.int(1), r.int(2))
     })
-    // The reserve's deferral, now kept under its stop percent.
-    assert_eq(kept, (5, 60, 2, 80))
+    // No capacity is read any more: its deferrals are gone (docs/adr/0015).
+    assert_eq(kept, (5, 60, 2))
     // Half an unlimited policy is no state the store holds.
     let refused = try
       store.write(dry_run=false, tx => {

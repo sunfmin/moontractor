@@ -11,6 +11,7 @@ import {
   "moontractor/jobs",
   "moontractor/stream",
   "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "moonbitlang/core/set",
   "moonbitlang/core/string",

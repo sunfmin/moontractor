@@ -10,6 +10,13 @@
 # the thread in $TRIAL.rex-thread.<block>, as Codex's `thread-id` title item
 # does (cut to 29 characters and "..." past 32), else none. Every call is
 # kept, a line each, in $TRIAL.rex-calls.
+# `run` makes a reviewer's block, block:review-N, labelled as asked, each
+# launch kept in $TRIAL.reviewers; it runs its command at once, with
+# REX_BLOCK and each --env set, and the block closes as it exits, unless
+# $TRIAL.review-hold holds it running. $TRIAL.rex-run-fail refuses it as
+# Rex refuses an unknown session; $TRIAL.rex-run-lost makes the block and
+# answers nothing. `block ls` lists the live blocks and their labels;
+# `block close` closes one, kept in $TRIAL.rex-closed.
 set -eu
 server=
 while [ $# -gt 0 ]; do
@@ -31,6 +38,8 @@ if [ -z "${TRIAL:-}" ]; then
     'whoami --json') down ;;
     'block inspect '*' --json') echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
     'block call -s '*' -b '*' title {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
+    'run --session '*) echo "Error: session target \"$3\" not found" >&2; exit 3 ;;
+    'block close '*) echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
   esac
   exit 2
 fi
@@ -66,5 +75,54 @@ case "$*" in
       title="$thread | trial"
     fi
     printf '{"title":"%s","owner":{"pid":%s,"name":"codex"}}\n' "$title" "$titled" ;;
+  'block ls -s '*' --json')
+    printf '{"blocks":['
+    sep=
+    if [ -e "$TRIAL.rex-blocks" ]; then
+      while IFS= read -r b; do
+        [ -n "$b" ] || continue
+        label=shell
+        [ -e "$TRIAL.rex-label.$b" ] && label=$(cat "$TRIAL.rex-label.$b")
+        printf '%s{"block_id":"%s","label":"%s"}' "$sep" "$b" "$label"
+        sep=,
+      done < "$TRIAL.rex-blocks"
+    fi
+    printf ']}\n' ;;
+  'block close '*)
+    live "$3" || { echo "Error: block target \"$3\" not found" >&2; exit 3; }
+    grep -vx "$3" "$TRIAL.rex-blocks" > "$TRIAL.rex-blocks.new" || true
+    mv "$TRIAL.rex-blocks.new" "$TRIAL.rex-blocks"
+    echo "$3" >> "$TRIAL.rex-closed" ;;
+  'run '*)
+    shift
+    session=; label=; cwd=.; envs=
+    while [ $# -gt 0 ] && [ "$1" != -- ]; do
+      case "$1" in
+        --session) session=$2; shift 2 ;;
+        --label) label=$2; shift 2 ;;
+        --cwd) cwd=$2; shift 2 ;;
+        --env) envs="$envs $2"; shift 2 ;;
+        --focus=false|--shell=none|--json) shift ;;
+        *) exit 2 ;;
+      esac
+    done
+    [ "${1:-}" = -- ] && [ -n "$session" ] && [ -n "$label" ] || exit 2
+    shift
+    if [ -e "$TRIAL.rex-run-fail" ]; then
+      echo "Error: session target \"$session\" not found" >&2
+      exit 3
+    fi
+    n=$(( $(cat "$TRIAL.reviewers" 2>/dev/null | wc -l) + 1 ))
+    block=block:review-$n
+    echo "$session $label" >> "$TRIAL.reviewers"
+    echo "$block" >> "$TRIAL.rex-blocks"
+    printf '%s' "$label" > "$TRIAL.rex-label.$block"
+    if [ -e "$TRIAL.rex-run-lost" ]; then exit 0; fi
+    printf '{"window_id":"window:review-%s","block_ids":["%s"],"revision":2}\n' "$n" "$block"
+    [ -e "$TRIAL.review-hold" ] && exit 0
+    # shellcheck disable=SC2086 # each NAME=VALUE one word
+    (cd "$cwd" && env REX_BLOCK="$block" $envs "$@") > /dev/null 2>&1 || true
+    grep -vx "$block" "$TRIAL.rex-blocks" > "$TRIAL.rex-blocks.new" || true
+    mv "$TRIAL.rex-blocks.new" "$TRIAL.rex-blocks" ;;
   *) exit 2 ;;
 esac

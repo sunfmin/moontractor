@@ -62,12 +62,9 @@ async fn Trial::action(self : Trial) -> Json {
 }
 
 ///|
-async test "a granted mandate opens one evidence-backed issue and follows it, on either engine" {
-  for engine in ["codex", "claude-code"] {
+async test "a granted mandate opens one evidence-backed issue and follows it" {
+  for _ in [()] {
     trial(t => {
-      if engine == "claude-code" {
-        @fs.write_text(t.db + ".claude", "")
-      }
       t.seed(1, "Old work", status="closed")
       t.enroll("index")
       let granted = t.runner([
@@ -90,19 +87,7 @@ async test "a granted mandate opens one evidence-backed issue and follows it, on
         },
         msg=granted.stringify(),
       )
-      let reply = opening()
-      if engine == "claude-code" {
-        let event : Json = {
-          "type": "result",
-          "subtype": "success",
-          "is_error": false,
-          "result": Json::string(reply.stringify()),
-        }
-        @fs.write_text(t.db + ".reply", event.stringify() + "\n")
-        @fs.write_text(t.db + ".exit", "0")
-      } else {
-        t.reply(reply)
-      }
+      t.reply(opening())
       let answer = t.once("waiting")
       assert_true(
         answer is { "tracker": { "status": "done", "issue": 2, .. }, .. },
@@ -313,6 +298,7 @@ async test "a runner killed mid-write is reconciled after restart without a seco
     t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
     |> ignore
     t.reply(opening())
+    t.answer_due("index")
     @fs.write_text(t.db + ".slow", "")
     let id = queued_id(t.runner(["once"]))
     @async.with_timeout(10000, () => {
@@ -470,27 +456,18 @@ async test "a reply is judged under the grant its turn was shown, not one made m
     ])
     |> ignore
     t.reply(opening())
-    @fs.write_text(t.db + ".hold", "")
-    let id = queued_id(t.runner(["once"]))
-    @async.with_timeout(10000, () => {
-      while !@fs.exists(t.db + ".effects") {
-        @async.sleep(10)
-      }
-    })
+    // Shown the first grant; a new one is made before its answer arrives.
+    assert_true(t.pass() is { "runner": "delivered", .. })
     t.runner(["revoke", "index"]) |> ignore
     t.runner([
       "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "1",
     ])
     |> ignore
-    @fs.remove(t.db + ".hold")
-    let (code, out, _) = run(
-      ["--db", t.db, "job", "wait", id, "--timeout", "10"],
-      exe=t.exe,
-    )
-    assert_eq(code, 0, msg=out)
+    t.answer_turn("index", 1)
+    let out = t.pass()
     assert_true(
-      @json.parse(out) is { "tracker": { "status": "refused", .. }, .. },
-      msg=out,
+      out is { "tracker": { "status": "refused", .. }, .. },
+      msg=out.stringify(),
     )
     assert_eq(t.effects(), "")
     assert_true(t.runner(["status"]) is { "grants": [{ "writes": 1, .. }], .. })
@@ -539,7 +516,8 @@ async test "a rejected report sends none of its tracker request" {
 async fn Trial::comment_turn(self : Trial, at : Int64, seen : String) -> Json {
   self.clock(at)
   self.reply(comment(2, seen))
-  self.runner(["once", "--wait", "--timeout", "15"])
+  self.answer_due("index")
+  self.pass()
 }
 
 ///|
@@ -583,6 +561,7 @@ async test "a pass beside a live runner's write leaves that write to it" {
     t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
     |> ignore
     t.reply(opening())
+    t.answer_due("index")
     @fs.write_text(t.db + ".slow", "")
     let id = queued_id(t.runner(["once"]))
     @async.with_timeout(10000, () => {
