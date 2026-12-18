@@ -1,0 +1,10 @@
+{
+  "tree": "f46a5cb5134c02a08095de2766a3a907fe0e4463+d780fdb963b77b00",
+  "lines": 471,
+  "serves": "moontractor#31",
+  "considered": "Turn::change and the labelled form in update.mbt (deleted); the evidence line of observe (reused, its comment now by its author); Trial::issue, with_tool, reply_to and once of the existing tests (reused for the replay)",
+  "reviewer": "codex:01a28978-43fc-77e1-87c2-f646b417fc1a:default",
+  "author": "claude-code:ccaf426b-098a-5ed8-a7dd-092bc849f36d:opus",
+  "cut": "In service/update.mbt, compute each quotation, sentence ending and spoken delay once in the selected language, share the first-contact purpose sentence and append onboarding only when needed, and handle the empty-news first turn directly instead of adding a Begin variant; in service/pass.mbt, strip the home prefix before applying the existing shell-quoting logic once to the remaining path; in cmd/main/story_wbtest.mbt, share the locator-stripping helper and use the same reply helper for both mandates.",
+  "answer": "Made each: language helpers bound once in Turn::message, one purpose sentence with onboarding appended only for a conversation not yet told, Begin removed (the first turn is the no-news case with no last report), spelled strips the home then quotes once, and the test shares body() and one answer_as for both mandates. The rest is the issue's required replay of twelve updates in two languages."
+}

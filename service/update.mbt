@@ -5,8 +5,6 @@
 /// mandate's purpose is said where the conversation needs it, never as a
 /// form filled in each time.
 priv enum News {
-  /// The first turn of a mandate: nothing has happened yet.
-  Begin
   /// The last report was refused, and why.
   Correction(String)
   /// An independent review's objection and its discriminating test.
@@ -213,7 +211,7 @@ fn linked_text(details : Json) -> String? {
 /// What this turn's conversation learns that it has not: a correction or
 /// a review's answer it is told once, what the owner said since the last
 /// turn, what the followed source shows since the last update, and an
-/// awaited program now installed. Begin when nothing has happened yet.
+/// awaited program now installed.
 fn Turn::news(
   self : Turn,
   tx : @db.Tx,
@@ -278,9 +276,6 @@ fn Turn::news(
     is Some(r) {
     news.push(Installed(r.text(0)))
   }
-  if news.is_empty() && last is None {
-    news.push(Begin)
-  }
   news
 }
 
@@ -307,6 +302,8 @@ fn Turn::message(
   let b = self.plan.brief
   let zh = chinese(b.words + b.outcome + b.next)
   let say = (en : String, cn : String) => if zh { cn } else { en }
+  let said = (text : String) => sentence(zh, text)
+  let quoted_ = (text : String) => quote(zh, text)
   // The last report applied: the work's latest result, and how it ended.
   let (last, outcome) = tx
     .query(
@@ -387,54 +384,51 @@ fn Turn::message(
   let fact = last.map_or("", r => label(r, "fact"))
   let parts = []
   match intro {
-    First | Rebound if told =>
-      parts.push(
-        say(
-          "This conversation now also carries mandate \{b.id}: \{sentence(false, b.outcome)}",
-          "这个对话也负责任务 \{b.id}：\{sentence(true, b.outcome)}",
-        ),
-      )
     First | Rebound =>
       parts.push(
         say(
-          "This conversation carries mandate \{b.id}: \{sentence(false, b.outcome)} Moon Tractor brings its news here one update at a time; work on it here, under this project's rules and the person's scope. The command at the end of each update shows its details and how to report.",
-          "这个对话负责任务 \{b.id}：\{sentence(true, b.outcome)}Moon Tractor 有新进展会逐条送到这里；请在这里按本项目的规则和对方给的范围推进。每条消息末尾的命令可查看这一轮的细节和回报方式。",
-        ),
+          "This conversation \{if told { "now also " } else { "" }}carries mandate \{b.id}: \{said(b.outcome)}",
+          "这个对话\{if told { "也" } else { "" }}负责任务 \{b.id}：\{said(b.outcome)}",
+        ) +
+        (if told {
+          ""
+        } else {
+          say(
+            " Moon Tractor brings its news here one update at a time; work on it here, under this project's rules and the person's scope. The command at the end of each update shows its details and how to report.",
+            "Moon Tractor 有新进展会逐条送到这里；请在这里按本项目的规则和对方给的范围推进。每条消息末尾的命令可查看这一轮的细节和回报方式。",
+          )
+        }),
       )
     Back =>
       parts.push(
         say(
-          "Back to \{b.id}: \{sentence(false, b.outcome)}",
-          "回到任务 \{b.id}：\{sentence(true, b.outcome)}",
+          "Back to \{b.id}: \{said(b.outcome)}",
+          "回到任务 \{b.id}：\{said(b.outcome)}",
         ),
       )
     Continue => ()
   }
   if intro is (Rebound | Back) && fact != "" {
     parts.push(
-      say(
-        "The last result: \{sentence(false, fact)}",
-        "最近的结果：\{sentence(true, fact)}",
-      ),
+      say("The last result: \{said(fact)}", "最近的结果：\{said(fact)}"),
     )
   }
   // The step it enables, once, after the news.
   let mut then : String? = None
   for item in news {
     match item {
-      Begin => then = Some(say("Start with: \{next}", "先做：\{next}"))
       Correction(why) =>
         parts.push(
           say(
-            "Your last report was not accepted: the runner said \{quote(false, why)}. Send it again with that put right; keep what was true, and invent nothing you did not observe.",
-            "上一份回报没有被接受，运行器的理由是\{quote(true, why)}。改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
+            "Your last report was not accepted: the runner said \{quoted_(why)}. Send it again with that put right; keep what was true, and invent nothing you did not observe.",
+            "上一份回报没有被接受，运行器的理由是\{quoted_(why)}。改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
           ),
         )
       Review(review~, hypothesis~, experiment~, falsifier~) => {
         parts.push(
           say(
-            "An independent review, from the evidence alone, doubts the current explanation: \{quote(false, review)}. Its alternative: \{quote(false, hypothesis)}. The test that tells them apart: \{quote(false, experiment)}; the alternative is wrong if \{quote(false, falsifier)}.",
-            "一次只看证据的独立评审对现在的解释有疑问：\{quote(true, review)}。它的另一种解释：\{quote(true, hypothesis)}。能区分两者的实验：\{quote(true, experiment)}；若结果是\{quote(true, falsifier)}，这个解释就不成立。",
+            "An independent review, from the evidence alone, doubts the current explanation: \{quoted_(review)}. Its alternative: \{quoted_(hypothesis)}. The test that tells them apart: \{quoted_(experiment)}; the alternative is wrong if \{quoted_(falsifier)}.",
+            "一次只看证据的独立评审对现在的解释有疑问：\{quoted_(review)}。它的另一种解释：\{quoted_(hypothesis)}。能区分两者的实验：\{quoted_(experiment)}；若结果是\{quoted_(falsifier)}，这个解释就不成立。",
           ),
         )
         then = Some(
@@ -447,8 +441,8 @@ fn Turn::message(
       Reported(f) => {
         parts.push(
           say(
-            "The owner reports \{quote(false, f)}.",
-            "对方补充了情况：\{quote(true, f)}。",
+            "The owner reports \{quoted_(f)}.",
+            "对方补充了情况：\{quoted_(f)}。",
           ),
         )
         then = Some(
@@ -458,15 +452,15 @@ fn Turn::message(
       Steered(w) => {
         parts.push(
           say(
-            "The owner changed the direction of \{b.id}: \{quote(false, w)}. The work now aims at: \{sentence(false, b.outcome)}",
-            "对方调整了任务 \{b.id} 的方向：\{quote(true, w)}。现在要做到：\{sentence(true, b.outcome)}",
+            "The owner changed the direction of \{b.id}: \{quoted_(w)}. The work now aims at: \{said(b.outcome)}",
+            "对方调整了任务 \{b.id} 的方向：\{quoted_(w)}。现在要做到：\{said(b.outcome)}",
           ),
         )
         if fact != "" {
           parts.push(
             say(
-              "The last result before the change: \{sentence(false, fact)}",
-              "调整前的最新结果：\{sentence(true, fact)}",
+              "The last result before the change: \{said(fact)}",
+              "调整前的最新结果：\{said(fact)}",
             ),
           )
         }
@@ -484,14 +478,14 @@ fn Turn::message(
           .map(t => {
             let state = t.state.map_or("", st => {
               say(
-                "\{t.link} now reads \{quote(false, st)}",
-                "\{t.link} 现在是\{quote(true, st)}",
+                "\{t.link} now reads \{quoted_(st)}",
+                "\{t.link} 现在是\{quoted_(st)}",
               )
             })
             let comment = t.comment.map_or("", c => {
               say(
-                "\{c.0} wrote on \{t.link}: \{quote(false, c.1)}",
-                "\{c.0} 在 \{t.link} 上写道：\{quote(true, c.1)}",
+                "\{c.0} wrote on \{t.link}: \{quoted_(c.1)}",
+                "\{c.0} 在 \{t.link} 上写道：\{quoted_(c.1)}",
               )
             })
             [state, comment].filter(x => x != "").join(say(", and ", "，"))
@@ -586,8 +580,8 @@ fn Turn::message(
       Some(s) =>
         parts.push(
           say(
-            "The check you set for \{spoken(false, s)} later is due.",
-            "你约在 \{spoken(true, s)} 后的检查到了。",
+            "The check you set for \{spoken(zh, s)} later is due.",
+            "你约在 \{spoken(zh, s)} 后的检查到了。",
           ),
         )
       None => ()
@@ -595,8 +589,8 @@ fn Turn::message(
     if failed != "" {
       parts.push(
         say(
-          "The last step failed: \{sentence(false, failed)}",
-          "上一步失败了：\{sentence(true, failed)}",
+          "The last step failed: \{said(failed)}",
+          "上一步失败了：\{said(failed)}",
         ),
       )
       then = Some(
@@ -609,8 +603,8 @@ fn Turn::message(
       if intro is Continue {
         parts.push(
           say(
-            "The last attempt changed nothing: \{sentence(false, fact)}",
-            "上一次尝试结果没变：\{sentence(true, fact)}",
+            "The last attempt changed nothing: \{said(fact)}",
+            "上一次尝试结果没变：\{said(fact)}",
           ),
         )
       }
@@ -620,6 +614,8 @@ fn Turn::message(
           "重复之前，先想想有没有别的办法：\{next}",
         ),
       )
+    } else if last is None {
+      then = Some(say("Start with: \{next}", "先做：\{next}"))
     } else if timer is Some(_) {
       then = Some(say("Planned: \{next}", "计划是：\{next}"))
     } else {

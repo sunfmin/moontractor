@@ -135,14 +135,19 @@ let form_words : Array[String] = [
 ]
 
 ///|
-/// The sentences of `message` but its locator, the last line: split at a
-/// full stop or a line.
-fn sentences(message : String) -> Array[String] {
-  let body = match message.rev_find("\n↳ ") {
+/// `message` without its locator, the last line.
+fn body(message : String) -> String {
+  match message.rev_find("\n↳ ") {
     Some(i) => message[:i].to_owned()
     None => message
   }
-  body
+}
+
+///|
+/// The sentences of `message` but its locator: split at a full stop or a
+/// line.
+fn sentences(message : String) -> Array[String] {
+  body(message)
   .replace_all(old="。", new="\n")
   .replace_all(old=". ", new="\n")
   .replace_all(old="；", new="\n")
@@ -155,13 +160,9 @@ fn sentences(message : String) -> Array[String] {
 ///|
 /// `message` without its locator and the words it quotes from others.
 fn own_words(message : String) -> String {
-  let body = match message.rev_find("\n↳ ") {
-    Some(i) => message[:i].to_owned()
-    None => message
-  }
   let out = StringBuilder()
   let mut quoted = 0
-  for c in body {
+  for c in body(message) {
     match c {
       '「' | '“' => quoted += 1
       '」' | '”' => quoted -= 1
@@ -233,10 +234,12 @@ async fn Trial::replay(self : Trial, s : Script) -> Array[String] {
   t.briefing(["follow", "ship", "--source", "app#1", "--revision", "1"])
   |> ignore
   t.briefing(["tick"]) |> ignore
-  let answer = (report : Json, outcome : String) => {
-    t.reply_to(here, "ship", t.queued("thread-a").last().unwrap(), report)
-    |> ignore
+  let answer_as = (id : String, report : Json, outcome : String) => {
+    t.reply_to(here, id, t.queued("thread-a").last().unwrap(), report) |> ignore
     t.once(outcome) |> ignore
+  }
+  let answer = (report : Json, outcome : String) => {
+    answer_as("ship", report, outcome)
   }
   let waiting : Json = {
     "status": "waiting",
@@ -377,14 +380,16 @@ async fn Trial::replay(self : Trial, s : Script) -> Array[String] {
   |> ignore
   t.runner(["enable", "docs"]) |> ignore
   t.once("delivered") |> ignore
-  t.reply_to(here, "docs", t.queued("thread-a").last().unwrap(), {
-    "fact": "drafted",
-    "next": "await the owner",
-    "status": "waiting",
-    "await": "owner",
-  })
-  |> ignore
-  t.once("waiting") |> ignore
+  answer_as(
+    "docs",
+    {
+      "fact": "drafted",
+      "next": "await the owner",
+      "status": "waiting",
+      "await": "owner",
+    },
+    "waiting",
+  )
   // 10. The owner changes the direction of the first.
   invoke(t.exe, t.db, [
     "steer",

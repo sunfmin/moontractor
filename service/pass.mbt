@@ -642,23 +642,16 @@ fn spelled(
 ) -> String {
   let home = env.get("HOME").unwrap_or("")
   let shell = (path : String) => {
-    let safe = (s : String) => {
-      s
+    let (lead, rest) = match path.strip_prefix(home + "/") {
+      Some(rest) if home != "" => ("~/", rest.to_owned())
+      _ => ("", path)
+    }
+    let safe = rest
       .iter()
       .all(c => {
         c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '.' | '_' | '-' | '/')
       })
-    }
-    match path.strip_prefix(home + "/") {
-      Some(rest) if home != "" =>
-        "~/" +
-        (if safe(rest.to_owned()) {
-          rest.to_owned()
-        } else {
-          quoted(rest.to_owned())
-        })
-      _ => if safe(path) { path } else { quoted(path) }
-    }
+    lead + (if safe { rest } else { quoted(rest) })
   }
   let program = if found == Some(binary) { @core.binary } else { shell(binary) }
   // The default as the conversation, without the runner's environment,
