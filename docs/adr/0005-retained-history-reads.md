@@ -6,7 +6,7 @@ Status, pickup, scheduling and the mandate list run often, some inside the write
 
 Step 4 of the migrations adds two indexes to attempts. The partial index `unfinished` lets schedule and status reach the few unfinished attempts by seek. The covering index `tallied` lets exact totals read index entries instead of rows. The list moves from mandate to mandate by seeks on the `latest` index rather than grouping every brief.
 
-Nothing is cached and nothing is truncated. Every answer stays byte-identical.
+Nothing is cached and nothing is truncated. On the fixtures below, each answer before and after was byte-identical.
 
 ## Considered options
 

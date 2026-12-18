@@ -27,7 +27,7 @@ async test "status, pickup and list seek retained history instead of scanning it
     "SEARCH history USING INDEX latest (id=?)",
   ])
   // An unfinished attempt is found among the unfinished alone.
-  assert_eq(touches(plans, []), [
+  assert_eq(touches(enrolled, []), [
     "SEARCH history USING INDEX latest (id=?)", "SEARCH attempts USING COVERING INDEX unfinished (ended=? AND id=?)",
   ])
   // The last 20 by turn, a scan that stops at 20, and the unfinished.
