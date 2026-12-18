@@ -9,6 +9,8 @@ pub(all) enum Request {
   Doctor
   /// `mandate`, as `--help` says.
   Mandate(MandateVerb)
+  /// `runner`, as `--help` says.
+  Runner(RunnerVerb)
   /// `changes`, as `--help` says.
   Changes(since~ : String?, follow~ : Bool)
   /// `db`, as `--help` says.
@@ -47,6 +49,30 @@ pub(all) enum MandateVerb {
   Resume(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
   /// `mandate stop`: End without claiming success.
   Stop(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
+}
+
+///|
+/// The verbs of `runner`.
+#derive(Eq, Debug)
+pub(all) enum RunnerVerb {
+  /// `runner enable`: Enroll a mandate or renew its call budget.
+  Enable(id~ : String, budget~ : Int32, seconds~ : Int32)
+  /// `runner disable`: Withdraw a mandate.
+  Disable(id~ : String)
+  /// `runner resolve`: Confirm an uncertain external attempt is reconciled.
+  Resolve(id~ : String)
+  /// `runner compare`: Compare paired timings for one mandate.
+  Compare(id~ : String)
+  /// `runner status`: Read local state.
+  Status
+  /// `runner diagnose`: Check measured capacity.
+  Diagnose
+  /// `runner once`: Queue one bounded pass.
+  Once
+  /// `runner start`: Start watching for due work.
+  Start
+  /// `runner stop`: Cancel all runner jobs.
+  Stop
 }
 
 ///|
@@ -100,6 +126,19 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run))], verb="resume")
     Mandate(Stop(id~, key~, revision~, dry_run~)) =>
       @help.tagged("mandate", [("id", ToJson::to_json(id)), ("key", ToJson::to_json(key)), ("revision", ToJson::to_json(revision)), ("dry_run", ToJson::to_json(dry_run))], verb="stop")
+    Runner(Enable(id~, budget~, seconds~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("budget", ToJson::to_json(budget)), ("seconds", ToJson::to_json(seconds))], verb="enable")
+    Runner(Disable(id~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id))], verb="disable")
+    Runner(Resolve(id~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id))], verb="resolve")
+    Runner(Compare(id~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id))], verb="compare")
+    Runner(Status) => @help.tagged("runner", [], verb="status")
+    Runner(Diagnose) => @help.tagged("runner", [], verb="diagnose")
+    Runner(Once) => @help.tagged("runner", [], verb="once")
+    Runner(Start) => @help.tagged("runner", [], verb="start")
+    Runner(Stop) => @help.tagged("runner", [], verb="stop")
     Changes(since~, follow~) =>
       @help.tagged("changes", [("since", @help.nullable(since)), ("follow", ToJson::to_json(follow))])
     Db(Export) => @help.tagged("db", [], verb="export")
@@ -145,6 +184,16 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
       Mandate(Resume(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false)))
     ("mandate", Some("stop")) =>
       Mandate(Stop(id=fields.need("id"), key=fields.need("key"), revision=fields.need("revision"), dry_run=fields.or("dry_run", false)))
+    ("runner", Some("enable")) =>
+      Runner(Enable(id=fields.need("id"), budget=fields.or("budget", 8), seconds=fields.or("seconds", 120)))
+    ("runner", Some("disable")) => Runner(Disable(id=fields.need("id")))
+    ("runner", Some("resolve")) => Runner(Resolve(id=fields.need("id")))
+    ("runner", Some("compare")) => Runner(Compare(id=fields.need("id")))
+    ("runner", Some("status")) => Runner(Status)
+    ("runner", Some("diagnose")) => Runner(Diagnose)
+    ("runner", Some("once")) => Runner(Once)
+    ("runner", Some("start")) => Runner(Start)
+    ("runner", Some("stop")) => Runner(Stop)
     ("changes", None) =>
       Changes(since=fields.optional("since"), follow=fields.or("follow", false))
     ("db", Some("export")) => Db(Export)

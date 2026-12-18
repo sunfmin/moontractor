@@ -1,0 +1,249 @@
+///|
+let report_fields : Array[String] = [
+  "fact", "next", "status", "check", "reference", "validation", "failed", "hypothesis",
+  "before", "after", "quality", "resources", "unknowns",
+]
+
+///|
+fn Turn::end(
+  self : Turn,
+  tx : @db.Tx,
+  outcome : String,
+  reply? : Reply,
+) -> @core.Answer raise {
+  tx.execute(
+    "UPDATE attempts SET outcome=?, ended=?, usage=?, detail=? WHERE turn=? AND outcome IN ('checking','external')",
+    [
+      Text(outcome),
+      if outcome == "uncertain" {
+        Null
+      } else {
+        Int64(@jobs.clock(tx))
+      },
+      if reply is Some(r) {
+        Text(r.usage.stringify())
+      } else {
+        Null
+      },
+      if reply is Some(r) {
+        Text(r.report.stringify())
+      } else {
+        Null
+      },
+      Int(self.number),
+    ],
+  )
+  if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+    return handoff({ "runner": "superseded" })
+  }
+  let result : Json = {
+    "runner": Json::string(outcome),
+    "turn": ToJson::to_json(self.number),
+    "id": Json::string(self.plan.brief.id),
+  }
+  tx.change(kind="attempt", id=self.plan.brief.id, from=None, to=Some(result))
+  handoff(result)
+}
+
+///|
+async fn pass(job : @jobs.Job) -> @core.Answer {
+  guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
+  let probe = capacity(refresh=true)
+  let prepared = job.store.write(dry_run=false, tx => {
+      guard turn.valid(tx) else { return Err(turn.end(tx, "superseded")) }
+      match probe {
+        Wait(reason) => {
+          tx.execute("INSERT OR REPLACE INTO capacity VALUES(1,?,?)", [
+            Int64(@jobs.clock(tx) + 300000L),
+            Text(reason),
+          ])
+          Err(turn.end(tx, "deferred"))
+        }
+        Available(engine, account, model) => {
+          tx.execute("DELETE FROM capacity", [])
+          tx.execute(
+            "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
+            [Int(turn.number), Text(turn.plan.brief.id)],
+          )
+          tx.execute(
+            "UPDATE attempts SET outcome='external', retry=? WHERE turn=?",
+            [Int(if turn.plan.stalls > 0 { 1 } else { 0 }), Int(turn.number)],
+          )
+          Ok((engine, account, model, turn.prompt(tx)))
+        }
+      }
+    }).0
+  guard prepared is Ok((engine, account, model, prompt)) else {
+    return prepared.unwrap_err()
+  }
+  let reply = Some(turn.ask(engine, account, model, prompt)) catch { _ => None }
+  job.store.write(dry_run=false, tx => {
+    guard reply is Some(reply) else { return turn.end(tx, "uncertain") }
+    guard turn.valid(tx) else { return turn.end(tx, "superseded") }
+    turn.apply(tx, reply)
+  }).0
+}
+
+///|
+fn field(json : Json, name : String) -> String {
+  if json is Object(obj) && obj.get(name) is Some(String(s)) {
+    s.trim().to_owned()
+  } else {
+    ""
+  }
+}
+
+///|
+/// Only report fields cross from model output to a mandate write. The
+/// runner supplies the operation, revision, key and target.
+fn Turn::report(self : Turn, json : Json, key : String) -> @core.MandateVerb? {
+  guard json is Object(obj) else { return None }
+  let b = self.plan.brief
+  let request : Map[String, Json] = {
+    "command": "mandate",
+    "verb": "report",
+    "id": Json::string(b.id),
+    "revision": ToJson::to_json(b.revision),
+    "key": Json::string(key),
+  }
+  for name in report_fields {
+    if obj.get(name) is Some(value) {
+      request[name] = value
+    }
+  }
+  let parsed : @core.Request = @json.from_json(Json::object(request)) catch {
+    _ => return None
+  }
+  if parsed is Mandate(verb) {
+    Some(verb)
+  } else {
+    None
+  }
+}
+
+///|
+fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> @core.Answer raise {
+  let plan = self.plan
+  let b = plan.brief
+  let json = reply.report
+  let at = @jobs.clock(tx)
+  let key = "runner-\{self.number}"
+  let review = plan.phase == "review"
+  let previous = tx
+    .query(
+      "SELECT detail FROM attempts WHERE id=? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT 1",
+      [Text(b.id)],
+    )
+    .get(0)
+    .map(r => @json.parse(r.text(0)))
+  let same = previous is Some(old) && field(old, "fact") == field(json, "fact")
+  let invalid = if review {
+    ["review", "hypothesis", "experiment", "falsifier"]
+    .iter()
+    .any(k => field(json, k) == "") ||
+    field(json, "status") != "ready" ||
+    (
+      previous is Some(old) &&
+      field(old, "hypothesis") == field(json, "hypothesis")
+    ) ||
+    json is { "check": Number(_, ..), .. } ||
+    json is { "finish": true, .. }
+  } else {
+    plan.phase == "experiment" && field(json, "observation") == ""
+  }
+  guard !invalid &&
+    self.report(json, key) is Some(verb) &&
+    append(tx, verb, b.id, key) is Handoff(..) else {
+    tx.execute(
+      "UPDATE enrollment SET revision=?,phase='review',due=NULL,stalls=stalls+1 WHERE id=?",
+      [Int(b.revision), Text(b.id)],
+    )
+    return self.end(tx, "rejected", reply~)
+  }
+  let finished = json is { "finish": true, .. } &&
+    append(
+      tx,
+      Finish(
+        id=b.id,
+        key=key + "-finish",
+        revision=b.revision + 1,
+        dry_run=false,
+      ),
+      b.id,
+      key + "-finish",
+    )
+    is Handoff(..)
+  let current = latest(tx, b.id, now(tx)).unwrap()
+  let stalled = same ||
+    json is { "unchanged": true, .. } ||
+    field(json, "failed") != "" ||
+    (
+      !finished &&
+      current.evidence.length() == b.evidence.length() &&
+      b.next == current.next
+    )
+  let stalls = if review {
+    plan.stalls
+  } else if stalled {
+    plan.stalls + 1
+  } else {
+    0
+  }
+  let waiting = current.status != "ready"
+  let phase = if review {
+    "experiment"
+  } else if stalls >= 2 {
+    "review"
+  } else if waiting && json is { "wake_seconds": Number(_, ..), .. } {
+    "unblock"
+  } else if waiting || finished {
+    "explore"
+  } else if !current.evidence.is_empty() {
+    "verify"
+  } else {
+    "act"
+  }
+  let due = if review {
+    Some(at)
+  } else if waiting &&
+    !stalled &&
+    json is { "wake_seconds": Number(s, ..), .. } &&
+    s >= 1 &&
+    s <= 86400 {
+    Some(at + (s * 1000).to_int64())
+  } else if waiting && b.mode != "ongoing" {
+    None
+  } else if waiting || finished || stalled {
+    Some(at + backoff(stalls))
+  } else {
+    Some(at)
+  }
+  tx.execute(
+    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=? WHERE id=?",
+    [
+      Int(current.revision),
+      Text(phase),
+      Int(stalls),
+      match due {
+        Some(t) => Int64(t)
+        None => Null
+      },
+      Text(b.id),
+    ],
+  )
+  self.end(
+    tx,
+    if review {
+      "reviewed"
+    } else if finished {
+      "verified"
+    } else if stalled {
+      "unchanged"
+    } else if waiting {
+      "waiting"
+    } else {
+      "progress"
+    },
+    reply~,
+  )
+}

@@ -1,6 +1,6 @@
 ///|
 fn now(tx : @db.Tx) -> Int64 raise {
-  tx.query("SELECT unixepoch()", [])[0].int64(0)
+  @jobs.clock(tx) / 1000L
 }
 
 ///|
@@ -89,71 +89,84 @@ fn record(
   if key.trim().is_empty() {
     return @core.Answer::usage("give a nonblank --key")
   }
+  store.write(dry_run~, tx => append(tx, verb, id, key, manual=true)).0
+}
+
+///|
+fn append(
+  tx : @db.Tx,
+  verb : @core.MandateVerb,
+  id : String,
+  key : String,
+  manual~ : Bool = false,
+) -> @core.Answer raise {
   let request = ToJson::to_json(@core.Request::Mandate(verb))
   if request is Object(fields) {
     fields.remove("dry_run")
   }
-  store.write(dry_run~, tx => {
-    let at = now(tx)
-    let before = latest(tx, id, at)
-    let previous = tx.query(
-      "SELECT request,brief IS NULL FROM history WHERE id=? AND key=?",
-      [Text(id), Text(key)],
-    )
-    if previous.get(0) is Some(row) && before is Some(b) {
-      if request != @json.parse(row.text(0)) {
-        return @core.Answer::refuse(
-          Conflict,
-          "key already used",
-          "retry the same request or choose a fresh key",
-        )
-      }
-      return handoff({
-        "mandate": b.show(),
-        "changed": false,
-        "stale": Json::boolean(row.int(1) == 1),
-      })
+
+  let at = now(tx)
+  let before = latest(tx, id, at)
+  let previous = tx.query(
+    "SELECT request,brief IS NULL FROM history WHERE id=? AND key=?",
+    [Text(id), Text(key)],
+  )
+  if previous.get(0) is Some(row) && before is Some(b) {
+    if request != @json.parse(row.text(0)) {
+      return @core.Answer::refuse(
+        Conflict,
+        "key already used",
+        "retry the same request or choose a fresh key",
+      )
     }
-    let next = match @core.decide(verb, before, at) {
-      Err(refusal) => return refusal
-      Ok(next) => next
-    }
-    tx.execute(
-      "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)",
-      [
-        Text(id),
-        Text(key),
-        Int64(at),
-        Text(request.stringify()),
-        match next {
-          None => Null
-          Some(b) => Text(ToJson::to_json(b).stringify())
-        },
-      ],
-    )
-    let current = match next {
-      Some(b) => {
-        tx.change(
-          kind="mandate",
-          id~,
-          from=before.map(old => old.show()),
-          to=Some(b.show()),
-        )
-        b
-      }
-      None => {
-        tx.change(kind="stale_report", id~, from=None, to=Some(request))
-        before.unwrap()
-      }
-    }
-    handoff({
-      "mandate": current.show(),
-      "changed": true,
-      "stale": Json::boolean(next is None),
-      "undo": null,
-      "irreversible": "History is append-only. Steer or stop to supersede this entry.",
+    return handoff({
+      "mandate": b.show(),
+      "changed": false,
+      "stale": Json::boolean(row.int(1) == 1),
     })
-  }).0
+  }
+  let next = match @core.decide(verb, before, at) {
+    Err(refusal) => return refusal
+    Ok(next) => next
+  }
+  tx.execute("INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)", [
+    Text(id),
+    Text(key),
+    Int64(at),
+    Text(request.stringify()),
+    match next {
+      None => Null
+      Some(b) => Text(ToJson::to_json(b).stringify())
+    },
+  ])
+  let current = match next {
+    Some(b) => {
+      if manual {
+        tx.execute(
+          "UPDATE enrollment SET interventions=interventions+1,changed=? WHERE id=?",
+          [Int64(@jobs.clock(tx)), Text(id)],
+        )
+      }
+      tx.change(
+        kind="mandate",
+        id~,
+        from=before.map(old => old.show()),
+        to=Some(b.show()),
+      )
+      b
+    }
+    None => {
+      tx.change(kind="stale_report", id~, from=None, to=Some(request))
+      before.unwrap()
+    }
+  }
+  handoff({
+    "mandate": current.show(),
+    "changed": true,
+    "stale": Json::boolean(next is None),
+    "undo": null,
+    "irreversible": "History is append-only. Steer or stop to supersede this entry.",
+  })
 }
 
 ///|

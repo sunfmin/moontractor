@@ -14,4 +14,21 @@ pub let migrations : Array[String] = [
     #|);
     #|CREATE INDEX latest ON history(id, seq) WHERE brief IS NOT NULL;
   ),
+  (
+    #|CREATE TABLE enrollment (
+    #| id TEXT PRIMARY KEY, budget INTEGER NOT NULL, seconds INTEGER NOT NULL,
+    #| revision INTEGER NOT NULL, due INTEGER, phase TEXT NOT NULL,
+    #| stalls INTEGER DEFAULT 0, last_turn INTEGER DEFAULT 0,
+    #| interventions INTEGER DEFAULT 1, changed INTEGER NOT NULL
+    #|);
+    #|CREATE TABLE attempts (
+    #| turn INTEGER PRIMARY KEY, id TEXT NOT NULL, revision INTEGER NOT NULL,
+    #| job TEXT NOT NULL, runner INTEGER NOT NULL, phase TEXT NOT NULL,
+    #| due INTEGER NOT NULL, started INTEGER NOT NULL, ended INTEGER,
+    #| outcome TEXT NOT NULL, retry INTEGER NOT NULL DEFAULT 0, pid INTEGER, usage TEXT, detail TEXT
+    #|);
+    #|CREATE INDEX running ON attempts(outcome, id);
+    #|CREATE INDEX prior ON attempts(id,turn);
+    #|CREATE TABLE capacity (slot INTEGER PRIMARY KEY, retry INTEGER, reason TEXT);
+  ),
 ]

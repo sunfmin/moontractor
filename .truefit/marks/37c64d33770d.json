@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "An uncertain external call is never retried automatically.",
+  "source": "docs/adr/0003-local-runner.md:7"
+}

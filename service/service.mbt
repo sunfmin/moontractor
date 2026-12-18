@@ -35,7 +35,8 @@ pub async fn handle(
       Db(Export) => Exported(store=store.dump().stringify())
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
-      Monitor(..) => queued(store, request, db)
+      Monitor(..) | Runner(Once | Start) => queued(store, request, db)
+      Runner(verb) => control(store, verb)
       Job(verb) => job(store, verb, events, db)
     }
   } catch {
@@ -257,6 +258,8 @@ pub async fn run(id : String?, db~ : String) -> @core.Answer? {
 /// in the store: its answer's JSON.
 async fn perform(job : @jobs.Job, request : @core.Request) -> Json {
   let answer : @core.Answer = match request {
+    Runner(Once) => drive(job, false)
+    Runner(Start) => drive(job, true)
     Monitor(steps~, interval_ms~) => {
       for i in 1..<=steps {
         job.step("monitor \{i}", () => {

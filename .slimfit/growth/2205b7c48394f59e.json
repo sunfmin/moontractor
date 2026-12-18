@@ -1,0 +1,10 @@
+{
+  "tree": "110112e589aa7dfa0b021c4b842cfa04ec43e419+6bf2eaeaa4cc465b",
+  "lines": 1097,
+  "serves": "Run due mandates without an open conversation, with bounded exploration and recovery",
+  "considered": "Reuse the Tide lease and changes cursor, the mandate decision and write path, the generated request parser, and stablehand. No second scheduler or account register.",
+  "reviewer": "agy:42203b05-ee87-4463-ba2f-cc1c66c3b770:gemini-4-neon-high",
+  "author": "codex:f4fa2fe4-d502-53be-a8f4-4c3922709e56:default",
+  "cut": "service/runner.mbt: factor a nullable-column helper for the four is_null branches in status and replace Stop's active(tx) loop with one UPDATE WHERE status IN ('running','queued') AND command IN (?,?); service/pass.mbt: match probe directly in pass instead of guard plus a nested match with a dead arm, compute Turn::end's nullable ended/usage/detail params without SQL CASE or duplicate match reply blocks, and drop the redundant !review check on finished in Turn::apply; service/agent.mbt: return decode(text) directly from with_timeout/with_task_group in Turn::ask instead of mut result/unwrap, fold optional --model inline into args, and store report as String? in decode instead of boxing/unboxing Json; cmd/main/main.mbt: merge the Monitor and Runner submit arms.",
+  "answer": "Factored optional columns, stopped jobs with one UPDATE, matched capacity directly, bound nullable end parameters, removed redundant review check, assembled model arguments once, decoded via String?, merged submit arms. Kept the result binding because the installed async.with_task_group callback returns Unit."
+}

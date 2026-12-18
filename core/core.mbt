@@ -6,7 +6,7 @@ pub let binary : String = "moontractor"
 /// Whether `request` runs as a job: answered at once, run by a process of
 /// its own. Declared here, once; the command's help says so.
 pub fn Request::job(self : Request) -> Bool {
-  self is Monitor(..)
+  self is Monitor(..) || self is Runner(Once | Start)
 }
 
 ///|

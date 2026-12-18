@@ -88,7 +88,8 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
   guard json is Object(object) else {
     raise path.error("an answer is an object")
   }
-  if object.contains("mandate") ||
+  if object.contains("runner") ||
+    object.contains("mandate") ||
     object.contains("mandates") ||
     object.contains("history") {
     Handoff(body=json.stringify())

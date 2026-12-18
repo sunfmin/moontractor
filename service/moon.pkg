@@ -10,6 +10,8 @@ import {
   "moontractor/jobs",
   "moontractor/stream",
   "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/string",
   "moonbitlang/core/async/io",
   "moonbitlang/core/env",
   "moonbitlang/core/json",

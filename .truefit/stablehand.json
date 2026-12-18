@@ -1,0 +1,15 @@
+{
+  "by": "truefit 0.1.55",
+  "cases": {
+    "no eligible account": "agree",
+    "no such account": "agree"
+  },
+  "date": "2026-12-18",
+  "digest": "61c6181d3eb2c0eb10501b7df089e76b513cca96695d2c75118f377d5a1d32c9",
+  "inputs": {
+    "tests/standins/stablehand": "67180015e2d6f7cd0e0dd6b221c6b75fb30d80c12dfc9f5b1151ae17beb8ff08",
+    "truefit.toml [[standin]]": "f4503530ed9703724869f293bc6c9050e99f4c9a6a716d3cc5be3380bb125773"
+  },
+  "target": null,
+  "version": "stablehand 0.1.154"
+}
