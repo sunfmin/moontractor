@@ -654,3 +654,10 @@ name = "review-codex-home"
 says = "`codex exec --ephemeral --sandbox read-only` reviews the evidence alone, in the origin's directory, and its Codex home for a Codex origin."
 source = "docs/adr/0015-bound-conversation.md:11"
 check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once"]
+
+[[promise]]
+name = "restart-keeps-delivered-turn"
+says = "A turn delivered before the restart stays delivered and is never typed again (ADR 0018)."
+source = "docs/adr/0019-runner-build.md:9"
+check = ["test status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once"]
+why = "the restart is the owner's stop then start, in that order: stop cancels the old job before start queues the new one, so the order is the owner's, not the system's, and the test drives it through the real binary"

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`installed:` awaits still run the program on PATH (ADR 0014). A turn delivered before the restart stays delivered and is never typed again (ADR 0018).",
+  "source": "docs/adr/0019-runner-build.md:9"
+}
