@@ -43,6 +43,14 @@
       "commits_90d": 10,
       "commits_total": 10,
       "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; origin.mbt is its one home for the Rex origin (bind, liveness, showing, queue, close) behind the private Origin type, and nothing outside it reaches Rex for an origin"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/update.mbt",
+      "prod_lines": 713,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; update.mbt is its one home for the text of an update sent to the origin (news, message, in Chinese or English), mostly pure helpers behind Turn::message, with no pass-through to deepen"
     }
   ],
   "kept_spans": [
