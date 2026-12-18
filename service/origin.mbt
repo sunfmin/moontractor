@@ -305,31 +305,40 @@ async fn rebind(store : @db.Store, id : String, bind : Bool) -> @core.Answer {
       "run bind from the agent conversation in Rex that should be the origin: \{why}",
     )
   }
-  store.write(dry_run=false, tx => {
-    guard latest(tx, id, now(tx)) is Some(b) else {
-      return @core.Answer::usage("no such mandate `\{id}`")
-    }
-    match captured {
-      Some(Ok((c, who))) => {
-        guard b.status is ("ready" | "waiting" | "blocked" | "paused") else {
-          return @core.Answer::usage(
-            "mandate `\{id}` is \{b.status}: only an active or paused mandate takes an origin",
+  // A binding made, then checked; else the answer as it is.
+  let made : Result[Json, @core.Answer] = store.write(dry_run=false, tx => {
+      guard latest(tx, id, now(tx)) is Some(b) else {
+        return Err(@core.Answer::usage("no such mandate `\{id}`"))
+      }
+      match captured {
+        Some(Ok((c, who))) => {
+          guard b.status is ("ready" | "waiting" | "blocked" | "paused") else {
+            return Err(
+              @core.Answer::usage(
+                "mandate `\{id}` is \{b.status}: only an active or paused mandate takes an origin",
+              ),
+            )
+          }
+          Ok(bind_origin(tx, id, c, who, "bound by the owner"))
+        }
+        _ => {
+          guard bound(tx, id) is Some(o) else {
+            return Err(
+              @core.Answer::usage("mandate `\{id}` has no bound origin"),
+            )
+          }
+          end_origin(tx, o, "unbound by the owner: it runs headless", "unbound")
+          Err(
+            handoff({ "runner": "unbound", "origin": origin_json(o, "unbound") }),
           )
         }
-        handoff({
-          "runner": "bound",
-          "origin": bind_origin(tx, id, c, who, "bound by the owner"),
-        })
       }
-      _ => {
-        guard bound(tx, id) is Some(o) else {
-          return @core.Answer::usage("mandate `\{id}` has no bound origin")
-        }
-        end_origin(tx, o, "unbound by the owner: it runs headless", "unbound")
-        handoff({ "runner": "unbound", "origin": origin_json(o, "unbound") })
-      }
-    }
-  }).0
+    }).0
+  match made {
+    Ok(origin) =>
+      handoff({ "runner": "bound", "origin": checked(store, id, origin) })
+    Err(answer) => answer
+  }
 }
 
 ///|
@@ -390,15 +399,29 @@ fn names_thread(title : String, thread : String) -> Bool {
 
 ///|
 /// Whether `o`'s block shows its conversation now, as its engine says it,
-/// with no model and nothing typed: the block is live and `unshown` finds
-/// nothing amiss. A turn queued otherwise would run out of sight.
+/// with no model and nothing typed: the block is live, its foreground
+/// program is codex, and the title that same process set names the
+/// conversation's thread (`untitled`). A thread changed in the block
+/// (`/new`, a resume of another), a process started in its place that has
+/// not named its thread, or a title that names none is not confirmed: a
+/// turn queued then would run out of sight.
 async fn showing(o : Origin) -> Liveness {
   if o.engine != "codex" {
     return Unknown(no_path)
   }
   let alive = liveness(o)
   guard alive is Live else { return alive }
-  match unshown(o) {
+  guard block_call(o, "program_status")
+    is {
+      "records": [
+        { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
+        ..,
+      ],
+      ..
+    } else {
+    return Unknown("its block does not show codex now")
+  }
+  match untitled(o, by=pid) {
     None => Live
     Some(why) => Unknown(why)
   }
@@ -439,26 +462,6 @@ async fn block_call(o : Origin, what : String) -> Json {
   } else {
     Json::null()
   }
-}
-
-///|
-/// Why the live Codex block of `o` does not show its conversation, or None
-/// when it does: its foreground program is codex, and the title that same
-/// process set names the conversation's thread. A thread changed in the
-/// block (`/new`, a resume of another), a process started in its place that
-/// has not named its thread, or a title that names none is not confirmed.
-async fn unshown(o : Origin) -> String? {
-  guard block_call(o, "program_status")
-    is {
-      "records": [
-        { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
-        ..,
-      ],
-      ..
-    } else {
-    return Some("its block does not show codex now")
-  }
-  untitled(o, by=pid)
 }
 
 ///|
@@ -790,20 +793,4 @@ fn answer(
     }
     handoff(result)
   }).0
-}
-
-///|
-/// The answer of `runner bind ID`, its origin `checked`.
-async fn bind_checked(
-  store : @db.Store,
-  id : String,
-  answer : @core.Answer,
-) -> @core.Answer {
-  guard answer is Handoff(body~) &&
-    @json.parse(body) is Object(fields) &&
-    fields.get("origin") is Some(origin) else {
-    return answer
-  }
-  fields["origin"] = checked(store, id, origin)
-  handoff(Json::object(fields))
 }

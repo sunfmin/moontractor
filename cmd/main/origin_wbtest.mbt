@@ -764,6 +764,7 @@ async test "a thread switched in its block defers a wake, sending nothing, until
     let state = t.runner(["status"]).stringify()
     assert_true(state.contains("nothing sent"), msg=state)
     assert_true(state.contains("codex resume \{bound}"), msg=state)
+    assert_true(t.origin(0) is { "shown": false, .. })
     // A process started in its place that has not named its thread yet, or
     // one that names none, defers too.
     t.shows("block:a", bound)
@@ -889,20 +890,6 @@ async test "a Codex origin whose title names no thread is warned of at create, b
       ready is { "delivers": true, "shown": true, "warning": Null, .. },
       msg=ready.stringify(),
     )
-    t.reply_to(here, "index", t.queued(bound)[0], {
-      "fact": "f",
-      "next": "n",
-      "status": "ready",
-    })
-    |> ignore
-    t.once("progress") |> ignore
-    // Another thread shown there: none, to either, and status says so.
-    t.shows("block:a", other)
-    t.clock(1200000L)
-    t.once("deferred") |> ignore
-    assert_eq(t.queued(bound).length(), 1)
-    assert_eq(t.queued(other).length(), 0)
-    assert_true(t.origin(0) is { "shown": false, .. })
     // A bind from a conversation whose title names none is warned of too.
     @fs.remove(t.db + ".rex-thread.block:a")
     let rebound = t.from(t.in_rex("block:a", other), ["runner", "bind", "index"])
