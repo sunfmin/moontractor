@@ -1,0 +1,10 @@
+{
+  "tree": "3b5f2115347adb823b0e9247680541c5d3add74f+d1fba762150c532c",
+  "lines": 118,
+  "serves": "moontractor#33",
+  "considered": "Reusing the old heard check and tail strings (they caused the faults); a step-rewriting parser for conditions (rejected as brittle, the issue forbids it); putting translations in observe's evidence line (would change stored evidence and the churn digest); a table keyed by refusal text (replaced by named constants shared with pass.mbt and await.mbt)",
+  "reviewer": "codex:01a28992-d30f-79f2-b239-c20127c04ebf:default",
+  "author": "claude-code:d16299ef-ddf5-55b7-9c28-7f690741cc59:opus",
+  "cut": "In service/update.mbt, build the Chinese refusal attribution with map_or and share the surrounding correction text, consume tracker dependency tokens with slice patterns instead of an index and manual lookahead, and build the tracker continuation with one Some around the wording choice after the heard check. In cmd/main/story_wbtest.mbt, share the identical say, says, and never helpers between the two replays.",
+  "answer": "Made all four: the correction's Chinese shares its prefix and suffix around one map_or; state_said consumes waits by slice patterns; the tracker continuation is one Some after the heard check; the replays share reader(). Also folded the owner report's four pushes into one. The rest is the stage table, wanted/author/refusal wording and the transition decisions the issue asks for."
+}
