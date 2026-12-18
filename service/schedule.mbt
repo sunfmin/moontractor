@@ -253,7 +253,7 @@ fn score(p : Plan, turn : Int32) -> Int32 {
     _ => 1
   }
   let task = match p.phase {
-    "unblock" | "verify" | "experiment" | "review" => 2
+    "unblock" | "verify" | "experiment" | "review" | "correct" => 2
     "explore" => 0
     _ => 1
   }

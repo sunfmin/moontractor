@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "The instructions say that `before` and `after` go together, and that `finish` needs status ready and every check.",
+  "source": "docs/adr/0012-recoverable-replies.md:7"
+}

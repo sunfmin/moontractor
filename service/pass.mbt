@@ -229,29 +229,46 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     plan.phase == "experiment" && field(json, "observation") == ""
   }
-  guard !invalid &&
-    self.report(json, key) is Some(verb) &&
-    append(tx, verb, b.id, key, agent_failed=failed) is Handoff(..) else {
-    tx.execute(
-      "UPDATE enrollment SET revision=?,phase='review',due=NULL,stalls=stalls+1 WHERE id=?",
-      [Int(b.revision), Text(b.id)],
+  let refused = if invalid {
+    Some(
+      if review {
+        "a review needs nonblank review, hypothesis, experiment and falsifier, status ready, a hypothesis other than the last, and no check or finish"
+      } else {
+        "an experiment's report needs a nonblank observation"
+      },
     )
-    return self.end(tx, "rejected", reply~)
+  } else {
+    match self.report(json, key) {
+      None =>
+        Some(
+          "the report does not parse: fact, next and status are strings, check a whole number, validation exactly test, measurement or observation, before and after strings of seconds",
+        )
+      Some(verb) => refusal(append(tx, verb, b.id, key, agent_failed=failed))
+    }
+  }
+  if refused is Some(why) {
+    return self.refuse(tx, json, why, reply)
+  }
+  let finish_refused = if !failed && json is { "finish": true, .. } {
+    refusal(
+      append(
+        tx,
+        Finish(
+          id=b.id,
+          key=key + "-finish",
+          revision=b.revision + 1,
+          dry_run=false,
+        ),
+        b.id,
+        key + "-finish",
+      ),
+    )
+  } else {
+    None
   }
   let finished = !failed &&
     json is { "finish": true, .. } &&
-    append(
-      tx,
-      Finish(
-        id=b.id,
-        key=key + "-finish",
-        revision=b.revision + 1,
-        dry_run=false,
-      ),
-      b.id,
-      key + "-finish",
-    )
-    is Handoff(..)
+    finish_refused is None
   let current = latest(tx, b.id, now(tx)).unwrap()
   let stalled = same ||
     json is { "unchanged": true, .. } ||
@@ -336,6 +353,18 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       Text(b.id),
     ],
   )
+  // A finish refused beside a report that was kept: the main session is
+  // told why once, and may finish properly at once.
+  // When only the status stood in its way, at once; when evidence is
+  // missing, on the next wake, which that evidence needs anyway.
+  if finish_refused is Some(why) && plan.phase != "correct" {
+    self.correct(
+      tx,
+      json,
+      "finish was refused: \{why}. The report itself was kept. Finish only with status ready once every criterion has a successful check",
+      now=!(current.show() is { "missing": [_, ..], .. }),
+    )
+  }
   // The review's answer goes to the main session once, on its next turn.
   if review {
     let answer : Map[String, Json] = { "turn": ToJson::to_json(self.number) }
@@ -364,4 +393,91 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     },
     reply~,
   )
+}
+
+///|
+/// Why `answer` refused a write, or None when it took it.
+fn refusal(answer : @core.Answer) -> String? {
+  match answer {
+    Handoff(..) => None
+    Refused(error~, ..) => Some(error)
+    _ => Some("refused")
+  }
+}
+
+///|
+/// Tell the main session, once on its next turn, why its report was
+/// refused and what it sent; with `now`, that turn is due immediately.
+fn Turn::correct(
+  self : Turn,
+  tx : @db.Tx,
+  json : Json,
+  why : String,
+  now~ : Bool = true,
+) -> Unit raise {
+  if now {
+    tx.execute(
+      "UPDATE enrollment SET phase='correct',due=?,hold=0,why=? WHERE id=?",
+      [
+        Int64(@jobs.clock(tx)),
+        Text("a correction of a refused report"),
+        Text(self.plan.brief.id),
+      ],
+    )
+  }
+  tx.execute("UPDATE enrollment SET pending=? WHERE id=?", [
+    Text(
+      Json::object({
+        "correction": Json::string(
+          "Your last report was refused: \{why}. Send it again corrected, as the same flat JSON. Never invent a value you did not observe or measure.",
+        ),
+        "refused": json,
+      }).stringify(),
+    ),
+    Text(self.plan.brief.id),
+  ])
+}
+
+///|
+/// A refused report: nothing of it is kept. A main session gets one
+/// precise correction (`Turn::correct`); a refused correction, or a
+/// refused review, which has no session to correct in, waits visibly
+/// until new evidence or an owner update.
+fn Turn::refuse(
+  self : Turn,
+  tx : @db.Tx,
+  json : Json,
+  why : String,
+  reply : Reply,
+) -> Json raise {
+  let b = self.plan.brief
+  tx.execute("UPDATE enrollment SET revision=?,stalls=stalls+1 WHERE id=?", [
+    Int(b.revision),
+    Text(b.id),
+  ])
+  let review = self.plan.phase == "review"
+  if review || self.plan.phase == "correct" {
+    tx.execute(
+      "UPDATE enrollment SET phase=?,due=NULL,hold=0,why=?,pending=NULL WHERE id=?",
+      [
+        Text(if review { "review" } else { "correct" }),
+        Text(
+          (if review {
+            "the review was refused: "
+          } else {
+            "its corrected report was refused too: "
+          }) +
+          why,
+        ),
+        Text(b.id),
+      ],
+    )
+  } else {
+    self.correct(tx, json, why)
+  }
+  let result = self.end(tx, "rejected", reply~)
+  if result is Object(fields) {
+    fields["refused"] = Json::string(why)
+  }
+  result
 }

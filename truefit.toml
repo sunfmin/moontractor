@@ -412,3 +412,21 @@ name = "session-id"
 says = "A reply must carry the id asked for."
 source = "docs/adr/0011-main-session.md:7"
 check = ["test a new signal wakes the same main session once with a delta, on either engine"]
+
+[[promise]]
+name = "one-correction"
+says = "A main session is asked once, on its next turn, to send the report again corrected; that turn is due immediately."
+source = "docs/adr/0012-recoverable-replies.md:9"
+check = ["test a report with after alone gets one precise correction in the same session", "test a waiting report that asks to finish is told why and finishes when ready"]
+
+[[promise]]
+name = "visible-wait"
+says = "A refused correction, or a refused review, which has no session to correct in, waits visibly: status names the reason, and new linked evidence or an owner update resumes it with no repair of the store."
+source = "docs/adr/0012-recoverable-replies.md:9"
+check = ["test a correction refused again waits visibly until a later signal resumes it"]
+
+[[promise]]
+name = "no-invention"
+says = "The runner invents no missing timing, accepts no invalid verification and sends no write from a refused report."
+source = "docs/adr/0012-recoverable-replies.md:7"
+check = ["test a report with after alone gets one precise correction in the same session", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]

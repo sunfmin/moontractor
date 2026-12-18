@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A waiting report with `finish: true` and every check recorded did not finish, and nobody told the agent why.",
+  "source": "docs/adr/0012-recoverable-replies.md:3"
+}
