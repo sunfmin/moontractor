@@ -3,8 +3,13 @@
 # foreground program. Live blocks are the lines of $TRIAL.rex-blocks; the
 # server is down while $TRIAL.rex-down exists, and answers as another host
 # while $TRIAL.rex-host names one; $TRIAL.rex-app.<block> names the app a
-# block's foreground reports (codex unless set, "none" for a shell). Every
-# call is kept, a line each, in $TRIAL.rex-calls.
+# block's foreground reports (codex unless set, "none" for a shell),
+# $TRIAL.rex-state.<block> its state (idle unless set), and
+# $TRIAL.rex-pid.<block> its pid (100 unless set). Its title is set by the
+# process $TRIAL.rex-titled.<block> names (that pid unless set); it names
+# the thread in $TRIAL.rex-thread.<block>, as Codex's `thread-id` title item
+# does (cut to 29 characters and "..." past 32), else none. Every call is
+# kept, a line each, in $TRIAL.rex-calls.
 set -eu
 server=
 while [ $# -gt 0 ]; do
@@ -25,12 +30,14 @@ if [ -z "${TRIAL:-}" ]; then
   case "$*" in
     'whoami --json') down ;;
     'block inspect '*' --json') echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
+    'block call -s '*' -b '*' title {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
   esac
   exit 2
 fi
 echo "$*" >> "$TRIAL.rex-calls"
 [ -e "$TRIAL.rex-down" ] && down
 live() { [ -e "$TRIAL.rex-blocks" ] && grep -qx "$1" "$TRIAL.rex-blocks"; }
+pid() { if [ -e "$TRIAL.rex-pid.$1" ]; then cat "$TRIAL.rex-pid.$1"; else echo 100; fi; }
 case "$*" in
   'whoami --json')
     host=host-trial
@@ -44,7 +51,20 @@ case "$*" in
     live "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
     app=codex
     [ -e "$TRIAL.rex-app.$6" ] && app=$(cat "$TRIAL.rex-app.$6")
+    state=idle
+    [ -e "$TRIAL.rex-state.$6" ] && state=$(cat "$TRIAL.rex-state.$6")
     if [ "$app" = none ]; then echo '{"records":[]}'
-    else printf '{"records":[{"state":"idle","app":"%s","effective_app":"%s"}]}\n' "$app" "$app"; fi ;;
+    else printf '{"records":[{"state":"%s","app":"%s","effective_app":"%s","owner":{"pid":%s,"name":"%s"}}]}\n' "$state" "$app" "$app" "$(pid "$6")" "$app"; fi ;;
+  'block call -s '*' -b '*' title {}')
+    live "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
+    titled=$(pid "$6")
+    [ -e "$TRIAL.rex-titled.$6" ] && titled=$(cat "$TRIAL.rex-titled.$6")
+    title=trial
+    if [ -e "$TRIAL.rex-thread.$6" ]; then
+      thread=$(cat "$TRIAL.rex-thread.$6")
+      [ ${#thread} -gt 32 ] && thread="$(printf '%s' "$thread" | cut -c1-29)..."
+      title="$thread | trial"
+    fi
+    printf '{"title":"%s","owner":{"pid":%s,"name":"codex"}}\n' "$title" "$titled" ;;
   *) exit 2 ;;
 esac

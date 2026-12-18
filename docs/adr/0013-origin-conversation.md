@@ -10,6 +10,8 @@ A due turn of a bound mandate is delivered to its origin, never to an engine the
 
 Closure is "not found" for the block's full id on the verified host. Then its mandate stops as `mandate stop` does. A closure of an origin since rebound stops nothing.
 
+A turn is queued only while the block shows that conversation. Its foreground program must be the engine, and that process's title must name the thread: Codex's `thread-id` title item. Else nothing is sent; the status says to resume it there, bind, or unbind.
+
 ## Measured on this host
 
 Codex-cli 0.179.0, `codex queue --thread T` in a disposable Rex TUI:
@@ -24,9 +26,11 @@ Codex-cli 0.179.0, `codex queue --thread T` in a disposable Rex TUI:
 
 `stablehand run` adds a flag queue refuses, so `codex` runs alone. Rex 1.0.1 `block inspect`: 0 live, 3 closed or session killed, 4 server down. A live block under a dead session's scope gives 3 too. End to end, a wake was delivered in 0.3 s, answered in 10 s, verified, with no runner engine. Close to stop took 1.6 s, and restart to stop 0.07 s.
 
+Rex `block call title` answers the title and its setter's pid. Codex's `thread-id` item shows 29 of 36 characters, then "...", renamed at `/new` and `/resume`. Codex names it nowhere else. End to end: shown, delivered in 0.99 s and answered in sight; after `/new`, deferred in 0.91 s, its rollout unchanged 20 s on; resumed, one turn in 0.80 s.
+
 ## Known gaps
 
-Nothing delivers into a live Claude Code TUI: `--bg --resume` copies a running session, and typing can clobber a draft. Its mandates wait until unbound. A Codex TUI does not say which thread it shows, so a turn sent after `/new` runs unseen and waits to be resolved.
+Nothing delivers into a live Claude Code TUI: `--bg --resume` copies a running session, and typing can clobber a draft. Rex reads no session id of it. Its mandates wait until unbound. A Codex TUI without `thread-id` in its title defers every wake. A switch between the title's read and the queue runs unseen.
 
 ## Considered options
 
@@ -34,4 +38,4 @@ Typing into the block (`factorium-rex terminal deliver`) answered `queued` eithe
 
 ## Reproducer
 
-`moon test --target native cmd/main/origin_wbtest.mbt`, with `rex` and `codex` stand-ins. The measurements: `codex queue` and `rex block inspect` in disposable sessions.
+`moon test --target native cmd/main/origin_wbtest.mbt service/origin_wbtest.mbt`. The measurements: `codex queue` and `rex block` in disposable sessions.

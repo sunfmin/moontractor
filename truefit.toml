@@ -453,6 +453,10 @@ name = "a block it never made"
 args = ["--autostart=false", "block", "inspect", "block:00000000-0000-7000-8000-000000000000", "--json"]
 
 [[standin.case]]
+name = "the title of a block it never made"
+args = ["--autostart=false", "block", "call", "-s", "session:00000000-0000-7000-8000-000000000000", "-b", "block:00000000-0000-7000-8000-000000000000", "title", "{}"]
+
+[[standin.case]]
 name = "server down"
 fault = "down"
 args = ["-S", "unix:///nonexistent/moontractor-truefit.sock", "--autostart=false", "block", "inspect", "block:00000000-0000-7000-8000-000000000000", "--json"]
@@ -493,6 +497,18 @@ name = "origin-closure"
 says = "Closure is \"not found\" for the block's full id on the verified host."
 source = "docs/adr/0013-origin-conversation.md:11"
 check = ["test server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure", "test a closed origin block stops its mandate once, keeps its history and revokes its grant, and a late answer changes nothing", "test a watching runner stops a mandate within seconds of its block's closure, with no call, and checks again on restart"]
+
+[[promise]]
+name = "origin-shown"
+says = "A turn is queued only while the block shows that conversation."
+source = "docs/adr/0013-origin-conversation.md:13"
+check = ["test a thread switched in its block defers a wake, sending nothing, until it is shown again or rebound", "test a Codex title names a thread whole or cut as Codex cuts it, never by a shorter prefix"]
+
+[[promise]]
+name = "origin-untitled"
+says = "A Codex TUI without `thread-id` in its title defers every wake."
+source = "docs/adr/0013-origin-conversation.md:33"
+check = ["test a thread switched in its block defers a wake, sending nothing, until it is shown again or rebound"]
 
 [[promise]]
 name = "origin-rebind"
