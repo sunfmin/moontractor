@@ -136,20 +136,21 @@ fn Turn::prompt(
   tracker~ : Json?,
   conversation~ : Conversation,
 ) -> String raise {
-  let (head, context) = self.framed(tx, tracker~, conversation~)
+  let (head, context, _) = self.framed(tx, tracker~, conversation~)
   head + "\n" + Json::object(context).stringify()
 }
 
 ///|
 /// A turn's prompt in its two parts: the words that frame it (rules,
-/// grant) and its context, the turn's evidence. Reading it hands over the
+/// grant), its context, the turn's evidence, and whether linked evidence
+/// in it is new. Reading it hands over the
 /// wake and anything pending, once.
 fn Turn::framed(
   self : Turn,
   tx : @db.Tx,
   tracker~ : Json?,
   conversation~ : Conversation,
-) -> (String, Map[String, Json]) raise {
+) -> (String, Map[String, Json], Bool) raise {
   let id = self.plan.brief.id
   let rows = (sql : String) => {
     tx.query(sql, [Text(id)]).map(r => @json.parse(r.text(0)))
@@ -238,7 +239,7 @@ fn Turn::framed(
       }
     }
   }
-  (head + granted, context)
+  (head + granted, context, fresh)
 }
 
 ///|

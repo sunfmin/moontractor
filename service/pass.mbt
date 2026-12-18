@@ -577,22 +577,24 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
       let command = "\{binary} --db \{quoted(absolute(db))} runner"
       let tracker = match grant {
         Some(g) =>
-          match context(tx, id, g, None) {
-            Object(fields) => {
-              fields.remove("issues")
-              fields.remove("read")
-              fields["issues"] = Json::string(
-                "\{command} turn \{id} --turn \{self.number} --issues lists the checkout's last \{LISTED}, open and closed",
-              )
-              Some(Json::object(fields))
-            }
-            other => Some(other)
-          }
+          Some(
+            context(
+              tx,
+              id,
+              g,
+              None,
+              hint="\{command} turn \{id} --turn \{self.number} --issues lists the checkout's last \{LISTED}, open and closed",
+            ),
+          )
         None => None
       }
-      let change = self.change(tx)
       let first = o.turns == 0
-      let (_, details) = self.framed(tx, tracker~, conversation=Origin(first))
+      let (_, details, fresh) = self.framed(
+        tx,
+        tracker~,
+        conversation=Origin(first),
+      )
+      let change = self.change(tx, details, fresh)
       details["turn"] = ToJson::to_json(self.number)
       details["rules"] = Json::string(
         instructions +

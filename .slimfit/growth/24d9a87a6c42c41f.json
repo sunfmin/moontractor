@@ -1,0 +1,10 @@
+{
+  "tree": "cae683aa653b526020b3236affadead627d095c8+eaf66557e0497e68",
+  "lines": 468,
+  "serves": "moontractor#28",
+  "considered": "Reusing the briefing fingerprint as the wake signal (it hashes every comment, so noise woke); extending wake_seconds instead of a new await (it calls the model to ask whether time came); moving the whole prompt into an unconditional read (forbidden by the issue); the tracker context builder and issue projection, now shared by the prompt, the origin hint and runner turn --issues",
+  "reviewer": "codex:01a28938-36c8-7da1-8fca-0df6f461847c:default",
+  "author": "claude-code:a1905fbe-1de2-5324-a511-45d76956761d:opus",
+  "cut": "In service/update.mbt, reuse the sort, limit and issue projection from the tracker context builder for --issues. In service/agent.mbt, service/update.mbt and service/pass.mbt, read pending and linked evidence once and use it for both the short change line and the saved turn details, keeping the owner-history fallback and consuming the wake only once. In service/pass.mbt, have the shared tracker context builder produce the on-demand inventory hint directly instead of building, stripping and rebuilding the tracker object.",
+  "answer": "Did all three: inventory() in service/tracker.mbt serves the prompt and runner turn --issues; context() takes hint and builds the origin's tracker once; Turn::framed answers whether linked evidence is fresh and Turn::change reads pending and linked from the details it made, querying only for the owner-history fallback. 156/156 tests pass; the bench is unchanged (3 messages, 1792 bytes)."
+}

@@ -1,36 +1,31 @@
 ///|
-/// What changed for this turn, in a line, read before the turn takes its
-/// wake and pending (`Turn::framed`): a correction or a review's answer it
-/// is told once, else the first line of new linked evidence, changes
-/// first. None when the reason it is due says it all.
-fn Turn::change(self : Turn, tx : @db.Tx) -> String? raise {
+/// What changed for this turn, in a line, from its `details` as
+/// `Turn::framed` made them: a correction or a review's answer it is told
+/// once, else the first line of linked evidence when it is `fresh`,
+/// changes first, else what the owner said since the last turn. None when
+/// the reason it is due says it all.
+fn Turn::change(
+  self : Turn,
+  tx : @db.Tx,
+  details : Map[String, Json],
+  fresh : Bool,
+) -> String? raise {
   let id = self.plan.brief.id
-  if tx
-    .query(
-      "SELECT pending FROM enrollment WHERE id=? AND pending IS NOT NULL",
-      [Text(id)],
-    )
-    .get(0)
-    is Some(r) {
-    match @json.parse(r.text(0)) {
-      { "correction": String(c), .. } => return Some(c)
-      { "independent_review": review, .. } =>
-        return Some(
-          "an independent review answered: \{label(review, "hypothesis")}",
-        )
-      _ => ()
-    }
+  match details.get("pending") {
+    Some({ "correction": String(c), .. }) => return Some(c)
+    Some({ "independent_review": review, .. }) =>
+      return Some(
+        "an independent review answered: \{label(review, "hypothesis")}",
+      )
+    _ => ()
   }
-  let linked = tx
-    .query(
-      "SELECT evidence FROM following WHERE id=? AND wake IS NOT NULL AND evidence IS NOT NULL",
-      [Text(id)],
-    )
-    .get(0)
-    .bind(r => r.text(0).split("\n").next())
-    .map(line => line.strip_prefix(id + " ").unwrap_or(line).to_owned())
-  if linked is Some(_) {
-    return linked
+  // As `ToJson` keeps an optional text: the text, or it in an array.
+  if fresh &&
+    details.get("linked") is Some(String(evidence) | Array([String(evidence)])) {
+    return evidence
+      .split("\n")
+      .next()
+      .map(line => line.strip_prefix(id + " ").unwrap_or(line).to_owned())
   }
   // An owner update since the last turn: what the owner said.
   guard tx
@@ -183,23 +178,7 @@ async fn details(
       Some(c) =>
         match issues(c) {
           None => Json::string("factorium could not list the issues of \{c}")
-          Some(rows) => {
-            let listed = rows.copy()
-            listed.sort_by((a, b) => number(b).compare(number(a)))
-            Json::array(
-              listed
-              .iter()
-              .take(LISTED)
-              .map(fn(row) -> Json {
-                Json::object({
-                  "number": ToJson::to_json(number(row)),
-                  "status": ToJson::to_json(label(row, "status")),
-                  "title": ToJson::to_json(clip(label(row, "title"), 120)),
-                })
-              })
-              .collect(),
-            )
-          }
+          Some(rows) => inventory(rows)
         }
     }
   }
