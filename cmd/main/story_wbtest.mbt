@@ -606,6 +606,8 @@ async fn Trial::story(self : Trial, s : Script, zh : Bool) -> Unit {
   says(10, s.steer)
   says(10, s.steered_outcome)
   says(10, s.steered_next)
+  // The last result before the change of direction.
+  says(10, s.observed)
   // Back to the other mandate after this one's turn: the owner's request,
   // quoted; the draft already done is not asked for again, nor a change
   // announced that did not happen.

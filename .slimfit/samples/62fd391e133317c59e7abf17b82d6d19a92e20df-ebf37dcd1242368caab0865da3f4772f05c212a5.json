@@ -1,0 +1,34 @@
+{
+  "tip": "62fd391e133317c59e7abf17b82d6d19a92e20df",
+  "from": "ebf37dcd1242368caab0865da3f4772f05c212a5",
+  "pool": 138,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:666:26: replace == with != in spelled [m-cc18c195402b36f2]",
+        "outcome": "killed",
+        "at": "666:26"
+      },
+      {
+        "name": "service/update.mbt:94:6: replace zh with false in quote [m-59b9194afd1c196a]",
+        "outcome": "survived",
+        "at": "94:6"
+      },
+      {
+        "name": "service/update.mbt:348:8: replace shown is None with false in Turn::message [m-c6e808414aa9fa5f]",
+        "outcome": "killed",
+        "at": "348:8"
+      },
+      {
+        "name": "service/update.mbt:105:14: replace / with * in spoken [m-a675b216adbcb967]",
+        "outcome": "killed",
+        "at": "105:14"
+      },
+      {
+        "name": "service/update.mbt:260:12: replace && with || in Turn::news [m-abd8ee849b2448d3]",
+        "outcome": "unviable",
+        "at": "260:12"
+      }
+    ]
+  }
+}
