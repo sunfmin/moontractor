@@ -375,10 +375,9 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
   }
   for b in p.briefs {
     if p.partial.contains(b.id) {
-      tx.execute(
-        "UPDATE following SET retry=1,observed=COALESCE(observed,'{}') WHERE id=?",
-        [Text(b.id)],
-      )
+      // A link never read whole keeps no baseline (NULL), so its first
+      // good read sets one and wakes nothing.
+      tx.execute("UPDATE following SET retry=1 WHERE id=?", [Text(b.id)])
       continue
     }
     let previous = p.observed.get(b.id)
