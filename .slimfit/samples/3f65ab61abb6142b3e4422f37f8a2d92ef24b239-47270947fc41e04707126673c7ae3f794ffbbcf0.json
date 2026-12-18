@@ -1,0 +1,34 @@
+{
+  "tip": "3f65ab61abb6142b3e4422f37f8a2d92ef24b239",
+  "from": "47270947fc41e04707126673c7ae3f794ffbbcf0",
+  "pool": 81,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:651:12: replace pid > 0 with true in group [m-29b34b759d2de23e]",
+        "outcome": "survived",
+        "at": "651:12"
+      },
+      {
+        "name": "service/pass.mbt:647:12: replace result is Object(fields) with true in Turn::deliver [m-8977d596a4279d85]",
+        "outcome": "unviable",
+        "at": "647:12"
+      },
+      {
+        "name": "service/origin.mbt:600:20: replace false with true in in_front [m-11026bf050feb461]",
+        "outcome": "killed",
+        "at": "600:20"
+      },
+      {
+        "name": "service/origin.mbt:146:40: replace + with - in callers [m-640cbac1a0a9f06d]",
+        "outcome": "unviable",
+        "at": "146:40"
+      },
+      {
+        "name": "service/origin.mbt:123:30: replace + with - in engine_home [m-c8698f366bd29ea5]",
+        "outcome": "unviable",
+        "at": "123:30"
+      }
+    ]
+  }
+}
