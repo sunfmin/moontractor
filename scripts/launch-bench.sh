@@ -10,7 +10,7 @@
 # `factorium-rex worktree create`). Prints one JSON object: for each step,
 # the passes' outcomes, the engines started outside Rex (stablehand runs,
 # a `codex exec` outside a reviewer's terminal, `claude`), the reviewers
-# started in Rex (`rex run`) and the messages queued to the origin; and the
+# started in Rex (`rex run`) and the messages typed to the origin; and the
 # wall seconds.
 #
 # The workload, on a simulated clock. `loose`: a mandate made outside Rex,
@@ -97,7 +97,6 @@ step() {
 }
 start=$(date +%s)
 echo block:a > "$db.rex-blocks"
-echo thread-a > "$db.threads"
 echo thread-a > "$db.rex-thread.block:a"
 
 # loose: made outside Rex, at the simulated clock's start.

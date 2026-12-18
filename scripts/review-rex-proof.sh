@@ -7,10 +7,11 @@
 #
 # BINARY is a moontractor executable. The mandate is created inside the
 # origin block, so `rex whoami` confirms it there; the origin's Codex is
-# the one thing stood in for: its block runs `sleep`, and its program and
-# title are answered as Codex's (a `rex` wrapper, which also sends a call
-# naming no server to the disposable one, as Rex names none to a block),
-# and its thread takes queued messages as tests/standins/codex does. A
+# the one thing stood in for: its block runs a receiver
+# (scripts/deliver-receiver.pl) that keeps what is typed into it, and its
+# program and title are answered as Codex's (a `rex` wrapper, which also
+# sends a call naming no server to the disposable one, as Rex names none to
+# a block). What reaches the origin is typed by the real factorium-rex. A
 # server of `rex server run` tells whoami no block's location: the wrapper
 # fills it in from that server's `block inspect` of the block Rex named. Every other Rex call is the
 # real one: `run`, `block ls`, `block inspect`, `block close`, `whoami`.
@@ -37,6 +38,7 @@ trap cleanup EXIT
 db=$work/store.db
 mkdir "$work/bin" "$work/project" "$work/codex-home"
 real_rex=$(command -v rex)
+real_frex=$(command -v factorium-rex)
 # Rex, but for the origin block's program and title: those of a Codex
 # showing thread-proof. A session made unknown while $work/refuse exists.
 cat > "$work/bin/rex" <<EOF
@@ -75,7 +77,7 @@ case " \$* " in
 esac
 EOF
 # Codex: its exec is the reviewer stand-in, which records where it runs,
-# takes two seconds, and answers; anything else is the queue stand-in.
+# takes two seconds, and answers; anything else is refused.
 cat > "$work/bin/codex" <<EOF
 #!/bin/sh
 if [ "\$1" = exec ]; then
@@ -88,10 +90,10 @@ if [ "\$1" = exec ]; then
 fi
 exec "$repo/tests/standins/codex" "\$@"
 EOF
+ln -s "$real_frex" "$work/bin/factorium-rex"
 chmod +x "$work/bin/rex" "$work/bin/codex"
 export PATH="$work/bin:/bin:/usr/bin" TRIAL="$db"
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
-echo thread-proof > "$db.threads"
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 since() { perl -e "printf '%.2f', $(now) - $1"; }
 mt() { "$binary" --db "$db" "$@"; }
@@ -111,7 +113,7 @@ cat > "$work/origin.sh" <<EOF
 #!/bin/sh
 export PATH="$work/bin:\$PATH"
 "$binary" --db "$db" mandate create proof --key open --words Review --outcome Validated --scope Samples --criterion Verify --next Start > "$work/created.json"
-exec sleep 3600
+exec perl "$repo/scripts/deliver-receiver.pl" codex thread-proof "$work/origin.bytes" "$work/codex-home"
 EOF
 chmod +x "$work/origin.sh"
 created=$("$real_rex" -S "$server" --autostart=false new proof --json --shell=none --cwd "$work/project" \
@@ -154,7 +156,8 @@ until printf '%s' "$applied" | grep -q '"runner":"reviewed"'; do
 done
 reviewed_s=$(since "$t")
 delivered=$(mt runner once --wait --timeout 30)
-told=$(grep -c "An independent review" "$db.queued.thread-proof" || true)
+sleep 0.5
+told=$(grep -c "An independent review" "$work/origin.bytes" || true)
 again=$(mt runner once --wait --timeout 30)
 reviewers=$(grep -c "" "$work/reviewer.log")
 launches=$("$real_rex" -S "$server" --autostart=false block ls -s "$session" --json | grep -c '"label": "moontractor review' || true)
