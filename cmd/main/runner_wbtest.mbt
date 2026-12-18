@@ -525,3 +525,124 @@ async test "the earliest deadline wins equal service ties in either name order" 
     }
   })
 }
+
+///|
+/// Stalls the initial direction `stalls` times on a timed wait, then steers
+/// to a local sample with two criteria; answers the clock after the steer.
+async fn Trial::steered(self : Trial, stalls : Int32) -> Int64 {
+  self.enroll("index", options=["--mode", "ongoing"])
+  let mut at = 1000000L
+  self.reply({
+    "fact": "export pending",
+    "next": "wait for export",
+    "status": "waiting",
+    "unchanged": true,
+    "wake_seconds": 21600,
+  })
+  for i in 0..<stalls {
+    if i > 0 {
+      at = at + 21600000L
+      self.clock(at)
+    }
+    self.once("unchanged") |> ignore
+  }
+  guard self.runner(["status"]) is { "plans": [{ "remaining": left, .. }], .. } &&
+    invoke(self.exe, self.db, ["show", "index"])
+    is { "mandate": { "revision": Number(r, ..), .. }, .. } else {
+    fail("not enrolled")
+  }
+  invoke(self.exe, self.db, [
+    "steer",
+    "index",
+    "--revision",
+    r.to_int().to_string(),
+    "--key",
+    "steer",
+    "--words",
+    "local",
+    "--outcome",
+    "sample validated",
+    "--scope",
+    "local sample",
+    "--criterion",
+    "sample passes",
+    "--criterion",
+    "sample repeats",
+    "--next",
+    "test sample",
+  ])
+  |> ignore
+  let plan = self.runner(["status"])
+  assert_true(
+    plan
+    is { "plans": [{ "phase": "act", "stalls": 0, "remaining": l, .. }], .. } &&
+    l == left,
+    msg=plan.stringify(),
+  )
+  at
+}
+
+///|
+/// The first report on the new direction after `stalls` stalls: due in
+/// `wake` ms from `at`, its plan `unblock`, held until then.
+async fn Trial::due(self : Trial, at : Int64, wake : Int64) -> Unit {
+  let plan = self.runner(["status"])
+  assert_true(
+    plan
+    is {
+      "plans": [{ "due_ms": String(due), "phase": "unblock", "stalls": s, .. }],
+      ..
+    } &&
+    due == (at + wake).to_string() &&
+    s is (0 | 1),
+    msg=plan.stringify(),
+  )
+  self.clock(at + wake - 1L)
+  self.once("idle") |> ignore
+  self.clock(at + wake)
+}
+
+///|
+async test "a steer away from a stalled direction claims and judges by the new direction" {
+  for stalls in 0..<=2 {
+    trial(t => {
+      let at = t.steered(stalls)
+      t.reply({
+        "fact": "sample build queued",
+        "next": "test sample",
+        "status": "waiting",
+        "unchanged": true,
+        "wake_seconds": 10,
+      })
+      t.once("unchanged") |> ignore
+      t.due(at, 10000L)
+      t.reply({
+        "fact": "sample passes",
+        "next": "repeat later",
+        "status": "waiting",
+        "check": 1,
+        "validation": "test",
+        "reference": "sample",
+        "wake_seconds": 3600,
+      })
+      t.once("waiting") |> ignore
+      assert_true(@fs.read_text(t.db + ".prompt").contains("local sample"))
+      let shown = invoke(t.exe, t.db, ["show", "index"])
+      assert_true(
+        shown is { "mandate": { "evidence": [_], .. }, .. },
+        msg=shown.stringify(),
+      )
+      t.due(at + 10000L, 3600000L)
+      t.reply({
+        "fact": "sample repeats",
+        "next": "done",
+        "check": 2,
+        "reference": "sample",
+        "validation": "test",
+        "status": "ready",
+        "finish": true,
+      })
+      t.once("verified") |> ignore
+    })
+  }
+}
