@@ -225,13 +225,27 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // Waiting with no timer of its own, a mandate needs no call until a
   // signal: time passing is none.
   let untimed = waiting && timer is None
+  // An exploring mandate goes on elsewhere while a check waits, and
+  // reviews only a repair that failed twice (docs/adr/0020): the problem
+  // to review, if any.
+  let exploring = plan.explore && !review
+  let (repair, quiet) = if exploring {
+    self.pursue(tx, json, current, finished~, failed~)
+  } else {
+    (None, plan.quiet)
+  }
+  // With nothing ready, an exploration comes after its delay.
+  let explores = exploring &&
+    !finished &&
+    (untimed || (timer is None && stalled && !failed))
   let phase = if review {
     "experiment"
-  } else if stalls >= 2 && !fruitless && !untimed {
+  } else if repair is Some(_) ||
+    (!exploring && stalls >= 2 && !fruitless && !untimed) {
     "review"
   } else if timer is Some(_) {
     "unblock"
-  } else if waiting || finished {
+  } else if waiting || finished || explores {
     "explore"
   } else if !current.evidence.is_empty() {
     "verify"
@@ -240,7 +254,9 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   }
   let (due, why) = if review {
     (Some(at), "the experiment the review designed")
-  } else if fruitless && timer is None {
+  } else if repair is Some(problem) {
+    (Some(at), repair_review + problem)
+  } else if fruitless && timer is None && !exploring {
     (None, "a review and its experiment changed nothing")
   } else if timer is Some(delay) {
     let floor = if phase == "review" { backoff(stalls) } else { 0L }
@@ -251,6 +267,13 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       } else {
         "the agent's fallback check; new evidence comes first"
       },
+    )
+  } else if explores {
+    let delay = cadence(quiet)
+    (
+      Some(at + delay),
+      exploration_why +
+      ": no ready work, \{delay / 1000L} s after the last turn",
     )
   } else if untimed {
     (
@@ -265,8 +288,15 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     (Some(at), "ready work")
   }
+  let awaits = match awaited {
+    Ok(Some(a)) if waiting => Some(a)
+    // An exploring mandate's check keeps its await until a turn woken for
+    // it names its wait again.
+    _ if plan.explore && !renewed(plan.due_reason) => plan.await_named
+    _ => None
+  }
   tx.execute(
-    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaits=?,awaited=NULL WHERE id=?",
+    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",
     [
       Int(current.revision),
       Text(phase),
@@ -277,10 +307,10 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       },
       Int(if not_before { 1 } else { 0 }),
       Text(why),
-      match awaited {
-        Ok(Some(a)) if waiting => Text(a)
-        _ => Null
-      },
+      // An exploring mandate's kept await keeps what was last seen of it.
+      Int(if plan.explore { 1 } else { 0 }),
+      awaits.map_or(Null, a => Text(a)),
+      awaits.map_or(Null, a => Text(a)),
       Text(b.id),
     ],
   )
@@ -539,7 +569,8 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         working_instructions +
         "\n" +
         report_format +
-        (if grant is Some(_) { "\n" + granted_instructions } else { "" }),
+        (if grant is Some(_) { "\n" + granted_instructions } else { "" }) +
+        (if self.plan.explore { "\n" + exploration_instructions } else { "" }),
       )
       details["answer"] = Json::string(
         "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person, in their language and a sentence or two, what you actually found or did, what it changes for the work and the next step; or, when they must decide, the choice and its real tradeoff. Say what was verified and what risk remains. Do not restate the update or the report: no JSON, no field names, no greeting or sign-off.",
@@ -736,7 +767,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
   let answered = job.store.read(tx => {
     tx
     .query(
-      "SELECT turn,id,phase,revision,answer,origin,shown,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown) FROM attempts a WHERE outcome='answered' ORDER BY turn",
+      "SELECT turn,id,phase,revision,answer,origin,shown,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown),COALESCE(wake,'') FROM attempts a WHERE outcome='answered' ORDER BY turn",
       [],
     )
     .map(r => {
@@ -757,12 +788,13 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
         } else {
           Some(r.text(7))
         },
+        r.text(8),
       )
     })
   })
   let mut first = None
   for row in answered {
-    let (number, id, phase, revision, text, serial, shown, checkout) = row
+    let (number, id, phase, revision, text, serial, shown, checkout, wake) = row
     // Read fresh at the write boundary, and only for an answer that asks
     // for a write: every duplicate check runs on what the tracker holds
     // now, open and closed (docs/adr/0007).
@@ -785,7 +817,12 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           }
           return (superseded, None)
         }
-        let turn : Turn = { plan: { ..p, phase, }, number, job, }
+        // Judged by why it was due, as it was delivered.
+        let turn : Turn = {
+          plan: { ..p, phase, due_reason: wake, },
+          number,
+          job,
+        }
         guard @jobs.owns(tx, job.id, @jobs.pid()) &&
           p.brief.revision == revision &&
           p.brief.status is ("ready" | "waiting" | "blocked") &&

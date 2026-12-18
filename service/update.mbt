@@ -568,7 +568,9 @@ fn Turn::message(
       )
     Continue => ()
   }
-  if intro is (Rebound | Back) && fact != "" {
+  // An exploration looks elsewhere: the last result is not said again.
+  let exploring = self.plan.due_reason.has_prefix(exploration_why)
+  if intro is (Rebound | Back) && fact != "" && !exploring {
     parts.push(
       say("The last result: \{said(fact)}", "最近的结果：\{said(fact)}"),
     )
@@ -734,9 +736,63 @@ fn Turn::message(
       }
     }
   }
-  // No news: the agent's own timer, a retry after a result that moved
-  // nothing, or the next step after progress.
-  if news.is_empty() {
+  // No news, an exploration: where to look while the check waits, said
+  // shorter once the conversation has heard it (docs/adr/0020).
+  if news.is_empty() && exploring {
+    let quiet = self.plan.quiet
+    // Told how once in this conversation, it is only reminded.
+    let heard_how = intro is Continue &&
+      !tx
+      .query(
+        "SELECT 1 FROM attempts WHERE id=? AND origin=? AND turn<? AND wake LIKE ? LIMIT 1",
+        [
+          Text(b.id),
+          Int(origin.serial),
+          Int(self.number),
+          Text(exploration_why + "%"),
+        ],
+      )
+      .is_empty()
+    // The reminder, after what the last explorations found.
+    let remind = say(
+      "take a direction within the scope not yet tried, and say in a sentence which question and why.",
+      "在任务范围内换一个还没试过的方向，用一句话说明在查什么、为什么。",
+    )
+    parts.push(
+      if quiet > 0 && heard_how {
+        say(
+          if quiet == 1 {
+            "The last exploration found nothing: "
+          } else {
+            "The last \{quiet} explorations found nothing: "
+          },
+          if quiet == 1 {
+            "上次探索没有发现："
+          } else {
+            "前 \{quiet} 次探索都没有发现："
+          },
+        ) +
+        remind
+      } else if heard_how {
+        say("Time for another exploration: ", "再探索一次：") + remind
+      } else {
+        let waits = match self.plan.await_named {
+          Some(a) =>
+            say(
+              "Nothing new yet for the check that waits for \{wanted(zh, a)}; it comes back here when there is. Meanwhile take",
+              "等待中的检查（等\{wanted(zh, a)}）还没有新消息，有了会回到这里。先",
+            )
+          None =>
+            say("No work is ready: take", "眼下没有现成的工作：")
+        }
+        waits +
+        say(
+          " another direction within the scope: one question earlier turns have not settled. Tell the person in a sentence which question and why; if nothing turns up, say so in one sentence.",
+          "在任务范围内换个方向，挑一个之前没查清的问题，用一句话告诉对方在查什么、为什么；没有发现就用一句话说明。",
+        )
+      },
+    )
+  } else if news.is_empty() {
     let failed = last.map_or("", r => label(r, "failed"))
     let timer = last.bind(r => {
       match property(r, "wake_seconds") {

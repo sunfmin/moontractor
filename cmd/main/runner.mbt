@@ -54,6 +54,15 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Each pass takes one due mandate. Priorities are urgent, high, normal (including other labels), low. Within priority, unblock and verify ahead of ordinary work, then explore. Waiting improves rank. The earliest deadline wins otherwise equal ties. Split independent branches into separate mandates. Report with status ready when a named event arrives. Whether a call is due is decided without a model (docs/adr/0010). A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing, however long it waits: only a material change of its followed source, what it awaits, or an owner update (a steer, or a manual report that is not itself a wait) wakes it, once, however many changes arrive meanwhile, also while a turn is in flight. A material change is one that can end a wait (docs/adr/0014): a status past work under way (ready, working, landing and parked are one), a reason, a wait added or met, stuck, an ask, or a comment by a person, the watch or a worker's decision; factorium's logs, workers' progress notes and echoes of the runner's own writes are not. A report may name what ends its wait in `await`: `installed:PROGRAM>=VERSION` (or `>`), which the runner checks itself each minute by running PROGRAM, found on its PATH, with `--version` alone; `linked`, the followed source, refused when none is followed; or `owner`. Status shows it in `awaits`, with what was last seen. A manual report of waiting or blocked is a wait like the agent's. An agent may ask for a timed wake (wake_seconds): a fallback check that new evidence comes before, or with not_before a time before which new evidence waits too. Repeated stalls delay review until both the timer and backoff have elapsed; a review whose experiment changed nothing is not run again until something new arrives. Status shows the effective wake in due_ms, hold true for a not-before, why in due_reason, and for a mandate that waits, wakes_on: what wakes it, and how to follow a source when it has none. Steering drops the followed source: follow the right one again at the new revision; a tracker grant never makes one. Ready work and an ongoing mandate's next round back off on unchanged results. Repeated failures require a review of evidence, an alternative with a falsifier and a separate experiment.
       #|
+      #|## Exploration
+      #|
+      #|An ongoing mandate may keep exploring other directions of its scope while one check waits (docs/adr/0020). Enable turns it on for an ongoing validation mandate enrolled for the first time; every enrollment from before, and finite, time-boxed and notify-only work, keep waiting quietly. Explore turns it on for one enrolled ongoing mandate, its first exploration due now; --off turns it off, its evidence, waits, problems, origin, grant and limits kept:
+      #|
+      #|    moontractor runner explore index
+      #|    moontractor runner explore index --off
+      #|
+      #|While exploring, a wait keeps what it awaits and its followed source, and the check returns to the conversation as soon as either brings something, ahead of exploration, once, across restarts. Ready work goes on at once. When there is none, the runner, with no model, makes the next turn an exploration of another direction: 900 seconds after the turn, then 1800 and 3600 after explorations that found nothing, hourly after that. Progress (new evidence for a criterion, a finished round, a new problem or one verified resolved) brings it back to 900; a changed wording, a repeated read, tracker churn or a poll does not. An agent's wake_seconds, a not-before, a pause, the limits, an unbound origin and closure hold as for any turn; a mandate parked or paused explores nothing. The conversation is told briefly which way to look, in the owner's language, and reports problem, a short stable name of the concrete problem a step worked on, with failed for a failed attempt at it and resolved:true once its actual result is verified. Status shows explore, quiet (the explorations in a row that found nothing) and problems: each one's last fact, failed attempts in a row and whether its review waits for new evidence. Explorations that find nothing, and failures of different problems, start no review: two failed attempts in a row at the same problem start one independent review, whose experiment goes back to the conversation; an experiment that changes nothing keeps that problem for new evidence and exploration moves on.
+      #|
       #|Stop, disable or mandate pause to interrupt. A refused report keeps nothing; the origin is asked once, on its next turn, due immediately, to send it again corrected, with the reason (docs/adr/0012). A refused correction or review waits, its reason in due_reason, until new evidence or an owner report or steer. Inspect remaining budget before renewing a counted mandate with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count every attempt, and in calls the engine calls of earlier runners. Unknown token usage is null. All history is local plaintext.
       #|
       #|For compare, run alternating before and after trials on one fixed workload. Record each pair in order with mandate report, --before and --after in seconds, the same --reference naming the benchmark and --quality equal after checking both outputs. Record failures too. A steer starts a new series. Five comparable pairs with separated ranges show improvement or regression. Overlap gives noise. Other series are insufficient.
@@ -88,6 +97,9 @@ fn runner_help() -> @help.CommandHelp {
           "enable", "Enroll a mandate, without local quotas unless given numbers.",
         ),
         ("disable", "Withdraw a mandate."),
+        (
+          "explore", "Let an enrolled ongoing mandate explore other directions while a check waits; --off stops it.",
+        ),
         ("resolve", "Confirm an uncertain external attempt is reconciled."),
         ("compare", "Compare paired timings for one mandate."),
         ("status", "Read local state."),
@@ -108,11 +120,11 @@ fn runner_help() -> @help.CommandHelp {
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
+        help="Mandate ID for enable, explore, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
         field=Text,
         verbs=[
-          "enable", "disable", "resolve", "compare", "grant", "revoke", "bind", "unbind",
-          "turn", "answer",
+          "enable", "explore", "disable", "resolve", "compare", "grant", "revoke",
+          "bind", "unbind", "turn", "answer",
         ],
       ),
       @help.Arg::option(
@@ -174,6 +186,12 @@ fn runner_help() -> @help.CommandHelp {
         field=Switch,
         help="The default, said explicitly. Enable: no count of turns, and a reviewer's default lifetime. Grant: no count of writes. Not with --budget, --seconds or --writes.",
         verbs=["enable", "grant"],
+      ),
+      @help.Arg::flag(
+        "off",
+        field=Switch,
+        help="Stop exploring: the mandate waits quietly again, its evidence, waits, problems, origin and grant kept.",
+        verbs=["explore"],
       ),
       @help.Arg::flag("wait", help="Wait for once to finish.", verbs=["once"]),
       @help.Arg::option("timeout", help="Seconds to wait with --wait.", verbs=[

@@ -1,0 +1,41 @@
+# Explore while a check waits, and review only a repair that fails twice
+
+On installed 0.1.14 an ongoing validation mandate waited over four hours on one cross-client check, its source landed, with no turn for any other direction. An untimed wait gave no delivery in two days. Two unchanged timed reports of different investigations scheduled a review.
+
+## Decision
+
+Enable turns exploring on for an ongoing mandate enrolled for the first time. Every enrollment from before, finite, time-boxed and notify-only work stay as they were. `runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin, grant and limits.
+
+Code decides, with no model (ADR 0010). A wait keeps its source and await across other turns, until a turn woken for that check names its wait again; new evidence comes first, once. Ready work runs now. Otherwise the next turn is an exploration 900 s later, then 1800 and 3600 s after explorations that found nothing, hourly after.
+
+Progress resets it to 900: criterion evidence changed, a round finished, a problem new or verified resolved. Wording, reads, churn and polls are none. Timers, not-before, pause, limits, an unbound origin and closure hold.
+
+A report may name `problem`, with `failed` or `resolved:true`; the store keeps each one's last fact and failures in a row. Explorations that find nothing and failures of different problems start no review. A second failed attempt in a row at one problem starts one review (ADR 0015). If its experiment moves nothing, the problem waits for new evidence and exploration goes on.
+
+The first exploration message says where to look, in the owner's language, and later ones only remind. Neither repeats the last result. Grants are unchanged (ADR 0007).
+
+## Measured
+
+`scripts/explore-bench.sh BINARY STANDINS`, simulated: 4 hours, a pass each 5 minutes, client B at 3 hours. Three runs each, identical counts:
+
+| | 0.1.14 (90572e6) | this change |
+|---|---|---|
+| opted in | refused | yes |
+| messages, bytes | 2, 813 | 12, 6083 |
+| first turn after the wait | 10800 s | 900 s |
+| late evidence latency | 0 s | 0 s |
+| reviews, prompt bytes | 0, 0 | 1, 2390 |
+| model starts | 2 | 13 |
+| other engines started | 0 | 0 |
+| criteria evidenced | 1 | 2, a problem resolved, one kept |
+| wall seconds | 3 to 5 | 4 to 5 |
+
+No live conversation was measured.
+
+## Reproducer
+
+`moon test --target native cmd/main/explore_wbtest.mbt` fails at 90572e6, which has no `runner explore`.
+
+## Rollback
+
+`runner explore ID --off`. A revert keeps the migration (ADR 0014).

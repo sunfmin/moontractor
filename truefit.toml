@@ -661,3 +661,69 @@ says = "A turn delivered before the restart stays delivered and is never typed a
 source = "docs/adr/0019-runner-build.md:9"
 check = ["test status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once"]
 why = "the restart is the owner's stop then start, in that order: stop cancels the old job before start queues the new one, so the order is the owner's, not the system's, and the test drives it through the real binary"
+
+[[promise]]
+name = "explore-opt-in"
+says = "Enable turns exploring on for an ongoing mandate enrolled for the first time."
+source = "docs/adr/0020-explore-while-a-check-waits.md:7"
+check = ["test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once", "test explorations come 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, and a timer holds"]
+
+[[promise]]
+name = "explore-others-unchanged"
+says = "Every enrollment from before, finite, time-boxed and notify-only work stay as they were."
+source = "docs/adr/0020-explore-while-a-check-waits.md:7"
+check = ["test work that does not explore waits quietly, and a parked or revoked explorer starts no turn and writes nothing", "test an untimed ongoing wait spends no call for six minutes or two days"]
+
+[[promise]]
+name = "explore-off-keeps"
+says = "`runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin, grant and limits."
+source = "docs/adr/0020-explore-while-a-check-waits.md:7"
+check = ["test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]
+
+[[promise]]
+name = "explore-check-kept"
+says = "A wait keeps its source and await across other turns, until a turn woken for that check names its wait again; new evidence comes first, once."
+source = "docs/adr/0020-explore-while-a-check-waits.md:9"
+check = ["test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]
+
+[[promise]]
+name = "explore-cadence"
+says = "Otherwise the next turn is an exploration 900 s later, then 1800 and 3600 s after explorations that found nothing, hourly after."
+source = "docs/adr/0020-explore-while-a-check-waits.md:9"
+check = ["test explorations come 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, and a timer holds"]
+
+[[promise]]
+name = "explore-progress"
+says = "Progress resets it to 900: criterion evidence changed, a round finished, a problem new or verified resolved."
+source = "docs/adr/0020-explore-while-a-check-waits.md:11"
+check = ["test explorations come 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, and a timer holds", "test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]
+
+[[promise]]
+name = "explore-no-review-unrelated"
+says = "Explorations that find nothing and failures of different problems start no review."
+source = "docs/adr/0020-explore-while-a-check-waits.md:13"
+check = ["test fruitless explorations and failures of different problems start no review; two failures of one start one, and its fruitless experiment moves on"]
+
+[[promise]]
+name = "explore-review-same-problem"
+says = "A second failed attempt in a row at one problem starts one review (ADR 0015)."
+source = "docs/adr/0020-explore-while-a-check-waits.md:13"
+check = ["test fruitless explorations and failures of different problems start no review; two failures of one start one, and its fruitless experiment moves on"]
+
+[[promise]]
+name = "explore-experiment-moves-on"
+says = "If its experiment moves nothing, the problem waits for new evidence and exploration goes on."
+source = "docs/adr/0020-explore-while-a-check-waits.md:13"
+check = ["test fruitless explorations and failures of different problems start no review; two failures of one start one, and its fruitless experiment moves on"]
+
+[[promise]]
+name = "explore-told-briefly"
+says = "The first exploration message says where to look, in the owner's language, and later ones only remind."
+source = "docs/adr/0020-explore-while-a-check-waits.md:15"
+check = ["test an exploration is told in the owner's language, briefly, and the next one says less"]
+
+[[promise]]
+name = "explore-no-last-result"
+says = "Neither repeats the last result."
+source = "docs/adr/0020-explore-while-a-check-waits.md:15"
+check = ["test an exploration is told in the owner's language, briefly, and the next one says less", "test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]

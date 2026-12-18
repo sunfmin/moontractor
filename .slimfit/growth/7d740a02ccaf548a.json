@@ -1,0 +1,10 @@
+{
+  "tree": "a43c2640e8d8ab3bb228a5737b7a896e2b27e1f2+32cde7e73bb45282",
+  "lines": 283,
+  "serves": "moontractor#39",
+  "considered": "Reusing ADR 0010's timer and backoff path and the existing review trigger (stalls>=2) in Turn::apply; extending enrollment.awaits rather than a new table for per-problem evidence, which cannot hold more than one problem",
+  "reviewer": "codex:01a28b54-afd8-77d2-bb7b-d9f1393967d6:default",
+  "author": "claude-code:20406997-8898-5a9d-82fa-3520c0d6a3e7:opus",
+  "cut": "In service/explore.mbt and service/pass.mbt, keep problem and quiet tracking separate but share the existing timer, ready phase, backoff and due-time logic in Turn::apply, eliminating Turn::pursue’s duplicate scheduling branches and long argument list. In service/schedule.mbt retain the raw named await already read from enrollment on Plan and reuse it in service/explore.mbt, service/pass.mbt and service/update.mbt to delete all three identical await queries. In service/update.mbt share the bilingual reminder suffix across quiet counts. In scripts/explore-bench.sh extract the repeated runner pass and trace recording, read runner status once for both problems and awaits, and remove the redundant case 4 that duplicates the default.",
+  "answer": "Made every cut: Turn::pursue now only keeps problems and the quiet count (5 args), its scheduling folded into apply's one chain; Plan carries await_named, used in pass.mbt and update.mbt, the three await queries gone; the reminder suffix is shared; the bench has one once(), one status read, no case 4. 167 tests pass; the bench counts are unchanged."
+}

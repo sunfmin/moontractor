@@ -67,6 +67,11 @@ fn Turn::framed(
       ),
     )
   }
+  // The problems an exploring mandate's turns named, and their evidence
+  // (docs/adr/0020).
+  if self.plan.problems is Some(named) {
+    context["problems"] = Json::array(named)
+  }
   if review {
     return (context, fresh)
   }
@@ -101,7 +106,7 @@ fn reported(obj : Map[String, Json]) -> Json {
   for
     k in [
       ..report_fields, ..tracker_fields, "review", "experiment", "falsifier", "observation",
-      "unchanged", "finish", "wake_seconds", "not_before", "await",
+      "unchanged", "finish", "wake_seconds", "not_before", "await", "problem", "resolved",
     ] {
     if obj.get(k) is Some(v) && !(v is (Object(_) | Array(_))) {
       fields[k] = v

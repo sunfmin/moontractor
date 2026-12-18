@@ -151,4 +151,15 @@ pub let migrations : Array[String] = [
   // recorded itself when it began (docs/adr/0019); a job driven by a build
   // from before has none, and status says so.
   "CREATE TABLE runner_builds(job INTEGER PRIMARY KEY, build TEXT NOT NULL);",
+  // Whether an ongoing mandate explores other directions of its scope while
+  // a check waits (`runner explore`, docs/adr/0020), 0 for every enrollment
+  // from before; how many explorations in a row found nothing, which sets
+  // the next one's delay; and each concrete problem its turns named, with
+  // its last evidence, its failed attempts in a row, and whether its
+  // independent review waits for new evidence before another.
+  (
+    #|ALTER TABLE enrollment ADD COLUMN explore INTEGER NOT NULL DEFAULT 0;
+    #|ALTER TABLE enrollment ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
+    #|CREATE TABLE problems(id TEXT NOT NULL, problem TEXT NOT NULL, status TEXT NOT NULL, fact TEXT NOT NULL, failed TEXT, failures INTEGER NOT NULL DEFAULT 0, reviewed INTEGER NOT NULL DEFAULT 0, turn INTEGER NOT NULL, PRIMARY KEY(id, problem));
+  ),
 ]

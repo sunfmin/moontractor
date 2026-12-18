@@ -294,6 +294,8 @@ async test "a manual waiting report on an ongoing mandate counts an intervention
 async test "no-ticket exploration backs off across rounds, insists on a review before another fix and never loops on it" {
   trial(t => {
     t.enroll("index", options=["--mode", "ongoing"])
+    // Not exploring, as every enrollment from before (docs/adr/0020).
+    t.runner(["explore", "index", "--off"]) |> ignore
     t.reply(checked)
     t.once("verified") |> ignore
     t.once("idle") |> ignore

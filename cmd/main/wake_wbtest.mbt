@@ -8,6 +8,8 @@ async fn Trial::calls(self : Trial) -> Int32 {
 async test "an untimed ongoing wait spends no call for six minutes or two days" {
   trial(t => {
     t.enroll("index", options=["--mode", "ongoing"])
+    // Not exploring, as every enrollment from before (docs/adr/0020).
+    t.runner(["explore", "index", "--off"]) |> ignore
     t.reply({
       "fact": "export pending",
       "next": "await export",

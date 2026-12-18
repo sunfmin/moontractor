@@ -74,13 +74,29 @@ async fn control(
           Some((b, s)) => (Finite(b), Finite(s))
           None => (Unlimited, Unlimited)
         }
+        // An ongoing mandate enrolled for the first time explores while a
+        // check waits; enabling again changes no enrollment's choice
+        // (docs/adr/0020).
+        let ongoing = latest(tx, id, now(tx)) is Some({ mode: "ongoing", .. })
         tx.execute(
           (
-            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts))
+            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?)
             #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
           ),
-          [Text(id), budget.value(), seconds.value(), Int64(@jobs.clock(tx))],
+          [
+            Text(id),
+            budget.value(),
+            seconds.value(),
+            Int64(@jobs.clock(tx)),
+            Int(if ongoing { 1 } else { 0 }),
+          ],
         )
+        id
+      }
+      Explore(id~, off~) => {
+        if explore(tx, id, !off) is Some(refused) {
+          return refused
+        }
         id
       }
       Disable(id~) => {

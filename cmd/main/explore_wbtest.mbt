@@ -1,0 +1,393 @@
+///|
+/// Ongoing mandate `id`, made in block:a's conversation with two criteria,
+/// enrolled, and with `follow` following the stand-in tracker's one issue
+/// from a read baseline.
+async fn Trial::explorer(
+  self : Trial,
+  id : String,
+  words~ : String = "Validate the release across clients",
+  next~ : String = "Start",
+  follow~ : Bool = true,
+) -> Unit {
+  self.issue(0)
+  self.conversation("block:a", "thread-a")
+  self.from(self.in_rex("block:a", "thread-a"), [
+    "mandate", "create", id, "--key", "open", "--words", words, "--outcome", words,
+    "--scope", "Samples", "--criterion", "Cross-client check", "--criterion", "Performance",
+    "--next", next, "--mode", "ongoing",
+  ])
+  |> ignore
+  self.runner(["enable", id]) |> ignore
+  if follow {
+    self.briefing(["follow", id, "--source", "app#1", "--revision", "1"])
+    |> ignore
+    self.briefing(["tick"]) |> ignore
+  }
+}
+
+///|
+/// When mandate `id` is next due, in clock milliseconds.
+async fn Trial::due_at(self : Trial, id : String) -> Int64 {
+  guard self.plan(id) is { "due_ms": String(ms), .. } else {
+    fail("not due: " + self.plan(id).stringify())
+  }
+  @string.parse_int64(ms)
+}
+
+///|
+/// `base` with `extra`'s fields set.
+fn merged(base : Json, extra : Map[String, Json]) -> Json {
+  guard base is Object(fields) else { return base }
+  let out : Map[String, Json] = Map([])
+  for k, v in fields {
+    out[k] = v
+  }
+  for k, v in extra {
+    out[k] = v
+  }
+  Json::object(out)
+}
+
+///|
+/// An exploration that found nothing.
+let nothing : Json = {
+  "fact": "disk I/O of a status read: nothing wasted",
+  "next": "run the cross-client check once client B is here",
+  "status": "waiting",
+  "unchanged": true,
+}
+
+///|
+async test "an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once" {
+  trial(t => {
+    t.explorer("self")
+    // As every enrollment from before: it waits quietly.
+    t.runner(["explore", "self", "--off"]) |> ignore
+    t.reply({
+      "fact": "client B is not on this host",
+      "next": "run the cross-client check once client B is here",
+      "status": "waiting",
+      "await": "linked",
+    })
+    t.once("waiting") |> ignore
+    for at in [4600000L, 1000000L + 2L * 86400000L] {
+      t.clock(at)
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.messages(), 1)
+    // Opted in: the check keeps its await, and other work goes on now.
+    let now = 1000000L + 2L * 86400000L
+    t.runner(["explore", "self"]) |> ignore
+    assert_true(
+      t.plan("self")
+      is {
+        "explore": true,
+        "awaits": String(what),
+        "due_ms": String(due),
+        "phase": "explore",
+        ..
+      } &&
+      what.contains("app#1") &&
+      due == now.to_string(),
+      msg=t.plan("self").stringify(),
+    )
+    t.reply({
+      "fact": "status reads the whole history: 3.1 s",
+      "problem": "slow status",
+      "next": "reproduce it on a copy of the store",
+      "status": "ready",
+    })
+    t.once("progress") |> ignore
+    let explored = t.queued("thread-a")[1]
+    assert_true(explored.contains("another direction"), msg=explored)
+    assert_true(explored.contains("news on the tracker"), msg=explored)
+    assert_false(explored.contains("The last result"), msg=explored)
+    // The finding is pursued now, verified and resolved; the first check
+    // is not retired by it.
+    t.reply({
+      "fact": "reproduced, fixed, installed: status takes 0.2 s",
+      "problem": "slow status",
+      "resolved": true,
+      "check": 2,
+      "validation": "measurement",
+      "reference": "status bench",
+      "next": "run the cross-client check once client B is here",
+      "status": "waiting",
+    })
+    t.once("waiting") |> ignore
+    assert_true(
+      t.plan("self")
+      is {
+        "awaits": String(what),
+        "problems": [{ "problem": "slow status", "status": "resolved", .. }],
+        "quiet": 0,
+        ..
+      } &&
+      what.contains("app#1"),
+      msg=t.plan("self").stringify(),
+    )
+    assert_eq(t.due_at("self"), now + 900000L)
+    // Late evidence, twice before a pass: it returns once, ahead of the
+    // exploration, and a restart repeats nothing.
+    t.issue(1, comments=[("owner", "client B is installed")])
+    t.briefing(["tick"]) |> ignore
+    t.issue(2, comments=[
+      ("owner", "client B is installed"),
+      ("owner", "and configured"),
+    ])
+    t.clock(now + 60000L)
+    t.reply({
+      "fact": "the cross-client check passes",
+      "check": 1,
+      "validation": "test",
+      "reference": "cross-client run",
+      "next": "watch for a regression",
+      "status": "waiting",
+    })
+    t.once("waiting") |> ignore
+    let back = t.queued("thread-a")[3]
+    assert_true(back.contains("and configured"), msg=back)
+    t.clock(now + 120000L)
+    t.once("idle") |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 4)
+    assert_true(
+      invoke(t.exe, t.db, ["show", "self"])
+      is { "mandate": { "evidence": [_, _], .. }, .. },
+    )
+    // Off again: the exploration due is withdrawn, the rest kept.
+    t.runner(["explore", "self", "--off"]) |> ignore
+    assert_true(
+      t.plan("self") is { "explore": false, .. } &&
+      !t.plan("self").stringify().contains("due_ms") &&
+      !t.plan("self").stringify().contains("problems"),
+      msg=t.plan("self").stringify(),
+    )
+    t.clock(now + 2L * 86400000L)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 4)
+  })
+}
+
+///|
+async test "explorations come 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, and a timer holds" {
+  trial(t => {
+    t.explorer("perf", follow=false)
+    assert_true(t.plan("perf") is { "explore": true, .. })
+    t.reply({
+      "fact": "client B is not on this host",
+      "next": "run the cross-client check once client B is here",
+      "status": "waiting",
+      "await": "owner",
+    })
+    t.once("waiting") |> ignore
+    let mut at = 1000000L
+    assert_eq(t.due_at("perf"), at + 900000L)
+    t.reply(nothing)
+    for gap in [900000L, 1800000L, 3600000L, 3600000L] {
+      t.clock(at + gap - 1L)
+      t.once("idle") |> ignore
+      t.clock(at + gap)
+      t.once("unchanged") |> ignore
+      at = at + gap
+    }
+    assert_eq(t.messages(), 5)
+    assert_eq(t.reviewers(), 0)
+    assert_eq(t.due_at("perf"), at + 3600000L)
+    // A new problem is progress: 900 again.
+    at = at + 3600000L
+    t.clock(at)
+    t.reply({
+      "fact": "status re-reads its config on each call",
+      "problem": "config rereads",
+      "next": "run the cross-client check once client B is here",
+      "status": "waiting",
+    })
+    t.once("unchanged") |> ignore
+    assert_eq(t.due_at("perf"), at + 900000L)
+    // A wording change and a repeated read are not.
+    at = at + 900000L
+    t.clock(at)
+    t.reply({
+      "fact": "read the config path again",
+      "next": "run the cross-client check, once client B is installed here",
+      "status": "waiting",
+    })
+    t.once("waiting") |> ignore
+    assert_eq(t.due_at("perf"), at + 1800000L)
+    // The agent's own timer holds, and nothing comes before it.
+    at = at + 1800000L
+    t.clock(at)
+    t.reply(merged(nothing, { "wake_seconds": 300 }))
+    t.once("unchanged") |> ignore
+    assert_eq(t.due_at("perf"), at + 300000L)
+    t.clock(at + 299999L)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 8)
+  })
+}
+
+///|
+async test "work that does not explore waits quietly, and a parked or revoked explorer starts no turn and writes nothing" {
+  trial(t => {
+    // Finite work: no exploration, and explore refuses it.
+    let here = t.bound_waiter("finite")
+    assert_true(t.plan("finite") is { "explore": false, .. })
+    let refused = t.refused(["explore", "finite"])
+    assert_true(
+      refused.stringify().contains("only an ongoing validation mandate"),
+      msg=refused.stringify(),
+    )
+    t.reply({ "fact": "f", "next": "n", "status": "waiting" })
+    t.once("waiting") |> ignore
+    t.clock(1000000L + 2L * 86400000L)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    t.runner(["disable", "finite"]) |> ignore
+    // An explorer, unbound: never due on its own.
+    t.clock(1000000L)
+    t.from(here, [
+      "mandate", "create", "parked", "--key", "open", "--words", "Review", "--outcome",
+      "Validated", "--scope", "Samples", "--criterion", "Verify", "--next", "Start",
+      "--mode", "ongoing",
+    ])
+    |> ignore
+    t.runner(["enable", "parked"]) |> ignore
+    t.runner(["grant", "parked", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    t.reply(merged(nothing, { "await": "owner" }))
+    t.once("unchanged") |> ignore
+    t.runner(["unbind", "parked"]) |> ignore
+    t.clock(1000000L + 900000L)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+    // Bound again with its grant revoked, an exploration's tracker write is
+    // refused.
+    t.from(here, ["runner", "bind", "parked"]) |> ignore
+    t.runner(["revoke", "parked"]) |> ignore
+    t.reply(merged(opening(), { "problem": "lost cursor" }))
+    let out = t.once("waiting")
+    assert_true(
+      out
+      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+      why.contains("no live tracker grant"),
+      msg=out.stringify(),
+    )
+    assert_eq(t.effects(), "")
+  })
+}
+
+///|
+async test "fruitless explorations and failures of different problems start no review; two failures of one start one, and its fruitless experiment moves on" {
+  trial(t => {
+    t.explorer("rev", follow=false)
+    t.reply(merged(nothing, { "await": "owner" }))
+    t.once("unchanged") |> ignore
+    // Two explorations that find nothing.
+    t.reply(nothing)
+    for _ in 0..<2 {
+      t.clock(t.due_at("rev"))
+      t.once("unchanged") |> ignore
+    }
+    assert_eq(t.reviewers(), 0)
+    // Failed attempts at two different problems.
+    for problem in ["slow status", "slow disk"] {
+      t.clock(t.due_at("rev"))
+      t.reply({
+        "fact": "tried a cache for \{problem}",
+        "problem": problem,
+        "failed": "no faster",
+        "next": "try another way",
+        "status": "ready",
+      })
+      t.once("unchanged") |> ignore
+    }
+    assert_eq(t.reviewers(), 0)
+    // A second failed attempt at the same one.
+    t.clock(t.due_at("rev"))
+    t.reply({
+      "fact": "tried batching the disk reads",
+      "problem": "slow disk",
+      "failed": "no faster",
+      "next": "try another way",
+      "status": "ready",
+    })
+    t.once("unchanged") |> ignore
+    assert_true(
+      t.plan("rev") is { "phase": "review", "due_reason": String(why), .. } &&
+      why.contains("slow disk"),
+      msg=t.plan("rev").stringify(),
+    )
+    @fs.write_text(t.db + ".review-reply", review.stringify())
+    t.once("reviewed") |> ignore
+    assert_eq(t.reviewers(), 1)
+    // Its experiment changes nothing: the problem waits for new evidence,
+    // and exploration moves on.
+    t.reply({
+      "fact": "cold read",
+      "observation": "the same timing",
+      "problem": "slow disk",
+      "failed": "no change",
+      "next": "run the cross-client check once client B is here",
+      "status": "waiting",
+    })
+    t.once("unchanged") |> ignore
+    assert_true(
+      t.plan("rev")
+      is {
+        "phase": "explore",
+        "problems": [
+          { "problem": "slow disk", "review_waits_for_new_evidence": true, .. },
+          ..,
+        ],
+        ..
+      },
+      msg=t.plan("rev").stringify(),
+    )
+    for _ in 0..<2 {
+      t.clock(t.due_at("rev"))
+      t.reply({
+        "fact": "tried again",
+        "problem": "slow disk",
+        "failed": "no faster",
+        "next": "try another way",
+        "status": "ready",
+      })
+      t.once("unchanged") |> ignore
+    }
+    assert_eq(t.reviewers(), 1)
+  })
+}
+
+///|
+async test "an exploration is told in the owner's language, briefly, and the next one says less" {
+  trial(t => {
+    t.explorer(
+      "zh",
+      words="验证跨客户端发布",
+      next="等客户端 B 到了再做跨客户端检查",
+      follow=false,
+    )
+    t.reply({
+      "fact": "本机没有客户端 B",
+      "next": "等客户端 B 到了再做跨客户端检查",
+      "status": "waiting",
+      "await": "owner",
+    })
+    t.once("unchanged") |> ignore
+    t.reply(merged(nothing, { "fact": "看了磁盘读写，没有浪费" }))
+    t.clock(t.due_at("zh"))
+    t.once("unchanged") |> ignore
+    t.clock(t.due_at("zh"))
+    t.once("unchanged") |> ignore
+    let first = t.queued("thread-a")[1]
+    let second = t.queued("thread-a")[2]
+    assert_true(first.contains("换个方向"), msg=first)
+    assert_true(first.contains("对方的答复"), msg=first)
+    assert_false(first.contains("最近的结果"), msg=first)
+    assert_false(first.contains("等客户端 B 到了"), msg=first)
+    assert_true(second.contains("上次探索没有发现"), msg=second)
+    assert_false(second.contains("等待中的检查"), msg=second)
+    assert_true(@utf8.encode(second).length() < 400, msg=second)
+  })
+}
