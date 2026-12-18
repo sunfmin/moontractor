@@ -90,7 +90,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     t.once("delivered") |> ignore
     let first = t.queued("thread-a")[0]
     assert_true(@utf8.encode(first).length() <= 2048, msg=first)
-    assert_true(first.contains("Tracker: you may ask"), msg=first)
+    assert_true(first.contains("You may now ask for one write to fixes"), msg=first)
     assert_false(first.contains("Earlier work"), msg=first)
     t.reply_to(here, "ship", first, {
       "fact": "tool 1.1 is installed and lacks the fix",
