@@ -487,3 +487,39 @@ async test "a store from before retires its engine sessions and capacity, keeps 
     )
   })
 }
+
+///|
+async test "a restricted mandate stays restricted in its conversation: notify-only never enrolls, and a stated scope reaches the turn with the rule to keep it" {
+  trial(t => {
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    let create = fn(id : String, scope : String, more : Array[String]) {
+      [
+        "mandate", "create", id, "--key", "open", "--words", "Watch", "--outcome",
+        "Told", "--scope", scope, "--criterion", "Notice", "--next", "Look", ..more,
+      ]
+    }
+    t.from(here, create("watch", "Samples", ["--notify-only"])) |> ignore
+    let (code, out, _) = run(
+      ["--db", t.db, "runner", "enable", "watch"],
+      exe=t.exe,
+    )
+    assert_eq(code, 2, msg=out)
+    t.from(here, create("look", "Read only: no edits, report what you see", []))
+    |> ignore
+    t.runner(["enable", "look"]) |> ignore
+    assert_true(t.pass() is { "runner": "delivered", "id": "look", .. })
+    assert_eq(t.queued("thread-a").length(), 1)
+    let details = t.from(here, ["runner", "turn", "look", "--turn", "1"])
+    assert_true(
+      details
+      is {
+        "rules": String(rules),
+        "brief": { "scope": "Read only: no edits, report what you see", .. },
+        ..
+      } &&
+      rules.contains("Keep every restriction the person or the mandate states"),
+      msg=details.stringify(),
+    )
+  })
+}

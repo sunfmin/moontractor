@@ -487,7 +487,7 @@ check = ["test unbind parks a mandate: no headless turn, and a bind brings it ba
 name = "no-read-only"
 says = "A bound turn asks no read-only step: the agent works under its project's rules and the person's scope."
 source = "docs/adr/0015-bound-conversation.md:9"
-check = ["test a bound working turn is never told to stay read-only, and a conversation told so before hears that it no longer holds"]
+check = ["test a bound working turn is never told to stay read-only, and a conversation told so before hears that it no longer holds", "test a restricted mandate stays restricted in its conversation: notify-only never enrolls, and a stated scope reaches the turn with the rule to keep it"]
 
 [[promise]]
 name = "told-once"
