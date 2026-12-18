@@ -1,0 +1,29 @@
+{
+  "tip": "73b7b716417d6026eff8cbbb167f97d14de30e6b",
+  "from": "9c3148930ea13cc700bb470c38c445878e476d6d",
+  "pool": 4,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:189:6: replace asked is Some(a) with true in rex [m-71c1dccc3bcdb4b3]",
+        "outcome": "unviable",
+        "at": "189:6"
+      },
+      {
+        "name": "service/origin.mbt:189:6: replace asked is Some(a) with false in rex [m-998289e847f001e8]",
+        "outcome": "unviable",
+        "at": "189:6"
+      },
+      {
+        "name": "service/origin.mbt:164:6: replace asked.bind(a => a.get(key)) is Some(answer) with true in rex [m-4688cef3dee63c74]",
+        "outcome": "unviable",
+        "at": "164:6"
+      },
+      {
+        "name": "service/origin.mbt:164:6: replace asked.bind(a => a.get(key)) is Some(answer) with false in rex [m-7e3e7ddd685ecef1]",
+        "outcome": "unviable",
+        "at": "164:6"
+      }
+    ]
+  }
+}

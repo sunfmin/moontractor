@@ -1,0 +1,16 @@
+{
+  "tree": "73b7b716417d6026eff8cbbb167f97d14de30e6b+d1fba762150c532c",
+  "picker": "codex:01a28b88-c933-7701-8042-af931675781e:default",
+  "author": "claude-code:47706bed-f419-5e97-9c94-399313dadf84:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:562:18: replace false with true in displays [m-d163de7c4a049705]",
+        "why": "Checks that callers omitting wake use the cached title alone and never query program_status during an idle watch.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 45
+}
