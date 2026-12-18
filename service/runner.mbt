@@ -299,6 +299,24 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
 }
 
 ///|
+/// Records `build` as the build driving the job `id`, for status to set
+/// beside its own (docs/adr/0019): a job resumed by another build is that
+/// build's now.
+/// Only while this process owns the job: a runner that lost it leaves the
+/// stamp of the one that took it over.
+fn stamp(store : @db.Store, id : String, build : String) -> Unit raise {
+  store.write(dry_run=false, tx => {
+    if @jobs.owns(tx, id, @jobs.pid()) {
+      tx.execute(
+        "INSERT OR REPLACE INTO runner_builds(job,build) VALUES(?,?)",
+        [Text(id), Text(build)],
+      )
+    }
+  })
+  |> ignore
+}
+
+///|
 async fn drive(
   job : @jobs.Job,
   continuous : Bool,
@@ -307,17 +325,7 @@ async fn drive(
 ) -> @core.Answer {
   let mut result = handoff({ "runner": "idle" })
   let mut check_at = 0L
-  // Which build drives this job, for status to set beside its own
-  // (docs/adr/0019): a job resumed by another build is that build's now.
-  job.store.write(dry_run=false, tx => {
-    if @jobs.owns(tx, job.id, @jobs.pid()) {
-      tx.execute(
-        "INSERT OR REPLACE INTO runner_builds(job,build) VALUES(?,?)",
-        [Text(job.id), Text(build)],
-      )
-    }
-  })
-  |> ignore
+  stamp(job.store, job.id, build)
   if !continuous {
     follow_links(job)
     check_awaits(job)
