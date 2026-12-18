@@ -171,3 +171,16 @@ name = "retained-history"
 says = "The list moves from mandate to mandate by seeks on the `latest` index rather than grouping every brief."
 source = "docs/adr/0005-retained-history-reads.md:7"
 check = ["test status, pickup and list seek retained history instead of scanning it"]
+
+[[promise]]
+name = "manual-withdrawal"
+says = "`mandate report --withdraw N --failed WHY` removes the evidence for criterion N."
+source = "docs/adr/0006-manual-withdrawal.md:7"
+check = ["test a manual report withdraws its own refuted check until a recheck"]
+
+[[promise]]
+name = "manual-withdrawal-retry"
+says = "The usual key and revision rules apply, so a retry answers the same brief and a stale withdrawal is only logged."
+source = "docs/adr/0006-manual-withdrawal.md:7"
+check = ["test a manual report withdraws its own refuted check until a recheck"]
+why = "The real binary replays the key and the older revision one after the other, against one store under its writer lock; no two writers race, so the order is the test's own."

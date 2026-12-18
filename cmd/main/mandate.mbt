@@ -28,7 +28,7 @@ fn mandates() -> @help.CommandHelp {
       #|
       #|For create and steer give words, outcome, scope, at least one criterion and next. Steer keeps the current order, priority, mode and deadline unless explicitly changed. Use `--allow-validation` to lift a notification restriction and `--clear-deadline` to remove a deadline. Change a time box to finite or ongoing in the same call if removing its deadline. For report give fact and next. Use waiting for a named wake event or blocked for an obstacle. The brief keeps the last failure and hypothesis until replaced or steered.
       #|
-      #|Report one satisfied criterion at a time with check, validation and reference. You attest that the fact verifies that criterion. Inspect the evidence first. This tool cannot check external artifacts. Finish from ready. An ongoing round clears validation for the next round.
+      #|Report one satisfied criterion at a time with check, validation and reference. You attest that the fact verifies that criterion. Inspect the evidence first. This tool cannot check external artifacts. A failed beside a check describes an earlier attempt and still attests the check. To retire a check you attested and now know is refuted, report `--withdraw N --failed WHY`: its evidence goes, finish refuses until a new check N, the direction and other checks stay, and history keeps the original attestation. Finish from ready. An ongoing round clears validation for the next round.
       #|
       #|Reads answer `cursor` for changes alongside `mandates`, one `mandate` or `history` with `after` for the next page. Read show before acting. Respect status, scope and order. An expired mandate is unfinished. Review missing criteria and the last next step. Deadlines are evaluated on access.
       #|
@@ -150,6 +150,12 @@ fn mandates() -> @help.CommandHelp {
       ),
       detail(
         "validation", "For a check, test, measurement or observation of the outcome.",
+      ),
+      @help.Arg::option(
+        "withdraw",
+        help="Number of a criterion whose earlier evidence is refuted, starting at 1. Requires failed. Never the same as check.",
+        field=Optional(Whole),
+        verbs=report,
       ),
       detail("failed", "Failed approach and why."),
       detail("hypothesis", "Open hypothesis."),
