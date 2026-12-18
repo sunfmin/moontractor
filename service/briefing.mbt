@@ -24,6 +24,11 @@ priv struct Picture {
   cursor : String
   briefs : Array[@core.Brief]
   sources : Map[String, String]
+  /// The issues each mandate's own writes opened while it followed another
+  /// source, followed beside it until read closed (docs/adr/0021).
+  repairs : Map[String, Array[String]]
+  /// The issues read closed in this picture.
+  closed : @set.Set[String]
   digest : Array[String]
   observed : Map[String, Map[String, String]]
   /// Each linked topic's material fingerprint, as last read: none on a
@@ -80,6 +85,22 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       }
     }
   }
+  let repairs : Map[String, Array[String]] = Map([])
+  for
+    r in tx.query(
+      "SELECT id,checkout||'#'||issue FROM actions WHERE followed=1 ORDER BY rowid",
+      [],
+    ) {
+    if sources.contains(r.text(0)) {
+      let refs = repairs.get(r.text(0)).unwrap_or([])
+      refs.push(r.text(1))
+      repairs[r.text(0)] = refs
+      // A repair never read yet is read at the next pass, for its baseline.
+      if !(observed.get(r.text(0)) is Some(o) && o.contains(r.text(1))) {
+        fetch.insert(r.text(0))
+      }
+    }
+  }
   let seen = Map([])
   for r in tx.query("SELECT id,topic,stamp FROM acknowledged", []) {
     seen[(r.text(0), r.text(1))] = r.text(2)
@@ -115,6 +136,8 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       (id is None || id == Some(b.id)) && (!tick || sources.contains(b.id))
     }),
     sources,
+    repairs,
+    closed: @set.Set([]),
     seen,
     items: [],
     unavailable: [],
@@ -177,6 +200,7 @@ fn Picture::answer(self : Picture, full : Bool) -> @core.Answer {
     fields["mandates"] = Json::array(self.briefs.map(b => b.show()))
     fields["digest"] = ToJson::to_json(self.digest)
     fields["sources"] = ToJson::to_json(self.sources)
+    fields["repairs"] = ToJson::to_json(self.repairs)
     fields["current"] = ToJson::to_json(self.items)
   }
   handoff(answer)
@@ -196,6 +220,9 @@ fn acknowledge(tx : @db.Tx, marks : Array[Mark]) -> Unit raise {
 ///|
 fn withdraw(tx : @db.Tx, id : String) -> Unit raise {
   tx.execute("DELETE FROM following WHERE id=?", [Text(id)])
+  tx.execute("UPDATE actions SET followed=0 WHERE id=? AND followed=1", [
+    Text(id),
+  ])
   for
     row in tx.query(
       "SELECT key,marks FROM submissions WHERE status='prepared'",

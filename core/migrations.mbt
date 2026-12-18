@@ -162,4 +162,9 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE enrollment ADD COLUMN quiet INTEGER NOT NULL DEFAULT 0;
     #|CREATE TABLE problems(id TEXT NOT NULL, problem TEXT NOT NULL, status TEXT NOT NULL, fact TEXT NOT NULL, failed TEXT, failures INTEGER NOT NULL DEFAULT 0, reviewed INTEGER NOT NULL DEFAULT 0, turn INTEGER NOT NULL, PRIMARY KEY(id, problem));
   ),
+  // Whether an issue a mandate's own write opened while it followed
+  // another source is followed beside it (1) until it is read closed, the
+  // source is dropped or replaced (docs/adr/0021). 0 for every write from
+  // before: no repair is guessed.
+  "ALTER TABLE actions ADD COLUMN followed INTEGER NOT NULL DEFAULT 0;",
 ]

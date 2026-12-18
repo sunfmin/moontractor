@@ -539,7 +539,8 @@ fn text_at(r : @moondb.Row, i : Int32) -> Json raise {
 
 ///|
 /// Settles write `key`, still `from`, as `status`. An opened issue becomes
-/// its mandate's briefing source when it has none.
+/// its mandate's briefing source when it has none, and is followed beside
+/// the one it has otherwise (docs/adr/0021).
 fn conclude(
   tx : @db.Tx,
   key : String,
@@ -572,6 +573,10 @@ fn conclude(
   if status == "done" {
     tx.execute(
       "INSERT OR IGNORE INTO following(id,source,digest,alerts) SELECT id,checkout||'#'||issue,0,0 FROM actions WHERE key=? AND kind='open'",
+      [Text(key)],
+    )
+    tx.execute(
+      "UPDATE actions SET followed=1 WHERE key=? AND kind='open' AND EXISTS (SELECT 1 FROM following f WHERE f.id=actions.id AND f.source<>actions.checkout||'#'||actions.issue)",
       [Text(key)],
     )
   }
