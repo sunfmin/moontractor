@@ -3,13 +3,14 @@
   "cases": {
     "a block it never made": "agree",
     "server down": "agree",
+    "the title of a block it never made": "agree",
     "whoami where no server listens": "agree"
   },
   "date": "2026-12-18",
-  "digest": "d106111acb53c52e1a0c85ee032f38aabcfc6a67503f77cb983afeabd6f79922",
+  "digest": "0810384f2791010946b551f442d5743155a71020e760360220f76b1c9f1a273f",
   "inputs": {
-    "tests/standins/rex": "f73648b65df3db46cc1f3bf74377cd37d8e990301e2b1917249d6d4fdf18881d",
-    "truefit.toml [[standin]]": "3a4ff02c4843690e4c4e9f50a19af8381b0b63735ca175e76625628d8b70e587"
+    "tests/standins/rex": "b0434da23d537e7ca0294c4d6290cc9bf87e8f8cf68fa2b528b1ccb19f27a691",
+    "truefit.toml [[standin]]": "cf6eb4e4c3111e4272a13ddadd2d2b2e2d39292fe85d811a9e873035df0c262f"
   },
   "target": null,
   "version": "rex 1.0.1"

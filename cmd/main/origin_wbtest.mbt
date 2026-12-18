@@ -45,7 +45,8 @@ async fn Trial::from(
 }
 
 ///|
-/// A live Codex conversation `thread` in the live block `block`.
+/// A live Codex conversation `thread` in the live block `block`, the one
+/// it shows.
 async fn Trial::conversation(
   self : Trial,
   block : String,
@@ -56,6 +57,14 @@ async fn Trial::conversation(
     let kept = if @fs.exists(path) { @fs.read_text(path) } else { "" }
     @fs.write_text(path, kept + pair.1 + "\n")
   }
+  self.shows(block, thread)
+}
+
+///|
+/// Codex in block `block` shows `thread` now, as after `/new` or a resume
+/// there: the engine still holds every thread it held.
+async fn Trial::shows(self : Trial, block : String, thread : String) -> Unit {
+  @fs.write_text(self.db + ".rex-thread." + block, thread)
 }
 
 ///|
@@ -724,5 +733,80 @@ async test "a granted origin's answer opens its issue from the tracker read agai
     // The foreground program is asked only to deliver, never to watch.
     let calls = @fs.read_text(t.db + ".rex-calls")
     assert_eq(calls.split("program_status").count() - 1, 1, msg=calls)
+  })
+}
+
+///|
+async test "a thread switched in its block defers a wake, sending nothing, until it is shown again or rebound" {
+  trial(t => {
+    // Codex thread ids, longer than the 32 characters its title shows whole.
+    let bound = "01a288fd-d61d-74b0-b7d5-790570000001"
+    let other = "01a288fe-2195-7462-94bb-e70ef0000002"
+    t.conversation("block:a", bound)
+    @fs.write_text(t.db + ".threads", bound + "\n" + other + "\n")
+    let here = t.in_rex("block:a", bound)
+    t.create_in(here, "index") |> ignore
+    // `/new` in the same block: the same engine and process, another thread.
+    t.shows("block:a", other)
+    let deferred = t.once("deferred")
+    assert_true(
+      deferred is { "deferred": String(why), .. } &&
+      why.contains("codex resume \{bound}") &&
+      why.contains("runner bind index") &&
+      why.contains("runner unbind index"),
+      msg=deferred.stringify(),
+    )
+    // Nothing queued to either thread, no engine started, the mandate and
+    // its history kept, and the owner told how to continue.
+    assert_false(@fs.exists(t.db + ".queue-calls"))
+    assert_false(@fs.exists(t.db + ".effects"))
+    assert_eq(t.shown("index"), "ready")
+    let state = t.runner(["status"]).stringify()
+    assert_true(state.contains("nothing sent"), msg=state)
+    assert_true(state.contains("codex resume \{bound}"), msg=state)
+    // A process started in its place that has not named its thread yet, or
+    // one that names none, defers too.
+    t.shows("block:a", bound)
+    @fs.write_text(t.db + ".rex-titled.block:a", "100")
+    @fs.write_text(t.db + ".rex-pid.block:a", "200")
+    t.clock(1100000L)
+    t.once("deferred") |> ignore
+    @fs.write_text(t.db + ".rex-titled.block:a", "200")
+    @fs.remove(t.db + ".rex-thread.block:a")
+    t.clock(1200000L)
+    t.once("deferred") |> ignore
+    assert_false(@fs.exists(t.db + ".queue-calls"))
+    // The new process resumes the bound thread, busy with a turn of the
+    // owner's: one turn, queued behind it, in sight.
+    t.shows("block:a", bound)
+    @fs.write_text(t.db + ".rex-state.block:a", "working")
+    t.clock(1300000L)
+    assert_true(t.once("delivered") is { "turn": _, "id": "index", .. })
+    let message = t.queued(bound)
+    assert_eq(message.length(), 1)
+    t.reply_to(here, "index", message[0], {
+      "fact": "f",
+      "next": "n",
+      "status": "ready",
+    })
+    |> ignore
+    t.once("progress") |> ignore
+    // Switched again, then bound by the owner from the thread shown there:
+    // the next turn goes to it, once.
+    t.shows("block:a", other)
+    t.clock(1400000L)
+    t.once("deferred") |> ignore
+    t.from(t.in_rex("block:a", other), ["runner", "bind", "index"]) |> ignore
+    t.clock(1500000L)
+    assert_true(t.once("delivered") is { "id": "index", .. })
+    t.once("idle") |> ignore
+    assert_eq(t.queued(other).length(), 1)
+    assert_eq(t.queued(bound).length(), 1)
+    // Closure still stops it.
+    t.close_block("block:a")
+    t.clock(1600000L)
+    t.once("idle") |> ignore
+    assert_eq(t.shown("index"), "stopped")
+    assert_false(@fs.exists(t.db + ".effects"))
   })
 }

@@ -496,29 +496,21 @@ fn Turn::refuse(
 /// that exact conversation, once: never typed into a terminal, never sent
 /// again. It is held, `delivered`, until that conversation answers it
 /// (`runner answer`), the owner resolves it, or the origin ends. A block
-/// that does not show the engine now (a shell, another program), or a
-/// server that cannot be verified, defers it, sending nothing; a confirmed
-/// closure stops the mandate instead.
+/// that does not show that very conversation now (a shell, another
+/// program, another thread of the engine), or a server that cannot be
+/// verified, defers it, sending nothing; a confirmed closure stops the
+/// mandate instead.
 async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
   let id = self.plan.brief.id
   let store = self.job.store
-  let state = if o.engine == "codex" {
-    liveness(o, app=true)
-  } else {
-    Unknown("no supported path delivers to a Claude Code conversation")
-  }
-  match state {
-    Closed =>
+  match showing(o) {
+    Ended =>
       return store.write(dry_run=false, tx => {
           close_origin(tx, o.serial) |> ignore
           self.end(tx, "superseded")
         }).0
-    Live(Some(app)) if app == o.engine => ()
-    _ => {
-      let why = match state {
-        Unknown(why) => why
-        _ => "its block does not show \{o.engine} now"
-      }
+    Shown => ()
+    Hidden(why) =>
       return store.write(dry_run=false, tx => {
           // At its revision: the deferral holds, an owner update ends it.
           tx.execute(
@@ -536,7 +528,6 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
           }
           result
         }).0
-    }
   }
   let fetched = match store.read(tx => granted(tx, id)) {
     Some(g) => Some((g.serial, issues(g.checkout)))
