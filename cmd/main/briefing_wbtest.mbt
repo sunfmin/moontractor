@@ -444,3 +444,49 @@ async test "digest prioritizes a deadline and carries overflow to another local 
     assert_eq(@fs.read_text(t.db + ".queue"), "accepted\naccepted\n")
   })
 }
+
+///|
+async test "a missed cut is found on refresh and a full change page takes a fresh fence" {
+  trial(t => {
+    t.link()
+    t.enroll("check")
+    invoke(t.exe, t.db, [
+      "report", "check", "--revision", "1", "--key", "pending", "--fact", "landed",
+      "--status", "waiting", "--next", "verify installed work",
+    ])
+    |> ignore
+    t.briefing(["follow", "check", "--revision", "2", "--source", "goal:7"])
+    |> ignore
+    @fs.write_text(
+      t.db + ".goal",
+      (
+        #|{"goal":7,"name":"migration","of":2,"state":"done","done":[{"issue":"app#1","finished":false},{"issue":"api#2","finished":true}]}
+      ),
+    )
+    t.once("idle") |> ignore
+    t.clock(1900000L)
+    t.reply({
+      "status": "waiting",
+      "fact": "partial verification",
+      "next": "await evidence",
+    })
+    t.once("waiting") |> ignore
+    let prompt = @fs.read_text(t.db + ".prompt")
+    assert_true(
+      prompt.contains("api#2 finished in tracker") &&
+      prompt.contains("app#1 unfinished"),
+    )
+    @fs.write_text(t.db + ".tracker", "")
+    let backlog : Json = {
+      "changes": Json::array(Array::make(500, { "kind": "other" })),
+      "cursor": "page",
+    }
+    @fs.write_text(t.db + ".events", backlog.stringify())
+    t.once("idle") |> ignore
+    assert_eq(
+      @fs.read_text(t.db + ".tracker"),
+      "changes --since base --limit 500\nchanges --limit 0\ngoal show 7\nissue show api 2\nissue show app 1\n",
+    )
+    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
+  })
+}
