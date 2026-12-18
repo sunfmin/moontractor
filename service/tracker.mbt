@@ -265,6 +265,7 @@ let granted_instructions : String =
 fn leaks(text : String) -> Bool {
   if [
       "-----BEGIN", "PRIVATE KEY", "Perform one bounded read-only step", "Return ONLY a JSON object",
+      "Report ONLY a JSON object", "Take the next step toward this mandate", "You are an independent reviewer",
       "The owner granted this mandate",
     ]
     .iter()

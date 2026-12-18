@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The owner wants one conversation, the one that made the mandate, and a separate agent only to review, in sight.",
+  "source": "docs/adr/0015-bound-conversation.md:3",
+  "why": "context, history or how to reproduce, not a promise the code keeps"
+}

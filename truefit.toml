@@ -44,41 +44,6 @@ says = "Steering preserves every omitted constraint."
 source = "docs/adr/0001-local-history.md:7"
 check = ["test steer preserves omitted constraints and requires explicit relaxation even on retry"]
 
-[[standin]]
-name = "stablehand"
-run = ["tests/standins/stablehand"]
-real = ["stablehand"]
-version = ["stablehand", "--version"]
-faults = ["no_account"]
-normalise = [{ pattern = '"why":\[.*\]', replace = '"why":[]' }]
-
-[[standin.case]]
-name = "no eligible account"
-args = ["pick", "--engine", "codex", "--engine", "claude-code", "--stop-percent", "80"]
-env = { STABLEHAND_CONFIG_DIR = "empty" }
-
-[[standin.case]]
-name = "no eligible account at the limit"
-args = ["pick", "--engine", "codex", "--engine", "claude-code", "--stop-percent", "100"]
-env = { STABLEHAND_CONFIG_DIR = "empty" }
-
-[[standin.case]]
-name = "no eligible account of the other engine"
-args = ["pick", "--engine", "claude-code", "--stop-percent", "100"]
-env = { STABLEHAND_CONFIG_DIR = "empty" }
-
-[[standin.case]]
-name = "no such account"
-fault = "no_account"
-args = ["status", "--", "test"]
-env = { STABLEHAND_CONFIG_DIR = "empty" }
-
-[[promise]]
-name = "read-only"
-says = "Fresh agents reason and validate read-only."
-source = "docs/adr/0003-local-runner.md:3"
-check = ["test depletion waits without calls then a blocked branch yields to independent verification"]
-
 [[promise]]
 name = "uncertain"
 says = "An uncertain external call is never retried automatically."
@@ -172,7 +137,7 @@ check = ["test a repeated next step keeps its first timed wake and backs off int
 
 [[promise]]
 name = "failed-check"
-says = "A fresh agent’s failure withdraws evidence for the named check."
+says = "An agent’s reported failure withdraws evidence for the named check."
 source = "docs/adr/0003-local-runner.md:19"
 check = ["test failure defeats an agent attestation until a later successful check", "test a failed recheck retires earlier evidence and repeated failures require review"]
 
@@ -211,7 +176,7 @@ why = "The real binary replays the key and the older revision one after the othe
 name = "tracker-grant"
 says = "Only the owner's `runner grant ID --checkout C --revision N` gives an enrolled validation mandate writes to the tracker of checkout C, at its current revision."
 source = "docs/adr/0007-tracker-grant.md:7"
-check = ["test without a live grant every tracker request stays local", "test steer and disable end a grant and a prepared write is never sent after", "test a granted mandate opens one evidence-backed issue and follows it, on either engine"]
+check = ["test without a live grant every tracker request stays local", "test steer and disable end a grant and a prepared write is never sent after", "test a granted mandate opens one evidence-backed issue and follows it"]
 
 [[promise]]
 name = "tracker-once"
@@ -245,10 +210,9 @@ check = ["test without a live grant every tracker request stays local", "test du
 
 [[promise]]
 name = "tracker-sandbox"
-says = "The agent stays in its read-only sandbox."
+says = "The agent never runs the write: it asks, and the runner sends it."
 source = "docs/adr/0007-tracker-grant.md:11"
-check = ["test a granted mandate opens one evidence-backed issue and follows it, on either engine"]
-why = "The stablehand stand-in refuses any engine argv but the read-only Codex sandbox and Claude Code with tools disabled, and this test drives a granted turn through both."
+check = ["test a granted mandate opens one evidence-backed issue and follows it"]
 
 [[promise]]
 name = "tracker-marker"
@@ -270,28 +234,23 @@ check = ["test a reply is judged under the grant its turn was shown, not one mad
 
 [[promise]]
 name = "unlimited-calls"
-says = "`runner enable ID --unlimited` removes, for that mandate alone, the count of calls, the timer on a call and the interactive reserve."
+says = "`runner enable ID --unlimited` removes, for that mandate alone, the count of calls and the timer on a call."
 source = "docs/adr/0008-unlimited-mandate.md:7"
-check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days", "test an unlimited call has no timer yet ends when its mandate is disabled", "test between 80 and 99 percent only an unlimited mandate runs, and a spent window holds it alone"]
+check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days"]
 
 [[promise]]
 name = "unlimited-still-ends"
 says = "Pause, steer, stop, disable or a lost lease still end a call in flight."
 source = "docs/adr/0008-unlimited-mandate.md:7"
-check = ["test an unlimited call has no timer yet ends when its mandate is disabled"]
-why = "The stand-in holds the call open until the test disables the mandate, one writer at a time under the store's lock: the order is the test's own. The in-flight check that ends it is the finite call's, unchanged (ADR 0003)."
+check = ["test a pause or a disable ends a delivered turn, and its late answer is refused", "test a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started"]
+why = "A pause or disable and the answer it races are each one transaction under the store's writer lock: whichever commits second sees the first, so an answer after the end finds a newer revision and is refused. No order can break it."
+why_forever = true
 
 [[promise]]
 name = "unlimited-writes"
 says = "`runner grant ID --checkout C --revision N --unlimited` removes the count of writes under that one grant."
 source = "docs/adr/0008-unlimited-mandate.md:9"
 check = ["test an unlimited grant files a 21st write and a finite grant counts again"]
-
-[[promise]]
-name = "unlimited-policies"
-says = "A deferral at the reserve never holds an unlimited mandate, nor the reverse."
-source = "docs/adr/0008-unlimited-mandate.md:11"
-check = ["test between 80 and 99 percent only an unlimited mandate runs, and a spent window holds it alone"]
 
 [[promise]]
 name = "unlimited-undo"
@@ -342,24 +301,6 @@ source = "docs/adr/0009-no-local-quotas-by-default.md:9"
 check = ["test choices a store already holds, a spent zero among them, outlive restarts and others' plain enables", "test a store from before unlimited keeps its finite enrollment and grant"]
 
 [[promise]]
-name = "other-engine-once"
-says = "When stablehand's pick is unusable, the runner asks for the other engine once."
-source = "docs/adr/0009-no-local-quotas-by-default.md:11"
-check = ["test a stale first pick falls back once to the other engine, in diagnosis and in the turn", "test no viable engine defers after one pick of each, and a good first pick probes nothing more"]
-
-[[promise]]
-name = "good-pick-only"
-says = "A usable first pick asks nothing more."
-source = "docs/adr/0009-no-local-quotas-by-default.md:11"
-check = ["test no viable engine defers after one pick of each, and a good first pick probes nothing more"]
-
-[[promise]]
-name = "shared-decision"
-says = "Diagnose and a turn share this decision."
-source = "docs/adr/0009-no-local-quotas-by-default.md:11"
-check = ["test a stale first pick falls back once to the other engine, in diagnosis and in the turn"]
-
-[[promise]]
 name = "untimed-wait"
 says = "A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing."
 source = "docs/adr/0010-evidence-driven-wakes.md:7"
@@ -384,44 +325,14 @@ source = "docs/adr/0010-evidence-driven-wakes.md:9"
 check = ["test no-ticket exploration backs off across rounds, insists on a review before another fix and never loops on it", "test a repeated next step keeps its first timed wake and backs off into review"]
 
 [[promise]]
-name = "one-session"
-says = "The session starts on its first real turn and is resumed by its explicit id, never `--last` and never a person's."
-source = "docs/adr/0011-main-session.md:7"
-check = ["test a new signal wakes the same main session once with a delta, on either engine", "test the main session keeps context beyond six requests and three attempts"]
-
-[[promise]]
-name = "review-once"
-says = "Its answer goes to the main session once."
-source = "docs/adr/0011-main-session.md:9"
-check = ["test an independent review returns to its own main session once, never another"]
-
-[[promise]]
-name = "session-rehydrate"
-says = "The next turn starts a new session from the checkpoint."
-source = "docs/adr/0011-main-session.md:11"
-check = ["test a steer, a reset and a missing session each start a new one from the store", "test a lost reply holds its turn and the next starts a new session", "test a session past half its context window rolls over to a new one"]
-
-[[promise]]
-name = "missing-uncharged"
-says = "A missing session ran no turn and is not charged."
-source = "docs/adr/0011-main-session.md:11"
-check = ["test a steer, a reset and a missing session each start a new one from the store"]
-
-[[promise]]
-name = "session-id"
-says = "A reply must carry the id asked for."
-source = "docs/adr/0011-main-session.md:7"
-check = ["test a new signal wakes the same main session once with a delta, on either engine"]
-
-[[promise]]
 name = "one-correction"
-says = "A main session is asked once, on its next turn, to send the report again corrected; that turn is due immediately."
+says = "The origin conversation is asked once, on its next turn, to send the report again corrected; that turn is due immediately."
 source = "docs/adr/0012-recoverable-replies.md:9"
-check = ["test a report with after alone gets one precise correction in the same session", "test a waiting report that asks to finish is told why and finishes when ready"]
+check = ["test a report with after alone gets one precise correction in the same conversation", "test a waiting report that asks to finish is told why and finishes when ready"]
 
 [[promise]]
 name = "visible-wait"
-says = "A refused correction, or a refused review, which has no session to correct in, waits visibly: status names the reason, and new linked evidence or an owner update resumes it with no repair of the store."
+says = "A refused correction, or a refused review, whose reviewer is gone, waits visibly: status names the reason, and new linked evidence or an owner update resumes it with no repair of the store."
 source = "docs/adr/0012-recoverable-replies.md:9"
 check = ["test a correction refused again waits visibly until a later signal resumes it"]
 
@@ -429,7 +340,7 @@ check = ["test a correction refused again waits visibly until a later signal res
 name = "no-invention"
 says = "The runner invents no missing timing, accepts no invalid verification and sends no write from a refused report."
 source = "docs/adr/0012-recoverable-replies.md:7"
-check = ["test a report with after alone gets one precise correction in the same session", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
+check = ["test a report with after alone gets one precise correction in the same conversation", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
 
 [[promise]]
 name = "upgrade-hold"
@@ -461,6 +372,14 @@ name = "server down"
 fault = "down"
 args = ["-S", "unix:///nonexistent/moontractor-truefit.sock", "--autostart=false", "block", "inspect", "block:00000000-0000-7000-8000-000000000000", "--json"]
 
+[[standin.case]]
+name = "run in a session it never made"
+args = ["--autostart=false", "run", "--session", "session:00000000-0000-7000-8000-000000000000", "--label", "moontractor review truefit turn 1", "--focus=false", "--shell=none", "--json", "--", "/usr/bin/true"]
+
+[[standin.case]]
+name = "close a block it never made"
+args = ["--autostart=false", "block", "close", "block:00000000-0000-7000-8000-000000000000"]
+
 [[standin]]
 name = "codex"
 run = ["tests/standins/codex"]
@@ -483,8 +402,8 @@ check = ["test a mandate created in a Rex conversation is bound to it, and one o
 name = "origin-no-engine"
 says = "A due turn of a bound mandate is delivered to its origin, never to an engine the runner starts."
 source = "docs/adr/0013-origin-conversation.md:9"
-check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test a Claude Code origin is never typed into: it waits, saying so, until unbound"]
-why = "Which path a turn takes is decided in one transaction from the bound origin, not by timing: the stablehand stand-in records every engine start (.effects) and the codex stand-in every queue, and the tests assert none of the first for a bound mandate."
+check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test a Claude Code origin is never typed into and nothing starts in its place: it waits, saying so, until bound from Codex"]
+why = "Which path a turn takes is decided in one transaction from the bound origin, not by timing: tripwires for stablehand and claude, and the codex stand-in for any call but a queue or a reviewer's exec, record every engine start, and every trial asserts there is none."
 
 [[promise]]
 name = "origin-receipt"
@@ -545,3 +464,83 @@ name = "await-needs-version"
 says = "A `--version` with no dotted version is never met."
 source = "docs/adr/0014-quiet-wakes.md:37"
 check = ["test an installed await is met at its version, and a --version with no dotted version is never met"]
+
+[[promise]]
+name = "no-own-agent"
+says = "Moon Tractor starts no agent for ordinary work."
+source = "docs/adr/0015-bound-conversation.md:7"
+check = ["test an unbound mandate runs no model and queues nothing: it waits, saying how to bind", "test unbind parks a mandate: no headless turn, and a bind brings it back to its conversation"]
+
+[[promise]]
+name = "parked"
+says = "A mandate with no verified origin is kept, read and bound, but runs and queues nothing."
+source = "docs/adr/0015-bound-conversation.md:7"
+check = ["test an unbound mandate runs no model and queues nothing: it waits, saying how to bind", "test a store from before retires its engine sessions and capacity, keeps their history, parks an unbound mandate and tells a bound conversation once"]
+
+[[promise]]
+name = "unbind-parks"
+says = "Unbind parks it."
+source = "docs/adr/0015-bound-conversation.md:7"
+check = ["test unbind parks a mandate: no headless turn, and a bind brings it back to its conversation", "test server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure"]
+
+[[promise]]
+name = "no-read-only"
+says = "A bound turn asks no read-only step: the agent works under its project's rules and the person's scope."
+source = "docs/adr/0015-bound-conversation.md:9"
+check = ["test a bound working turn is never told to stay read-only, and a conversation told so before hears that it no longer holds", "test a restricted mandate stays restricted in its conversation: notify-only never enrolls, and a stated scope reaches the turn with the rule to keep it"]
+
+[[promise]]
+name = "told-once"
+says = "A conversation told otherwise before hears once that it no longer holds."
+source = "docs/adr/0015-bound-conversation.md:9"
+check = ["test a bound working turn is never told to stay read-only, and a conversation told so before hears that it no longer holds", "test a store from before retires its engine sessions and capacity, keeps their history, parks an unbound mandate and tells a bound conversation once"]
+
+[[promise]]
+name = "review-in-rex"
+says = "Only a review phase with a bound, reachable Codex origin starts a reviewer: one `rex run` in the origin's session, labelled `moontractor review ID turn N`, without focus."
+source = "docs/adr/0015-bound-conversation.md:11"
+check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once", "test a Claude Code origin is never typed into and nothing starts in its place: it waits, saying so, until bound from Codex"]
+
+[[promise]]
+name = "review-once"
+says = "The runner applies its answer once, and the origin hears it on its next turn."
+source = "docs/adr/0015-bound-conversation.md:11"
+check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once", "test a review runs while its origin is busy with another mandate's turn, and its answer reaches the origin once, after that turn"]
+
+[[promise]]
+name = "reviewer-not-origin"
+says = "A reviewer's block is never an origin."
+source = "docs/adr/0015-bound-conversation.md:11"
+check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once"]
+
+[[promise]]
+name = "review-refused"
+says = "A launch Rex refuses starts nothing and is tried in a minute."
+source = "docs/adr/0015-bound-conversation.md:13"
+check = ["test a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice"]
+
+[[promise]]
+name = "review-no-receipt"
+says = "One with no receipt is found by its label, never started twice."
+source = "docs/adr/0015-bound-conversation.md:13"
+check = ["test a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice"]
+why = "A review is claimed, marked reviewing and its label kept in one transaction under the runner's lease before Rex is asked; every later pass, one at a time under that lease, looks for the label before it would launch again. No order can break it."
+why_forever = true
+
+[[promise]]
+name = "review-ends"
+says = "A reviewer closed unanswered, or past its lifetime (`--seconds`, else 30 minutes), ends; its review waits for a new signal."
+source = "docs/adr/0015-bound-conversation.md:13"
+check = ["test a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal"]
+
+[[promise]]
+name = "review-stale"
+says = "A pause, steer, stop, rebind or closed origin discards its answer and closes its terminal."
+source = "docs/adr/0015-bound-conversation.md:13"
+check = ["test a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started"]
+
+[[promise]]
+name = "sessions-retired"
+says = "The upgrade ends engine sessions, keeping their history, and drops capacity readings."
+source = "docs/adr/0015-bound-conversation.md:15"
+check = ["test a store from before retires its engine sessions and capacity, keeps their history, parks an unbound mandate and tells a bound conversation once"]

@@ -22,17 +22,14 @@ A timer the agent asks for that new evidence comes before.
 **Not-before**:
 A timer before which nothing, new evidence included, calls the agent.
 
-**Main session**:
-A **mandate**'s one engine conversation, resumed by its id on each **wake**; the store stays the authority over it.
-
-**Checkpoint**:
-What a new **main session** starts from: the **brief**, recent requests and results, and linked evidence.
-
 **Independent review**:
-A review run outside the **main session**, whose answer returns to it once.
+A review by a fresh agent in a labelled Rex terminal of the **origin**'s session, with the evidence alone; its answer returns to the **origin** once, and it is never one.
 
 **Origin**:
-The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered and whose block's closure stops the mandate.
+The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered and whose block's closure stops the mandate. A mandate with none is **parked**.
+
+**Parked**:
+A **mandate** with no **origin**: kept, read and bindable, it runs and queues nothing until `runner bind` from its conversation.
 
 **Material change**:
 A change of a followed source that can end or change a wait: churn among the statuses of work under way, progress notes and echoes of our own writes are none.

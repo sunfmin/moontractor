@@ -68,8 +68,6 @@ pub(all) enum RunnerVerb {
   Compare(id~ : String)
   /// `runner status`: Read local state.
   Status
-  /// `runner diagnose`: Check measured capacity.
-  Diagnose
   /// `runner once`: Queue one bounded pass.
   Once
   /// `runner start`: Start watching for due work.
@@ -80,13 +78,10 @@ pub(all) enum RunnerVerb {
   Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32?, unlimited~ : Bool)
   /// `runner revoke`: End a mandate's tracker grant.
   Revoke(id~ : String)
-  /// `runner reset`: Close a mandate's main session: its next turn starts a new
-  /// one from the store.
-  Reset(id~ : String)
   /// `runner bind`: Make the calling agent conversation in Rex a mandate's
   /// origin, replacing any other.
   Bind(id~ : String)
-  /// `runner unbind`: End a mandate's origin: it runs headless.
+  /// `runner unbind`: End a mandate's origin: it is parked until bound again.
   Unbind(id~ : String)
   /// `runner turn`: Read the details of a turn delivered to this conversation,
   /// and how to report it.
@@ -175,7 +170,6 @@ pub impl ToJson for Request with fn to_json(self) {
     Runner(Compare(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="compare")
     Runner(Status) => @help.tagged("runner", [], verb="status")
-    Runner(Diagnose) => @help.tagged("runner", [], verb="diagnose")
     Runner(Once) => @help.tagged("runner", [], verb="once")
     Runner(Start) => @help.tagged("runner", [], verb="start")
     Runner(Stop) => @help.tagged("runner", [], verb="stop")
@@ -183,8 +177,6 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("checkout", ToJson::to_json(checkout)), ("revision", ToJson::to_json(revision)), ("writes", @help.nullable(writes)), ("unlimited", ToJson::to_json(unlimited))], verb="grant")
     Runner(Revoke(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="revoke")
-    Runner(Reset(id~)) =>
-      @help.tagged("runner", [("id", ToJson::to_json(id))], verb="reset")
     Runner(Bind(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="bind")
     Runner(Unbind(id~)) =>
@@ -256,14 +248,12 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("runner", Some("resolve")) => Runner(Resolve(id=fields.need("id")))
     ("runner", Some("compare")) => Runner(Compare(id=fields.need("id")))
     ("runner", Some("status")) => Runner(Status)
-    ("runner", Some("diagnose")) => Runner(Diagnose)
     ("runner", Some("once")) => Runner(Once)
     ("runner", Some("start")) => Runner(Start)
     ("runner", Some("stop")) => Runner(Stop)
     ("runner", Some("grant")) =>
       Runner(Grant(id=fields.need("id"), checkout=fields.need("checkout"), revision=fields.need("revision"), writes=fields.optional("writes"), unlimited=fields.or("unlimited", false)))
     ("runner", Some("revoke")) => Runner(Revoke(id=fields.need("id")))
-    ("runner", Some("reset")) => Runner(Reset(id=fields.need("id")))
     ("runner", Some("bind")) => Runner(Bind(id=fields.need("id")))
     ("runner", Some("unbind")) => Runner(Unbind(id=fields.need("id")))
     ("runner", Some("turn")) =>

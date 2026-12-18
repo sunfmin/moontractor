@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`codex exec --ephemeral --sandbox read-only` reviews the evidence alone, in the origin's directory and Codex home.",
+  "source": "docs/adr/0015-bound-conversation.md:11",
+  "why": "context, history or how to reproduce, not a promise the code keeps"
+}

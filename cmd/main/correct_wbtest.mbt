@@ -8,7 +8,7 @@ let after_alone : Json = {
 }
 
 ///|
-async test "a report with after alone gets one precise correction in the same session" {
+async test "a report with after alone gets one precise correction in the same conversation" {
   trial(t => {
     t.enroll("index")
     t.reply(after_alone)
@@ -35,8 +35,8 @@ async test "a report with after alone gets one precise correction in the same se
     let delta = @fs.read_text(t.db + ".prompt")
     assert_true(delta.contains("both timings"), msg=delta)
     assert_true(delta.contains("\"refused\""), msg=delta)
-    let id = t.live()
-    assert_eq(t.sessions(), "start \{id}\nresume \{id}\n")
+    // Both in the conversation that created it.
+    assert_eq(t.queued("thread-main").length(), 2)
     assert_true(
       invoke(t.exe, t.db, ["show", "index"])
       is { "mandate": { "findings": { "before_seconds": 3.1, .. }, .. }, .. },

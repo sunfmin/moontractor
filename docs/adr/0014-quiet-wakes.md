@@ -34,4 +34,4 @@ The origin reports no token usage, so none was measured.
 
 ## Limits and rollback
 
-Headless prompts are unchanged. A `--version` with no dotted version is never met. An older binary refuses the newer store: roll back by a revert that keeps the migration. A 0.1.8 token is still accepted. On upgrade a followed source sets its material baseline on first read.
+A `--version` with no dotted version is never met. An older binary refuses the newer store: roll back by a revert that keeps the migration. A 0.1.8 token is still accepted. On upgrade a followed source sets its material baseline on first read.

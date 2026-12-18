@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The runner kept one engine session per mandate, started headless on its first turn and resumed by its explicit id, never `--last`. A steer, stop, reset, lost reply, missing session, other account or a full context ended it, and the next turn started a new one from the store's checkpoint.",
+  "source": "docs/adr/0011-main-session.md:9",
+  "why": "context, history or how to reproduce, not a promise the code keeps"
+}

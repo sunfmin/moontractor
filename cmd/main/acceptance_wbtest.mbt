@@ -58,7 +58,8 @@ async test "an interrupted migration writes once and succeeds only after its reg
     t.once("idle") |> ignore
     let finish = ["finish", "migrate", "--key", "early", "--revision"]
     invoke(t.exe, t.db, [..finish, t.revision("migrate")], exit=21) |> ignore
-    // The agent writes its report, then dies: held, nothing committed, no redispatch.
+    // Its delivery is lost after its effect: held, nothing committed, no
+    // redispatch.
     t.reply({
       "fact": "members leased from the pool",
       "check": 1,
@@ -67,11 +68,11 @@ async test "an interrupted migration writes once and succeeds only after its reg
       "next": "check release",
       "status": "ready",
     })
-    @fs.write_text(t.db + ".exit", "137")
+    @fs.write_text(t.db + ".queue-silent", "")
     t.goal_done(true)
     t.briefing(["tick"]) |> ignore
     t.once("uncertain") |> ignore
-    @fs.remove(t.db + ".exit")
+    @fs.remove(t.db + ".queue-silent")
     t.once("idle") |> ignore
     assert_true(
       invoke(t.exe, t.db, ["show", "migrate"])
@@ -127,7 +128,9 @@ async test "an interrupted migration writes once and succeeds only after its reg
       invoke(t.exe, t.db, ["show", "migrate"])
       is { "mandate": { "status": "completed", .. }, .. },
     )
-    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n".repeat(4))
+    // Four turns reached its conversation; the lost one was never answered.
+    assert_eq(t.queued("thread-main").length(), 4)
+    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n".repeat(3))
     assert_false(@fs.read_text(t.db + ".tracker").contains("moontractor"))
   })
 }

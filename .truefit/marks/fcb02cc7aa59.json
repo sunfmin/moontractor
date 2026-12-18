@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every trial fails on a start of stablehand, claude or `codex exec` outside a reviewer's terminal.",
+  "source": "docs/adr/0015-bound-conversation.md:36",
+  "why": "context, history or how to reproduce, not a promise the code keeps"
+}

@@ -10,7 +10,6 @@ fn Trial::in_rex(
   let env = outside_rex({
     "PATH": self.path,
     "TRIAL": self.db,
-    "STABLEHAND_CONFIG_DIR": self.db + ".empty-home",
     "REX_BLOCK": block,
     "CODEX_HOME": self.db + ".codex-home",
   })
@@ -252,7 +251,7 @@ async test "two wakes reach the creator's conversation once each and its answers
         "brief": { "id": "index", .. },
         ..
       } &&
-      rules.contains("Perform one bounded read-only step") &&
+      rules.contains("Take the next step toward this mandate") &&
       how.contains("runner answer index --turn 1 --report"),
       msg=details.stringify(),
     )
@@ -507,12 +506,13 @@ async test "server loss, a shell and a moved conversation do not close an origin
       exit=2,
     )
     |> ignore
-    // Unbound: its outstanding turn is superseded and it runs headless.
+    // Unbound: its outstanding turn is superseded, and it is parked: no
+    // turn anywhere (docs/adr/0015).
     assert_true(t.runner(["unbind", "index"]) is { "runner": "unbound", .. })
-    t.reply({ "fact": "headless step", "next": "n", "status": "waiting" })
+    t.reply({ "fact": "elsewhere", "next": "n", "status": "waiting" })
     t.clock(1300000L)
-    t.once("waiting") |> ignore
-    assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
+    t.once("idle") |> ignore
+    assert_false(@fs.exists(t.db + ".effects"))
     let state = t.runner(["status"])
     assert_true(
       state
@@ -529,7 +529,7 @@ async test "server loss, a shell and a moved conversation do not close an origin
 }
 
 ///|
-async test "a Claude Code origin is never typed into: it waits, saying so, until unbound" {
+async test "a Claude Code origin is never typed into and nothing starts in its place: it waits, saying so, until bound from Codex" {
   trial(t => {
     @fs.write_text(t.db + ".rex-blocks", "block:c\n")
     t.create_in(t.in_rex("block:c", "session-c", engine="claude-code"), "index")
@@ -550,8 +550,15 @@ async test "a Claude Code origin is never typed into: it waits, saying so, until
       ended is { "state": "unbound", "warning": Null, .. },
       msg=ended.stringify(),
     )
-    t.reply({ "fact": "headless step", "next": "n", "status": "waiting" })
-    t.once("waiting") |> ignore
+    t.reply({ "fact": "elsewhere", "next": "n", "status": "waiting" })
+    t.once("idle") |> ignore
+    // Its review waits the same way: no reviewer for an origin nothing
+    // reaches.
+    t.conversation("block:a", "thread-a")
+    t.from(t.in_rex("block:a", "thread-a"), ["runner", "bind", "index"])
+    |> ignore
+    assert_true(t.once("waiting") is { "id": "index", .. })
+    assert_eq(t.queued("thread-a").length(), 1)
   })
 }
 
@@ -817,7 +824,7 @@ async test "a thread switched in its block defers a wake, sending nothing, until
       deferred is { "deferred": String(why), .. } &&
       why.contains("codex resume \{bound}") &&
       why.contains("runner bind index") &&
-      why.contains("runner unbind index"),
+      !why.contains("unbind"),
       msg=deferred.stringify(),
     )
     // Nothing queued to either thread, no engine started, the mandate and
@@ -895,7 +902,7 @@ fn restores(warning : Json, thread : String) -> Bool {
     "codex resume \{thread} -c 'tui.terminal_title=[\"thread-id\",\"project\"]'",
   ) &&
   w.contains("runner bind index") &&
-  w.contains("runner unbind index")
+  !w.contains("unbind")
 }
 
 ///|

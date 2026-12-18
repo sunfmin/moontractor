@@ -78,6 +78,7 @@ fn Turn::message(
   change~ : String?,
   grant~ : (Int32, String)?,
   first~ : Bool,
+  retold~ : Bool,
   details~ : String,
 ) -> String raise {
   let b = self.plan.brief
@@ -122,9 +123,20 @@ fn Turn::message(
   if first {
     lines.push(
       if zh {
-        "这个对话创建了此任务或被绑定到它：Moon Tractor 把它的每次唤醒依次送到这里。做一步只读的工作。"
+        "这个对话创建了此任务或被绑定到它：Moon Tractor 把它的每次唤醒依次送到这里。按本项目自己的规则和对方给的范围，在这里做下一步。"
       } else {
-        "This conversation created or was bound to this mandate: Moon Tractor brings each of its wakes here, one at a time. Take one read-only step."
+        "This conversation created or was bound to this mandate: Moon Tractor brings each of its wakes here, one at a time. Take the next step here, under this project's own rules and the person's scope."
+      },
+    )
+  }
+  // A conversation an earlier turn told to take one read-only step hears,
+  // once, that this no longer holds (docs/adr/0015).
+  if retold {
+    lines.push(
+      if zh {
+        "先前几轮要求的只读、无副作用的一步不再适用：按本项目自己的规则和对方给的范围，在这里做该做的修改和验证；详情里有规则。"
+      } else {
+        "The read-only, no-side-effect step earlier turns asked for no longer holds: make the edits and checks this step needs here, under this project's own rules and the person's scope; the details give the rules."
       },
     )
   }

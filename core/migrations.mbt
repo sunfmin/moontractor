@@ -129,4 +129,22 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE enrollment ADD COLUMN awaited TEXT;
     #|ALTER TABLE attempts ADD COLUMN context TEXT;
   ),
+  // Moon Tractor starts no engine of its own (docs/adr/0015). Each review
+  // turn's reviewer terminal in Rex: its label, the file its answer is
+  // written to, its block once Rex names it, and the end of its lifetime.
+  // Whether an origin has been told the rules that replace the read-only
+  // step (1), or may still hold that one from an earlier turn (0). The
+  // engine sessions the runner kept are retired, their history and usage
+  // kept; no capacity is read any more.
+  (
+    #|ALTER TABLE attempts ADD COLUMN review_label TEXT;
+    #|ALTER TABLE attempts ADD COLUMN review_file TEXT;
+    #|ALTER TABLE attempts ADD COLUMN review_block TEXT;
+    #|ALTER TABLE attempts ADD COLUMN review_until INTEGER;
+    #|CREATE INDEX reviewing ON attempts(review_block) WHERE outcome='reviewing';
+    #|ALTER TABLE origins ADD COLUMN rules INTEGER NOT NULL DEFAULT 0;
+    #|UPDATE origins SET rules=1 WHERE turns=0;
+    #|UPDATE sessions SET ended=CAST(strftime('%s','now') AS INTEGER)*1000, why='retired: Moon Tractor starts no engine session (docs/adr/0015)' WHERE ended IS NULL;
+    #|DROP TABLE capacity;
+  ),
 ]

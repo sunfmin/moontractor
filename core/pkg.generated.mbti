@@ -176,13 +176,11 @@ pub(all) enum RunnerVerb {
   Resolve(id~ : String)
   Compare(id~ : String)
   Status
-  Diagnose
   Once
   Start
   Stop
   Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32?, unlimited~ : Bool)
   Revoke(id~ : String)
-  Reset(id~ : String)
   Bind(id~ : String)
   Unbind(id~ : String)
   Turn(id~ : String, turn~ : Int32, issues~ : Bool)

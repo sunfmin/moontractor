@@ -1,0 +1,5 @@
+#!/bin/sh
+# A tripwire, not a stand-in: Moon Tractor starts no stablehand (docs/adr/0015).
+# Any call is a launch, kept in $TRIAL.launches, and refused.
+[ -n "${TRIAL:-}" ] && echo "stablehand $*" >> "$TRIAL.launches"
+exit 9
