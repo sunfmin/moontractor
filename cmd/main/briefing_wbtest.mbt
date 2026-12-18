@@ -258,7 +258,6 @@ async test "quiet ticks share overlapping goals and retry partial reads after ad
 async test "one unavailable mandate cannot block a healthy waiter or consume a later recovery" {
   trial(t => {
     t.link()
-    @fs.write_text(t.db + ".partial", "")
     @fs.write_text(
       t.db + ".issue",
       (
@@ -275,6 +274,15 @@ async test "one unavailable mandate cannot block a healthy waiter or consume a l
       t.briefing(["follow", id, "--source", source, "--revision", "2"])
       |> ignore
     }
+    // Both links take their baseline; then the missing one changes, unreadable.
+    t.briefing(["tick"]) |> ignore
+    @fs.write_text(t.db + ".partial", "")
+    @fs.write_text(
+      t.db + ".events",
+      (
+        #|{"changes":[{"kind":"issue","checkout":"api","number":2}],"cursor":"a"}
+      ),
+    )
     @fs.write_text(t.db + ".tracker", "")
     for _ in 0..<3 {
       t.briefing(["tick"]) |> ignore
@@ -307,6 +315,12 @@ async test "one unavailable mandate cannot block a healthy waiter or consume a l
     t.briefing(["acknowledge"]) |> ignore
     @fs.remove(t.db + ".partial")
     @fs.write_text(
+      t.db + ".api",
+      (
+        #|{"checkout":"api","number":2,"status":"closed","reason":"landed as def","comments":[],"waits":[]}
+      ),
+    )
+    @fs.write_text(
       t.db + ".events",
       (
         #|{"changes":[],"cursor":"c"}
@@ -317,6 +331,30 @@ async test "one unavailable mandate cannot block a healthy waiter or consume a l
     t.once("idle") |> ignore
     assert_eq(@fs.read_text(t.db + ".effects"), "effect\neffect\n")
     assert_false(@fs.read_text(t.db + ".tracker").contains("moontractor"))
+  })
+}
+
+///|
+async test "a link unreadable at follow takes its first good read as its baseline" {
+  trial(t => {
+    t.enroll("verify")
+    t.link()
+    invoke(t.exe, t.db, [
+      "report", "verify", "--key", "wait", "--revision", "1", "--fact", "awaiting build",
+      "--next", "verify release", "--status", "waiting",
+    ])
+    |> ignore
+    @fs.write_text(t.db + ".partial", "")
+    t.briefing(["follow", "verify", "--source", "goal:7", "--revision", "2"])
+    |> ignore
+    assert_true(t.briefing(["tick"]) is { "unavailable": [_, ..], .. })
+    @fs.remove(t.db + ".partial")
+    t.briefing(["tick"]) |> ignore
+    t.once("idle") |> ignore
+    assert_false(
+      @fs.exists(t.db + ".calls") &&
+      @fs.read_text(t.db + ".calls").contains("run"),
+    )
   })
 }
 

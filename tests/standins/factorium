@@ -19,7 +19,8 @@ case "$*" in
   'goal show 7') cat "$TRIAL.goal" ;;
   'issue show api 2')
     test ! -e "$TRIAL.partial"
-    echo '{"checkout":"api","number":2,"status":"closed","reason":"landed as abc","comments":[],"waits":[]}' ;;
+    if [ -e "$TRIAL.api" ]; then cat "$TRIAL.api"
+    else echo '{"checkout":"api","number":2,"status":"closed","reason":"landed as abc","comments":[],"waits":[]}'; fi ;;
   'issue show app 1') cat "$TRIAL.issue" ;;
   'moontractor submit')
     cat > "$TRIAL.submitted"
