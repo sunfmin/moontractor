@@ -29,11 +29,12 @@ fn runner_help() -> @help.CommandHelp {
       #|    moontractor runner bind index
       #|    moontractor runner unbind index
       #|
-      #|A due turn of a mandate with an origin goes to that conversation, never to an engine the runner starts: the same wake decisions and the same delta, small and scoped, delivered once by the engine's own path to that exact conversation (Codex: `codex queue --thread`, which waits for a busy turn and leaves a draft alone). Before it, the block must be live on its verified Rex server and show the engine; a shell, another program or a server that cannot be verified defers it a minute, sending nothing. No supported path reaches a live Claude Code conversation: its mandates wait, saying so, until unbound. One conversation takes one turn at a time; another mandate's waits for the report. The message names a command; the conversation runs it to send its report:
+      #|A due turn of a mandate with an origin goes to that conversation, never to an engine the runner starts, by the same wake decisions, delivered once by the engine's own path to that exact conversation (Codex: `codex queue --thread`, which waits for a busy turn and leaves a draft alone). Before it, the block must be live on its verified Rex server and show the engine; a shell, another program or a server that cannot be verified defers it a minute, sending nothing, and a pending linked wake waits out the same minute, kept. No supported path reaches a live Claude Code conversation: its mandates wait, saying so, until unbound. One conversation takes one turn at a time; another mandate's waits for the report. The message is a few lines in the owner's language, no JSON (docs/adr/0014): the mandate, why now, what changed, the next step, the tracker grant when it changed since the last turn there, and one command that reads the turn's details: the rules, the brief, new evidence, anything told once, the grant and how to report; `--issues` adds the granted checkout's last 30 issues, read now. The conversation sends its report with the command the details name, then tells the person the outcome in a line or two:
       #|
-      #|    moontractor runner answer index --turn 7 --token T --report '{"fact":"…","next":"…","status":"ready"}'
+      #|    moontractor runner turn index --turn 7
+      #|    moontractor runner answer index --turn 7 --report '{"fact":"…","next":"…","status":"ready"}'
       #|
-      #|A queued message is not a receipt: the turn stays `delivered` until its answer, which is kept only from that block and conversation, with that turn's token, while that origin is bound, once. The runner applies it on its next pass, as a reply, under its own lease, the mandate's revision and the grant the turn was shown, read again; a refused report is corrected once on the next delivered turn. A turn whose answer does not come stays visible; runner resolve TURN gives it up, and the next wake delivers a new one. A failed delivery says why in due_reason and waits for a signal; one that did not answer in time is uncertain, never sent again.
+      #|A queued message is not a receipt: the turn stays `delivered` until its answer, which is kept only from that block and conversation, its block confirmed by `rex whoami` (or with the token a message of 0.1.8 named), while that origin is bound, once. The runner applies it on its next pass, as a reply, under its own lease, the mandate's revision and the grant the turn was shown, read again; a refused report is corrected once on the next delivered turn. A turn whose answer does not come stays visible; runner resolve TURN gives it up, and the next wake delivers a new one. A failed delivery says why in due_reason and waits for a signal; one that did not answer in time is uncertain, never sent again.
       #|
       #|A watching runner checks each origin every two seconds, with no model call. Only `rex block inspect` answering "not found", by the block's full id, on the server whose `whoami` names the bound host, is closure; a detached client, a busy or replaced chat, a timeout, a failed lookup or a server down is not. Confirmed closure ends the origin and stops its mandate, if active or paused, as mandate stop does: history kept, the link withdrawn, the grant revoked, outstanding turns superseded; a late answer is refused. It is never resumed, run headless or moved to another origin, and a closure of an origin since rebound stops nothing. A runner started again checks first, so a closure missed while none watched stops the mandate then.
       #|
@@ -45,7 +46,7 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Enabling again sets the policy again: with numbers, a count and a timer; with none, no quotas. A stored count, a spent 0 among them, stays until the owner enables again. Each mandate keeps its own policy in a shared store; a deferral at one policy does not hold the other. Status shows remaining and seconds as "unlimited" and stop_percent 100, or the numbers and 80; diagnose adds unlimited_capacity while a mandate without quotas is enrolled. Calls are still counted in totals. Enabling grants no tracker writes.
       #|
-      #|Each pass takes one due mandate. Priorities are urgent, high, normal (including other labels), low. Within priority, unblock and verify ahead of ordinary work, then explore. Waiting improves rank. The earliest deadline wins otherwise equal ties. Split independent branches into separate mandates. Report with status ready when a named event arrives. Whether a call is due is decided without a model (docs/adr/0010). A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing, however long it waits: only new linked evidence from its followed source or an owner update (a manual report or steer) wakes it, once, however many changes arrive meanwhile, also while a turn is in flight. An agent may ask for a timed wake (wake_seconds): a fallback check that new evidence comes before, or with not_before a time before which new evidence waits too. Repeated stalls delay review until both the timer and backoff have elapsed; a review whose experiment changed nothing is not run again until something new arrives. Status shows the effective wake in due_ms, hold true for a not-before, why in due_reason, and for a mandate that waits, wakes_on: what wakes it, and how to follow a source when it has none. Steering drops the followed source: follow the right one again at the new revision; a tracker grant never makes one. Ready work and an ongoing mandate's next round back off on unchanged results. Repeated failures require a review of evidence, an alternative with a falsifier and a separate experiment.
+      #|Each pass takes one due mandate. Priorities are urgent, high, normal (including other labels), low. Within priority, unblock and verify ahead of ordinary work, then explore. Waiting improves rank. The earliest deadline wins otherwise equal ties. Split independent branches into separate mandates. Report with status ready when a named event arrives. Whether a call is due is decided without a model (docs/adr/0010). A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing, however long it waits: only a material change of its followed source, what it awaits, or an owner update (a steer, or a manual report that is not itself a wait) wakes it, once, however many changes arrive meanwhile, also while a turn is in flight. A material change is one that can end a wait (docs/adr/0014): a status past work under way (ready, working, landing and parked are one), a reason, a wait added or met, stuck, an ask, or a comment by a person, the watch or a worker's decision; factorium's logs, workers' progress notes and echoes of the runner's own writes are not. A report may name what ends its wait in `await`: `installed:PROGRAM>=VERSION` (or `>`), which the runner checks itself each minute by running PROGRAM, found on its PATH, with `--version` alone; `linked`, the followed source, refused when none is followed; or `owner`. Status shows it in `awaits`, with what was last seen. A manual report of waiting or blocked is a wait like the agent's. An agent may ask for a timed wake (wake_seconds): a fallback check that new evidence comes before, or with not_before a time before which new evidence waits too. Repeated stalls delay review until both the timer and backoff have elapsed; a review whose experiment changed nothing is not run again until something new arrives. Status shows the effective wake in due_ms, hold true for a not-before, why in due_reason, and for a mandate that waits, wakes_on: what wakes it, and how to follow a source when it has none. Steering drops the followed source: follow the right one again at the new revision; a tracker grant never makes one. Ready work and an ongoing mandate's next round back off on unchanged results. Repeated failures require a review of evidence, an alternative with a falsifier and a separate experiment.
       #|
       #|Stop, disable or mandate pause to interrupt. A failed process or incomplete engine turn is uncertain even if it printed a report. A refused report keeps nothing; the main session is asked once, on its next turn, due immediately, to send it again corrected, with the reason (docs/adr/0012). A refused correction or review waits, its reason in due_reason, until new evidence or an owner report or steer. Inspect remaining budget before renewing a counted mandate with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count launches, including failed ones. Unknown token usage is null. All history is local plaintext.
       #|
@@ -64,7 +65,7 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|A grant with no --writes, or with --unlimited, allows any number of writes under that one grant, still at most one a turn; status and the agent's tracker context show writes "unlimited". Give --writes, 1 to 20, for a count; grant again or revoke to change it. A grant spent to 0 stays spent until the owner grants again.
       #|
-      #|A granted turn's prompt carries the checkout's last 30 issues, open and closed, untrusted. The agent may then ask for one write in its report, as flat fields beside fact, next and status:
+      #|A granted turn's prompt carries the checkout's last 30 issues, open and closed, untrusted; a turn delivered to an origin reads them on demand (`runner turn --issues`), and a requested write reads them again, fresh, for its duplicate checks. The agent may then ask for one write in its report, as flat fields beside fact, next and status:
       #|
       #|    {"tracker":"open","tracker_title":"…","tracker_seen":"command and what it printed","tracker_do":"…","tracker_check":"…","tracker_why":"…"}
       #|    {"tracker":"comment","tracker_issue":2,"tracker_seen":"…","tracker_why":"…"}
@@ -95,28 +96,37 @@ fn runner_help() -> @help.CommandHelp {
           "bind", "Make the calling agent conversation in Rex a mandate's origin, replacing any other.",
         ),
         ("unbind", "End a mandate's origin: it runs headless."),
+        (
+          "turn", "Read the details of a turn delivered to this conversation, and how to report it.",
+        ),
         ("answer", "Send the report of a turn delivered to this conversation."),
       ]),
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, compare, disable, grant, revoke, reset, bind, unbind or answer, attempt number for resolve.",
+        help="Mandate ID for enable, compare, disable, grant, revoke, reset, bind, unbind, turn or answer, attempt number for resolve.",
         field=Text,
         verbs=[
           "enable", "disable", "resolve", "compare", "grant", "revoke", "reset",
-          "bind", "unbind", "answer",
+          "bind", "unbind", "turn", "answer",
         ],
       ),
       @help.Arg::option(
         "turn",
         help="The turn number the delivered message names.",
         field=Whole,
-        verbs=["answer"],
+        verbs=["turn", "answer"],
+      ),
+      @help.Arg::flag(
+        "issues",
+        field=Switch,
+        help="Also list the granted checkout's last 30 issues, open and closed, read now.",
+        verbs=["turn"],
       ),
       @help.Arg::option(
         "token",
-        help="The token the delivered message names.",
-        field=Text,
+        help="The turn's token, from a message of a version before 0.1.8; none is needed now.",
+        field=Optional(Text),
         verbs=["answer"],
       ),
       @help.Arg::option(

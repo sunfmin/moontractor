@@ -4,7 +4,7 @@ On installed 0.1.5 a real ongoing mandate made 13 model calls in under 29 minute
 
 ## Decision
 
-Deterministic code decides whether a call is due. A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing. Time passing, backoff, a date change or an unchanged tracker are not reasons to call. New linked evidence or an owner update wakes it, once: a burst coalesces into one wake, and a change that arrives while a turn is in flight wakes the next turn. A restart repeats nothing.
+Deterministic code decides whether a call is due. A mandate waiting or blocked without a timer of its own calls no one, finite or ongoing. Time passing, backoff, a date change or an unchanged tracker are not reasons to call. New linked evidence or an owner update wakes it, once: a burst coalesces into one wake, and a change that arrives while a turn is in flight wakes the next turn. A restart repeats nothing. Since ADR 0014 only a material change is new linked evidence, an explicit await is checked without a model, and a wait the owner reports is a wait.
 
 `wake_seconds` is a fallback check: new evidence comes before it. With `not_before: true` it is a not-before: evidence waits for it, remembered. Stores from before keep each timed wait as a not-before. A review whose experiment changed nothing is not run again until something new arrives. An explicit timer still calls, as ordinary work. Ready work and an ongoing mandate's next round still back off on unchanged results. The deadline and the other rules of ADR 0003 hold.
 

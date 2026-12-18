@@ -180,6 +180,16 @@ fn append(
           [Int64(@jobs.clock(tx)), Text(id)],
         )
       }
+      // A wait the owner reports is a wait as the agent's is: it calls no
+      // one, explores nothing and backs off nothing; what it awaits, its
+      // followed source or an await the agent named, still ends it
+      // (docs/adr/0014).
+      if manual && verb is Report(..) && b.status is ("waiting" | "blocked") {
+        tx.execute(
+          "UPDATE enrollment SET revision=?,phase='explore',due=NULL,hold=0,why=? WHERE id=?",
+          [Int(b.revision), Text("the owner reported a wait"), Text(id)],
+        )
+      }
       tx.change(
         kind="mandate",
         id~,

@@ -33,3 +33,9 @@ A review run outside the **main session**, whose answer returns to it once.
 
 **Origin**:
 The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered and whose block's closure stops the mandate.
+
+**Material change**:
+A change of a followed source that can end or change a wait: churn among the statuses of work under way, progress notes and echoes of our own writes are none.
+
+**Await**:
+What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, a **material change** of its followed source, or the owner.

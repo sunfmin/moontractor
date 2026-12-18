@@ -190,15 +190,16 @@ fn follows(tx : @db.Tx, id : String, checkout : String) -> Array[Int32] raise {
 }
 
 ///|
-/// What a granted prompt carries of the tracker: bounded, untrusted.
+/// What a granted prompt carries of the tracker: bounded, untrusted. A turn
+/// delivered to an origin carries `hint` in place of the issues: how to
+/// read them on demand (docs/adr/0014).
 fn context(
   tx : @db.Tx,
   id : String,
   g : Grant,
   rows : Array[Json]?,
+  hint? : String,
 ) -> Json raise {
-  let listed = rows.unwrap_or([]).copy()
-  listed.sort_by((a, b) => number(b).compare(number(a)))
   let past = tx
     .query(
       "SELECT kind,issue,status,detail FROM actions WHERE id=? ORDER BY rowid DESC LIMIT 5",
@@ -216,27 +217,42 @@ fn context(
         },
       }
     })
-  {
+  let fields : Map[String, Json] = {
     "checkout": ToJson::to_json(g.checkout),
     "writes_left": ToJson::to_json(g.writes),
-    "read": Json::boolean(rows is Some(_)),
-    "issues": Json::array(
-      listed
-      .iter()
-      .take(LISTED)
-      .map(fn(row) -> Json {
-        {
-          "number": ToJson::to_json(number(row)),
-          "status": ToJson::to_json(label(row, "status")),
-          "title": ToJson::to_json(clip(label(row, "title"), 120)),
-          "reason": ToJson::to_json(clip(label(row, "reason"), 160)),
-        }
-      })
-      .collect(),
-    ),
-    "followed": ToJson::to_json(follows(tx, id, g.checkout)),
-    "writes": Json::array(past),
   }
+  match hint {
+    Some(h) => fields["issues"] = Json::string(h)
+    None => {
+      fields["read"] = Json::boolean(rows is Some(_))
+      fields["issues"] = inventory(rows.unwrap_or([]))
+    }
+  }
+  fields["followed"] = ToJson::to_json(follows(tx, id, g.checkout))
+  fields["writes"] = Json::array(past)
+  Json::object(fields)
+}
+
+///|
+/// The checkout's last `LISTED` issues, open and closed, newest first,
+/// each bounded.
+fn inventory(rows : Array[Json]) -> Json {
+  let listed = rows.copy()
+  listed.sort_by((a, b) => number(b).compare(number(a)))
+  Json::array(
+    listed
+    .iter()
+    .take(LISTED)
+    .map(fn(row) -> Json {
+      {
+        "number": ToJson::to_json(number(row)),
+        "status": ToJson::to_json(label(row, "status")),
+        "title": ToJson::to_json(clip(label(row, "title"), 120)),
+        "reason": ToJson::to_json(clip(label(row, "reason"), 160)),
+      }
+    })
+    .collect(),
+  )
 }
 
 ///|

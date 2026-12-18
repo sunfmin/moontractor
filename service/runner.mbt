@@ -23,8 +23,19 @@ async fn control(store : @db.Store, verb : @core.RunnerVerb) -> @core.Answer {
       })
     Bind(id~) => return rebind(store, id, true)
     Unbind(id~) => return rebind(store, id, false)
-    Answer(id~, turn~, token~, report~) =>
+    Answer(id~, turn~, token~, report~) => {
+      // Without a token, the caller's block is confirmed by its Rex
+      // server first: the message names none (docs/adr/0014).
+      if token is None && capture() is Err(why) {
+        return @core.Answer::refuse(
+          Conflict,
+          "this answer's conversation is not confirmed: \{why}",
+          "answer from the conversation the turn was delivered to, in its Rex block",
+        )
+      }
       return answer(store, id, turn, token, report)
+    }
+    Turn(id~, turn~, issues~) => return details(store, id, turn, issues)
     Grant(id~, checkout~, revision~, writes~, unlimited~) => {
       // No count unless the owner gives one (docs/adr/0009).
       let writes = match (writes, unlimited) {
@@ -255,6 +266,7 @@ async fn drive(job : @jobs.Job, continuous : Bool, db : String) -> @core.Answer 
   let mut check_at = 0L
   if !continuous {
     follow_links(job)
+    check_awaits(job)
     watch_blocks(job)
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
@@ -281,6 +293,7 @@ async fn drive(job : @jobs.Job, continuous : Bool, db : String) -> @core.Answer 
     if job.store.read(@jobs.clock) >= check_at {
       check_at = job.store.read(@jobs.clock) + 60000L
       follow_links(job)
+      check_awaits(job)
       continue
     }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {

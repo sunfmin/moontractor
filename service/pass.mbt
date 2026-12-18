@@ -237,6 +237,14 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     plan.phase == "experiment" && field(json, "observation") == ""
   }
+  // What ends the wait, named explicitly; refused when nothing could show
+  // it (docs/adr/0014).
+  let followed = !tx
+    .query("SELECT 1 FROM following WHERE id=? AND source<>'local'", [
+      Text(b.id),
+    ])
+    .is_empty()
+  let awaited = if review { Ok(None) } else { awaited_of(json, followed) }
   let refused = if invalid {
     Some(
       if review {
@@ -245,6 +253,8 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
         "an experiment's report needs a nonblank observation"
       },
     )
+  } else if awaited is Err(why) {
+    Some(why)
   } else {
     match self.report(json, key) {
       None =>
@@ -340,14 +350,20 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       },
     )
   } else if untimed {
-    (None, "the agent waits for outside evidence")
+    (
+      None,
+      match awaited {
+        Ok(Some(a)) => "the agent awaits \{a}"
+        _ => "the agent waits for outside evidence"
+      },
+    )
   } else if finished || stalled {
     (Some(at + backoff(stalls)), "backoff after an unchanged result")
   } else {
     (Some(at), "ready work")
   }
   tx.execute(
-    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=? WHERE id=?",
+    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaits=?,awaited=NULL WHERE id=?",
     [
       Int(current.revision),
       Text(phase),
@@ -358,6 +374,10 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       },
       Int(if not_before { 1 } else { 0 }),
       Text(why),
+      match awaited {
+        Ok(Some(a)) if waiting => Text(a)
+        _ => Null
+      },
       Text(b.id),
     ],
   )
@@ -522,16 +542,19 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
               Text(id),
             ],
           )
+          // A pending linked wake keeps its evidence and waits out the
+          // same delay: else it is due again at once, and the same
+          // evidence spins deferral on deferral (docs/adr/0014).
+          tx.execute(
+            "UPDATE following SET wake=MAX(wake,?) WHERE id=? AND wake IS NOT NULL",
+            [Int64(@jobs.clock(tx) + 60000L), Text(id)],
+          )
           let result = self.end(tx, "deferred")
           if result is Object(fields) {
             fields["deferred"] = Json::string(why)
           }
           result
         }).0
-  }
-  let fetched = match store.read(tx => granted(tx, id)) {
-    Some(g) => Some((g.serial, issues(g.checkout)))
-    None => None
   }
   let secret = token()
   let prepared = store.write(dry_run=false, tx => {
@@ -544,19 +567,53 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
         [Int(self.number), Text(id)],
       )
-      let (shown, tracker) = match (granted(tx, id), fetched) {
-        (Some(g), Some((serial, rows))) if g.serial == serial =>
-          (Some(serial), Some(context(tx, id, g, rows)))
-        _ => (None, None)
-      }
-      let prompt = self.prompt(tx, tracker~, conversation=Origin(o.turns == 0))
+      // The grant the turn is shown, by its serial: its issues are read on
+      // demand (`runner turn --issues`) and again, fresh, at the write.
+      let grant = granted(tx, id)
+      let shown = grant.map(g => g.serial)
       // Named whole: the conversation runs it in a directory of its own.
       let exe = @env.args()[0]
       let binary = if exe.contains("/") { absolute(exe) } else { @core.binary }
-      let db = absolute(db)
-      let message = prompt +
-        "\nWhen the step is done, send your report, the flat JSON object, by running this command here, once; its answer says it was received:\n" +
-        "\{binary} --db \{quoted(db)} runner answer \{id} --turn \{self.number} --token \{secret} --report '<the JSON object>'"
+      let command = "\{binary} --db \{quoted(absolute(db))} runner"
+      let tracker = match grant {
+        Some(g) =>
+          Some(
+            context(
+              tx,
+              id,
+              g,
+              None,
+              hint="\{command} turn \{id} --turn \{self.number} --issues lists the checkout's last \{LISTED}, open and closed",
+            ),
+          )
+        None => None
+      }
+      let first = o.turns == 0
+      let (_, details, fresh) = self.framed(
+        tx,
+        tracker~,
+        conversation=Origin(first),
+      )
+      let change = self.change(tx, details, fresh)
+      details["turn"] = ToJson::to_json(self.number)
+      details["rules"] = Json::string(
+        instructions +
+        (if grant is Some(_) { "\n" + granted_instructions } else { "" }),
+      )
+      details["answer"] = Json::string(
+        "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person the outcome, or the decision you need, in a line or two: no JSON there.",
+      )
+      let message = self.message(
+        tx,
+        change~,
+        grant=grant.map(g => (g.serial, g.checkout)),
+        first~,
+        details="\{command} turn \{id} --turn \{self.number}",
+      )
+      tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
+        Text(Json::object(details).stringify()),
+        Int(self.number),
+      ])
       tx.execute(
         "UPDATE attempts SET outcome='external',origin=?,token=?,shown=?,wake=?,prompt_bytes=? WHERE turn=?",
         [
@@ -677,9 +734,14 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
   let mut first = None
   for row in answered {
     let (number, id, phase, revision, text, serial, shown, checkout) = row
+    // Read fresh at the write boundary, and only for an answer that asks
+    // for a write: every duplicate check runs on what the tracker holds
+    // now, open and closed (docs/adr/0007).
+    let asks = (@json.parse(text) catch { _ => Json::null() })
+      is { "tracker": _, .. }
     let rows = match checkout {
-      Some(c) => issues(c)
-      None => None
+      Some(c) if asks => issues(c)
+      _ => None
     }
     let (result, key) = job.store.write(dry_run=false, tx => {
         // Disabled since: no plan to judge it by, nothing of it kept.

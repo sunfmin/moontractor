@@ -6,7 +6,7 @@ The owner opened read and write access for Moon Tractor's self-review. Installed
 
 Only the owner's `runner grant ID --checkout C --revision N` gives an enrolled validation mandate writes to the tracker of checkout C, at its current revision. A grant changes no budget, no seconds and no other mandate. Steer, stop, disable and revoke end it. Enable, notify-only work and an upgraded store hold none. A grant never comes from prose or a model reply.
 
-A granted turn reads the checkout's open and closed issues before the call and passes its last 30 to the agent as untrusted evidence. After a successful turn whose report was applied, the runner checks the grant again and validates at most one requested write. A reply is judged under the grant its turn was shown, never under one made while the agent ran.
+A granted turn reads the checkout's open and closed issues before the call and passes its last 30 to the agent as untrusted evidence. A turn delivered to an origin reads them on demand, and a requested write reads them again (ADR 0014). After a successful turn whose report was applied, the runner checks the grant again and validates at most one requested write. A reply is judged under the grant its turn was shown, never under one made while the agent ran.
 
 The write either opens an issue with what was seen, what to do, its check and why, or adds evidence to an open issue the mandate follows. The runner chooses the checkout, the command and its fixed flags. The agent stays in its read-only sandbox. Filing or closing validates no criterion.
 

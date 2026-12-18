@@ -333,7 +333,8 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
     let releases = waits
       .map(w => label(w, "on") + " " + label(w, "met"))
       .join(" ")
-    let note = comments.last().map_or("", c => " " + label(c, "text"))
+    let said = comments.filter(material_comment)
+    let note = said.last().map_or("", c => " " + label(c, "text"))
     let card = if ask {
       Some("ask:" + link_id + "@" + label(row, "since"))
     } else if stuck.contains(link_id) && source.split_once(":") is Some((_, n)) {
@@ -346,15 +347,56 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
     let why = stuck
       .get(link_id)
       .unwrap_or(if ask { label(row, "why") } else { reason })
+    // What can end or change a wait: churn among the statuses of work
+    // under way, factorium's and workers' progress notes and echoes of our
+    // own writes are no part of it (docs/adr/0014).
+    let material : Json = {
+      "stage": Json::string(if routine(stage) { "under way" } else { stage }),
+      "reason": property(issue, "reason"),
+      "waits": Json::array(
+        waits.map(w => Json::array([property(w, "on"), property(w, "met")])),
+      ),
+      "stuck": ToJson::to_json(stuck.get(link_id)),
+      "ask": if ask {
+        property(row, "why")
+      } else {
+        Json::null()
+      },
+      "comments": Json::array(
+        said.map(c => Json::array([property(c, "by"), property(c, "text")])),
+      ),
+    }
     p.add(
       id,
       link_id,
       rank,
       "\{link_id} \{stage} \{why} \{releases}\{note}",
       detail,
+      material~,
       card?,
     )
   }
+}
+
+///|
+/// Whether an issue's stage is only work under way: a move among them is
+/// churn, never a reason to wake (docs/adr/0014).
+fn routine(stage : String) -> Bool {
+  stage is ("ready" | "working" | "landing" | "parked")
+}
+
+///|
+/// Whether a comment can matter to a mandate waiting on its issue: one a
+/// person or the watch made, or a worker's decision for the owner. A
+/// factorium log (review-growth, landing notes), a worker's progress note
+/// and the echo of a write of our own are not (docs/adr/0014).
+fn material_comment(c : Json) -> Bool {
+  let by = label(c, "by")
+  let text = label(c, "text")
+  !text.contains("moontractor-action:") &&
+  !text.has_prefix("Evidence from the moontractor runner") &&
+  by != "factorium" &&
+  (!by.has_prefix("worker") || !(property(c, "decided") is Null))
 }
 
 ///|
@@ -381,7 +423,9 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       continue
     }
     let previous = p.observed.get(b.id)
+    let before = p.material.get(b.id)
     let stamps = Map([])
+    let materials = Map([])
     let changed = []
     let current = []
     for item in p.items {
@@ -390,8 +434,17 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         continue
       }
       stamps[m.topic] = m.stamp
+      materials[m.topic] = item.material
       let line = String::from_iter(item.text.iter().take(600))
-      if previous is Some(old) && old.get(m.topic) != Some(m.stamp) {
+      // Only what can end or change a wait is a change; a store from
+      // before kept no material baseline, and its whole read stands in
+      // once (docs/adr/0014).
+      let moved = match (before, previous) {
+        (Some(kept), _) => kept.get(m.topic) != Some(item.material)
+        (None, Some(old)) => old.get(m.topic) != Some(m.stamp)
+        (None, None) => false
+      }
+      if moved {
         changed.push(line)
       } else {
         current.push(line)
@@ -408,9 +461,10 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       b.order == "validate" &&
       !tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(b.id)]).is_empty()
     tx.execute(
-      "UPDATE following SET retry=0,observed=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
+      "UPDATE following SET retry=0,observed=?,material=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
       [
         Text(ToJson::to_json(stamps).stringify()),
+        Text(ToJson::to_json(materials).stringify()),
         Text(evidence),
         Int(if wake { 1 } else { 0 }),
         Int64(@jobs.clock(tx)),

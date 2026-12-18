@@ -733,7 +733,7 @@ fn answer(
   store : @db.Store,
   id : String,
   turn : Int32,
-  given : String,
+  given : String?,
   report : String,
 ) -> @core.Answer raise {
   let parsed = @json.parse(report) catch { _ => Json::null() }
@@ -750,9 +750,10 @@ fn answer(
       .get(0)
       is Some(r) &&
       !r.is_null(1) &&
-      r.text(1) == given else {
+      given.map_or(true, g => r.text(1) == g) else {
       return @core.Answer::usage(
-        "turn \{turn} of `\{id}` was never delivered with that token",
+        "turn \{turn} of `\{id}` was never delivered" +
+        (if given is Some(_) { " with that token" } else { "" }),
       )
     }
     if r.text(0) != "delivered" {

@@ -117,4 +117,16 @@ pub let migrations : Array[String] = [
   // (`shown`, its engine naming it), else why not and how to go on; NULL
   // while never checked, as for an origin bound before this step.
   "ALTER TABLE origins ADD COLUMN shown TEXT;",
+  // What can end a wait, apart from churn (docs/adr/0014): each linked
+  // topic's material fingerprint (NULL on a store from before: its whole
+  // read stands in once); a mandate's explicit await and what its last
+  // local check saw; and each delivered turn's details, which the origin
+  // reads on demand (`runner turn`) instead of finding them in its
+  // message.
+  (
+    #|ALTER TABLE following ADD COLUMN material TEXT;
+    #|ALTER TABLE enrollment ADD COLUMN awaits TEXT;
+    #|ALTER TABLE enrollment ADD COLUMN awaited TEXT;
+    #|ALTER TABLE attempts ADD COLUMN context TEXT;
+  ),
 ]

@@ -88,8 +88,11 @@ pub(all) enum RunnerVerb {
   Bind(id~ : String)
   /// `runner unbind`: End a mandate's origin: it runs headless.
   Unbind(id~ : String)
+  /// `runner turn`: Read the details of a turn delivered to this conversation,
+  /// and how to report it.
+  Turn(id~ : String, turn~ : Int32, issues~ : Bool)
   /// `runner answer`: Send the report of a turn delivered to this conversation.
-  Answer(id~ : String, turn~ : Int32, token~ : String, report~ : String)
+  Answer(id~ : String, turn~ : Int32, token~ : String?, report~ : String)
 }
 
 ///|
@@ -186,8 +189,10 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="bind")
     Runner(Unbind(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="unbind")
+    Runner(Turn(id~, turn~, issues~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("turn", ToJson::to_json(turn)), ("issues", ToJson::to_json(issues))], verb="turn")
     Runner(Answer(id~, turn~, token~, report~)) =>
-      @help.tagged("runner", [("id", ToJson::to_json(id)), ("turn", ToJson::to_json(turn)), ("token", ToJson::to_json(token)), ("report", ToJson::to_json(report))], verb="answer")
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("turn", ToJson::to_json(turn)), ("token", @help.nullable(token)), ("report", ToJson::to_json(report))], verb="answer")
     Briefing(Show(id~)) =>
       @help.tagged("briefing", [("id", @help.nullable(id))], verb="show")
     Briefing(Changes(id~)) =>
@@ -261,8 +266,10 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("runner", Some("reset")) => Runner(Reset(id=fields.need("id")))
     ("runner", Some("bind")) => Runner(Bind(id=fields.need("id")))
     ("runner", Some("unbind")) => Runner(Unbind(id=fields.need("id")))
+    ("runner", Some("turn")) =>
+      Runner(Turn(id=fields.need("id"), turn=fields.need("turn"), issues=fields.or("issues", false)))
     ("runner", Some("answer")) =>
-      Runner(Answer(id=fields.need("id"), turn=fields.need("turn"), token=fields.need("token"), report=fields.need("report")))
+      Runner(Answer(id=fields.need("id"), turn=fields.need("turn"), token=fields.optional("token"), report=fields.need("report")))
     ("briefing", Some("show")) => Briefing(Show(id=fields.optional("id")))
     ("briefing", Some("changes")) => Briefing(Changes(id=fields.optional("id")))
     ("briefing", Some("acknowledge")) => Briefing(Acknowledge)
