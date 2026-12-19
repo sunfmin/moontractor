@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/backlog-bench.sh` healthy, every policy: identical messages and calls.",
+  "source": "docs/adr/0028-research-within-exploration.md:27",
+  "why": "a measurement's result, not a promise"
+}
