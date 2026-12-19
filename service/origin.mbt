@@ -834,9 +834,11 @@ fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
 ///|
 /// Check every bound origin's block once, without a model: a confirmed
 /// closure stops its mandate; an unknown answer is only shown. Answers what
-/// closed. Origins sharing a server, block or title ask Rex each once in
-/// this pass; each judges the answer by its own host and conversation, and
-/// the next pass asks again.
+/// closed. An origin whose mandate has ended (completed, stopped, expired)
+/// is not asked: no closure could change it, and its binding stays.
+/// Origins sharing a server, block or title ask Rex each once in this pass;
+/// each judges the answer by its own host and conversation, and the next
+/// pass asks again.
 async fn watch_origins(store : @db.Store) -> Array[Json] {
   let live = store.read(tx => {
     tx
@@ -845,6 +847,10 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
       [],
     )
     .map(origin_of)
+    .filter(o => {
+      let at = now(tx)
+      !(latest(tx, o.id, at) is Some(b) && b.ended())
+    })
   })
   let closed = []
   let asked = Map([])
@@ -932,7 +938,15 @@ fn origins_json(tx : @db.Tx) -> Json raise {
           },
         )
         fields["shown"] = shown
-        fields["warning"] = if r.is_null(12) { warning } else { Json::null() }
+        fields["warning"] = if !r.is_null(12) {
+          Json::null()
+        } else if latest(tx, o.id, now(tx)) is Some(b) && b.ended() {
+          Json::string(
+            "mandate `\{o.id}` is \{b.status}: its block is no longer checked, and `checked` and `shown` are what the last check found",
+          )
+        } else {
+          warning
+        }
       }
       json
     }),
