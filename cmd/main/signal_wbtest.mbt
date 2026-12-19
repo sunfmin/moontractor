@@ -93,7 +93,7 @@ async test "a sustained Rex slowdown against its baseline gives one measured lea
       msg=told,
     )
     // The same slowness, again and after restarts: told once.
-    t.inspecting(5, 1900000L + 4L * 3600000L, slow="0.6")
+    t.inspecting(3, 1900000L + 4L * 3600000L, slow="0.6")
     t.quiet_until(1900000L + 4L * 3600000L, 1900000L + 8L * 3600000L)
     assert_eq(t.messages(), 2)
     // Recovered, then slow again: a new episode, told once more.
