@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A live agy holds presence/ID.lock open; its db only in turns.",
+  "source": "docs/adr/0018-one-rex-delivery.md:37",
+  "why": "A measurement of how a live agy holds its files, not a promise moontractor makes; the origin check that relies on it is tested in cmd/main/origin_wbtest.mbt."
+}
