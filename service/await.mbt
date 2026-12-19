@@ -36,6 +36,27 @@ fn awaited_of(json : Json, followed : Bool) -> Result[String?, String] {
 }
 
 ///|
+/// How the wake an awaited installation makes begins.
+let await_came : String = "its await came: "
+
+///|
+/// Why a mandate is due once `installed:` await `named` came, as `seen`.
+fn came_why(named : String, seen : String) -> String {
+  "\{await_came}\{named[10:]} is installed (\{seen})"
+}
+
+///|
+/// The `installed:` await a wake `why` says came, or None when it is no
+/// such wake.
+fn came_of(why : String) -> String? {
+  guard why.strip_prefix(await_came) is Some(rest) &&
+    rest.split_once(" is installed (") is Some((named, _)) else {
+    return None
+  }
+  Some("installed:" + named.to_owned())
+}
+
+///|
 /// The program, the comparison and the version an `installed:` await
 /// names, or None when it is not one.
 fn installed(named : String) -> (String, Bool, Array[Int32])? {
@@ -139,7 +160,7 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
           [
             Text(seen),
             Int64(@jobs.clock(tx)),
-            Text("its await came: \{named[10:]} is installed (\{seen})"),
+            Text(came_why(named, seen)),
             Text(id),
             Text(named),
           ],

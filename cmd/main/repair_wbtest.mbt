@@ -22,6 +22,7 @@ fn repair_opened() -> Json {
     "fact": "status reads the whole history: 3.1 s",
     "problem": "slow status",
     "next": "verify the repair once it lands",
+    "lead": "whether other reads walk the whole history too",
   })
 }
 
@@ -42,6 +43,7 @@ async fn Trial::waits_with_repair(
     "fact": "client B is not on this host",
     "next": "run the cross-client check once client B is here",
     "status": "waiting",
+    "lead": "where status spends its time",
   }
   self.reply(
     if follow {

@@ -58,6 +58,12 @@ let nothing : Json = {
 }
 
 ///|
+/// `base` naming `lead`, a specific investigation not yet tried.
+fn with_lead(base : Json, lead : String) -> Json {
+  merged(base, { "lead": Json::string(lead) })
+}
+
+///|
 async test "an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once" {
   trial(t => {
     t.explorer("self")
@@ -113,6 +119,7 @@ async test "an existing mandate opted in explores while its check waits, keeps t
       "reference": "status bench",
       "next": "run the cross-client check once client B is here",
       "status": "waiting",
+      "lead": "whether a cold start is as slow, since only a warm one was timed",
     })
     t.once("waiting") |> ignore
     assert_true(
@@ -147,9 +154,11 @@ async test "an existing mandate opted in explores while its check waits, keeps t
     t.once("waiting") |> ignore
     let back = t.queued("thread-a")[3]
     assert_true(back.contains("and configured"), msg=back)
-    // Woken for it and not naming it again, the check no longer waits.
+    // Woken for it and not naming it again, the check no longer waits;
+    // with no lead named, no exploration is due either.
     assert_false(
-      t.plan("self").stringify().contains("awaits"),
+      t.plan("self").stringify().contains("await_named") ||
+      t.plan("self").stringify().contains("due_ms"),
       msg=t.plan("self").stringify(),
     )
     t.clock(now + 120000L)
@@ -175,25 +184,32 @@ async test "an existing mandate opted in explores while its check waits, keeps t
 }
 
 ///|
-async test "explorations come 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, and a timer holds" {
+async test "leads are explored 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, a lead runs once, and a timer holds" {
   trial(t => {
     t.explorer("perf", follow=false)
     assert_true(t.plan("perf") is { "explore": true, .. })
-    t.reply({
-      "fact": "client B is not on this host",
-      "next": "run the cross-client check once client B is here",
-      "status": "waiting",
-      "await": "owner",
-    })
+    t.reply(
+      with_lead(
+        {
+          "fact": "client B is not on this host",
+          "next": "run the cross-client check once client B is here",
+          "status": "waiting",
+          "await": "owner",
+        },
+        "lead 0: status latency, never timed",
+      ),
+    )
     t.once("waiting") |> ignore
     let mut at = 1000000L
     assert_eq(t.due_at("perf"), at + 900000L)
-    t.reply(nothing)
-    for gap in [900000L, 1800000L, 3600000L, 3600000L] {
+    for i, gap in [900000L, 1800000L, 3600000L, 3600000L] {
+      t.reply(with_lead(nothing, "lead \{i + 1}: another untried question"))
       t.clock(at + gap - 1L)
       t.once("idle") |> ignore
       t.clock(at + gap)
       t.once("unchanged") |> ignore
+      let told = t.queued("thread-a")[i + 1]
+      assert_true(told.contains("lead \{i}:"), msg=told)
       at = at + gap
     }
     assert_eq(t.messages(), 5)
@@ -202,30 +218,42 @@ async test "explorations come 900, 1800 and 3600 seconds apart and hourly after,
     // A new problem is progress: 900 again.
     at = at + 3600000L
     t.clock(at)
-    t.reply({
-      "fact": "status re-reads its config on each call",
-      "problem": "config rereads",
-      "next": "run the cross-client check once client B is here",
-      "status": "waiting",
-    })
+    t.reply(
+      with_lead(
+        {
+          "fact": "status re-reads its config on each call",
+          "problem": "config rereads",
+          "next": "run the cross-client check once client B is here",
+          "status": "waiting",
+        },
+        "lead 5: whether the config is cached across calls",
+      ),
+    )
     t.once("unchanged") |> ignore
     assert_eq(t.due_at("perf"), at + 900000L)
-    // A wording change and a repeated read are not.
+    // A wording change is not; a lead already explored runs no turn.
     at = at + 900000L
     t.clock(at)
-    t.reply({
-      "fact": "read the config path again",
-      "next": "run the cross-client check, once client B is installed here",
-      "status": "waiting",
-    })
+    t.reply(
+      with_lead(
+        {
+          "fact": "read the config path again",
+          "next": "run the cross-client check, once client B is installed here",
+          "status": "waiting",
+        },
+        "lead 5: whether the config is cached across calls",
+      ),
+    )
     t.once("waiting") |> ignore
-    assert_eq(t.due_at("perf"), at + 1800000L)
-    // After progress, the conversation that heard how is only reminded.
-    let reminded = t.queued("thread-a")[6]
-    assert_true(reminded.contains("Time for another exploration"), msg=reminded)
+    assert_false(
+      t.plan("perf").stringify().contains("due_ms"),
+      msg=t.plan("perf").stringify(),
+    )
+    let told = t.queued("thread-a")[6]
+    assert_true(told.contains("the lead you named"), msg=told)
+    assert_true(told.contains("config is cached"), msg=told)
     // The agent's own timer holds, and nothing comes before it.
-    at = at + 1800000L
-    t.clock(at)
+    t.runner(["explore", "perf"]) |> ignore
     t.reply(merged(nothing, { "wake_seconds": 300 }))
     t.once("unchanged") |> ignore
     assert_eq(t.due_at("perf"), at + 300000L)
@@ -241,7 +269,12 @@ async test "an exploring mandate's installed await keeps what the runner last sa
     let t = t.with_tool()
     t.explorer("tool", follow=false)
     @fs.write_text(t.db + ".tool-version", "1.1.0")
-    t.reply(merged(nothing, { "await": "installed:tool>=1.2" }))
+    t.reply(
+      with_lead(
+        merged(nothing, { "await": "installed:tool>=1.2" }),
+        "the tool's startup time, never measured",
+      ),
+    )
     t.once("unchanged") |> ignore
     t.clock(1060000L)
     t.once("idle") |> ignore
@@ -288,7 +321,12 @@ async test "work that does not explore waits quietly, and a parked or revoked ex
     t.runner(["enable", "parked"]) |> ignore
     t.runner(["grant", "parked", "--checkout", "fixes", "--revision", "1"])
     |> ignore
-    t.reply(merged(nothing, { "await": "owner" }))
+    t.reply(
+      with_lead(
+        merged(nothing, { "await": "owner" }),
+        "the review's sample size",
+      ),
+    )
     t.once("unchanged") |> ignore
     t.runner(["unbind", "parked"]) |> ignore
     t.clock(1000000L + 900000L)
@@ -314,11 +352,11 @@ async test "work that does not explore waits quietly, and a parked or revoked ex
 async test "fruitless explorations and failures of different problems start no review; two failures of one start one, and its fruitless experiment moves on" {
   trial(t => {
     t.explorer("rev", follow=false)
-    t.reply(merged(nothing, { "await": "owner" }))
+    t.reply(with_lead(merged(nothing, { "await": "owner" }), "lead 0"))
     t.once("unchanged") |> ignore
     // Two explorations that find nothing.
-    t.reply(nothing)
-    for _ in 0..<2 {
+    for i in 1..<=2 {
+      t.reply(with_lead(nothing, "lead \{i}"))
       t.clock(t.due_at("rev"))
       t.once("unchanged") |> ignore
     }
@@ -363,6 +401,7 @@ async test "fruitless explorations and failures of different problems start no r
       "failed": "no change",
       "next": "run the cross-client check once client B is here",
       "status": "waiting",
+      "lead": "whether the write path is as slow",
     })
     t.once("unchanged") |> ignore
     assert_true(
@@ -438,7 +477,7 @@ async test "fruitless explorations and failures of different problems start no r
 }
 
 ///|
-async test "an exploration is told in the owner's language, briefly, and the next one says less" {
+async test "an exploration is told in the owner's language, briefly, and a lead says only itself" {
   trial(t => {
     t.explorer(
       "zh",
@@ -453,20 +492,33 @@ async test "an exploration is told in the owner's language, briefly, and the nex
       "await": "owner",
     })
     t.once("unchanged") |> ignore
-    t.reply(merged(nothing, { "fact": "看了磁盘读写，没有浪费" }))
-    t.clock(t.due_at("zh"))
+    // Turned on by the owner: where to look.
+    t.runner(["explore", "zh"]) |> ignore
+    t.reply(
+      with_lead(
+        merged(nothing, { "fact": "看了磁盘读写，没有浪费" }),
+        "冷启动是否同样慢：只量过热启动",
+      ),
+    )
     t.once("unchanged") |> ignore
     t.clock(t.due_at("zh"))
+    t.reply(merged(nothing, { "fact": "冷启动一样快" }))
     t.once("unchanged") |> ignore
     let first = t.queued("thread-a")[1]
     let second = t.queued("thread-a")[2]
     assert_true(first.contains("换个方向"), msg=first)
-    assert_true(first.contains("对方的答复"), msg=first)
+    assert_true(first.contains("对方"), msg=first)
     assert_false(first.contains("最近的结果"), msg=first)
     assert_false(first.contains("等客户端 B 到了"), msg=first)
-    assert_true(second.contains("上次探索没有发现"), msg=second)
-    assert_false(second.contains("等待中的检查"), msg=second)
+    assert_true(second.contains("去查你提到的线索"), msg=second)
+    assert_true(second.contains("冷启动是否同样慢"), msg=second)
+    assert_false(second.contains("最近的结果"), msg=second)
     assert_true(@utf8.encode(second).length() < 400, msg=second)
+    // Its lead explored and none named: nothing is due.
+    assert_false(
+      t.plan("zh").stringify().contains("due_ms"),
+      msg=t.plan("zh").stringify(),
+    )
   })
 }
 
@@ -481,6 +533,7 @@ async fn Trial::failed_again(self : Trial, id : String, second : Json) -> Unit {
     "failed": "a cache did not help",
     "next": "try batching",
     "status": "waiting",
+    "lead": "whether batching the reads helps",
   })
   self.once("unchanged") |> ignore
   assert_eq(self.due_at(id), 1900000L)

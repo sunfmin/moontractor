@@ -6,13 +6,15 @@ On installed 0.1.14 an ongoing validation mandate waited over four hours on one 
 
 Enable turns exploring on for an ongoing mandate enrolled for the first time. Every enrollment from before, finite, time-boxed and notify-only work stay as they were. `runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin, grant and limits.
 
-Code decides, with no model (ADR 0010). A wait keeps its source and await across other turns, until a turn woken for that check names its wait again; new evidence comes first, once. Ready work runs now. Otherwise the next turn is an exploration 900 s later, then 1800 and 3600 s after explorations that found nothing, hourly after.
+Code decides, with no model (ADR 0010). A wait keeps its source and await across other turns, until a turn woken for that check names its wait again; new evidence comes first, once. Ready work runs now. Time alone starts no exploration: a report names `lead`, a question not yet tried, what and why, explored 900 s later, then 1800 and 3600 s after explorations that found nothing, hourly after.
+
+A lead runs once, and waits while its block is busy. An installation seen while a turn awaits its answer keeps its wake; the next turn tells it once.
 
 Progress resets it to 900: criterion evidence changed, a round finished, a problem new or verified resolved. Wording, reads, churn and polls are none. Timers, not-before, pause, limits, an unbound origin and closure hold.
 
 A report may name `problem`, with `failed` or `resolved:true`; the store keeps each one's last fact and failures in a row. Explorations that find nothing and failures of different problems start no review. A second failed attempt in a row at one problem starts one review (ADR 0015). That review waits for the timer its report asks for: a not-before holds it against evidence, a fallback check yields to evidence. If its experiment moves nothing, the problem waits for new evidence and exploration goes on.
 
-The first exploration message says where to look, in the owner's language, and later ones only remind. Neither repeats the last result. Grants are unchanged (ADR 0007).
+Turned on by the owner, an exploration says where to look, in the owner's language; a lead's, only the lead. Neither repeats the last result. Grants are unchanged (ADR 0007).
 
 ## Measured
 
@@ -32,9 +34,11 @@ The first exploration message says where to look, in the owner's language, and l
 
 No live conversation was measured.
 
+0.1.19 typed 5 explorations in 4 simulated hours into busy and idle blocks, and erased an awaited installation; now none.
+
 ## Reproducer
 
-`moon test --target native cmd/main/explore_wbtest.mbt` fails at 90572e6, which has no `runner explore`.
+`moon test --target native cmd/main/explore_wbtest.mbt` fails at 90572e6, which has no `runner explore`. `cmd/main/lead_wbtest.mbt` fails at 9897b33.
 
 ## Rollback
 
