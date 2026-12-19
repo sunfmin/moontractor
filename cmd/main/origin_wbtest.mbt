@@ -1317,6 +1317,9 @@ async fn Trial::idle_calls(self : Trial) -> Map[String, Int32] {
   }
   self.once("idle") |> ignore
   let calls : Map[String, Int32] = Map([])
+  if !@fs.exists(path) {
+    return calls
+  }
   for line in @fs.read_text(path).split("\n") {
     if line != "" {
       calls[line.to_owned()] = calls.get(line.to_owned()).unwrap_or(0) + 1
@@ -1406,6 +1409,91 @@ async test "waiting mandates sharing a block cost one whoami, inspect and title 
     }
     assert_true(t.shown("c") != "stopped")
     // No idle pass delivered anything; the trial checks no model ran.
+    assert_eq(@fs.read_text(t.db + ".deliver-calls"), delivered)
+  })
+}
+
+///|
+async test "origins of stopped and expired mandates on blocks of their own cost no Rex call a watch, and a waiting one beside them costs what it does alone" {
+  trial(t => {
+    t.reply({ "fact": "f", "next": "await", "status": "waiting" })
+    for pair in [("w", "a"), ("s1", "b"), ("s2", "c"), ("x", "d")] {
+      let (id, b) = pair
+      t.conversation("block:" + b, "thread-" + b)
+      let here = t.in_rex("block:" + b, "thread-" + b)
+      if id == "x" {
+        t.from(here, [
+          "mandate", "create", id, "--key", "open", "--words", "Review", "--outcome",
+          "Validated", "--scope", "Samples", "--criterion", "Verify", "--next", "Start",
+          "--deadline", "2000",
+        ])
+        |> ignore
+        t.runner(["enable", id]) |> ignore
+      } else {
+        t.create_in(here, id) |> ignore
+      }
+    }
+    t.settle()
+    let alone : Map[String, Int32] = {
+      "whoami --json": 1,
+      "block inspect block:a --json": 1,
+      "block call -s session:trial -b block:a title {}": 1,
+    }
+    for id in ["s1", "s2"] {
+      invoke(t.exe, t.db, [
+        "stop",
+        id,
+        "--revision",
+        t.revision(id),
+        "--key",
+        "end",
+      ])
+      |> ignore
+    }
+    t.clock(2000000L)
+    assert_eq(t.shown("x"), "expired")
+    let delivered = @fs.read_text(t.db + ".deliver-calls")
+    assert_eq(t.idle_calls(), alone)
+    assert_eq(t.idle_calls(), alone)
+    // Their bindings stay, as history: bound, never closed by a watch.
+    let by = t.origins_by_id()
+    for id in ["s1", "s2", "x"] {
+      assert_true(by.contains(id), msg=id)
+    }
+    guard t.runner(["status"]) is { "origins": Array(origins), .. } else {
+      fail("no origins")
+    }
+    for o in origins {
+      match o {
+        { "id": "x", "state": "bound", "warning": String(w), .. } =>
+          assert_true(
+            w.contains("is expired: its block is no longer checked"),
+            msg=w,
+          )
+        { "id": "s1" | "s2", "state": "bound", "warning": String(w), .. } =>
+          assert_true(
+            w.contains("is stopped: its block is no longer checked"),
+            msg=w,
+          )
+        { "id": "s1" | "s2" | "x", .. } => fail(o.stringify())
+        _ => ()
+      }
+    }
+    // The waiting one ended too: no Rex call at all.
+    invoke(t.exe, t.db, [
+      "stop",
+      "w",
+      "--revision",
+      t.revision("w"),
+      "--key",
+      "end",
+    ])
+    |> ignore
+    assert_eq(t.idle_calls(), {})
+    // A closure of the ended ones' blocks stops nothing and sends nothing.
+    t.close_block("block:b")
+    assert_eq(t.idle_calls(), {})
+    assert_eq(t.shown("s1"), "stopped")
     assert_eq(@fs.read_text(t.db + ".deliver-calls"), delivered)
   })
 }

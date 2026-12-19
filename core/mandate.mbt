@@ -63,6 +63,13 @@ fn seconds(s : String) -> Int64 {
 }
 
 ///|
+/// Whether the mandate has ended for good: completed, stopped or expired.
+/// No write moves it again, so nothing it holds is watched.
+pub fn Brief::ended(self : Brief) -> Bool {
+  self.status is ("completed" | "stopped" | "expired")
+}
+
+///|
 pub fn Brief::at(self : Brief, now : Int64) -> Brief {
   if self.status != "completed" &&
     self.status != "stopped" &&
@@ -161,7 +168,7 @@ pub fn decide(
       if expected != b.revision {
         return Err(conflict("current revision is \{b.revision}"))
       }
-      if b.status is ("completed" | "stopped" | "expired") {
+      if b.ended() {
         return Err(conflict("mandate is \{b.status}"))
       }
       b.revision + 1
