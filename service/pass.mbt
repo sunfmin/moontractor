@@ -234,7 +234,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // signal: time passing is none.
   let untimed = waiting && timer is None
   // The problem to review, if any.
-  let (repair, _) = if exploring {
+  let repair = if exploring {
     self.pursue(
       tx,
       json,
@@ -244,7 +244,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       resolutions=resolutions.unwrap_or(Map([])),
     )
   } else {
-    (None, plan.quiet)
+    None
   }
   // The questions the report proposes join the backlog; which is explored
   // next, and when, is selected once the turn has ended (docs/adr/0027).

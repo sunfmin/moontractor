@@ -427,18 +427,7 @@ async test "a proactive mandate's own calls are measured: a sustained slowdown i
     }
     @fs.write_text(t.db + ".rex-slow", "0.6")
     t.reply(merged(nothing, { "fact": "Rex was swapping: no tool fault" }))
-    let mut out = t.pass()
-    let mut passes = 1
-    while out is { "runner": "idle", .. } {
-      passes += 1
-      if passes > 6 {
-        fail(t.plan("fast").stringify())
-      }
-      out = t.pass()
-    }
-    guard out is { "runner": "delivered", "turn": Number(turn, ..), .. } else {
-      fail(out.stringify())
-    }
+    let turn = t.slowed_until_delivered("fast", 6)
     t.answer_turn("fast", turn.to_int())
     t.once("unchanged") |> ignore
     assert_eq(t.naming("a lead the runner measured"), 1)

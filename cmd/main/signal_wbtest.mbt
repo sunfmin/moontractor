@@ -24,6 +24,29 @@ async fn Trial::rex_lines(self : Trial) -> Array[String] {
 }
 
 ///|
+/// Passes of mandate `id`, Rex already slow, until one delivers, at most
+/// `most`: the turn it delivered.
+async fn Trial::slowed_until_delivered(
+  self : Trial,
+  id : String,
+  most : Int32,
+) -> Double {
+  let mut passes = 1
+  let mut out = self.pass()
+  while out is { "runner": "idle", .. } {
+    passes += 1
+    if passes > most {
+      fail(self.plan(id).stringify())
+    }
+    out = self.pass()
+  }
+  guard out is { "runner": "delivered", "turn": Number(turn, ..), .. } else {
+    fail(out.stringify())
+  }
+  turn
+}
+
+///|
 /// `n` idle passes at clock `at` ms, Rex's `block inspect` taking `slow`
 /// seconds (none when empty).
 async fn Trial::inspecting(
@@ -72,18 +95,7 @@ async test "a sustained Rex slowdown against its baseline gives one measured lea
     // it, ahead of any cadence, its await kept armed (docs/adr/0027).
     @fs.write_text(t.db + ".rex-slow", "0.6")
     t.reply(merged(nothing, { "fact": "Rex was swapping: no tool fault" }))
-    let mut passes = 1
-    let mut out = t.pass()
-    while out is { "runner": "idle", .. } {
-      passes += 1
-      if passes > 5 {
-        fail(t.plan("slow").stringify())
-      }
-      out = t.pass()
-    }
-    guard out is { "runner": "delivered", "turn": Number(turn, ..), .. } else {
-      fail(out.stringify())
-    }
+    let turn = t.slowed_until_delivered("slow", 5)
     assert_true(
       t.plan("slow") is { "await_named": "installed:tool>1.0.0", .. },
       msg=t.plan("slow").stringify(),

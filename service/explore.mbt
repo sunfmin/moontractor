@@ -136,7 +136,7 @@ fn problems_of(tx : @db.Tx, id : String) -> Array[Json] raise {
 /// problem it named, with its last fact and its failed attempts in a row,
 /// and the explorations in a row that found nothing. Answers the problem to
 /// review, when this was the second failed attempt in a row at it and no
-/// review of it waits for new evidence, and that count.
+/// review of it waits for new evidence.
 fn Turn::pursue(
   self : Turn,
   tx : @db.Tx,
@@ -145,7 +145,7 @@ fn Turn::pursue(
   finished~ : Bool,
   failed~ : Bool,
   resolutions~ : Map[String, String],
-) -> (String?, Int32) raise {
+) -> String? raise {
   let plan = self.plan
   let id = plan.brief.id
   // New evidence or the owner's word: a review held for it may run again.
@@ -220,7 +220,11 @@ fn Turn::pursue(
       Int(self.number),
     ])
   }
-  (if repeat { Some(problem) } else { None }, quiet)
+  if repeat {
+    Some(problem)
+  } else {
+    None
+  }
 }
 
 ///|

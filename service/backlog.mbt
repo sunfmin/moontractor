@@ -169,68 +169,46 @@ fn Candidate::rank(self : Candidate) -> (Int32, Int32, Int64, Int64) {
 }
 
 ///|
-/// The rating a report gives as `name`, `high`, among `words`.
-fn rated(
-  json : Json,
-  name : String,
-  words : Array[String],
-  default : Int32,
-) -> Int32 {
-  let said = field(json, name)
-  match words.search(said) {
-    Some(i) => i
-    None => default
-  }
-}
+/// The benefit and cost labels a report rates with, by their value.
+let benefits : Array[String] = ["", "ordinary", "high"]
 
 ///|
-/// The questions a report proposes: its one `lead`, rated high, and each entry of its
-/// `leads`, `{question, why, value: high or ordinary, cost: low, medium or
-/// high, problem, evidence}`, the first 10.
+let costs : Array[String] = ["low", "medium", "high"]
+
+///|
+/// The questions a report proposes: its one `lead`, rated high, and each
+/// entry of its `leads`, `{question, why, value: high or ordinary, cost:
+/// low, medium or high, problem, evidence}`, the first 10.
 fn proposed(json : Json, at : Int64) -> Array[Candidate] {
-  let out = []
-  let lead = line(field(json, lead_field), 200)
+  let entries : Array[Json] = []
+  // The one lead a report named before leads were rated was explored 15
+  // minutes after its turn (docs/adr/0020): it keeps that.
+  let lead = field(json, lead_field)
   if lead != "" {
-    out.push({
-      source: "agent",
-      question: lead,
-      why: "",
-      said: None,
-      problem: "",
-      evidence: "",
-      // The one lead a report named before leads were rated was explored
-      // 15 minutes after its turn (docs/adr/0020): it keeps that.
-      value: 2,
-      cost: 1,
-      renewed: false,
-      novel: true,
-      seen: at,
-      serial: 0L,
-    })
+    entries.push({ "question": Json::string(lead), "value": "high" })
   }
-  if json is Object(obj) && obj.get(leads_field) is Some(Array(entries)) {
-    for e in entries[:entries.length().min(10)] {
-      let question = line(field(e, "question"), 200)
-      if question == "" {
-        continue
-      }
-      out.push({
-        source: "agent",
-        question,
-        why: line(field(e, "why"), 300),
-        said: None,
-        problem: line(field(e, "problem"), 80),
-        evidence: line(field(e, "evidence"), 300),
-        value: rated(e, "value", ["", "ordinary", "high"], 1).max(1),
-        cost: rated(e, "cost", ["low", "medium", "high"], 1),
-        renewed: false,
-        novel: true,
-        seen: at,
-        serial: 0L,
-      })
-    }
+  if json is Object(obj) && obj.get(leads_field) is Some(Array(listed)) {
+    entries.append(listed[:listed.length().min(10)].to_owned())
   }
-  out
+  let rated = (e : Json, name : String, labels : Array[String]) => {
+    labels.search(field(e, name)).unwrap_or(1)
+  }
+  entries
+  .filter(e => line(field(e, "question"), 200) != "")
+  .map(e => {
+    source: "agent",
+    question: line(field(e, "question"), 200),
+    why: line(field(e, "why"), 300),
+    said: None,
+    problem: line(field(e, "problem"), 80),
+    evidence: line(field(e, "evidence"), 300),
+    value: rated(e, "value", benefits).max(1),
+    cost: rated(e, "cost", costs),
+    renewed: false,
+    novel: true,
+    seen: at,
+    serial: 0L,
+  })
 }
 
 ///|
@@ -256,7 +234,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let at = @jobs.clock(tx)
   let mine = terms(c.question)
   let rows = tx.query(
-    "SELECT serial,state,terms,COALESCE(problem,''),evidence,value FROM backlog WHERE id=? ORDER BY state='open' DESC,serial DESC",
+    "SELECT serial,state,terms,COALESCE(problem,''),evidence FROM backlog WHERE id=? ORDER BY state='open' DESC,serial DESC",
     [Text(id)],
   )
   let same = rows
@@ -288,7 +266,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       // Merged into the one queued, or a repeat of one told: kept once.
       if open || !news {
         tx.execute(
-          "UPDATE backlog SET hits=hits+1,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,renewed=CASE WHEN ? THEN 1 ELSE renewed END WHERE serial=?",
+          "UPDATE backlog SET value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,renewed=CASE WHEN ? THEN 1 ELSE renewed END WHERE serial=?",
           [
             Int(if open { c.value } else { 0 }),
             Int(if open && news { 1 } else { 0 }),
@@ -714,12 +692,8 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
 ///|
 /// Why `c` won, of `n`, for status.
 fn reason(c : Candidate, n : Int32, slowed~ : Bool) -> String {
-  let benefit = if c.value >= 2 { "high" } else { "ordinary" }
-  let cost = match c.cost {
-    0 => "low"
-    1 => "medium"
-    _ => "high"
-  }
+  let benefit = benefits[c.value.min(2)]
+  let cost = costs[c.cost.min(2)]
   "ranked first of \{n}: " +
   (if c.renewed { "new evidence, " } else { "" }) +
   "\{benefit} benefit, \{cost} cost to verify, " +
@@ -789,20 +763,14 @@ fn told_question(
         @json.parse(r.text(0)) is Object(c) else {
         return
       }
-      let text = (name : String) => {
-        match c.get(name) {
-          Some(String(s)) => s
-          _ => ""
-        }
-      }
+      let c = Json::object(c)
       tx.execute(
-        "INSERT INTO backlog(id,source,question,why,said,problem,evidence,terms,value,cost,state,seen,told,turn) VALUES(?,'runner',?,'',?,?,?,?,1,1,'tried',?,?,?)",
+        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn) VALUES(?,'runner',?,'',?,?,?,1,1,'tried',?,?,?)",
         [
           Text(id),
           Text(q),
-          Text(c.get("said").unwrap_or(Json::null()).stringify()),
-          Text(text("key")),
-          Text(text("evidence")),
+          Text(field(c, "key")),
+          Text(field(c, "evidence")),
           Text(terms(q).join(" ")),
           Int64(at),
           Int64(at),
@@ -883,14 +851,8 @@ fn exploration_of(
       open[:open.length().min(5)].map(c => {
         Json::object({
           "question": Json::string(c.question),
-          "value": Json::string(if c.value >= 2 { "high" } else { "ordinary" }),
-          "cost": Json::string(
-            match c.cost {
-              0 => "low"
-              1 => "medium"
-              _ => "high"
-            },
-          ),
+          "value": Json::string(benefits[c.value.min(2)]),
+          "cost": Json::string(costs[c.cost.min(2)]),
           "renewed": Json::boolean(c.renewed),
         })
       }),

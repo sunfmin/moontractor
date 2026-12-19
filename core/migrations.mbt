@@ -203,7 +203,7 @@ pub let migrations : Array[String] = [
   // keeps its value. What the last selection chose and why, and whether one
   // ran since the last turn, are kept with the enrollment.
   (
-    #|CREATE TABLE backlog(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, source TEXT NOT NULL, question TEXT NOT NULL, why TEXT NOT NULL, said TEXT, problem TEXT, evidence TEXT NOT NULL, terms TEXT NOT NULL, value INTEGER NOT NULL, cost INTEGER NOT NULL, state TEXT NOT NULL, seen INTEGER NOT NULL, renewed INTEGER NOT NULL DEFAULT 0, hits INTEGER NOT NULL DEFAULT 1, told INTEGER, turn INTEGER, found INTEGER NOT NULL DEFAULT 0);
+    #|CREATE TABLE backlog(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, source TEXT NOT NULL, question TEXT NOT NULL, why TEXT NOT NULL, problem TEXT, evidence TEXT NOT NULL, terms TEXT NOT NULL, value INTEGER NOT NULL, cost INTEGER NOT NULL, state TEXT NOT NULL, seen INTEGER NOT NULL, renewed INTEGER NOT NULL DEFAULT 0, told INTEGER, turn INTEGER, found INTEGER NOT NULL DEFAULT 0);
     #|CREATE INDEX backlog_of ON backlog(id, state);
     #|ALTER TABLE enrollment ADD COLUMN chosen TEXT;
     #|ALTER TABLE enrollment ADD COLUMN looked INTEGER;
