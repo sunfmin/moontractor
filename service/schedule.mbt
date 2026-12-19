@@ -273,6 +273,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
             } else {
               Some(r.text(22))
             },
+            r.int(23),
           ),
         )
       } else {
@@ -296,7 +297,7 @@ let enrolled : String =
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
-  #| e.explore,e.quiet,e.chosen
+  #| e.explore,e.quiet,e.chosen,e.research
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id

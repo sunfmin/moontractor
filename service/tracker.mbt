@@ -436,6 +436,12 @@ fn propose(
     Err("the turn was shown no grant, or another than the one live now")
   } else if g.unwrap().writes is Finite(n) && n <= 0 {
     Err("the grant has no writes left")
+  } else if asked(tx, b.id, turn.plan.due_reason, turn.number) is Some(_) &&
+    !(report is { "research": { "decision": "accepted", .. }, .. }) {
+    // No ticket on a citation alone (docs/adr/0028).
+    Err(
+      "research files nothing until a local experiment supports it: decide experiment, test it, and ask for the write with the accepted result",
+    )
   } else if !tx
     .query("SELECT 1 FROM actions WHERE id=? AND status IN (\{unsettled})", [
       Text(b.id),

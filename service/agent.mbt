@@ -74,6 +74,11 @@ fn Turn::framed(
   if self.plan.problems is Some(named) {
     context["problems"] = Json::array(named)
   }
+  // A research turn: how to research and report, and what earlier research
+  // concluded on its question (docs/adr/0028).
+  if !review && asked(tx, id, self.plan.due_reason, self.number) is Some(a) {
+    context["research"] = research_details(tx, id, a)
+  }
   if review {
     return (context, fresh)
   }
@@ -132,6 +137,10 @@ fn reported(obj : Map[String, Json]) -> Json {
       v
     }
   }
+  // A research answer, its known fields bounded (docs/adr/0028).
+  if obj.get(research_field) is Some(v) {
+    fields[research_field] = research_reported(v)
+  }
   // The follow-up questions it proposes, each kept to its flat strings
   // (docs/adr/0027).
   if obj.get(leads_field) is Some(Array(entries)) {
@@ -139,7 +148,11 @@ fn reported(obj : Map[String, Json]) -> Json {
       entries.map(e => {
         let kept : Map[String, Json] = Map([])
         if e is Object(entry) {
-          for k in ["question", "why", "value", "cost", "problem", "evidence"] {
+          for
+            k in [
+              "question", "why", "value", "cost", "problem", "evidence", "kind",
+              "decides",
+            ] {
             if entry.get(k) is Some(String(_) as v) {
               kept[k] = v
             }

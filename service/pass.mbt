@@ -154,6 +154,9 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // reviews only a repair that failed twice (docs/adr/0020).
   let exploring = plan.explore && !review
   let resolutions = resolutions(tx, b.id, json, exploring~)
+  // A research turn's answer, checked before anything is kept
+  // (docs/adr/0028).
+  let research = researched(tx, self, json, exploring~)
   let refused = if invalid {
     Some(
       if review {
@@ -165,6 +168,8 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else if awaited is Err(why) {
     Some(why)
   } else if resolutions is Err(why) {
+    Some(why)
+  } else if research is Err(why) {
     Some(why)
   } else {
     match self.report(json, key) {
@@ -250,6 +255,16 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // next, and when, is selected once the turn has ended (docs/adr/0027).
   if exploring {
     intake(tx, b.id, json)
+  }
+  // A conclusion is kept with its thread; a transfer worth testing, or
+  // one a local test supported, is a finding (docs/adr/0028).
+  if research is Ok(Some((a, record))) &&
+    keep_conclusion(tx, b.id, self.number, a, record) {
+    tx.execute("UPDATE enrollment SET quiet=0 WHERE id=?", [Text(b.id)])
+    tx.execute("UPDATE backlog SET found=1 WHERE id=? AND turn=?", [
+      Text(b.id),
+      Int(self.number),
+    ])
   }
   let phase = if review {
     "experiment"
@@ -444,11 +459,7 @@ fn Turn::correct(
   if now {
     tx.execute(
       "UPDATE enrollment SET phase='correct',due=?,hold=0,why=? WHERE id=?",
-      [
-        Int64(@jobs.clock(tx)),
-        Text("a correction of a refused report"),
-        Text(self.plan.brief.id),
-      ],
+      [Int64(@jobs.clock(tx)), Text(correction_why), Text(self.plan.brief.id)],
     )
   }
   tx.execute("UPDATE enrollment SET pending=? WHERE id=?", [
@@ -945,3 +956,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
   }
   first
 }
+
+///|
+/// Why a turn is due that sends a refused report again, corrected.
+let correction_why : String = "a correction of a refused report"

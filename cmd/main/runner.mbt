@@ -104,6 +104,9 @@ fn runner_help() -> @help.CommandHelp {
         (
           "explore", "Let an enrolled ongoing mandate explore other directions while a check waits; --policy sets proactive, evidence or off.",
         ),
+        (
+          "research", "Read what an exploring mandate's research concluded: each thread's current conclusion, its sources, decision, experiment and what would reopen it.",
+        ),
         ("resolve", "Confirm an uncertain external attempt is reconciled."),
         ("compare", "Compare paired timings for one mandate."),
         ("status", "Read local state."),
@@ -124,11 +127,11 @@ fn runner_help() -> @help.CommandHelp {
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, explore, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
+        help="Mandate ID for enable, explore, research, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
         field=Text,
         verbs=[
-          "enable", "explore", "disable", "resolve", "compare", "grant", "revoke",
-          "bind", "unbind", "turn", "answer",
+          "enable", "explore", "research", "disable", "resolve", "compare", "grant",
+          "revoke", "bind", "unbind", "turn", "answer",
         ],
       ),
       @help.Arg::option(
@@ -202,6 +205,24 @@ fn runner_help() -> @help.CommandHelp {
         help="Exploration policy, set in place: proactive, evidence or off.",
         field=Optional(Text),
         verbs=["explore"],
+      ),
+      @help.Arg::option(
+        "research",
+        help="Where its research may look, set in place: public (the origin's own search and reading tools, as its project allows) or local (local evidence only).",
+        field=Optional(Text),
+        verbs=["explore"],
+      ),
+      @help.Arg::option(
+        "decision",
+        help="Only conclusions of this decision: accepted, rejected, inconclusive, experiment or deferred.",
+        field=Optional(Text),
+        verbs=["research"],
+      ),
+      @help.Arg::flag(
+        "all",
+        field=Switch,
+        help="Also the conclusions later ones superseded, with what reopened them.",
+        verbs=["research"],
       ),
       @help.Arg::flag("wait", help="Wait for once to finish.", verbs=["once"]),
       @help.Arg::option("timeout", help="Seconds to wait with --wait.", verbs=[
