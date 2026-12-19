@@ -64,7 +64,7 @@ fn revoke(tx : @db.Tx, id : String, why : String) -> Bool raise {
     "UPDATE grants SET revoked=?, why=? WHERE id=? AND revoked IS NULL",
     [Int64(at), Text(why), Text(id)],
   )
-  if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+  if changes(tx) == 0 {
     return false
   }
   tx.execute(
@@ -554,7 +554,7 @@ fn conclude(
       Text(from),
     ],
   )
-  if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+  if changes(tx) == 0 {
     return
   }
   if status == "done" {

@@ -141,9 +141,9 @@ fn plan_row(
     None
   }
   let delivered = outcome is Some("delivered" | "answered")
-  let stored = if r.is_null(2) { None } else { Some(r.int64(2)) }
+  let stored = opt_int64(r, 2)
   let hold = r.int(12) != 0
-  let source = if r.is_null(14) { None } else { Some(r.text(14)) }
+  let source = opt_text(r, 14)
   let active = b.status is ("ready" | "waiting" | "blocked")
   // New linked evidence ends a wait, and comes before a fallback check;
   // a not-before keeps it, remembered, until then.
@@ -223,8 +223,8 @@ fn plan_row(
     Some(s) => "new evidence from \{s} or an owner update"
     None => "an owner update: no source is followed, so no evidence can wake it"
   }
-  let stored_why = if r.is_null(13) { None } else { Some(r.text(13)) }
-  let named = if r.is_null(17) { None } else { Some(r.text(17)) }
+  let stored_why = opt_text(r, 13)
+  let named = opt_text(r, 17)
   let explore = r.int(20) != 0 && b.mode == "ongoing" && b.order == "validate"
   // A check an exploring mandate keeps waiting for while it goes on.
   let open_check = explore && off is None && named is Some(_)
@@ -307,11 +307,7 @@ fn plan_row(
           b.id,
           r.int(20),
           r.int(21),
-          if r.is_null(22) {
-            None
-          } else {
-            Some(r.text(22))
-          },
+          opt_text(r, 22),
           r.int(23),
         ),
       )

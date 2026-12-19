@@ -431,31 +431,14 @@ fn Turn::load_story(
 ) -> StoryFrame raise {
   let b = self.plan.brief
   let zh = chinese(b.words + b.outcome + b.next)
-  let (last, outcome) = tx
-    .query(
-      "SELECT detail,outcome FROM attempts WHERE id=? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT 1",
-      [Text(b.id)],
-    )
-    .get(0)
-    .map_or((None, ""), r => (Some(@json.parse(r.text(0))), r.text(1)))
+  let (last, outcome) = last_report(tx, b.id)
   let previous = tx
     .query(
       "SELECT context,started,shown,answer IS NOT NULL FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? ORDER BY turn DESC LIMIT 1",
       [Text(b.id), Int(self.number)],
     )
     .get(0)
-    .map(r => {
-      (
-        json_at(r, 0),
-        r.int64(1),
-        if r.is_null(2) {
-          None
-        } else {
-          Some(r.int(2))
-        },
-        r.int(3) == 1,
-      )
-    })
+    .map(r => (json_at(r, 0), r.int64(1), opt_int(r, 2), r.int(3) == 1))
   let mut shown = None
   for
     r in tx.query(

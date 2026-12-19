@@ -41,16 +41,8 @@ fn origin_of(r : @moondb.Row) -> Origin raise {
     block: r.text(5),
     engine: r.text(6),
     conversation: r.text(7),
-    home: if r.is_null(8) {
-      None
-    } else {
-      Some(r.text(8))
-    },
-    dir: if r.is_null(9) {
-      None
-    } else {
-      Some(r.text(9))
-    },
+    home: opt_text(r, 8),
+    dir: opt_text(r, 9),
     turns: r.int(10),
     rules: r.int(11),
   }

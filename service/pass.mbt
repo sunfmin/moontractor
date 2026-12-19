@@ -33,7 +33,7 @@ fn Turn::end(
       Int(self.number),
     ],
   )
-  if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+  if changes(tx) == 0 {
     return { "runner": "superseded" }
   }
   let result : Json = {
@@ -139,6 +139,21 @@ fn Turn::report(self : Turn, json : Json, key : String) -> @core.MandateVerb? {
 }
 
 ///|
+
+///|
+/// The latest applied working report of mandate `id` and its outcome,
+/// excluding reviews and rejected reports.
+fn last_report(tx : @db.Tx, id : String) -> (Json?, String) raise {
+  tx
+  .query(
+    "SELECT detail,outcome FROM attempts WHERE id=? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT 1",
+    [Text(id)],
+  )
+  .get(0)
+  .map_or((None, ""), r => (Some(@json.parse(r.text(0))), r.text(1)))
+}
+
+///|
 fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let plan = self.plan
   let b = plan.brief
@@ -146,13 +161,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let at = @jobs.clock(tx)
   let key = "runner-\{self.number}"
   let review = plan.phase == "review"
-  let previous = tx
-    .query(
-      "SELECT detail FROM attempts WHERE id=? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT 1",
-      [Text(b.id)],
-    )
-    .get(0)
-    .map(r => @json.parse(r.text(0)))
+  let previous = last_report(tx, b.id).0
   let same = previous is Some(old) && field(old, "fact") == field(json, "fact")
   let failed = field(json, "failed") != ""
   let invalid = if review {
@@ -896,16 +905,8 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
         r.int(3),
         r.text(4),
         r.int(5),
-        if r.is_null(6) {
-          None
-        } else {
-          Some(r.int(6))
-        },
-        if r.is_null(7) {
-          None
-        } else {
-          Some(r.text(7))
-        },
+        opt_int(r, 6),
+        opt_text(r, 7),
         r.text(8),
       )
     })
@@ -996,9 +997,7 @@ async fn details(
       [Int(turn), Text(id)],
     )
     .get(0)
-    .map(r => {
-      (r.text(0), r.text(1), if r.is_null(2) { None } else { Some(r.text(2)) })
-    })
+    .map(r => (r.text(0), r.text(1), opt_text(r, 2)))
   })
   guard found is Some((outcome, context, checkout)) else {
     return @core.Answer::usage(

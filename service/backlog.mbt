@@ -277,7 +277,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let same = []
   for r in rows {
     if (c.problem != "" && r.text(3) == c.problem) ||
-      alike(mine, r.text(2).split(" ").map(t => t.to_owned()).collect()) {
+      alike(mine, spaced(r.text(2))) {
       let rested = r
         .text(5)
         .split("\n")
@@ -527,16 +527,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       "SELECT kind,key,samples,base FROM signals WHERE id=? AND opened IS NULL ORDER BY kind,key",
       [Text(id)],
     ) {
-    let samples = match @json.parse(s.text(2)) {
-      Array(values) =>
-        values.map(v => {
-          match v {
-            Number(n, ..) => n.to_int64()
-            _ => 0L
-          }
-        })
-      _ => []
-    }
+    let samples = parse_int64_array(s.text(2))
     let op = s.text(1).split(" ~2^").next().map_or(s.text(1), w => w.to_owned())
     if s.text(0) == repeated {
       let most = samples.iter().fold(init=0L, Int64::max)

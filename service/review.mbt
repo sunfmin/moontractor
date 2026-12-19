@@ -256,11 +256,7 @@ async fn settle_reviews(job : @jobs.Job) -> Json? {
         revision: r.int(2),
         label: r.text(3),
         file: r.text(4),
-        block: if r.is_null(5) {
-          None
-        } else {
-          Some(r.text(5))
-        },
+        block: opt_text(r, 5),
         until: r.int64(6),
         origin: origin_of(o),
       })
@@ -310,7 +306,7 @@ async fn Review::settle(self : Review, job : @jobs.Job) -> Json? {
           "UPDATE attempts SET outcome='superseded',ended=? WHERE turn=? AND outcome='reviewing'",
           [Int64(@jobs.clock(tx)), Int(self.turn)],
         )
-        guard tx.query("SELECT changes()", [])[0].int(0) == 1 else { None }
+        guard changes(tx) == 1 else { None }
         let result : Json = {
           "runner": "superseded",
           "turn": ToJson::to_json(self.turn),

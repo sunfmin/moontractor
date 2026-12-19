@@ -177,6 +177,21 @@ fn observation(
 }
 
 ///|
+/// Parse a JSON array of numbers (stored in `signals.samples`) into `Int64`.
+fn parse_int64_array(text : String) -> Array[Int64] raise {
+  match @json.parse(text) {
+    Array(values) =>
+      values.map(v => {
+        match v {
+          Number(n, ..) => n.to_int64()
+          _ => 0L
+        }
+      })
+    _ => []
+  }
+}
+
+///|
 /// Add `value` to mandate `id`'s condition `kind` `key`, and open or end
 /// its episode as the samples now show. A new row is made only for a
 /// sample that counts against it (`value` > 0, or any latency).
@@ -196,20 +211,7 @@ fn sample(
   if row is None && value == 0L && kind != latency {
     return
   }
-  let samples : Array[Int64] = match row {
-    Some(r) =>
-      match @json.parse(r.text(0)) {
-        Array(values) =>
-          values.map(v => {
-            match v {
-              Number(n, ..) => n.to_int64()
-              _ => 0L
-            }
-          })
-        _ => []
-      }
-    None => []
-  }
+  let samples = row.map_or([], r => parse_int64_array(r.text(0)))
   samples.push(value)
   if samples.length() > KEPT {
     samples.remove(0) |> ignore

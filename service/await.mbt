@@ -159,7 +159,7 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
             Text(named),
           ],
         )
-        if tx.query("SELECT changes()", [])[0].int(0) == 1 {
+        if changes(tx) == 1 {
           tx.change(
             kind="await",
             id~,

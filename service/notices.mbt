@@ -156,7 +156,7 @@ async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
         Text(key),
         Text(before),
       ])
-      if tx.query("SELECT changes()", [])[0].int(0) == 1 {
+      if changes(tx) == 1 {
         if digest && status is ("covered" | "delivered") {
           acknowledge(tx, @json.from_json(@json.parse(row.text(1))))
         }

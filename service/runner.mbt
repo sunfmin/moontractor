@@ -135,14 +135,14 @@ async fn control(
           "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome IN ('uncertain','delivered','answered','held')",
           [Int64(@jobs.clock(tx)), Text(id)],
         )
-        let attempt = tx.query("SELECT changes()", [])[0].int(0)
+        let attempt = changes(tx)
         // An uncertain tracker write of that turn is released with it,
         // never sent again.
         tx.execute(
           "UPDATE actions SET status='resolved', ended=? WHERE turn=? AND status='uncertain'",
           [Int64(@jobs.clock(tx)), Text(id)],
         )
-        if attempt + tx.query("SELECT changes()", [])[0].int(0) == 0 {
+        if attempt + changes(tx) == 0 {
           return @core.Answer::usage(
             "resolve an uncertain attempt or write by the turn number runner status shows",
           )
@@ -301,11 +301,7 @@ fn reviews_json(tx : @db.Tx) -> Json raise {
       [],
     )
     .map(r => {
-      let block = if r.is_null(4) {
-        Json::null()
-      } else {
-        Json::string(r.text(4))
-      }
+      let block = text_at(r, 4)
       {
         "turn": ToJson::to_json(r.int(0)),
         "id": Json::string(r.text(1)),

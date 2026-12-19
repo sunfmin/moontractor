@@ -33,6 +33,39 @@ fn text_at(r : @moondb.Row, i : Int32) -> Json raise {
 }
 
 ///|
+fn opt_text(r : @moondb.Row, i : Int32) -> String? raise {
+  if r.is_null(i) {
+    None
+  } else {
+    Some(r.text(i))
+  }
+}
+
+///|
+fn opt_int(r : @moondb.Row, i : Int32) -> Int32? raise {
+  if r.is_null(i) {
+    None
+  } else {
+    Some(r.int(i))
+  }
+}
+
+///|
+fn opt_int64(r : @moondb.Row, i : Int32) -> Int64? raise {
+  if r.is_null(i) {
+    None
+  } else {
+    Some(r.int64(i))
+  }
+}
+
+///|
+/// Rows modified by the preceding statement in `tx`.
+fn changes(tx : @db.Tx) -> Int32 raise {
+  tx.query("SELECT changes()", [])[0].int(0)
+}
+
+///|
 /// Answers every command: the one function the binary carries a `Request` to.
 /// It opens the store at `db` on this machine, migrating it, answers the
 /// request from it, and holds nothing after. A read answers in one
