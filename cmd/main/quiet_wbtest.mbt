@@ -1,19 +1,51 @@
 ///|
-/// This trial with a program `tool` on its PATH whose `--version` prints
-/// what `.tool-version` holds: the installed build a wait awaits.
-async fn Trial::with_tool(self : Trial) -> Trial {
+/// This trial with programs `names` on its PATH whose `--version` prints
+/// what `.<name>-version`, or else `.tool-version`, holds: the installed
+/// build a wait awaits. Each run
+/// adds its name to `.tool-calls`; while `.tool-hold` names it, a run makes
+/// `.tool-held` and waits for that to go before it answers.
+async fn Trial::with_tool(
+  self : Trial,
+  names~ : Array[String] = ["tool"],
+) -> Trial {
   let bin = self.db + ".bin"
   @fs.mkdir(bin)
-  @fs.write_text(
-    bin + "/tool",
-    (
-      #|#!/bin/sh
-      #|[ -e "$TRIAL.tool-version" ] || exit 127
-      #|echo "tool $(cat "$TRIAL.tool-version")"
-    ),
-  )
-  @process.run("chmod", ["+x", bin + "/tool"]) |> ignore
+  for name in names {
+    @fs.write_text(
+      bin + "/" + name,
+      (
+        #|#!/bin/sh
+        #|basename "$0" >> "$TRIAL.tool-calls"
+        #|if [ "$(cat "$TRIAL.tool-hold" 2>/dev/null)" = "$(basename "$0")" ]; then
+        #|  : > "$TRIAL.tool-held"
+        #|  while [ -e "$TRIAL.tool-hold" ]; do sleep 0.02; done
+        #|fi
+        #|own="$TRIAL.$(basename "$0")-version"
+        #|[ -e "$own" ] || own="$TRIAL.tool-version"
+        #|[ -e "$own" ] || exit 127
+        #|echo "tool $(cat "$own")"
+      ),
+    )
+    @process.run("chmod", ["+x", bin + "/" + name]) |> ignore
+  }
   { ..self, path: bin + ":" + self.path, }
+}
+
+///|
+/// The programs run with `--version` since the last call, by name.
+async fn Trial::tool_calls(self : Trial) -> Map[String, Int32] {
+  let path = self.db + ".tool-calls"
+  let calls : Map[String, Int32] = Map([])
+  if !@fs.exists(path) {
+    return calls
+  }
+  for line in @fs.read_text(path).split("\n") {
+    if line != "" {
+      calls[line.to_owned()] = calls.get(line.to_owned()).unwrap_or(0) + 1
+    }
+  }
+  @fs.remove(path)
+  calls
 }
 
 ///|
@@ -624,4 +656,236 @@ async test "a conversation last shown an unnumbered comment is told every new on
       })
     }
   }
+}
+
+///|
+/// Mandate `id`, made in block `b`'s conversation (with `options`), that
+/// waits for `program` past 1.0.0 once its first turn is answered.
+async fn Trial::awaiting(
+  self : Trial,
+  id : String,
+  program : String,
+  b : String,
+  options~ : Array[String] = [],
+) -> Unit {
+  self.reply({
+    "fact": "1.0.0 lacks the fix",
+    "next": "verify once the release is installed",
+    "status": "waiting",
+    "await": "installed:\{program}>1.0.0",
+  })
+  self.conversation("block:" + b, "thread-" + b)
+  self.from(
+    self.in_rex("block:" + b, "thread-" + b),
+    [
+      "mandate", "create", id, "--key", "open", "--words", "Review", "--outcome",
+      "Validated", "--scope", "Samples", "--criterion", "Verify", "--next", "Start",
+      ..options,
+    ],
+  )
+  |> ignore
+  self.runner(["enable", id]) |> ignore
+  self.settle()
+}
+
+///|
+/// The `await` changes the store holds, each as its id and what was seen.
+async fn Trial::awaited(self : Trial) -> Array[String] {
+  let (_, out, _) = run(["changes", "--db", self.db], exe=self.exe)
+  let answer : @core.Answer = @json.from_json(@json.parse(out))
+  guard answer is Changes(changes~, ..) else { fail(out) }
+  changes.iter().filter(c => c.contains("\"kind\":\"await\"")).to_array()
+}
+
+///|
+async test "installation waits of stopped, origin-closed, completed and expired mandates run no program, and a waiting peer is woken once by its installation" {
+  trial(t => {
+    let t = t.with_tool(names=["tool", "tool-s", "tool-o", "tool-c", "tool-x"])
+    @fs.write_text(t.db + ".tool-version", "1.0.0")
+    t.awaiting("p", "tool", "a")
+    t.awaiting("s", "tool-s", "b")
+    t.awaiting("o", "tool-o", "c")
+    t.awaiting("c", "tool-c", "d")
+    t.awaiting("x", "tool-x", "e", options=["--deadline", "2000"])
+    t.tool_calls() |> ignore
+    let every : Map[String, Int32] = {
+      "tool": 1,
+      "tool-s": 1,
+      "tool-o": 1,
+      "tool-c": 1,
+      "tool-x": 1,
+    }
+    t.once("idle") |> ignore
+    assert_eq(t.tool_calls(), every)
+    // Stopped by the owner, its origin closed, completed with its evidence,
+    // and past its deadline.
+    let end = (verb : String, id : String) => {
+      invoke(t.exe, t.db, [
+        verb,
+        id,
+        "--revision",
+        t.revision(id),
+        "--key",
+        verb,
+      ])
+      |> ignore
+    }
+    end("stop", "s")
+    t.close_block("block:c")
+    invoke(t.exe, t.db, [
+      "report",
+      "c",
+      "--key",
+      "evidence",
+      "--revision",
+      t.revision("c"),
+      "--fact",
+      "checked by hand",
+      "--check",
+      "1",
+      "--validation",
+      "test",
+      "--reference",
+      "run.csv:1",
+      "--next",
+      "finish",
+      "--status",
+      "ready",
+    ])
+    |> ignore
+    end("finish", "c")
+    t.once("idle") |> ignore
+    t.clock(2000000L)
+    for id in ["s", "o", "c", "x"] {
+      assert_true(
+        t.shown(id) is ("stopped" | "completed" | "expired"),
+        msg=id + " " + t.shown(id),
+      )
+    }
+    t.tool_calls() |> ignore
+    // Each pass, a new runner, asks only the peer's program.
+    for i in 1..<=3 {
+      t.clock(2000000L + i.to_int64() * 60000L)
+      t.once("idle") |> ignore
+      assert_eq(t.tool_calls(), { "tool": 1 })
+    }
+    // The releases come: only the peer is woken, once, across passes.
+    let delivered = @fs.read_text(t.db + ".deliver-calls")
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.clock(2300000L)
+    assert_true(t.pass() is { "runner": "delivered", "id": "p", .. })
+    assert_eq(t.tool_calls(), { "tool": 1 })
+    for i in 1..<=2 {
+      t.clock(2300000L + i.to_int64() * 60000L)
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.tool_calls(), {})
+    assert_eq(t.awaited().length(), 1, msg=t.awaited().join("\n"))
+    assert_true(t.awaited()[0].contains("\"id\":\"p\""), msg=t.awaited()[0])
+    let sent = @fs.read_text(t.db + ".deliver-calls")
+    assert_eq(
+      sent.split("\n").filter(l => l != "").count(),
+      delivered.split("\n").filter(l => l != "").count() + 1,
+      msg=sent,
+    )
+    for id in ["s", "o", "c", "x"] {
+      assert_true(t.shown(id) is ("stopped" | "completed" | "expired"))
+    }
+  })
+}
+
+///|
+/// Run one pass while `program`'s check is held; `end` runs while it is,
+/// then the check answers.
+async fn Trial::pass_holding(
+  self : Trial,
+  program : String,
+  end : async () -> Unit,
+) -> Unit {
+  @fs.write_text(self.db + ".tool-hold", program)
+  @async.with_task_group(group => {
+    group.spawn_bg(() => {
+      let ran = self.pass()
+      assert_true(ran is { "runner": "idle", .. }, msg=ran.stringify())
+    })
+    until(
+      "\{program} held",
+      async fn() { @fs.exists(self.db + ".tool-held") },
+      async fn() { @async.sleep(20) },
+    )
+    end()
+    @fs.remove(self.db + ".tool-held")
+    @fs.remove(self.db + ".tool-hold")
+  })
+}
+
+///|
+async test "a mandate that stops or expires while a check is held is not checked after it, and one whose own check is held applies nothing it saw" {
+  trial(t => {
+    let t = t.with_tool(names=["tool-a", "tool-s", "tool-t", "tool-x", "tool-y"])
+    // The clock moves past deadlines while a pass runs, not past its lease.
+    let store = jobs_store(t.db)
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "UPDATE store_config SET value = ? WHERE key = 'job_lease_ms'",
+        [Int64(HELD_LEASE)],
+      )
+    })
+    |> ignore
+    store.close()
+    @fs.write_text(t.db + ".tool-version", "1.0.0")
+    t.awaiting("a", "tool-a", "a")
+    t.awaiting("s", "tool-s", "b")
+    t.awaiting("t", "tool-t", "c")
+    t.awaiting("x", "tool-x", "d", options=["--deadline", "2000"])
+    t.awaiting("y", "tool-y", "e", options=["--deadline", "3000"])
+    t.once("idle") |> ignore
+    let stop = (id : String) => {
+      invoke(t.exe, t.db, [
+        "stop",
+        id,
+        "--revision",
+        t.revision(id),
+        "--key",
+        "end",
+      ])
+      |> ignore
+    }
+    // Queued behind the peer's held check, s is stopped and x expires:
+    // neither program runs.
+    t.tool_calls() |> ignore
+    t.pass_holding("tool-a", async fn() {
+      stop("s")
+      t.clock(2000000L)
+    })
+    assert_eq(t.tool_calls(), { "tool-a": 1, "tool-t": 1, "tool-y": 1 })
+    // Each release comes, but its check is held until its mandate ended.
+    @fs.write_text(t.db + ".tool-t-version", "1.1.0")
+    t.pass_holding("tool-t", async fn() { stop("t") })
+    @fs.write_text(t.db + ".tool-y-version", "1.1.0")
+    t.pass_holding("tool-y", async fn() { t.clock(3000000L) })
+    for id in ["s", "t"] {
+      assert_eq(t.shown(id), "stopped")
+    }
+    for id in ["x", "y"] {
+      assert_eq(t.shown(id), "expired")
+    }
+    // Nothing they saw was kept, no wake was set, and no pass delivers.
+    assert_eq(t.awaited(), [])
+    let after = t.runner(["status"]).stringify()
+    assert_false(after.contains("1.1.0"), msg=after)
+    assert_false(after.contains("unblock"), msg=after)
+    let delivered = @fs.read_text(t.db + ".deliver-calls")
+    t.tool_calls() |> ignore
+    for i in 1..<=2 {
+      t.clock(3000000L + i.to_int64() * 60000L)
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.tool_calls(), { "tool-a": 2 })
+    assert_eq(@fs.read_text(t.db + ".deliver-calls"), delivered)
+    // The peer's release still wakes it, once.
+    @fs.write_text(t.db + ".tool-a-version", "1.1.0")
+    assert_true(t.pass() is { "runner": "delivered", "id": "a", .. })
+    assert_eq(t.awaited().length(), 1)
+  })
 }

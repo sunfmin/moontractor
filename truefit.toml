@@ -473,6 +473,12 @@ source = "docs/adr/0010-evidence-driven-wakes.md:7"
 check = ["test a release wait calls no one through noise and wakes once for a blocker and once for the installation", "test an appointment still calls at its time, an owner's update wakes once and an owner's wait does not"]
 
 [[promise]]
+name = "ended-awaits-unasked"
+says = "A mandate that has ended, before its program starts or while it runs, is not asked and keeps nothing it answered."
+source = "docs/adr/0014-quiet-wakes.md:9"
+check = ["test installation waits of stopped, origin-closed, completed and expired mandates run no program, and a waiting peer is woken once by its installation", "test a mandate that stops or expires while a check is held is not checked after it, and one whose own check is held applies nothing it saw"]
+
+[[promise]]
 name = "deferred-delivery-holds"
 says = "A deferred delivery holds its linked wake for the same minute, kept."
 source = "docs/adr/0014-quiet-wakes.md:11"

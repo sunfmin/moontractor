@@ -6,7 +6,7 @@ The owner wants routine waiting quiet. Installed 0.1.7 delivered five turns to o
 
 Code decides; no model classifies. A linked topic keeps a second fingerprint of its material part, which alone wakes: stage, reason, waits, stuck, an ask, and comments by a person, the watch or a worker's decision. `ready`, `working`, `landing` and `parked` are one stage. Factorium's logs, progress notes and echoes of our writes are not material. A store from before uses its whole read once.
 
-A report may name `await`: `installed:PROGRAM>=VERSION` (or `>`), `linked` or `owner`. The runner runs that program with `--version` alone each minute and wakes once it is met. `linked` with no followed source is refused once (ADR 0012). Status shows `awaits`. `wake_seconds` stays an appointment. A wait the owner reports calls no one.
+A report may name `await`: `installed:PROGRAM>=VERSION` (or `>`), `linked` or `owner`. The runner runs that program with `--version` alone each minute and wakes once it is met. A mandate that has ended, before its program starts or while it runs, is not asked and keeps nothing it answered. `linked` with no followed source is refused once (ADR 0012). Status shows `awaits`. `wake_seconds` stays an appointment. A wait the owner reports calls no one.
 
 A deferred delivery holds its linked wake for the same minute, kept.
 
