@@ -18,7 +18,8 @@
 # $TRIAL.review-hold holds it running. $TRIAL.rex-run-fail refuses it as
 # Rex refuses an unknown session; $TRIAL.rex-run-lost makes the block and
 # answers nothing. `block ls` lists the live blocks and their labels;
-# `block close` closes one, kept in $TRIAL.rex-closed.
+# `block close` closes one, kept in $TRIAL.rex-closed. While
+# $TRIAL.rex-slow holds a number of seconds, `block inspect` takes that long.
 set -eu
 server=
 while [ $# -gt 0 ]; do
@@ -48,6 +49,9 @@ if [ -z "${TRIAL:-}" ]; then
 fi
 echo "$*" >> "$TRIAL.rex-calls"
 [ -e "$TRIAL.rex-down" ] && down
+case "$*" in
+  'block inspect '*) [ -e "$TRIAL.rex-slow" ] && sleep "$(cat "$TRIAL.rex-slow")" ;;
+esac
 live() { [ -e "$TRIAL.rex-blocks" ] && grep -qx "$1" "$TRIAL.rex-blocks"; }
 # The app in front of live block $1: codex unless set; a block not live is
 # refused as Rex refuses it.

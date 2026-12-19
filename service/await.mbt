@@ -146,6 +146,8 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
       job.store.read(tx => may_wake(tx, id)) else {
       continue
     }
+    serve(Some(id))
+    let began = @async.now()
     let ran = Some(
       @async.with_timeout(5000, () => {
         @process.run(
@@ -161,6 +163,15 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
       _ => None
     }
     let got = ran.bind(r => printed_version(r.stdout_text()))
+    note(
+      program,
+      ["--version"],
+      "",
+      got is Some(_),
+      ran.map_or("", r => r.stdout_text()),
+      @async.now() - began,
+    )
+    serve(None)
     let seen = match got {
       Some(v) => "\{program} \{v.map(n => n.to_string()).join(".")}"
       None => "\{program} answered no version (not installed?)"

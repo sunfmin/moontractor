@@ -65,6 +65,9 @@ priv struct Plan {
   problems : Array[Json]?
   /// What it awaits, as its report named it.
   await_named : String?
+  /// What the runner measured for it, each condition's samples and
+  /// episodes (docs/adr/0026).
+  signals : Array[Json]?
 }
 
 ///|
@@ -249,6 +252,11 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       } else {
         None
       },
+      signals: if explore {
+        Some(signals_of(tx, b.id)).filter(s => !s.is_empty())
+      } else {
+        None
+      },
     }
   })
 }
@@ -351,6 +359,8 @@ fn claim(job : @jobs.Job) -> Turn? raise {
       .is_empty() else {
       return None
     }
+    // A measured lead a check's evidence went before, offered once free.
+    offer_all(tx)
     let n = tx.query("SELECT COALESCE(MAX(turn),0)+1 FROM attempts", [])[0].int(
       0,
     )

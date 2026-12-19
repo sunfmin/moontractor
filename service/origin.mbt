@@ -168,6 +168,7 @@ async fn rex(
     Some(s) => ["-S", s]
     None => []
   }
+  let began = @async.now()
   let ran = Some(
     @async.with_timeout(10000, () => {
       @process.run(
@@ -186,6 +187,7 @@ async fn rex(
     Some(r) => (r.exit_code, r.stdout_text())
     None => (-1, "")
   }
+  note("rex", args, "", answer.0 == 0, answer.1, @async.now() - began)
   if asked is Some(a) {
     a[key] = answer
   }
@@ -534,10 +536,10 @@ fn names_thread(title : String, thread : String) -> Bool {
 /// Whether `o`'s block shows its conversation now, with no model and
 /// nothing typed: the block is live on its verified server, and its
 /// engine's own signal names that conversation in front (`displays`).
-async fn showing(o : Origin) -> Liveness {
-  let alive = liveness(o)
+async fn showing(o : Origin, asked? : Map[String, (Int32, String)]) -> Liveness {
+  let alive = liveness(o, asked?)
   guard alive is Live else { return alive }
-  match displays(o, wake=true) {
+  match displays(o, wake=true, asked?) {
     None => Live
     Some(why) => Unknown(why)
   }
@@ -566,7 +568,7 @@ async fn displays(
   match o.engine {
     "codex" if !wake => untitled(o, asked?)
     "codex" => {
-      guard block_call(o, "program_status")
+      guard block_call(o, "program_status", asked?)
         is {
           "records": [
             { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
@@ -586,8 +588,8 @@ async fn displays(
 ///|
 /// Whether the program in `o`'s block is busy with a turn now, as Rex's
 /// program status says; not known is not busy.
-async fn busy(o : Origin) -> Bool {
-  block_call(o, "program_status")
+async fn busy(o : Origin, asked? : Map[String, (Int32, String)]) -> Bool {
+  block_call(o, "program_status", asked?)
   is { "records": [{ "state": "working", .. }, ..], .. }
 }
 
@@ -872,6 +874,7 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
   let closed = []
   let asked = Map([])
   for o in live {
+    serve(Some(o.id))
     match liveness(o, asked~) {
       Closed =>
         if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
@@ -886,6 +889,7 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
       Unknown(why) => seen(store, o, why)
     }
   }
+  serve(None)
   closed
 }
 

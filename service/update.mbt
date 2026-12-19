@@ -904,6 +904,13 @@ fn Turn::message(
           "Time to follow the lead you named, while nothing else is ready: \{said(lead)} If nothing turns up, say so in one sentence.",
           "眼下没有别的现成工作，去查你提到的线索：\{said(lead)} 没有发现就用一句话说明。",
         )
+      } else if measured_lead(tx, b.id, self.plan.due_reason, zh) is Some(lead) {
+        // What the runner measured, not a question anyone named
+        // (docs/adr/0026).
+        say(
+          "While nothing else is ready, a lead the runner measured: \{lead} If nothing turns up, say so in one sentence.",
+          "眼下没有别的现成工作，运行器测到一条线索：\{lead}没有发现就用一句话说明。",
+        )
       } else {
         let waits = match self.plan.await_named {
           Some(a) =>
