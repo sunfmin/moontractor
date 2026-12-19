@@ -31,6 +31,11 @@ async fn Trial::from_before(
       // What later steps added is undone, so they run again as on 0.1.19.
       tx.execute("ALTER TABLE following DROP COLUMN action", [])
       tx.execute("DROP TABLE signals", [])
+      tx.execute("DROP TABLE backlog", [])
+      tx.execute("ALTER TABLE enrollment DROP COLUMN chosen", [])
+      tx.execute("ALTER TABLE enrollment DROP COLUMN looked", [])
+      // A build from before knew exploring on or off, never proactive.
+      tx.execute("UPDATE enrollment SET explore=1 WHERE explore=2", [])
       tx.execute("PRAGMA user_version = \{step}", [])
     }
   })
@@ -108,9 +113,10 @@ async test "at upgrade an installation at the deadline, a lead and a timer keep 
   trial(t => {
     let t = t.with_tool()
     t.installed_waiter("lead", lead="the store's size")
+    let due = t.due_at("lead")
     t.from_before("lead", legacy=false)
-    assert_eq(t.due_at("lead"), 1900000L)
-    t.clock(1900000L)
+    assert_eq(t.due_at("lead"), due)
+    t.clock(due)
     t.reply(nothing)
     t.once("unchanged") |> ignore
     assert_eq(t.naming("the lead you named"), 1)

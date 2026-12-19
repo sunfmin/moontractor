@@ -41,7 +41,16 @@ An issue a **mandate**'s own tracker write opened while it followed another sour
 What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, a **material change** of its followed source, or the owner.
 
 **Exploration**:
-A turn of an ongoing **mandate** in another direction of its scope while a check waits, due after a delay that grows while explorations find nothing.
+A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.
+
+**Backlog**:
+An exploring **mandate**'s kept follow-up questions, each with why, benefit, cost and the evidence it rests on: merged by problem or rewording, told one at a time by one selection with no model, and remembered once told so that only new evidence brings one back.
+
+**Exploration policy**:
+How an enrolled ongoing **mandate** explores, set in place by the owner: proactive, evidence-only or off.
+
+**Grounded question**:
+A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria and measurements with their numbers; none when nothing new is grounded.
 
 **Measured lead**:
 An **exploration** the runner itself proposes, with no model, when its own measurements of an exploring **mandate**'s work show a sustained slowdown, the same call repeated, or **wakes** by evidence that move nothing: told once an episode, until it recovers.
