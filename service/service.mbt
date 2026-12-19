@@ -66,6 +66,20 @@ fn changes(tx : @db.Tx) -> Int32 raise {
 }
 
 ///|
+/// Parse JSON, returning `Json::null()` on malformed input.
+fn parse_json(text : String) -> Json {
+  @json.parse(text) catch {
+    _ => Json::null()
+  }
+}
+
+///|
+/// First line of trimmed diagnostics text.
+fn first_line(text : String) -> String {
+  text.trim().split("\n").next().map_or("", l => l.to_owned())
+}
+
+///|
 /// Answers every command: the one function the binary carries a `Request` to.
 /// It opens the store at `db` on this machine, migrating it, answers the
 /// request from it, and holds nothing after. A read answers in one

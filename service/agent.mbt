@@ -106,6 +106,15 @@ priv struct Reply {
 }
 
 ///|
+/// Parse untrusted report JSON text and keep only allowed flat fields.
+fn parse_report(text : String) -> Json {
+  match parse_json(text) {
+    Object(obj) => reported(obj)
+    _ => Json::object({})
+  }
+}
+
+///|
 /// The fields of a report that may cross from model output, flat values
 /// only: whatever else it holds is dropped.
 fn reported(obj : Map[String, Json]) -> Json {

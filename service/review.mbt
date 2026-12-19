@@ -94,7 +94,7 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
   } catch {
     e => (1, "", "its answer file could not be prepared: \{e}")
   }
-  let json = @json.parse(out) catch { _ => Json::null() }
+  let json = parse_json(out)
   store.write(dry_run=false, tx => {
     let result : Map[String, Json] = {
       "turn": ToJson::to_json(self.number),
@@ -117,7 +117,7 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
       _ if code > 0 && out.trim().is_empty() => {
         // Refused, nothing started: tried again in a minute, never
         // anywhere else.
-        let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
+        let why = first_line(said)
         refund_turn(tx, id)
         unlaunched(
           tx,
@@ -389,7 +389,7 @@ async fn Review::find(self : Review) -> (String?, Bool) {
     self.origin.rex_session,
     "--json",
   ])
-  let listed = @json.parse(out) catch { _ => Json::null() }
+  let listed = parse_json(out)
   guard code == 0 && listed is { "blocks": Array(blocks), .. } else {
     return (None, false)
   }
@@ -413,11 +413,7 @@ async fn Review::apply(self : Review, job : @jobs.Job, text : String) -> Json? {
     (Some(a), Some(b)) if a < b => text[a:b + 1].to_owned()
     _ => ""
   }
-  let parsed = @json.parse(object) catch { _ => Json::null() }
-  let report = match parsed {
-    Object(obj) => reported(obj)
-    _ => Json::object({})
-  }
+  let report = parse_report(object)
   let applied = job.store.write(dry_run=false, tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) && self.current(tx) is Some(p) else {
         return None

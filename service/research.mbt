@@ -147,14 +147,8 @@ fn asked(
         [Text(id), Text(q)],
       )
     (_, Some(q)) =>
-      tx
-      .query(
-        "SELECT chosen FROM enrollment WHERE id=? AND chosen IS NOT NULL",
-        [Text(id)],
-      )
-      .get(0)
-      .bind(r => {
-        match @json.parse(r.text(0)) {
+      chosen_json(tx, id).bind(j => {
+        match j {
           { "research": Object(_) as kept, .. } as c =>
             Some(
               asked_of(
@@ -215,12 +209,15 @@ fn concluded(
 /// reference, a long identifier, the mandate's own distinctive id, or
 /// four words in a row from its private text (`private`).
 fn private_in(query : String, id : String, private : Array[String]) -> String? {
-  let lower = query.to_lower()
-  let words = lower
+  let lower_words = (s : String) => {
+    s
+    .to_lower()
     .split(" ")
     .filter(w => w != "")
     .map(w => w.to_owned())
     .collect()
+  }
+  let words = lower_words(query)
   if leaks(query) {
     return Some("something like a key or token")
   }
@@ -256,12 +253,7 @@ fn private_in(query : String, id : String, private : Array[String]) -> String? {
   }
   let joined = " " + words.join(" ") + " "
   for text in private {
-    let own = text
-      .to_lower()
-      .split(" ")
-      .filter(w => w != "")
-      .map(w => w.to_owned())
-      .collect()
+    let own = lower_words(text)
     for i in 0..<(own.length() - 3) {
       if joined.contains(" " + own[i:i + 4].to_owned().join(" ") + " ") {
         return Some("the mandate's own words")
@@ -782,9 +774,9 @@ fn research_said(
 ) -> String raise {
   let say = (en : String, cn : String) => if zh { cn } else { en }
   if a.experiment is Some(e) {
-    let h = line(field(e, "hypothesis"), 300)
-    let c = line(field(e, "counterexample"), 300)
-    let g = line(field(e, "guard"), 300)
+    let h = clipped(e, "hypothesis", 300)
+    let c = clipped(e, "counterexample", 300)
+    let g = clipped(e, "guard", 300)
     return say(
       "Time to test locally what your research found: \{sentence(false, h)} Compare it with current behaviour on the same workload: \{sentence(false, c)} must still hold, and \{sentence(false, g)} Keep the change small and reversible, time it in seconds and count the work and calls where you can; the turn's details say how to report the result.",
       "该在本地验证研究得出的想法了：\{sentence(true, h)}在同一份工作量上与现有行为对比：\{sentence(true, c)}必须仍然成立；\{sentence(true, g)}改动要小、可撤回，记下秒数，能数的工作量和调用次数也记下；回报方式见这一轮的细节。",

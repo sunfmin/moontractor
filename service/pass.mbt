@@ -768,7 +768,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
           close_origin(tx, o.serial) |> ignore
           return self.end(tx, "superseded")
         }
-        let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
+        let why = first_line(said)
         // The refusals in a row to this origin, this one among them.
         let tries = tx
           .query(
@@ -917,8 +917,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
     // Read fresh at the write boundary, and only for an answer that asks
     // for a write: every duplicate check runs on what the tracker holds
     // now, open and closed (docs/adr/0007).
-    let asks = (@json.parse(text) catch { _ => Json::null() })
-      is { "tracker": _, .. }
+    let asks = parse_json(text) is { "tracker": _, .. }
     let rows = match checkout {
       Some(c) if asks => issues(c)
       _ => None
@@ -949,11 +948,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           o.serial == serial else {
           return (turn.end(tx, "superseded"), None)
         }
-        let parsed = @json.parse(text) catch { _ => Json::null() }
-        let report = match parsed {
-          Object(obj) => reported(obj)
-          _ => Json::object({})
-        }
+        let report = parse_report(text)
         let result = turn.apply(tx, { report, usage: Json::null(), })
         let key = propose(
           tx,

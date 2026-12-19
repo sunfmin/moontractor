@@ -117,7 +117,7 @@ fn Turn::pursue(
   if renewed(plan.due_reason) {
     tx.execute("UPDATE problems SET reviewed=0 WHERE id=?", [Text(id)])
   }
-  let problem = line(field(json, "problem"), 80)
+  let problem = clipped(json, "problem", 80)
   let resolved = problem != "" && !failed && json is { "resolved": true, .. }
   let known = if problem == "" {
     None
@@ -230,7 +230,7 @@ fn resolutions(
   }
   let out : Map[String, String] = Map([])
   for e in entries {
-    let problem = line(field(e, "problem"), 80)
+    let problem = clipped(e, "problem", 80)
     let fact = field(e, "fact")
     if problem == "" || fact == "" {
       return refuse("an entry has no problem or no fact")
@@ -251,7 +251,7 @@ fn resolutions(
     }
     out[problem] = fact
   }
-  let own = line(field(json, "problem"), 80)
+  let own = clipped(json, "problem", 80)
   if own != "" && !(json is { "resolved": true, .. }) && out.contains(own) {
     return refuse("problem \{own} is reported open beside it")
   }

@@ -145,7 +145,7 @@ async fn capture() -> Result[(Caller, Json), String] {
   guard who is Ok(found) else { return Err(who.unwrap_err()) }
   let block = found[0].block
   let (code, out) = rex(None, ["whoami", "--json"])
-  let json = @json.parse(out) catch { _ => Json::null() }
+  let json = parse_json(out)
   guard code == 0 &&
     json
     is {
@@ -449,7 +449,7 @@ async fn liveness(
   asked? : Map[String, (Int32, String)],
 ) -> Liveness {
   let (code, out) = rex(Some(o.server), ["whoami", "--json"], asked?)
-  let who = @json.parse(out) catch { _ => Json::null() }
+  let who = parse_json(out)
   guard code == 0 && who is { "host_id": String(host), .. } else {
     return Unknown("its Rex server did not answer (exit \{code})")
   }
@@ -497,9 +497,7 @@ async fn block_call(
     asked?,
   )
   if code == 0 {
-    @json.parse(out) catch {
-      _ => Json::null()
-    }
+    parse_json(out)
   } else {
     Json::null()
   }
@@ -744,8 +742,7 @@ async fn type_in(o : Origin, message : String) -> Delivery {
     collect_stderr=true,
   )
   guard ran is Some(r) else { return Unknown }
-  match
-    (r.exit_code, @json.parse(r.stdout_text()) catch { _ => Json::null() }) {
+  match (r.exit_code, parse_json(r.stdout_text())) {
     (0, { "delivery": String("submitted" | "queued" as how), .. }) =>
       Typed(how.to_string())
     (code, { "error": String(why), .. }) if code > 0 => Refused(why.to_string())
@@ -773,7 +770,7 @@ fn answer(
   build : String,
   verified? : Caller,
 ) -> @core.Answer raise {
-  let parsed = @json.parse(report) catch { _ => Json::null() }
+  let parsed = parse_json(report)
   guard parsed is Object(_) else {
     return @core.Answer::usage("give --report as one flat JSON object")
   }

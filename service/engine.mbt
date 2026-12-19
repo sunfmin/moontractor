@@ -127,7 +127,7 @@ async fn in_front(o : Origin, asked? : Map[String, (Int32, String)]) -> String? 
       let record = @fs.read_text("\{home}/sessions/\{pid}.json") catch {
         _ => continue
       }
-      let parsed = @json.parse(record) catch { _ => Json::null() }
+      let parsed = parse_json(record)
       match parsed {
         { "sessionId": String(id), .. } if id == o.conversation => return None
         { "sessionId": String(id), .. } => others.push(id.to_string())

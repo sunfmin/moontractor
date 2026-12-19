@@ -191,7 +191,7 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
     labels.search(field(e, name)).unwrap_or(1)
   }
   entries
-  .filter(e => line(field(e, "question"), 200) != "")
+  .filter(e => clipped(e, "question", 200) != "")
   // Research is asked only tied to the work: why it matters here, the
   // decision a result could change, and the problem or evidence it rests
   // on (docs/adr/0029). An unrelated trend is none.
@@ -205,11 +205,11 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
   })
   .map(e => {
     source: "agent",
-    question: line(field(e, "question"), 200),
-    why: line(field(e, "why"), 300),
+    question: clipped(e, "question", 200),
+    why: clipped(e, "why", 300),
     said: None,
-    problem: line(field(e, "problem"), 80),
-    evidence: line(field(e, "evidence"), 300),
+    problem: clipped(e, "problem", 80),
+    evidence: clipped(e, "evidence", 300),
     value: rated(e, "value", benefits).max(1),
     cost: rated(e, "cost", costs),
     renewed: false,
@@ -218,7 +218,7 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
     serial: 0L,
     research: if field(e, "kind") == "research" {
       Some(
-        Json::object({ "decides": Json::string(line(field(e, "decides"), 300)) }),
+        Json::object({ "decides": Json::string(clipped(e, "decides", 300)) }),
       )
     } else {
       None
@@ -890,16 +890,7 @@ fn told_question(
         [Int64(at), Int(number), Text(id), Text(q)],
       )
     (_, Some(q)) => {
-      guard tx
-        .query(
-          "SELECT chosen FROM enrollment WHERE id=? AND chosen IS NOT NULL",
-          [Text(id)],
-        )
-        .get(0)
-        is Some(r) &&
-        @json.parse(r.text(0)) is Object(c) else {
-        return
-      }
+      guard chosen_json(tx, id) is Some(Object(c)) else { return }
       let c = Json::object(c)
       tx.execute(
         "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn,research) VALUES(?,'runner',?,'',?,?,?,1,1,'tried',?,?,?,?)",
@@ -929,15 +920,24 @@ fn told_question(
 
 ///|
 /// The sentence a chosen exploration of mandate `id` says, in the owner's
-/// language (`zh`).
-fn chosen_said(tx : @db.Tx, id : String, zh : Bool) -> String? raise {
+
+///|
+/// The parsed `enrollment.chosen` JSON for mandate `id`, if set.
+fn chosen_json(tx : @db.Tx, id : String) -> Json? raise {
   tx
   .query("SELECT chosen FROM enrollment WHERE id=? AND chosen IS NOT NULL", [
     Text(id),
   ])
   .get(0)
-  .bind(r => {
-    match @json.parse(r.text(0)) {
+  .map(r => @json.parse(r.text(0)))
+}
+
+///|
+/// The sentence a chosen exploration of mandate `id` says, in the owner's
+/// language (`zh`).
+fn chosen_said(tx : @db.Tx, id : String, zh : Bool) -> String? raise {
+  chosen_json(tx, id).bind(j => {
+    match j {
       { "said": { "en": String(en), "zh": String(cn), .. }, .. } =>
         Some(if zh { cn } else { en })
       _ => None
