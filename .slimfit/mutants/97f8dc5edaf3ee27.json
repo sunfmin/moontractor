@@ -1,0 +1,48 @@
+{
+  "tree": "2bae1a440bbf6752280101c8c2b4e9405451a663+d1fba762150c532c",
+  "picker": "codex:01a28ba3-4726-70f1-b9ac-d43cb430872e:default",
+  "author": "claude-code:e042d17b-6f74-53dc-9688-d72c65588bf5:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/factorium.mbt:420:26: replace && with || in noted [m-483e634383af3866]",
+        "why": "An oversized older comment could be partially included when a newer comment already fits, a case the truncation test misses.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/update.mbt:399:42: replace && with || in unheard [m-5d6a71e19ec1fb55]",
+        "why": "Legacy matching could mistake an earlier comment sharing only the author or text for the previously shown comment.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/update.mbt:399:49: replace == with != in unheard [m-aef5efeb3d0e910e]",
+        "why": "The legacy test expects only the newest comment, so falling back to that comment after failing to match the prior text gives the same result.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/update.mbt:187:46: replace zh with false in wrote [m-fb21e28f4fd4494e]",
+        "why": "The new formatting assertions exercise English only, so Chinese updates could retain English attribution and overflow wording.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/factorium.mbt:385:19: replace - with + in resolve [m-a41e2cf227ddcd35]",
+        "why": "The tight-room test calls noted directly, leaving the deduction of the topic header from the 600-character budget unchecked.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      },
+      {
+        "name": "service/factorium.mbt:417:26: replace && with || in noted [m-bcdf3e411f50728a]",
+        "why": "An oversized older comment could be partially included when a newer comment already fits, a case the truncation test misses.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 127
+}
