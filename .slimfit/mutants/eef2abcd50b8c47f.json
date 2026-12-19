@@ -1,0 +1,40 @@
+{
+  "tree": "c946ea30534d23c0cf4e7d1a464473582fbd81fc+28bf46368afbbe1c",
+  "picker": "codex:01a28c2a-a62d-7482-8107-eacd3d6b683b:default",
+  "author": "claude-code:373797c8-cb8c-55fa-bb49-9d60c404adda:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:322:24: replace || with && in Turn::apply [m-3cdb0e2e43f1c17d]",
+        "why": "An installation arriving during a review or a finishing turn could incorrectly survive its answer, while the new race tests cover only unchanged explorations.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/pass.mbt:338:17: replace not_before with false in Turn::apply [m-821e3cd5d07dafe1]",
+        "why": "A retained installation could bypass an explicit not-before because the overlapping installation tests expect immediate delivery.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/pass.mbt:358:14: replace plan.explore || came is Some(_) with true in Turn::apply [m-cbc25625576803f1]",
+        "why": "Ordinary turns could retain stale installation observations after consuming a wake, while the new retention assertions focus on exploring mandates.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:550:6: replace reported != \"\" with false in Turn::awaited [m-3584df785fee0a9a]",
+        "why": "The stored wake can mask loss of the reported await when both name the same installation, leaving report precedence untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/explore.mbt:70:30: replace || with && in renewed [m-8a3f0395643155ae]",
+        "why": "An owner update could retain an obsolete wait because the new wake tests concentrate on installations and linked evidence.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 114
+}

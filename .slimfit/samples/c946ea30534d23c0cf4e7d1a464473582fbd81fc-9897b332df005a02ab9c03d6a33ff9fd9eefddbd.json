@@ -1,0 +1,34 @@
+{
+  "tip": "c946ea30534d23c0cf4e7d1a464473582fbd81fc",
+  "from": "9897b332df005a02ab9c03d6a33ff9fd9eefddbd",
+  "pool": 34,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/update.mbt:873:10: replace lead_of(self.plan.due_reason) is Some(lead) with true in Turn::message [m-96818622ea9d7689]",
+        "outcome": "unviable",
+        "at": "873:10"
+      },
+      {
+        "name": "service/update.mbt:873:10: replace lead_of(self.plan.due_reason) is Some(lead) with false in Turn::message [m-088b0f4a099a7dbe]",
+        "outcome": "unviable",
+        "at": "873:10"
+      },
+      {
+        "name": "service/await.mbt:56:21: replace + with - in came_of [m-bac645ddf64fc851]",
+        "outcome": "unviable",
+        "at": "56:21"
+      },
+      {
+        "name": "service/pass.mbt:322:36: replace || with && in Turn::apply [m-5eb88670e31263c7]",
+        "outcome": "killed",
+        "at": "322:36"
+      },
+      {
+        "name": "service/explore.mbt:40:14: replace != with == in untried_lead [m-66b066ed32fecf26]",
+        "outcome": "killed",
+        "at": "40:14"
+      }
+    ]
+  }
+}
