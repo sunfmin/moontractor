@@ -207,3 +207,38 @@ async test "Picture::recall and observe handle baselines, wakes, awaiting_instal
     e => raise e
   }
 }
+
+///|
+test "a topic recalled from a store that kept no action stands alike when its line began alike" {
+  let p : Picture = {
+    cursor: "",
+    briefs: [],
+    sources: Map([]),
+    repairs: Map([]),
+    closed: @set.Set([]),
+    digest: [],
+    observed: Map([]),
+    material: { "m": { "acme#7": "fp" } },
+    action: Map([]),
+    evidence: { "m": "m acme#7 open waiting on owner v1.2 — #1 alice: hi" },
+    recalled: Map([]),
+    fetch: @set.Set([]),
+    partial: [],
+    cache: Map([]),
+    checked: 0L,
+    at: 0L,
+    seen: Map([]),
+    items: [],
+    unavailable: [],
+    receipts: [],
+    date: "",
+    morning: false,
+    position: None,
+  }
+  let same = told => {
+    p.recall("m", "acme#7", told, [], [], _ => false).map(r => r.0)
+  }
+  assert_eq(same("acme#7 open waiting on owner"), Some(true))
+  assert_eq(same("acme#7 open waiting on owner v1.2"), Some(true))
+  assert_eq(same("acme#7 closed"), Some(false))
+}

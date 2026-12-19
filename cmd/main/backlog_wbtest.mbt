@@ -218,8 +218,11 @@ async test "a question told before or about a resolved problem comes back only w
       msg=t.exploration("again").stringify(),
     )
     t.clock(t.due_at("again"))
+    // The poll lead's investigation names a problem new to the mandate: it
+    // found something.
     t.reply(
       merged(nothing, {
+        "problem": "poll waste",
         "leads": [
           // Told, the same wording or another: dropped.
           { "question": "does the poll interval waste CPU?" },
@@ -242,6 +245,7 @@ async test "a question told before or about a resolved problem comes back only w
           { "question": "whether the config is reread", "renewed": true, .. },
         ],
         "selected": { "reason": String(reason), .. },
+        "found": 1,
         ..
       } &&
       reason.contains("new evidence"),
