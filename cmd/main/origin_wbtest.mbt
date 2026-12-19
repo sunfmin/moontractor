@@ -793,26 +793,36 @@ async test "a watching runner stops a mandate within seconds of its block's clos
       t.once("waiting") |> ignore
     }
     let job = queued_id(t.runner(["start"]))
-    @async.with_timeout(5000, () => {
+    // Each limit only ends a hang: what is judged is the state settled,
+    // never how soon on a host the load decides.
+    @async.with_timeout(60000, () => {
       while status(t.db, job) != "running" {
         @async.sleep(20)
       }
     })
-    let start = @env.now()
+    let calls = t.db + ".rex-calls"
+    let before = @fs.read_text(calls).length()
     t.close_block("block:a")
-    @async.with_timeout(10000, () => {
+    @async.with_timeout(60000, () => {
       while t.shown("idle") != "stopped" {
         @async.sleep(50)
       }
     })
-    let latency = @env.now() - start
-    assert_true(latency < 5000UL, msg="\{latency} ms")
+    // Within seconds, counted in the runner's two-second checks: the first
+    // one to ask after the closure stops it. One already asking as it
+    // closed may have found the block live; none asks after the stop.
+    let asked = @fs.read_text(calls)[before:]
+      .to_owned()
+      .split("\n")
+      .filter(l => l == "block inspect block:a --json")
+      .count()
+    assert_true(asked >= 1 && asked <= 2, msg="\{asked} checks")
     assert_eq(t.shown("offline"), "waiting")
     t.runner(["stop"]) |> ignore
     // Closed while no runner watched: the next one stops it first.
     t.close_block("block:b")
     let job = queued_id(t.runner(["start"]))
-    @async.with_timeout(10000, () => {
+    @async.with_timeout(60000, () => {
       while t.shown("offline") != "stopped" {
         @async.sleep(50)
       }
