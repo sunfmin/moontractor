@@ -8,6 +8,7 @@ async fn Trial::explorer(
   words~ : String = "Validate the release across clients",
   next~ : String = "Start",
   follow~ : Bool = true,
+  policy~ : String = "evidence",
 ) -> Unit {
   self.issue(0)
   self.conversation("block:a", "thread-a")
@@ -18,6 +19,11 @@ async fn Trial::explorer(
   ])
   |> ignore
   self.runner(["enable", id]) |> ignore
+  // Enrolled proactive; these trials of what ADR 0020 decided run
+  // evidence-only unless they ask (docs/adr/0027).
+  if policy != "proactive" {
+    self.runner(["explore", id, "--policy", policy]) |> ignore
+  }
   if follow {
     self.briefing(["follow", id, "--source", "app#1", "--revision", "1"])
     |> ignore
@@ -149,12 +155,23 @@ async test "an existing mandate opted in explores while its check waits, keeps t
     let back = t.queued("thread-a")[3]
     assert_true(back.contains("and configured"), msg=back)
     // Woken for it and not naming it again, the check no longer waits;
-    // with no lead named, no exploration is due either.
+    // the lead it went before stays queued, due 15 minutes after this turn
+    // (docs/adr/0027).
     assert_false(
-      t.plan("self").stringify().contains("await_named") ||
-      t.plan("self").stringify().contains("due_ms"),
+      t.plan("self").stringify().contains("await_named"),
       msg=t.plan("self").stringify(),
     )
+    assert_true(
+      t.plan("self")
+      is {
+        "due_reason": String(why),
+        "exploration": { "selected": { "source": "agent", .. }, .. },
+        ..
+      } &&
+      why.contains("cold start"),
+      msg=t.plan("self").stringify(),
+    )
+    assert_eq(t.due_at("self"), now + 60000L + 900000L)
     t.clock(now + 120000L)
     t.once("idle") |> ignore
     t.once("idle") |> ignore
@@ -178,57 +195,91 @@ async test "an existing mandate opted in explores while its check waits, keeps t
 }
 
 ///|
-async test "leads are explored 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, a lead runs once, and a timer holds" {
+async test "queued leads are explored 15 or 30 minutes after a turn, 6 hours after three found nothing, a finding ends the streak, a lead runs once, and a timer holds" {
   trial(t => {
     t.explorer("perf", follow=false)
     assert_true(t.plan("perf") is { "explore": true, .. })
+    // Each answer proposes the next question, rated, with why.
+    let leads = [
+      ("whether status latency grows with the history", "ordinary"),
+      ("whether the follow loop reads its config twice", "high"),
+      ("whether delivery retries waste typing", "ordinary"),
+      ("whether review prompts exceed their budget", "high"),
+      ("whether a cold cache slows the first pass", "high"),
+    ]
+    let proposing = (i : Int32) => {
+      let (question, value) = leads[i]
+      Json::array([
+        {
+          "question": Json::string(question),
+          "why": "it would show where the time goes",
+          "value": Json::string(value),
+          "cost": "low",
+        },
+      ])
+    }
     t.reply({
       "fact": "client B is not on this host",
       "next": "run the cross-client check once client B is here",
       "status": "waiting",
       "await": "owner",
-      "lead": "lead 0: status latency, never timed",
+      "leads": proposing(0),
     })
     t.once("waiting") |> ignore
     let mut at = 1000000L
-    assert_eq(t.due_at("perf"), at + 900000L)
-    for i, gap in [900000L, 1800000L, 3600000L, 3600000L] {
-      t.reply(
-        merged(nothing, {
-          "lead": Json::string("lead \{i + 1}: another untried question"),
-        }),
-      )
+    // Ordinary 30 minutes, high 15, ordinary 30; then three found nothing:
+    // the next, rated high, waits 6 hours.
+    for i, gap in [1800000L, 900000L, 1800000L, 21600000L] {
+      assert_eq(t.due_at("perf"), at + gap)
+      t.reply(merged(nothing, { "leads": proposing(i + 1) }))
       t.clock(at + gap - 1L)
       t.once("idle") |> ignore
       t.clock(at + gap)
       t.once("unchanged") |> ignore
       let told = t.queued("thread-a")[i + 1]
-      assert_true(told.contains("lead \{i}:"), msg=told)
+      assert_true(told.contains(leads[i].0), msg=told)
+      assert_true(told.contains("where the time goes"), msg=told)
       at = at + gap
     }
     assert_eq(t.messages(), 5)
     assert_eq(t.reviewers(), 0)
-    assert_eq(t.due_at("perf"), at + 3600000L)
-    // A new problem is progress: 900 again.
-    at = at + 3600000L
+    assert_true(
+      t.plan("perf")
+      is {
+        "quiet": 4,
+        "exploration": {
+          "policy": "evidence",
+          "slowed": true,
+          "selected": { "reason": String(reason), .. },
+          ..
+        },
+        ..
+      } &&
+      reason.contains("slowed to 6 h"),
+      msg=t.plan("perf").stringify(),
+    )
+    assert_eq(t.due_at("perf"), at + 21600000L)
+    // A new problem is a finding: the streak ends, a high lead in 15.
+    at = at + 21600000L
     t.clock(at)
     t.reply({
       "fact": "status re-reads its config on each call",
       "problem": "config rereads",
       "next": "run the cross-client check once client B is here",
       "status": "waiting",
-      "lead": "lead 5: whether the config is cached across calls",
+      "lead": "whether the config is cached across calls",
     })
     t.once("unchanged") |> ignore
+    assert_true(t.plan("perf") is { "quiet": 0, .. })
     assert_eq(t.due_at("perf"), at + 900000L)
-    // A wording change is not; a lead already explored runs no turn.
+    // A rewording of a lead already explored runs no turn.
     at = at + 900000L
     t.clock(at)
     t.reply({
       "fact": "read the config path again",
       "next": "run the cross-client check, once client B is installed here",
       "status": "waiting",
-      "lead": "lead 5: whether the config is cached across calls",
+      "lead": "is the config cached across the calls?",
     })
     t.once("waiting") |> ignore
     assert_false(

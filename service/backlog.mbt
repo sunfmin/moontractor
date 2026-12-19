@@ -64,16 +64,16 @@ fn chosen_of(why : String) -> String? {
 ///|
 /// Words that say nothing of what a question is about.
 let filler : Array[String] = [
-  "the", "and", "for", "with", "that", "this", "whether", "why", "what", "how",
-  "does", "are", "was", "were", "from", "into", "its", "can", "could", "should",
-  "would", "when", "which", "there", "been", "have", "has", "not", "any", "all",
-  "than", "then", "they", "each", "only", "also", "more", "less", "out", "find",
-  "check", "see", "look", "about", "whose", "since", "still", "same", "one",
+  "the", "and", "for", "with", "that", "this", "whether", "why", "what", "how", "does",
+  "are", "was", "were", "from", "into", "its", "can", "could", "should", "would",
+  "when", "which", "there", "been", "have", "has", "not", "any", "all", "than", "then",
+  "they", "each", "only", "also", "more", "less", "out", "find", "check", "see",
+  "look", "about", "whose", "since", "still", "same", "one",
 ]
 
 ///|
-/// What a question is about, as a sorted set of terms: its words of three
-/// letters or more, filler and a plural's s dropped, and each pair of
+/// What a question is about, as a sorted set of terms: its numbers, its
+/// words of three letters or more, filler and a plural's s dropped, and each pair of
 /// Chinese characters in a row. Two wordings of one question share most.
 fn terms(text : String) -> Array[String] {
   let out : Array[String] = []
@@ -87,7 +87,8 @@ fn terms(text : String) -> Array[String] {
     } else {
       w
     }
-    if w.length() >= 3 && !filler.contains(w) {
+    let number = w != "" && w.iter().all(c => c >= '0' && c <= '9')
+    if number || (w.length() >= 3 && !filler.contains(w)) {
       out.push(w)
     }
   }
@@ -174,7 +175,12 @@ fn Candidate::rank(self : Candidate) -> (Int32, Int32, Int64, Int64) {
 
 ///|
 /// The rating a report gives as `name`, `high`, among `words`.
-fn rated(json : Json, name : String, words : Array[String], default : Int32) -> Int32 {
+fn rated(
+  json : Json,
+  name : String,
+  words : Array[String],
+  default : Int32,
+) -> Int32 {
   let said = field(json, name)
   match words.search(said) {
     Some(i) => i
@@ -183,7 +189,7 @@ fn rated(json : Json, name : String, words : Array[String], default : Int32) -> 
 }
 
 ///|
-/// The questions a report proposes: its one `lead`, and each entry of its
+/// The questions a report proposes: its one `lead`, rated high, and each entry of its
 /// `leads`, `{question, why, value: high or ordinary, cost: low, medium or
 /// high, problem, evidence}`, the first 10.
 fn proposed(json : Json, at : Int64) -> Array[Candidate] {
@@ -197,7 +203,9 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
       said: None,
       problem: "",
       evidence: "",
-      value: 1,
+      // The one lead a report named before leads were rated was explored
+      // 15 minutes after its turn (docs/adr/0020): it keeps that.
+      value: 2,
       cost: 1,
       renewed: false,
       novel: true,
@@ -351,20 +359,18 @@ fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
       [Text(id)],
     )
     .map(r => {
-      {
-        serial: r.int64(0),
-        source: r.text(1),
-        question: r.text(2),
-        why: r.text(3),
-        said: None,
-        problem: r.text(4),
-        evidence: r.text(5),
-        value: r.int(6),
-        cost: r.int(7),
-        seen: r.int64(8),
-        renewed: r.int(9) == 1,
-        novel: r.int(10) == 1,
-      }
+      serial: r.int64(0),
+      source: r.text(1),
+      question: r.text(2),
+      why: r.text(3),
+      said: None,
+      problem: r.text(4),
+      evidence: r.text(5),
+      value: r.int(6),
+      cost: r.int(7),
+      seen: r.int64(8),
+      renewed: r.int(9) == 1,
+      novel: r.int(10) == 1,
     })
   open.sort_by((a, b) => b.rank().compare(a.rank()))
   open
@@ -420,9 +426,9 @@ fn grounded(
 fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let id = b.id
   let out = []
-  let turns = tx
-    .query("SELECT COUNT(*) FROM attempts WHERE id=?", [Text(id)])[0]
-    .int(0)
+  let turns = tx.query("SELECT COUNT(*) FROM attempts WHERE id=?", [Text(id)])[0].int(
+    0,
+  )
   let shown = ToJson::to_json(b)
   let checked = match shown {
     { "evidence": Array(all), .. } =>
@@ -445,11 +451,13 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
         "no evidence",
         "Criterion \{i + 1}, “\{c}”, has no evidence after \{turns} turns: is there a cheaper or earlier check that would show it, so the mandate verifies it sooner?",
         "验收标准 \{i + 1}「\{c}」经过 \{turns} 轮仍没有证据：有没有更便宜或更早的检查能证明它，让任务早点验证？",
-        1, 1,
+        1,
+        1,
       ),
     )
   }
-  if shown is { "findings": { "after_seconds": Number(after, ..), .. } as f, .. } &&
+  if shown
+    is { "findings": { "after_seconds": Number(after, ..), .. } as f, .. } &&
     after >= 1.0 {
     let before = match f {
       { "before_seconds": Number(s, ..), .. } => " (\{s} s before)"
@@ -465,14 +473,15 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
         "2^\{magnitude(after.to_int64())} s",
         "Its last measurement took \{after} s\{before}\{quality}: can that time be cut at equal quality?",
         "最近一次测量耗时 \{after} 秒\{before}\{quality}：能否在质量不变的情况下缩短？",
-        2, 1,
+        2,
+        1,
       ),
     )
   }
   let r = tx.query(
-    "SELECT COUNT(*),COALESCE(SUM(length(request)+COALESCE(length(brief),0)),0),MIN(at),MAX(at) FROM history WHERE id=?",
-    [Text(id)],
-  )[0]
+      "SELECT COUNT(*),COALESCE(SUM(length(request)+COALESCE(length(brief),0)),0),MIN(at),MAX(at) FROM history WHERE id=?",
+      [Text(id)],
+    )[0]
   let (rows, bytes) = (r.int(0), r.int64(1))
   let age = if r.is_null(2) { 0L } else { r.int64(3) - r.int64(2) }
   if rows >= 10 && age >= 3600L && bytes > 0L {
@@ -485,7 +494,8 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
         "2^\{magnitude(year)} bytes a year",
         "Its history grew to \{kb} KB in \{age / 3600L} h; at that rate a year holds about \{mb} MB: do its reads and status stay fast with a year of data?",
         "它的历史在 \{age / 3600L} 小时内长到 \{kb} KB，照这个速度一年约 \{mb} MB：有一年的数据时，读取和状态还快吗？",
-        1, 0,
+        1,
+        0,
       ),
     )
   }
@@ -514,7 +524,8 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
             "\{most} repeats",
             "The runner repeated `\{line(op, 80)}` \{most} more time(s) in one round with the same answer: can the mandate's work make it once?",
             "运行器在一轮里把 `\{line(op, 80)}` 多做了 \{most} 次，答复相同：任务的流程能只做一次吗？",
-            1, 0,
+            1,
+            0,
           ),
         )
       }
@@ -529,16 +540,17 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
             "2^\{magnitude(m)} ms",
             "`\{line(op, 80)}` takes a median \{m} ms over its last \{samples.length()} calls for this mandate: can it be avoided or made faster at equal quality?",
             "`\{line(op, 80)}` 为这个任务最近 \{samples.length()} 次调用的中位耗时是 \{m} 毫秒：能否省掉或在质量不变时更快？",
-            2, 1,
+            2,
+            1,
           ),
         )
       }
     }
   }
   let last = tx.query(
-    "SELECT COUNT(*),COALESCE(SUM(outcome='rejected'),0) FROM (SELECT outcome FROM attempts WHERE id=? ORDER BY turn DESC LIMIT 20)",
-    [Text(id)],
-  )[0]
+      "SELECT COUNT(*),COALESCE(SUM(outcome='rejected'),0) FROM (SELECT outcome FROM attempts WHERE id=? ORDER BY turn DESC LIMIT 20)",
+      [Text(id)],
+    )[0]
   if last.int(1) > 0 {
     out.push(
       grounded(
@@ -546,7 +558,8 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
         "\{magnitude(last.int(1).to_int64())} refused",
         "\{last.int(1)} of its last \{last.int(0)} reports were refused and sent again: what in the report or the workflow causes it, and can it be simpler?",
         "最近 \{last.int(0)} 份回报里有 \{last.int(1)} 份被拒后重发：是回报格式还是流程造成的，能不能更简单？",
-        1, 0,
+        1,
+        0,
       ),
     )
   }
@@ -567,7 +580,7 @@ fn fresh_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     if told.iter().any(r => r.text(0) == c.evidence) {
       continue
     }
-    out.push({ ..c, renewed: !told.is_empty() })
+    out.push({ ..c, renewed: !told.is_empty(), })
   }
   out.sort_by((x, y) => {
     let order = y.rank().compare(x.rank())
@@ -635,7 +648,8 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     .get(0)
     .map_or(at, r => r.int64(0))
   let open = open_questions(tx, id)
-  let (wake, eligible, chosen) : (String, Int64, Map[String, Json]) = match untold {
+  let (wake, eligible, chosen) : (String, Int64, Map[String, Json]) = match
+    untold {
     Some(r) =>
       (
         measured_why(r.text(0), r.text(1), r.int(2)),
@@ -781,9 +795,10 @@ fn told_question(
       )
     (_, Some(q)) => {
       guard tx
-        .query("SELECT chosen FROM enrollment WHERE id=? AND chosen IS NOT NULL", [
-          Text(id),
-        ])
+        .query(
+          "SELECT chosen FROM enrollment WHERE id=? AND chosen IS NOT NULL",
+          [Text(id)],
+        )
         .get(0)
         is Some(r) &&
         @json.parse(r.text(0)) is Object(c) else {
@@ -861,10 +876,10 @@ fn exploration_of(
   chosen : String?,
 ) -> Json raise {
   let open = open_questions(tx, id)
-  let tried = tx
-    .query("SELECT COUNT(*),COALESCE(SUM(found),0) FROM backlog WHERE id=? AND state='tried'", [
-      Text(id),
-    ])[0]
+  let tried = tx.query(
+      "SELECT COUNT(*),COALESCE(SUM(found),0) FROM backlog WHERE id=? AND state='tried'",
+      [Text(id)],
+    )[0]
   let out : Map[String, Json] = {
     "policy": Json::string(policy_name(explore)),
     "quiet": ToJson::to_json(quiet),

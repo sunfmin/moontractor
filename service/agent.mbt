@@ -132,5 +132,22 @@ fn reported(obj : Map[String, Json]) -> Json {
       v
     }
   }
+  // The follow-up questions it proposes, each kept to its flat strings
+  // (docs/adr/0027).
+  if obj.get(leads_field) is Some(Array(entries)) {
+    fields[leads_field] = Json::array(
+      entries.map(e => {
+        let kept : Map[String, Json] = Map([])
+        if e is Object(entry) {
+          for k in ["question", "why", "value", "cost", "problem", "evidence"] {
+            if entry.get(k) is Some(String(_) as v) {
+              kept[k] = v
+            }
+          }
+        }
+        Json::object(kept)
+      }),
+    )
+  }
   Json::object(fields)
 }

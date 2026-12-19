@@ -59,9 +59,7 @@ fn explore(tx : @db.Tx, id : String, policy : String) -> @core.Answer? raise {
   }
   let set = if policy == "on" { Some(1) } else { policy_of(policy) }
   guard set is Some(level) else {
-    return Some(
-      @core.Answer::usage("--policy is proactive, evidence or off"),
-    )
+    return Some(@core.Answer::usage("--policy is proactive, evidence or off"))
   }
   if level == 0 {
     tx.execute(

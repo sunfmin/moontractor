@@ -186,8 +186,30 @@ async test "an installation before an exploration, at its very instant, or after
         assert_eq(t.naming("the lead you named"), 1)
       }
       @fs.write_text(t.db + ".tool-version", "1.1.0")
-      t.told_once(came)
-      assert_eq(t.messages(), if after { 3 } else { 2 })
+      if after {
+        t.told_once(came)
+        assert_eq(t.messages(), 3)
+      } else {
+        // The lead it named, unused, stays queued and comes 15 minutes
+        // after, once (docs/adr/0027).
+        t.clock(came)
+        t.reply({
+          "fact": "tool 1.1.0 verified: the fix holds",
+          "next": "watch for a regression",
+          "status": "waiting",
+        })
+        t.once("waiting") |> ignore
+        assert_eq(t.naming("This host now has tool 1.1.0"), 1)
+        t.reply(nothing)
+        t.clock(came + 900000L - 1L)
+        t.once("idle") |> ignore
+        t.clock(came + 900000L)
+        t.once("unchanged") |> ignore
+        assert_eq(t.naming("the lead you named"), 1)
+        t.quiet_until(came + 1200000L, came + 4L * 3600000L)
+        assert_eq(t.messages(), 3)
+        assert_eq(t.naming("tool 1.1.0"), 1)
+      }
     })
   }
 }
