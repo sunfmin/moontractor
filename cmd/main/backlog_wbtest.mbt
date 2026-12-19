@@ -19,7 +19,7 @@ async fn Trial::exploration(self : Trial, id : String) -> Json {
 }
 
 ///|
-async test "a healthy proactive mandate with no lead is asked four distinct grounded questions at 2, 4 and 6 hours, then 12 after three found nothing, then none; evidence-only and off are asked none" {
+async test "a healthy proactive mandate with no lead is asked four distinct grounded questions of ordinary benefit 30 minutes apart, then 6 hours on after three found nothing, then none; evidence-only and off are asked none" {
   for policy in ["proactive", "evidence", "off"] {
     trial(t => {
       t.explorer("h", follow=false, policy~, criteria=four_criteria)
@@ -27,7 +27,7 @@ async test "a healthy proactive mandate with no lead is asked four distinct grou
       t.once("unchanged") |> ignore
       if policy == "proactive" {
         let mut at = 1000000L
-        for i, gap in [2L * HOUR, 2L * HOUR, 2L * HOUR, 6L * HOUR] {
+        for i, gap in [HOUR / 2L, HOUR / 2L, HOUR / 2L, 6L * HOUR] {
           assert_eq(t.due_at("h"), at + gap)
           t.reply(nothing)
           t.clock(at + gap - 1L)
@@ -342,7 +342,7 @@ async test "an existing mandate is set proactive in place and back, its origin, 
       reason.contains("nothing is queued"),
       msg=after.stringify(),
     )
-    assert_eq(t.due_at("place"), 1000000L + 2L * HOUR)
+    assert_eq(t.due_at("place"), 1000000L + HOUR / 2L)
     assert_eq(mandate(), shown)
     // Back to evidence-only: the question is withdrawn, the wait kept.
     t.runner(["explore", "place", "--policy", "evidence"]) |> ignore
@@ -406,7 +406,7 @@ async test "after a sleep past several due questions one is asked, and the next 
     )
     t.reply(merged(nothing, { "await": "owner" }))
     t.once("unchanged") |> ignore
-    // Asleep for 10 hours: due at 2, nothing ran since.
+    // Asleep for 10 hours: due at half an hour, nothing ran since.
     let woke = 1000000L + 10L * HOUR
     t.clock(woke)
     t.reply(nothing)
@@ -414,7 +414,7 @@ async test "after a sleep past several due questions one is asked, and the next 
     t.once("idle") |> ignore
     t.once("idle") |> ignore
     assert_eq(t.messages(), 2)
-    assert_eq(t.due_at("sleep"), woke + 2L * HOUR)
+    assert_eq(t.due_at("sleep"), woke + HOUR / 2L)
   })
 }
 
@@ -424,7 +424,7 @@ async test "a proactive mandate's own calls are measured: a sustained slowdown i
     let t = t.with_tool()
     t.installed_waiter("fast", policy="proactive")
     let chosen = t.due_at("fast")
-    assert_eq(chosen, 1000000L + 2L * HOUR)
+    assert_eq(chosen, 1000000L + HOUR / 2L)
     // A baseline, then Rex's block inspect slow, every pass at 1000000.
     for _ in 0..<5 {
       t.once("idle") |> ignore

@@ -226,4 +226,19 @@ pub let migrations : Array[String] = [
   // replaced it, newline-separated, the newest few (docs/adr/0030): kept
   // when it is told, so none of it is new again. A row from before has none.
   "ALTER TABLE backlog ADD COLUMN earlier TEXT NOT NULL DEFAULT '';",
+  // A question the runner chose is paced by its benefit like an agent's
+  // lead, 15 minutes after the last turn if high, 30 if ordinary, no longer
+  // 2 hours (docs/adr/0032). One chosen before, still pending as chosen,
+  // not slowed, deferred, held or in flight, is due that much after the
+  // same last turn: at once if that is past. The rest keep their due.
+  (
+    #|UPDATE enrollment SET
+    #| due=due-7200000+CASE WHEN json_extract(chosen,'$.reason') LIKE '%high benefit,%' THEN 900000 ELSE 1800000 END,
+    #| chosen=json_set(chosen,'$.eligible_ms',CAST(due-7200000+CASE WHEN json_extract(chosen,'$.reason') LIKE '%high benefit,%' THEN 900000 ELSE 1800000 END AS TEXT))
+    #|WHERE why LIKE 'an exploration of another direction in the mandate''s scope, a question the runner chose: %'
+    #| AND pending IS NULL AND hold=0 AND phase='explore'
+    #| AND json_extract(chosen,'$.source')='runner'
+    #| AND due=CAST(json_extract(chosen,'$.eligible_ms') AS INTEGER)
+    #| AND due=(SELECT ended+7200000 FROM attempts a WHERE a.turn=enrollment.last_turn AND a.id=enrollment.id);
+  ),
 ]

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/backlog-bench.sh` (12 simulated hours) and `scripts/research-bench.sh` (24, every pass a restart), release builds, ad649b9 against this change:",
+  "source": "docs/adr/0032-pace-chosen-questions-by-benefit.md:13",
+  "why": "a benchmark's setup, a measurement, no promise"
+}

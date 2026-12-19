@@ -23,17 +23,14 @@ fn policy_of(name : String) -> Int32? {
 }
 
 ///|
-/// How long after the last turn a lead the agent rated high waits, and an
-/// ordinary one; a question the runner chooses, with nothing queued; and
-/// any speculative investigation after `SLOW_AFTER` in a row found nothing.
-/// A measured anomaly waits for none of them.
+/// How long after the last turn a question of high benefit waits, and an
+/// ordinary one, whether the agent named it or the runner chose it
+/// (docs/adr/0032); and any speculative investigation after `SLOW_AFTER`
+/// in a row found nothing. A measured anomaly waits for none of them.
 const HIGH_LEAD_MS : Int64 = 900000L
 
 ///|
 const LEAD_MS : Int64 = 1800000L
-
-///|
-const CHOSEN_MS : Int64 = 7200000L
 
 ///|
 const SLOWED_MS : Int64 = 21600000L
@@ -696,7 +693,7 @@ fn fresh_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 /// eligible, by the one path every source takes (docs/adr/0027): a newly
 /// measured anomaly at once; else the best ranked open question, a high
 /// one 15 minutes after the last turn and an ordinary one 30; else, when
-/// proactive, the best question its own evidence grounds, 2 hours after.
+/// proactive, the best question its own evidence grounds, paced the same.
 /// After `SLOW_AFTER` investigations in a row found nothing, a speculative
 /// one waits 6 hours. Only a mandate free for one is given it: waiting
 /// with nothing due, out, held, pending or under review, or with only a
@@ -759,17 +756,10 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
       )
     None =>
       match open.get(0) {
-        Some(c) => {
-          let delay = if slowed {
-            SLOWED_MS
-          } else if c.value >= 2 {
-            HIGH_LEAD_MS
-          } else {
-            LEAD_MS
-          }
+        Some(c) =>
           (
             lead_why(c.question),
-            at.max(base.max(c.seen) + delay),
+            at.max(base.max(c.seen) + pace(c, slowed~)),
             asking(c, {
               "source": "agent",
               "question": Json::string(c.question),
@@ -777,13 +767,12 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
               "reason": Json::string(reason(c, open.length(), slowed~)),
             }),
           )
-        }
         None if e.int(0) >= 2 =>
           match fresh_questions(tx, p.brief) {
             [c, ..] as all =>
               (
                 chosen_why(c.question),
-                at.max(base + (if slowed { SLOWED_MS } else { CHOSEN_MS })),
+                at.max(base + pace(c, slowed~)),
                 asking(c, {
                   "source": "runner",
                   "question": Json::string(c.question),
@@ -819,6 +808,19 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
       Text(id),
     ],
   )
+}
+
+///|
+/// How long after the last turn question `c` waits, by its benefit, from
+/// whichever source: slowed, 6 hours.
+fn pace(c : Candidate, slowed~ : Bool) -> Int64 {
+  if slowed {
+    SLOWED_MS
+  } else if c.value >= 2 {
+    HIGH_LEAD_MS
+  } else {
+    LEAD_MS
+  }
 }
 
 ///|

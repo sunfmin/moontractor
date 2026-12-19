@@ -165,9 +165,10 @@ async fn Trial::conclusions(
 async test "kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round" {
   trial(t => {
     let due = t.researcher("offline", research="local")
-    // Chosen by the same selection, 2 hours after, ahead of the criteria
-    // with no evidence, and said in one sentence with what it could change.
-    assert_eq(due, 1000000L + 2L * HOUR)
+    // Chosen by the same selection, of high benefit 15 minutes after, ahead
+    // of the criteria with no evidence, and said in one sentence with what
+    // it could change.
+    assert_eq(due, 1000000L + HOUR / 4L)
     assert_true(
       t.exploration("offline")
       is {
@@ -311,7 +312,7 @@ async test "public research of an open problem cites an analogue, rejects an inc
       t.exploration("alerts") is { "research": { "where": "public", .. }, .. },
       msg=t.exploration("alerts").stringify(),
     )
-    // No hand-written request: the open problem grounds it, 2 hours on.
+    // No hand-written request: the open problem grounds it, 15 minutes on.
     t.clock(t.due_at("alerts"))
     let queries = ["alert grouping burst", "notification batching"]
     let sources = t.researched(queries)
