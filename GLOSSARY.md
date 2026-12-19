@@ -43,6 +43,9 @@ What a waiting **mandate** names as the end of its wait: an installed version th
 **Exploration**:
 A turn of an ongoing **mandate** in another direction of its scope while a check waits, due after a delay that grows while explorations find nothing.
 
+**Measured lead**:
+An **exploration** the runner itself proposes, with no model, when its own measurements of an exploring **mandate**'s work show a sustained slowdown, the same call repeated, or **wakes** by evidence that move nothing: told once an episode, until it recovers.
+
 **Problem**:
 A concrete problem a **mandate**'s turns name in their reports, kept with its last evidence; two failed attempts in a row at one start an **independent review**.
 

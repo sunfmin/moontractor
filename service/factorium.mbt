@@ -1,6 +1,7 @@
 ///|
 /// Only fixed CLI operations cross this boundary. Never echo subprocess diagnostics.
 async fn factorium(args : Array[String], input? : String) -> Json {
+  let began = @async.now()
   @async.with_timeout(15000, () => {
     async fn run(stdin : @process.ProcessInput) -> @process.ProcessResult {
       @process.run("factorium", args, stdin~, stdout=Collect, stderr=Discard, accepted_exit_code=_ => {
@@ -24,6 +25,14 @@ async fn factorium(args : Array[String], input? : String) -> Json {
       }
     }
     let json = @json.parse(result.stdout_text())
+    note(
+      "factorium",
+      args,
+      input.unwrap_or(""),
+      result.exit_code == 0,
+      result.stdout_text(),
+      @async.now() - began,
+    )
     if result.exit_code == 0 || json is { "error": _, .. } {
       json
     } else {
@@ -186,7 +195,9 @@ async fn refresh(p : Picture, tick : Bool) -> Unit {
       p.sources.get(b.id) is Some(source) &&
       (source != "local" || p.repairs.contains(b.id)) {
       let before = p.unavailable.length()
+      serve(Some(b.id))
       resolve(p, b.id, source)
+      serve(None)
       if p.unavailable.length() > before {
         p.partial.push(b.id)
       }

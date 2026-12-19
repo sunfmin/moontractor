@@ -849,3 +849,9 @@ name = "action-every-source"
 says = "This holds for a source, a repair beside it (ADR 0021) and a goal's members, and for every await, `linked` among them."
 source = "docs/adr/0025-wake-on-action.md:13"
 check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once"]
+
+[[promise]]
+name = "measured-lead-once"
+says = "Each episode is one measured lead, an exploration (ADR 0020) told once, only while the mandate waits untimed with nothing due or out, at its cadence."
+source = "docs/adr/0026-measured-leads.md:17"
+check = ["test a sustained Rex slowdown against its baseline gives one measured lead an episode, none for one slow call, and again after recovery", "test turns woken by evidence three times in a row with no progress give one measured lead; two do not, and progress ends it"]

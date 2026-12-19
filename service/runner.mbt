@@ -377,7 +377,9 @@ async fn drive(
   stamp(job.store, job.id, build)
   if !continuous {
     follow_links(job)
+    flush(job.store)
     check_awaits(job)
+    flush(job.store)
     watch_blocks(job)
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
@@ -407,7 +409,9 @@ async fn drive(
     if job.store.read(@jobs.clock) >= check_at {
       check_at = job.store.read(@jobs.clock) + 60000L
       follow_links(job)
+      flush(job.store)
       check_awaits(job)
+      flush(job.store)
       continue
     }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {
@@ -443,6 +447,7 @@ async fn watch_blocks(job : @jobs.Job) -> Unit {
       job.emit(closed)
     }
   }
+  flush(job.store)
 }
 
 ///|

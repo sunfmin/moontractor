@@ -1,0 +1,10 @@
+{
+  "tree": "67715026d43b200188a34255b956f03e3aa16364+d1fba762150c532c",
+  "lines": 470,
+  "serves": "moontractor#60",
+  "considered": "reusing ADR 0020's lead wake, schedule's plan and cadence instead of a scheduler of its own; the rex asked-cache for the busy deferral; history and attempts scans (rejected: retained history must not be scanned each tick)",
+  "reviewer": "codex:01a28c95-593d-7112-9808-d3efd5a21728:default",
+  "author": "claude-code:5ff7683a-2ac1-5da5-af38-0607de9c00a1:opus",
+  "cut": "service/signals.mbt — share the opening run length between judged and observation, reduce judged to one trailing-run test with per-kind thresholds and recovery lengths, fetch episodes and offered in sample’s initial SELECT to delete the recovery query, and group calls by mandate in flush instead of collecting distinct IDs and filtering the calls again for each.",
+  "answer": "made all four: one runs(kind) table shared by judged and observation, judged one trailing-run test, episodes and offered read in sample's first SELECT, calls grouped by mandate in flush; net -44 lines, 217/217 tests pass"
+}

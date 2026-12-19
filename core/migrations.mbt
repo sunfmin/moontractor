@@ -186,4 +186,13 @@ pub let migrations : Array[String] = [
   // NULL on a store from before: a material change is then measured from
   // nothing, once.
   "ALTER TABLE following ADD COLUMN action TEXT;",
+  // What the runner measured at its own boundaries for each exploring
+  // mandate (docs/adr/0026): a row a condition, its newest samples, the
+  // baseline they are compared with, the episode open now and whether its
+  // lead was told, and how many episodes it had. Bounded by the conditions,
+  // never by time.
+  (
+    #|CREATE TABLE signals(id TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, samples TEXT NOT NULL, base INTEGER, opened INTEGER, offered INTEGER, episodes INTEGER NOT NULL DEFAULT 0, observed TEXT, PRIMARY KEY(id, kind, key));
+    #|CREATE INDEX untold ON signals(opened) WHERE opened IS NOT NULL AND offered IS NULL;
+  ),
 ]

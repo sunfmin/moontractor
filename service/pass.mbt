@@ -52,6 +52,7 @@ fn Turn::end(
 /// reviewer in a Rex terminal beside it. The runner starts no engine of its
 /// own, and a mandate with no origin is never due (docs/adr/0015).
 async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
+  defer flush(job.store)
   settle(job)
   if receive_answers(job) is Some(result) {
     return handoff(result)
@@ -60,6 +61,7 @@ async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
     return handoff(result)
   }
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
+  serve(Some(turn.plan.brief.id))
   guard job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) else {
     // Unbound since it was claimed: nothing is sent, nothing runs.
     return handoff(
@@ -386,6 +388,17 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       Text(b.id),
     ])
   }
+  // What a turn woken by new evidence moved, for the stall a mandate's
+  // own turns show (docs/adr/0026).
+  if exploring {
+    turn_sampled(
+      tx,
+      b.id,
+      plan.await_named.unwrap_or("linked"),
+      plan.due_reason,
+      finished || !stalled,
+    )
+  }
   self.end(
     tx,
     if review {
@@ -502,9 +515,13 @@ fn Turn::refuse(
 /// conversation now (a shell, another program, another thread of the
 /// engine), or a server that cannot be verified defers the turn a minute,
 /// nothing sent or started. Answers the turn's end otherwise.
-async fn Turn::reach(self : Turn, o : Origin) -> Json? {
+async fn Turn::reach(
+  self : Turn,
+  o : Origin,
+  asked? : Map[String, (Int32, String)],
+) -> Json? {
   let store = self.job.store
-  match showing(o) {
+  match showing(o, asked?) {
     Live => None
     Closed =>
       Some(
@@ -572,12 +589,15 @@ const BUSY_WAIT_MS : Int64 = 300000L
 async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
   let id = self.plan.brief.id
   let store = self.job.store
-  if self.reach(o) is Some(result) {
+  // The block is asked once for this decision: whether it shows the
+  // conversation and whether it is busy read one program status.
+  let asked = Map([])
+  if self.reach(o, asked~) is Some(result) {
     return result
   }
   // A lead is speculative: it never interrupts a block busy with other
   // work, and waits for it, its wake kept (docs/adr/0020).
-  if lead_of(self.plan.due_reason) is Some(_) && busy(o) {
+  if speculative(self.plan.due_reason) && busy(o, asked~) {
     return store.write(dry_run=false, tx => {
         self.postpone(tx, BUSY_WAIT_MS, self.plan.due_reason)
         let result = self.end(tx, "deferred")
@@ -683,6 +703,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         // or its runner's lease lost: its answer is refused, nothing of it
         // kept.
         guard self.valid(tx) else { return self.end(tx, "superseded") }
+        told(tx, id, self.plan.due_reason)
         // Typed is not received: the turn stays held until its answer.
         tx.execute(
           "UPDATE attempts SET outcome='delivered' WHERE turn=? AND outcome='external'",
@@ -744,7 +765,10 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         result
       }
       // No answer: it may have been typed. Held, never sent again.
-      Unknown => self.end(tx, "uncertain")
+      Unknown => {
+        told(tx, id, self.plan.due_reason)
+        self.end(tx, "uncertain")
+      }
     }
   }).0
 }
