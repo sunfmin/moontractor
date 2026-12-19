@@ -744,11 +744,16 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     .get(0)
     .map_or(at, r => r.int64(0))
   let open = open_questions(tx, id)
-  let (wake, eligible, chosen) : (String, Int64, Map[String, Json]) = match
-    untold {
+  let (wake, kind_meta, eligible, chosen) : (
+    String,
+    WakeKind?,
+    Int64,
+    Map[String, Json],
+  ) = match untold {
     Some(r) =>
       (
         measured_why(r.text(0), r.text(1), r.int(2)),
+        Some(Measured(r.text(0), r.text(1), r.int(2))),
         at,
         {
           "source": "measured",
@@ -763,6 +768,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
         Some(c) =>
           (
             lead_why(c.question),
+            Some(Lead(c.serial)),
             at.max(base.max(c.seen) + pace(c, slowed~)),
             asking(c, {
               "source": "agent",
@@ -776,6 +782,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
             [c, ..] as all =>
               (
                 chosen_why(c.question),
+                Some(Chosen),
                 at.max(base + pace(c, slowed~)),
                 asking(c, {
                   "source": "runner",
@@ -789,24 +796,27 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
                   ),
                 }),
               )
-            [] => ("", 0L, Map([]))
+            [] => ("", None, 0L, Map([]))
           }
-        None => ("", 0L, Map([]))
+        None => ("", None, 0L, Map([]))
       }
   }
-  if wake == "" {
-    tx.execute("UPDATE enrollment SET looked=?,chosen=NULL WHERE id=?", [
-      Int64(at),
-      Text(id),
-    ])
+  guard kind_meta is Some(k) else {
+    tx.execute(
+      "UPDATE enrollment SET looked=?,chosen=NULL,wake_kind=NULL,wake_ref=NULL WHERE id=?",
+      [Int64(at), Text(id)],
+    )
     return
   }
+  let (wk, wr) = k.columns()
   chosen["eligible_ms"] = Json::string(eligible.to_string())
   tx.execute(
-    "UPDATE enrollment SET due=?,hold=0,phase='explore',why=?,chosen=?,looked=? WHERE id=?",
+    "UPDATE enrollment SET due=?,hold=0,phase='explore',why=?,wake_kind=?,wake_ref=?,chosen=?,looked=? WHERE id=?",
     [
       Int64(eligible),
       Text(wake),
+      Text(wk),
+      Text(wr),
       Text(Json::object(chosen).stringify()),
       Int64(at),
       Text(id),
@@ -890,11 +900,30 @@ fn told_question(
 ) -> Unit raise {
   let at = @jobs.clock(tx)
   match (lead_of(why), chosen_of(why)) {
-    (Some(q), _) =>
-      tx.execute(
-        "UPDATE backlog SET state='tried',told=?,turn=? WHERE id=? AND state='open' AND question=?",
-        [Int64(at), Int(number), Text(id), Text(q)],
-      )
+    (Some(q), _) => {
+      // Only consult enrollment's stored lead serial when this turn was
+      // delivered for that lead (linked evidence pre-empts without clearing
+      // enrollment.wake_kind).
+      let serial = tx
+        .query(
+          "SELECT wake_ref FROM enrollment WHERE id=? AND wake_kind='lead' AND wake_ref IS NOT NULL",
+          [Text(id)],
+        )
+        .get(0)
+        .bind(r => Some(@string.parse_int64(r.text(0))) catch { _ => None })
+      match serial {
+        Some(s) =>
+          tx.execute(
+            "UPDATE backlog SET state='tried',told=?,turn=? WHERE serial=? AND id=? AND state='open'",
+            [Int64(at), Int(number), Int64(s), Text(id)],
+          )
+        None =>
+          tx.execute(
+            "UPDATE backlog SET state='tried',told=?,turn=? WHERE id=? AND state='open' AND question=?",
+            [Int64(at), Int(number), Text(id), Text(q)],
+          )
+      }
+    }
     (_, Some(q)) => {
       guard chosen_json(tx, id) is Some(Object(c)) else { return }
       let c = Json::object(c)

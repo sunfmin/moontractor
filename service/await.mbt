@@ -147,12 +147,15 @@ async fn check_awaits(job : @jobs.Job, meter : Meter) -> Unit {
         return
       }
       if met {
+        let (wk, wr) = InstalledCame(named).columns()
         tx.execute(
-          "UPDATE enrollment SET awaits=NULL,awaited=?,due=?,hold=0,phase='unblock',why=? WHERE id=? AND awaits=?",
+          "UPDATE enrollment SET awaits=NULL,awaited=?,due=?,hold=0,phase='unblock',why=?,wake_kind=?,wake_ref=? WHERE id=? AND awaits=?",
           [
             Text(seen),
             Int64(@jobs.clock(tx)),
             Text(came_why(named, seen)),
+            Text(wk),
+            Text(wr),
             Text(id),
             Text(named),
           ],

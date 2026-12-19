@@ -25,4 +25,14 @@ test "wake builders, parsers and predicates agree on every stored form" {
   assert_true(keeps_review_reason(repair_review + "bug"))
   assert_true(keeps_review_reason(no_reviewer + ": missing"))
   assert_false(keeps_review_reason(ready_work_why))
+  assert_eq(
+    Measured("latency", "rex whoami", 3).columns(),
+    ("measured", "latency\n3\nrex whoami"),
+  )
+  assert_eq(Lead(42L).columns(), ("lead", "42"))
+  assert_eq(Chosen.columns(), ("chosen", ""))
+  assert_eq(
+    InstalledCame("installed:mt>=1").columns(),
+    ("installed_came", "installed:mt>=1"),
+  )
 }

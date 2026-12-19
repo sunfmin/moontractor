@@ -356,12 +356,14 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     tx
     .query(
-      "SELECT why FROM enrollment WHERE id=? AND awaits IS NULL AND phase='unblock' AND why IS NOT NULL",
+      "SELECT why,wake_kind,wake_ref FROM enrollment WHERE id=? AND awaits IS NULL AND phase='unblock' AND why IS NOT NULL",
       [Text(b.id)],
     )
     .get(0)
+    .filter(r => {
+      installed_from_row(r) is Some(a) && awaits.map_or(true, x => x == a)
+    })
     .map(r => r.text(0))
-    .filter(w => came_of(w) is Some(a) && awaits.map_or(true, x => x == a))
   }
   let (phase, due, why, awaits) = match came {
     Some(wake) =>
@@ -374,7 +376,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     None => (phase, due, why, awaits)
   }
   tx.execute(
-    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",
+    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,wake_kind=NULL,wake_ref=NULL,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",
     [
       Int(current.revision),
       Text(phase),

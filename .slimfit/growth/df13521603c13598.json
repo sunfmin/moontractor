@@ -1,0 +1,10 @@
+{
+  "tree": "59c8de59378e56712860e317b384ba24762d24ac+fc0609d21bfc6a43",
+  "lines": 62,
+  "serves": "Add typed enrollment.wake_kind and enrollment.wake_ref columns to replace prose round-trips while keeping legacy NULL fallback",
+  "considered": "Reusing enrollment.why prose helpers in service/wake.mbt and dropping unused attempts.wake_kind/wake_ref columns, reset_to_wait target/prefix args, and installed_from_row why_col",
+  "reviewer": "agy:13e7ad0b-b50e-4da5-b923-31fa64c72295:research",
+  "author": "agy:41aeeb89-9549-4a37-a2c6-904d26d6ecac:gemini-helium-xhigh",
+  "cut": "Delete unused attempts.wake_kind/wake_ref; simplify reset_to_wait to require WakeKind; drop installed_from_row why_col; guard kind_meta in select(); match lead_of/chosen_of once in told_question()",
+  "answer": "Applied all 5 cuts verbatim, reducing net growth from +96 to +62 source lines; remaining lines are the WakeKind enum, legacy NULL prose fallback, typed select()/await/signals writes, and schema migration"
+}

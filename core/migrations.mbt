@@ -241,4 +241,11 @@ pub let migrations : Array[String] = [
     #| AND due=CAST(json_extract(chosen,'$.eligible_ms') AS INTEGER)
     #| AND due=(SELECT ended+7200000 FROM attempts a WHERE a.turn=enrollment.last_turn AND a.id=enrollment.id);
   ),
+  // Typed wake identity stored beside rendered prose in `enrollment.why` so
+  // selection, recovery and backlog joins stop parsing English text; NULL on
+  // legacy rows, which fall back to prose.
+  (
+    #|ALTER TABLE enrollment ADD COLUMN wake_kind TEXT;
+    #|ALTER TABLE enrollment ADD COLUMN wake_ref TEXT;
+  ),
 ]

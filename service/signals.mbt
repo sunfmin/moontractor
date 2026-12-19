@@ -255,7 +255,7 @@ fn sample(
     Some(false) => {
       // Recovered before it was told: its lead is withdrawn, not typed.
       if row is Some(r) && r.is_null(3) {
-        reset_to_wait(tx, id, measured_why(kind, key, r.int(4)))
+        reset_to_wait(tx, id, Measured(kind, key, r.int(4)))
       }
       tx.execute(
         "UPDATE signals SET opened=NULL,offered=NULL WHERE id=? AND kind=? AND key=?",

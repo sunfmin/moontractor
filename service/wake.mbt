@@ -128,21 +128,59 @@ fn keeps_review_reason(why : String) -> Bool {
 }
 
 ///|
-/// Withdraw a speculative wake of mandate `id` and return `enrollment.why`
-/// to waiting for its await or outside evidence.
-fn reset_to_wait(
-  tx : @db.Tx,
-  id : String,
-  target : String,
-  prefix~ : Bool = false,
-) -> Unit raise {
-  let (clause, value) = if prefix {
-    ("why LIKE ?", target + "%")
+/// Structured wake identity persisted in `enrollment`/`attempts` beside the
+/// rendered prose in `why`/`wake` (NULL on legacy rows, which fall back to
+/// prose parsing).
+priv enum WakeKind {
+  Measured(String, String, Int32)
+  Lead(Int64)
+  Chosen
+  InstalledCame(String)
+}
+
+///|
+fn WakeKind::columns(self : WakeKind) -> (String, String) {
+  match self {
+    Measured(kind, key, episode) => ("measured", "\{kind}\n\{episode}\n\{key}")
+    Lead(serial) => ("lead", serial.to_string())
+    Chosen => ("chosen", "")
+    InstalledCame(named) => ("installed_came", named)
+  }
+}
+
+///|
+/// Recover the awaited `installed:` name from typed `(wake_kind, wake_ref)`
+/// columns (0, 1, 2) when present, or legacy `why` prose when `wake_kind IS NULL`.
+fn installed_from_row(r : @moondb.Row) -> String? raise {
+  if opt_text(r, 1) == Some("installed_came") {
+    opt_text(r, 2)
   } else {
-    ("why=?", target)
+    came_of(r.text(0))
+  }
+}
+
+///|
+/// Withdraw a speculative wake of mandate `id` and return `enrollment.why`
+/// to waiting for its await or outside evidence. Matches typed `wake` columns
+/// or legacy `why` prose when `wake_kind IS NULL`.
+fn reset_to_wait(tx : @db.Tx, id : String, wake : WakeKind) -> Unit raise {
+  let (clause, args) : (String, Array[@moondb.Value]) = match wake {
+    Chosen =>
+      (
+        "(wake_kind='chosen' OR (wake_kind IS NULL AND why LIKE ?))",
+        [Text(id), Text(chosen_prefix + "%")],
+      )
+    Measured(kind, key, ep) => {
+      let (wk, wr) = wake.columns()
+      (
+        "((wake_kind=? AND wake_ref=?) OR (wake_kind IS NULL AND why=?))",
+        [Text(id), Text(wk), Text(wr), Text(measured_why(kind, key, ep))],
+      )
+    }
+    _ => abort("only speculative wakes reset to wait")
   }
   tx.execute(
-    "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,why=CASE WHEN awaits IS NOT NULL THEN '\{waiting_await_prefix}'||awaits ELSE '\{waiting_outside}' END WHERE id=? AND \{clause}",
-    [Text(id), Text(value)],
+    "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,wake_kind=NULL,wake_ref=NULL,why=CASE WHEN awaits IS NOT NULL THEN '\{waiting_await_prefix}'||awaits ELSE '\{waiting_outside}' END WHERE id=? AND \{clause}",
+    args,
   )
 }

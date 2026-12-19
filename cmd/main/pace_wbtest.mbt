@@ -109,7 +109,12 @@ async fn Trial::chosen_two_hours(
   if extra != "" {
     self.sql(extra)
   }
-  self.sql("PRAGMA user_version = \{@core.migrations.length() - 1}")
+  let step = @core.migrations
+    .search_by(m => m.contains("json_extract(chosen,'$.eligible_ms')"))
+    .unwrap_or(@core.migrations.length())
+  self.sql("ALTER TABLE enrollment DROP COLUMN wake_kind")
+  self.sql("ALTER TABLE enrollment DROP COLUMN wake_ref")
+  self.sql("PRAGMA user_version = \{step}")
 }
 
 ///|

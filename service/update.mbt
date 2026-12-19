@@ -371,11 +371,12 @@ fn Turn::awaited(self : Turn, tx : @db.Tx, last : Json?) -> String raise {
     return reported
   }
   tx
-  .query("SELECT COALESCE(why,'') FROM enrollment WHERE id=?", [
-    Text(self.plan.brief.id),
-  ])
+  .query(
+    "SELECT COALESCE(why,''),wake_kind,wake_ref FROM enrollment WHERE id=?",
+    [Text(self.plan.brief.id)],
+  )
   .get(0)
-  .bind(r => came_of(r.text(0)))
+  .bind(installed_from_row)
   .unwrap_or("")
 }
 

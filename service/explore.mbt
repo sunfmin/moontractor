@@ -55,7 +55,7 @@ fn explore(tx : @db.Tx, id : String, policy : String) -> @core.Answer? raise {
   if policy != "on" {
     // A question the runner chose is withdrawn under evidence-only, and
     // the selection runs again under the policy now in force.
-    reset_to_wait(tx, id, chosen_why(""), prefix=true)
+    reset_to_wait(tx, id, Chosen)
     offer(tx, id)
     return None
   }
