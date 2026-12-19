@@ -1,0 +1,34 @@
+{
+  "tip": "bdebc04b36f995e12b8ba3674ef73725ff796fe3",
+  "from": "b5a14494810c2e35515e9076e7b5d18b783e0bc3",
+  "pool": 11,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/runner.mbt:450:71: replace && with || in take_up [m-ae553108b47a48ca]",
+        "outcome": "unviable",
+        "at": "450:71"
+      },
+      {
+        "name": "jobs/jobs.mbt:524:15: replace == with != in run [m-0e9b7ef2604d1b34]",
+        "outcome": "killed",
+        "at": "524:15"
+      },
+      {
+        "name": "service/runner.mbt:451:82: replace && with || in take_up [m-aefd21f6a76ed01a]",
+        "outcome": "unviable",
+        "at": "451:82"
+      },
+      {
+        "name": "service/runner.mbt:452:22: replace != with == in take_up [m-620da1fa491b240e]",
+        "outcome": "killed",
+        "at": "452:22"
+      },
+      {
+        "name": "jobs/jobs.mbt:333:48: replace > with < in Job::hand_over [m-f2f44d91043d6761]",
+        "outcome": "killed",
+        "at": "333:48"
+      }
+    ]
+  }
+}

@@ -189,3 +189,18 @@ async test "a job handed over is queued again for the runner its taker starts, a
     assert_eq(state(store, id).status, "done")
   })
 }
+
+///|
+async test "a job no longer its runner's, canceled meanwhile, is not handed over: its taker is not started and it stays canceled" {
+  with_jobs(store => {
+    let id = queue(store, { "command": "watch" })
+    let taken = []
+    let ran = run(store, Some(id), pid=1, (job, _) => {
+      cancel(store, id) |> ignore
+      job.hand_over(1, () => taken.push(id))
+      {}
+    })
+    assert_eq((ran, taken), ([id], []))
+    assert_eq(state(store, id).status, "canceled")
+  })
+}

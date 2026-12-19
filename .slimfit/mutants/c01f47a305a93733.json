@@ -1,0 +1,16 @@
+{
+  "tree": "bdebc04b36f995e12b8ba3674ef73725ff796fe3+38459acafa2e04a6",
+  "picker": "codex:01a29077-5123-7b70-9f08-ac09a2ecd8e2:default",
+  "author": "claude-code:e3576f4a-1713-5651-a167-dac728ee2608:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "jobs/jobs.mbt:335:6: replace queued with true in Job::hand_over [m-5dbc5b31f3825702]",
+        "why": "The test covers successful requeueing but never checks that a canceled job or one taken over by another runner leaves the taker uncalled.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 37
+}
