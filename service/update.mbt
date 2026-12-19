@@ -211,13 +211,21 @@ fn wrote(zh : Bool, t : Moved) -> String {
     )
   }
   let missed = []
-  if t.unshown > 0 {
-    missed.push(
-      say(
-        "\{t.unshown} earlier \{if t.unshown == 1 { "comment" } else { "comments" }} there not shown here",
-        "那里还有 \{t.unshown} 条更早的留言没列出",
-      ),
-    )
+  match t.unshown {
+    Some(0) => ()
+    Some(n) =>
+      missed.push(
+        say(
+          "\{n} earlier \{if n == 1 { "comment" } else { "comments" }} there not shown here",
+          "那里还有 \{n} 条更早的留言没列出",
+        ),
+      )
+    None =>
+      missed.push(
+        say(
+          "earlier comments there may not be shown here", "那里可能还有更早的留言没列出",
+        ),
+      )
   }
   if t.cut {
     missed.push(
@@ -327,14 +335,15 @@ fn refusal_meant(why : String) -> String? {
 ///|
 /// A followed topic that moved since the conversation's last update: its
 /// state, when it moved past churn, the comments it has not heard, in
-/// order, by their authors, how many more it was not shown, and whether
-/// the last was cut short (`cut_mark`). Someone's word, never what the
+/// order, by their authors, how many more it was not shown (`None` when
+/// some may be and how many is not known), and whether the last was cut
+/// short (`cut_mark`). Someone's word, never what the
 /// runner saw.
 priv struct Moved {
   link : String
   state : String?
   comments : Array[(String, String)]
-  unshown : Int32
+  unshown : Int32?
   cut : Bool
 }
 
@@ -415,23 +424,38 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
 ///|
 /// Of the comments a topic's line shows `now`, those after the last one
 /// the conversation was shown, `said`, in order, and how many new ones
-/// came between it and the first shown now. A line kept before places were
-/// (place 0) is matched by its words: what follows it is new, and when it
-/// is gone, the last comment alone, as such a line held.
+/// came between it and the first shown now (`None`: some may have, how
+/// many is not known). A line kept before places were (place 0) is matched
+/// by its words, its newest kept cut matching the whole: what follows it is
+/// new. When it is gone and `now` begins past place 1, it was before them,
+/// so all are new, and between it and them up to the first's place less
+/// two; when `now` begins at place 1, which is new is not known, and the
+/// last comment alone is, as such a line held.
 fn unheard(
   now : Array[(Int32, String, String)],
   said : (Int32, String, String)?,
-) -> (Array[(Int32, String, String)], Int32) {
+) -> (Array[(Int32, String, String)], Int32?) {
   match said {
-    None => (now, now.get(0).map_or(0, c => if c.0 > 1 { c.0 - 1 } else { 0 }))
-    Some((0, by, text)) =>
-      match now.search_by(c => c.1 == by && c.2 == text) {
-        Some(i) => (now[i + 1:].to_owned(), 0)
-        None => (now.last().map_or([], c => [c]), 0)
+    None =>
+      (now, Some(now.get(0).map_or(0, c => if c.0 > 1 { c.0 - 1 } else { 0 })))
+    Some((0, by, text)) => {
+      let same = (c : (Int32, String, String)) => {
+        c.1 == by &&
+        (
+          c.2 == text ||
+          (c.2.strip_suffix(cut_mark) is Some(kept) && text.has_prefix(kept))
+        )
       }
+      match (now.search_by(same), now.get(0)) {
+        (Some(i), _) => (now[i + 1:].to_owned(), Some(0))
+        (None, Some((first, _, _))) if first > 1 =>
+          (now, if first == 2 { Some(0) } else { None })
+        (None, _) => (now.last().map_or([], c => [c]), Some(0))
+      }
+    }
     Some((last, _, _)) => {
       let after = now.filter(c => c.0 > last)
-      (after, after.get(0).map_or(0, c => c.0 - last - 1))
+      (after, Some(after.get(0).map_or(0, c => c.0 - last - 1)))
     }
   }
 }
