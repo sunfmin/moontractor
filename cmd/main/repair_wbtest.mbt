@@ -178,3 +178,23 @@ async test "with no source a repair becomes the source and wakes once; a disable
     assert_eq(t.messages(), told)
   })
 }
+
+///|
+async test "a repair whose first read already holds a person's word wakes nothing" {
+  trial(t => {
+    @fs.write_text(
+      t.db + ".fixes.2.comments",
+      "{\"by\":\"owner\",\"text\":\"status is slow here too\"}\n",
+    )
+    t.waits_with_repair("self", follow=true) |> ignore
+    let told = t.messages()
+    let start = 1000000L + 900000L
+    t.clock(start + 60000L)
+    t.briefing(["tick"]) |> ignore
+    t.repair_moves(2, "working", "c1")
+    t.clock(start + 120000L)
+    t.briefing(["tick"]) |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), told)
+  })
+}

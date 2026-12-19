@@ -1,0 +1,34 @@
+{
+  "tip": "3cc12460c8ded3931334490b70fd39c294a506cf",
+  "from": "4d2cfdf191b5834552b9ae41acfb6cf01e61f50b",
+  "pool": 64,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/update.mbt:550:6: replace (fresh || installed is Some(_)) && linked_text(Json::object(details)) is Some(evidence) with false in Turn::news [m-63e83e8957fe761b]",
+        "outcome": "unviable",
+        "at": "550:6"
+      },
+      {
+        "name": "service/factorium.mbt:599:32: replace >= with < in gained [m-31689f6dcdc37b1c]",
+        "outcome": "killed",
+        "at": "599:32"
+      },
+      {
+        "name": "service/factorium.mbt:403:19: replace stage is (\"unfinished\" | \"closed without landing\") with false in resolve [m-32841ab3a5f8be44]",
+        "outcome": "killed",
+        "at": "403:19"
+      },
+      {
+        "name": "service/factorium.mbt:594:55: replace != with == in gained [m-d650f3311960b8c3]",
+        "outcome": "killed",
+        "at": "594:55"
+      },
+      {
+        "name": "service/factorium.mbt:594:35: replace && with || in gained [m-97d616fd39f82e3a]",
+        "outcome": "survived",
+        "at": "594:35"
+      }
+    ]
+  }
+}

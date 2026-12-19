@@ -1,0 +1,40 @@
+{
+  "tree": "3cc12460c8ded3931334490b70fd39c294a506cf+7ffbb8a795280574",
+  "picker": "codex:01a28c96-6249-7182-bf6f-3fd7c9d11868:default",
+  "author": "claude-code:26c751e0-5751-5c43-8595-7ba394815d24:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/factorium.mbt:587:8: replace property(j, \"people\") is Number(n, ..) with false in gained [m-ad7b3303864f7cd2]",
+        "why": "Treating both comment counts as zero lets deleting one of several human comments trigger a wake, a loss the tests do not exercise.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "service/factorium.mbt:666:38: replace && with || in observe [m-06c84bdd5dde454a]",
+        "why": "A repair already landed on its first read could wake an installation waiter despite progress being suppressed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/factorium.mbt:671:29: replace && with || in observe [m-a662483e6c60dd7a]",
+        "why": "A missing action baseline could make an unchanged legacy topic with an existing human comment wake on upgrade.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:556:21: replace fresh with true in Turn::news [m-7aa8805752dc0243]",
+        "why": "Installation-only updates could retain routine-note counts or other comment metadata even when the tested comment text stays hidden.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/agent.mbt:62:23: replace || with && in Turn::framed [m-e633734db148ca11]",
+        "why": "A nonfresh installation turn could lose its recorded linked evidence while the briefing history and installation message still satisfy the tests.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 189
+}
