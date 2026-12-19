@@ -59,20 +59,10 @@ async fn exec(
 }
 
 ///|
-/// Attribute metered calls made during `body` to `id`, restoring the prior
-/// mandate even when `body` raises.
-async fn[T] with_serving(id : String?, body : async () -> T) -> T {
-  let prior = serving.val
-  serving.val = id
-  defer {
-    serving.val = prior
-  }
-  body()
-}
-
-///|
-/// Run one runner stage and flush its metered calls into `store` on exit.
-async fn with_stage(store : @db.Store, body : async () -> Unit) -> Unit {
-  defer flush(store)
-  body()
+/// Run one runner stage with a fresh `Meter` and flush its calls into `store`
+/// on exit, even when `body` raises.
+async fn with_stage(store : @db.Store, body : async (Meter) -> Unit) -> Unit {
+  let meter = Meter::new()
+  defer flush(store, meter)
+  body(meter)
 }

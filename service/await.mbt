@@ -109,7 +109,7 @@ fn may_wake(tx : @db.Tx, id : String) -> Bool raise {
 /// seen is kept, written only when it changed (docs/adr/0014). A mandate
 /// that has ended, before its turn in the queue or while its program ran,
 /// is not asked, and nothing its program answered is kept.
-async fn check_awaits(job : @jobs.Job) -> Unit {
+async fn check_awaits(job : @jobs.Job, meter : Meter) -> Unit {
   let waiting = job.store.read(tx => {
     guard @jobs.owns(tx, job.id, @jobs.pid()) else { return [] }
     tx
@@ -125,20 +125,18 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
       job.store.read(tx => may_wake(tx, id)) else {
       continue
     }
-    let got = with_serving(Some(id), () => {
-      let began = @async.now()
-      let ran = exec(program, ["--version"], timeout_ms=5000)
-      let got = ran.bind(r => printed_version(r.stdout_text()))
-      note(
-        program,
-        ["--version"],
-        "",
-        got is Some(_),
-        ran.map_or("", r => r.stdout_text()),
-        @async.now() - began,
-      )
-      got
-    })
+    let began = @async.now()
+    let ran = exec(program, ["--version"], timeout_ms=5000)
+    let got = ran.bind(r => printed_version(r.stdout_text()))
+    note(
+      program,
+      ["--version"],
+      "",
+      got is Some(_),
+      ran.map_or("", r => r.stdout_text()),
+      @async.now() - began,
+      meter=meter.for_mandate(Some(id)),
+    )
     let seen = match got {
       Some(v) => "\{program} \{v.map(n => n.to_string()).join(".")}"
       None => "\{program} answered no version (not installed?)"

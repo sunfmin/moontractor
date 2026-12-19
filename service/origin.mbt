@@ -111,6 +111,7 @@ async fn rex(
   server : String?,
   args : Array[String],
   asked? : Map[String, (Int32, String)],
+  meter? : Meter,
 ) -> (Int32, String) {
   let key = "\{server.unwrap_or("")} \{args.join(" ")}"
   if asked.bind(a => a.get(key)) is Some(answer) {
@@ -130,7 +131,7 @@ async fn rex(
     Some(r) => (r.exit_code, r.stdout_text())
     None => (-1, "")
   }
-  note("rex", args, "", answer.0 == 0, answer.1, @async.now() - began)
+  note("rex", args, "", answer.0 == 0, answer.1, @async.now() - began, meter?)
   if asked is Some(a) {
     a[key] = answer
   }
@@ -442,16 +443,20 @@ async fn liveness(
   o : Origin,
   asked? : Map[String, (Int32, String)],
   shared_server~ : Bool = false,
+  meter? : Meter,
 ) -> Liveness {
   // A whoami shared across multiple live origins on the same server is
   // never billed to the first mandate alone (docs/adr/0026).
-  let (code, out) = with_serving(
-    if shared_server {
-      None
-    } else {
-      serving.val
-    },
-    () => rex(Some(o.server), ["whoami", "--json"], asked?),
+  let who_meter = if shared_server {
+    meter.map(m => m.for_mandate(None))
+  } else {
+    meter
+  }
+  let (code, out) = rex(
+    Some(o.server),
+    ["whoami", "--json"],
+    asked?,
+    meter?=who_meter,
   )
   let who = parse_json(out)
   guard code == 0 && who is { "host_id": String(host), .. } else {
@@ -460,7 +465,8 @@ async fn liveness(
   guard host == o.host else {
     return Unknown("another Rex server answers at \{o.server}")
   }
-  match rex(Some(o.server), ["block", "inspect", o.block, "--json"], asked?).0 {
+  match
+    rex(Some(o.server), ["block", "inspect", o.block, "--json"], asked?, meter?).0 {
     0 => Live
     3 => Closed
     code => Unknown("rex block inspect exited \{code}")
@@ -471,10 +477,14 @@ async fn liveness(
 /// Whether `o`'s block shows its conversation now, with no model and
 /// nothing typed: the block is live on its verified server, and its
 /// engine's own signal names that conversation in front (`displays`).
-async fn showing(o : Origin, asked? : Map[String, (Int32, String)]) -> Liveness {
-  let alive = liveness(o, asked?)
+async fn showing(
+  o : Origin,
+  asked? : Map[String, (Int32, String)],
+  meter? : Meter,
+) -> Liveness {
+  let alive = liveness(o, asked?, meter?)
   guard alive is Live else { return alive }
-  match displays(o, wake=true, asked?) {
+  match displays(o, wake=true, asked?, meter?) {
     None => Live
     Some(why) => Unknown(why)
   }
@@ -483,8 +493,12 @@ async fn showing(o : Origin, asked? : Map[String, (Int32, String)]) -> Liveness 
 ///|
 /// Whether the program in `o`'s block is busy with a turn now, as Rex's
 /// program status says; not known is not busy.
-async fn busy(o : Origin, asked? : Map[String, (Int32, String)]) -> Bool {
-  block_call(o, "program_status", asked?)
+async fn busy(
+  o : Origin,
+  asked? : Map[String, (Int32, String)],
+  meter? : Meter,
+) -> Bool {
+  block_call(o, "program_status", asked?, meter?)
   is { "records": [{ "state": "working", .. }, ..], .. }
 }
 
@@ -494,11 +508,13 @@ async fn block_call(
   o : Origin,
   what : String,
   asked? : Map[String, (Int32, String)],
+  meter? : Meter,
 ) -> Json {
   let (code, out) = rex(
     Some(o.server),
     ["block", "call", "-s", o.rex_session, "-b", o.block, what, "{}"],
     asked?,
+    meter?,
   )
   if code == 0 {
     parse_json(out)
@@ -603,7 +619,7 @@ fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
 /// Origins sharing a server, block or title ask Rex each once in this pass;
 /// each judges the answer by its own host and conversation, and the next
 /// pass asks again.
-async fn watch_origins(store : @db.Store) -> Array[Json] {
+async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
   let live = store.read(tx => {
     tx
     .query(
@@ -621,21 +637,25 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
   for o in live {
     let shared_server = live.iter().filter(x => x.server == o.server).count() >
       1
-    with_serving(Some(o.id), () => {
-      match liveness(o, asked~, shared_server~) {
-        Closed =>
-          if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
-            is Some(c) {
-            closed.push(c)
-          }
-        Live => {
-          seen(store, o, "live")
-          // What a wake would find, kept for status before one comes.
-          seen(store, o, displays(o, asked~).unwrap_or("shown"), column="shown")
+    let m = meter.for_mandate(Some(o.id))
+    match liveness(o, asked~, shared_server~, meter=m) {
+      Closed =>
+        if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
+          is Some(c) {
+          closed.push(c)
         }
-        Unknown(why) => seen(store, o, why)
+      Live => {
+        seen(store, o, "live")
+        // What a wake would find, kept for status before one comes.
+        seen(
+          store,
+          o,
+          displays(o, asked~, meter=m).unwrap_or("shown"),
+          column="shown",
+        )
       }
-    })
+      Unknown(why) => seen(store, o, why)
+    }
   }
   closed
 }

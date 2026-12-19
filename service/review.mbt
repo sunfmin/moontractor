@@ -50,10 +50,15 @@ fn reviewing(tx : @db.Tx, turn : Int32) -> String raise {
 /// `settle_reviews` applies once and returns to the origin with the
 /// experiment. Kept `reviewing` before it starts, so a lost receipt or a
 /// restart finds it again by its label and never starts a second.
-async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
+async fn Turn::review(
+  self : Turn,
+  o : Origin,
+  db : String,
+  meter? : Meter,
+) -> Json {
   let id = self.plan.brief.id
   let store = self.job.store
-  if self.reach(o) is Some(result) {
+  if self.reach(o, meter?) is Some(result) {
     return result
   }
   let label = review_label(id, self.number)

@@ -78,11 +78,12 @@ async fn displays(
   o : Origin,
   wake~ : Bool = false,
   asked? : Map[String, (Int32, String)],
+  meter? : Meter,
 ) -> String? {
   match o.engine {
-    "codex" if !wake => untitled(o, asked?)
+    "codex" if !wake => untitled(o, asked?, meter?)
     "codex" => {
-      guard block_call(o, "program_status", asked?)
+      guard block_call(o, "program_status", asked?, meter?)
         is {
           "records": [
             { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
@@ -92,9 +93,9 @@ async fn displays(
         } else {
         return Some("its block does not show codex now. \{go_on(o)}")
       }
-      untitled(o, by=pid, asked?)
+      untitled(o, by=pid, asked?, meter?)
     }
-    "claude-code" | "agy" => in_front(o, asked?)
+    "claude-code" | "agy" => in_front(o, asked?, meter?)
     engine => Some("no supported path delivers to a \{engine} conversation")
   }
 }
@@ -104,14 +105,18 @@ async fn displays(
 /// foreground process group, as Rex names its leader and `lsof` its
 /// members and their open files, read on this machine, so only for a
 /// server on it (a Unix socket).
-async fn in_front(o : Origin, asked? : Map[String, (Int32, String)]) -> String? {
+async fn in_front(
+  o : Origin,
+  asked? : Map[String, (Int32, String)],
+  meter? : Meter,
+) -> String? {
   let client = if o.engine == "agy" { "agy" } else { "Claude Code" }
   guard o.server.has_prefix("unix://") else {
     return Some(
       "its Rex server \{o.server} is not on this machine, where \{client}'s own record of its conversation is read. \{go_on(o)}",
     )
   }
-  guard block_call(o, "process", asked?)
+  guard block_call(o, "process", asked?, meter?)
     is { "foreground": { "pid": Number(n, ..), .. }, .. } else {
     return Some("its block names no foreground process. \{go_on(o)}")
   }
@@ -205,8 +210,9 @@ async fn untitled(
   o : Origin,
   by? : Json,
   asked? : Map[String, (Int32, String)],
+  meter? : Meter,
 ) -> String? {
-  match block_call(o, "title", asked?) {
+  match block_call(o, "title", asked?, meter?) {
     {
       "title": String(title),
       "owner": { "pid": setter, "name": "codex", .. },

@@ -1,6 +1,10 @@
 ///|
 /// Only fixed CLI operations cross this boundary. Never echo subprocess diagnostics.
-async fn factorium(args : Array[String], input? : String) -> Json {
+async fn factorium(
+  args : Array[String],
+  input? : String,
+  meter? : Meter,
+) -> Json {
   let began = @async.now()
   guard exec("factorium", args, timeout_ms=15000, input?) is Some(result) else {
     return Json::null()
@@ -15,6 +19,7 @@ async fn factorium(args : Array[String], input? : String) -> Json {
     result.exit_code == 0,
     result.stdout_text(),
     @async.now() - began,
+    meter?,
   )
   if result.exit_code == 0 || json is { "error": _, .. } {
     json
@@ -145,7 +150,7 @@ async fn checkpoint(p : Picture) -> Bool {
 }
 
 ///|
-async fn refresh(p : Picture, tick : Bool) -> Unit {
+async fn refresh(p : Picture, tick : Bool, meter? : Meter) -> Unit {
   let all = !tick ||
     (
       (p.sources.values().any(s => s != "local") || !p.repairs.is_empty()) &&
@@ -177,7 +182,7 @@ async fn refresh(p : Picture, tick : Bool) -> Unit {
       p.sources.get(b.id) is Some(source) &&
       (source != "local" || p.repairs.contains(b.id)) {
       let before = p.unavailable.length()
-      with_serving(Some(b.id), () => resolve(p, b.id, source))
+      resolve(p, b.id, source, meter?=meter.map(m => m.for_mandate(Some(b.id))))
       if p.unavailable.length() > before {
         p.partial.push(b.id)
       }
@@ -200,11 +205,12 @@ async fn Picture::lookup(
   self : Picture,
   key : String,
   args : Array[String],
+  meter? : Meter,
 ) -> Json {
   if self.cache.get(key) is Some(result) {
     return result
   }
-  let result = factorium(args)
+  let result = factorium(args, meter?)
   self.cache[key] = result
   result
 }
@@ -212,13 +218,18 @@ async fn Picture::lookup(
 ///|
 /// Reads mandate `id`'s source and the repairs followed beside it, and
 /// what each waits on, into `p`.
-async fn resolve(p : Picture, id : String, source : String) -> Unit {
+async fn resolve(
+  p : Picture,
+  id : String,
+  source : String,
+  meter? : Meter,
+) -> Unit {
   let work = []
   let stages = Map([])
   let mut completion = None
   let stuck = Map([])
   if source.split_once(":") is Some(("goal", n)) {
-    let goal = p.lookup(source, ["goal", "show", n.to_owned()])
+    let goal = p.lookup(source, ["goal", "show", n.to_owned()], meter?)
     guard goal is { "state": String(state), "of": Number(total, ..), .. } &&
       label(goal, "goal") == n.to_owned() else {
       p.unavailable.push(source)
@@ -288,7 +299,7 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       p.unavailable.push(link_id)
       continue
     }
-    let issue = p.lookup(link_id, ["issue", "show", repo, num])
+    let issue = p.lookup(link_id, ["issue", "show", repo, num], meter?)
     guard issue
       is {
         "status": String(status),

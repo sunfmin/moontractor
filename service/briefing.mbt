@@ -316,7 +316,11 @@ fn policy(
 }
 
 ///|
-async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer {
+async fn briefing(
+  store : @db.Store,
+  verb : @core.BriefingVerb,
+  meter? : Meter,
+) -> @core.Answer {
   let id = match verb {
     Follow(mandate~, revision~, ..)
     | Forget(mandate~, revision~)
@@ -347,7 +351,7 @@ async fn briefing(store : @db.Store, verb : @core.BriefingVerb) -> @core.Answer 
   if id is Some(_) && p.briefs.is_empty() {
     return @core.Answer::usage("no such mandate")
   }
-  refresh(p, tick)
+  refresh(p, tick, meter?)
   if tick && p.morning {
     match_cards(store, p)
   }

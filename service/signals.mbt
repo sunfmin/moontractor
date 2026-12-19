@@ -12,20 +12,22 @@ priv struct Call {
 }
 
 ///|
-/// The mandate the runner serves now: the calls it makes are that
-/// mandate's own. None while it does shared work (the tracker's change
-/// stream, a whoami asked for several origins at once), which no mandate is
-/// told of.
-let serving : Ref[String?] = { val: None, }
+/// Per-stage metering handle carrying the mandate currently attributed and
+/// the calls collected during that stage (ADR 0026). Passed explicitly so
+/// concurrent stages or raised errors never leak ambient global state.
+priv struct Meter {
+  target : String?
+  calls : Array[Call]
+}
 
 ///|
-/// The calls made since the last stage ended, kept in memory only.
-let made : Array[Call] = []
+fn Meter::new(target? : String) -> Meter {
+  { target, calls: [], }
+}
 
 ///|
-/// Serve `id` (or nothing) from now on.
-fn serve(id : String?) -> Unit {
-  serving.val = id
+fn Meter::for_mandate(self : Meter, id : String?) -> Meter {
+  { target: id, calls: self.calls, }
 }
 
 ///|
@@ -49,7 +51,7 @@ fn operation(program : String, args : Array[String]) -> String {
 }
 
 ///|
-/// Keep a call made for the mandate served now: `ok` when it answered as it
+/// Keep a call made for `meter`'s mandate: `ok` when it answered as it
 /// should, `answer` what it printed, `ms` how long it took.
 fn note(
   program : String,
@@ -58,14 +60,15 @@ fn note(
   ok : Bool,
   answer : String,
   ms : Int64,
+  meter? : Meter,
 ) -> Unit {
-  guard ok && serving.val is Some(id) else { return }
+  guard ok && meter is Some({ target: Some(id), calls, }) else { return }
   let work = line(
     [program, ..args].join(" ") +
     (if input == "" { "" } else { " < \{input.length()} bytes" }),
     200,
   )
-  made.push({ id, op: operation(program, args), work, answer, ms, })
+  calls.push({ id, op: operation(program, args), work, answer, ms, })
 }
 
 ///|
@@ -302,10 +305,9 @@ fn turn_sampled(
 /// time by its operation and answer size, and each exact call repeated
 /// with the same answer in this stage (docs/adr/0026). Nothing is kept for
 /// any other mandate, nor for a stage that made no call for one.
-fn flush(store : @db.Store) -> Unit {
-  let calls = made.copy()
-  made.clear()
-  serve(None)
+fn flush(store : @db.Store, meter : Meter) -> Unit {
+  let calls = meter.calls.copy()
+  meter.calls.clear()
   if calls.is_empty() {
     return
   }

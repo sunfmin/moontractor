@@ -27,7 +27,7 @@ fn stage(
   calls : Array[String],
   answer~ : String = "{}",
 ) -> Unit {
-  serve(Some("m"))
+  let meter = Meter::new(target="m")
   for c in calls {
     note(
       "rex",
@@ -36,9 +36,10 @@ fn stage(
       true,
       answer,
       10L,
+      meter~,
     )
   }
-  flush(store)
+  flush(store, meter)
 }
 
 ///|
@@ -62,15 +63,15 @@ async test "an exact call repeated with the same answer in three stages in a row
     ]
     // Distinct work, and the same call answered differently: none.
     stage(store, ["block inspect a --json", "block inspect b --json"])
-    serve(Some("m"))
-    note("rex", ["whoami"], "", true, "1", 10L)
-    note("rex", ["whoami"], "", true, "2", 10L)
-    flush(store)
+    let m1 = Meter::new(target="m")
+    note("rex", ["whoami"], "", true, "1", 10L, meter=m1)
+    note("rex", ["whoami"], "", true, "2", 10L, meter=m1)
+    flush(store, m1)
     // A failed call is no sample.
-    serve(Some("m"))
-    note("rex", ["whoami"], "", false, "", 10L)
-    note("rex", ["whoami"], "", false, "", 10L)
-    flush(store)
+    let m2 = Meter::new(target="m")
+    note("rex", ["whoami"], "", false, "", 10L, meter=m2)
+    note("rex", ["whoami"], "", false, "", 10L, meter=m2)
+    flush(store, m2)
     assert_eq(kept(store, repeated), [])
     // Twice, then a stage without, then three with: one episode.
     stage(store, twice)
@@ -92,14 +93,14 @@ async test "an exact call repeated with the same answer in three stages in a row
       ("rex block call -s s -b b program_status {}", false, 1),
     ])
     // A call made for no mandate, or for one not exploring, is kept for none.
-    serve(None)
-    note("rex", ["whoami"], "", true, "1", 10L)
-    note("rex", ["whoami"], "", true, "1", 10L)
-    flush(store)
-    serve(Some("other"))
-    note("rex", ["whoami"], "", true, "1", 10L)
-    note("rex", ["whoami"], "", true, "1", 10L)
-    flush(store)
+    let m3 = Meter::new()
+    note("rex", ["whoami"], "", true, "1", 10L, meter=m3)
+    note("rex", ["whoami"], "", true, "1", 10L, meter=m3)
+    flush(store, m3)
+    let m4 = Meter::new(target="other")
+    note("rex", ["whoami"], "", true, "1", 10L, meter=m4)
+    note("rex", ["whoami"], "", true, "1", 10L, meter=m4)
+    flush(store, m4)
     assert_eq(
       store.read(tx => {
         tx.query("SELECT COUNT(*) FROM signals WHERE id<>'m'", [])[0].int(0)
@@ -110,21 +111,38 @@ async test "an exact call repeated with the same answer in three stages in a row
 }
 
 ///|
-async test "with_serving restores the prior mandate even when its body raises" {
-  let prior = serving.val
-  serving.val = Some("outer")
-  let failed = try {
-    with_serving(Some("inner"), fn() -> Unit raise {
-      assert_eq(serving.val, Some("inner"))
-      fail("boom")
+async test "Meter::for_mandate isolates attribution and with_stage flushes even when body raises" {
+  @scratch.with_dir("signals-meter", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'explore',0,1)",
+        [],
+      )
     })
-    false
-  } catch {
-    _ => true
-  }
-  assert_true(failed)
-  assert_eq(serving.val, Some("outer"))
-  serving.val = prior
+    |> ignore
+    let failed = try {
+      with_stage(store, fn(meter) raise {
+        let scoped = meter.for_mandate(Some("m"))
+        let unattributed = scoped.for_mandate(None)
+        note("rex", ["whoami"], "", true, "1", 10L, meter=unattributed)
+        note("rex", ["whoami"], "", true, "1", 10L, meter=scoped)
+        assert_eq(meter.calls.length(), 1)
+        assert_eq(meter.calls[0].id, "m")
+        fail("boom")
+      })
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(failed)
+    assert_eq(kept(store, latency).length(), 1)
+  })
 }
 
 ///|

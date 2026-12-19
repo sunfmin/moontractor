@@ -378,8 +378,8 @@ async fn drive(
   let mut check_at = 0L
   stamp(job.store, job.id, build)
   if !continuous {
-    with_stage(job.store, () => follow_links(job))
-    with_stage(job.store, () => check_awaits(job))
+    with_stage(job.store, meter => follow_links(job, meter))
+    with_stage(job.store, meter => check_awaits(job, meter))
     watch_blocks(job)
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
@@ -408,8 +408,8 @@ async fn drive(
     }
     if job.store.read(@jobs.clock) >= check_at {
       check_at = job.store.read(@jobs.clock) + 60000L
-      with_stage(job.store, () => follow_links(job))
-      with_stage(job.store, () => check_awaits(job))
+      with_stage(job.store, meter => follow_links(job, meter))
+      with_stage(job.store, meter => check_awaits(job, meter))
       continue
     }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {
@@ -440,9 +440,9 @@ async fn drive(
 /// Check every origin's block while this runner owns its job, emitting
 /// each closure: a runner stopped meanwhile writes nothing.
 async fn watch_blocks(job : @jobs.Job) -> Unit {
-  with_stage(job.store, () => {
+  with_stage(job.store, meter => {
     if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
-      for closed in watch_origins(job.store) {
+      for closed in watch_origins(job.store, meter) {
         job.emit(closed)
       }
     }
@@ -450,7 +450,7 @@ async fn watch_blocks(job : @jobs.Job) -> Unit {
 }
 
 ///|
-async fn follow_links(job : @jobs.Job) -> Unit {
+async fn follow_links(job : @jobs.Job, meter : Meter) -> Unit {
   if job.store.read(tx => {
       @jobs.owns(tx, job.id, @jobs.pid()) &&
       !tx
@@ -460,7 +460,7 @@ async fn follow_links(job : @jobs.Job) -> Unit {
       )
       .is_empty()
     }) {
-    briefing(job.store, Tick) |> ignore
+    briefing(job.store, Tick, meter~) |> ignore
   }
 }
 

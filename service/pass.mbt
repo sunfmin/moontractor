@@ -44,7 +44,8 @@ fn Turn::end(
 /// reviewer in a Rex terminal beside it. The runner starts no engine of its
 /// own, and a mandate with no origin is never due (docs/adr/0015).
 async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
-  defer flush(job.store)
+  let meter = Meter::new()
+  defer flush(job.store, meter)
   settle(job)
   if receive_answers(job) is Some(result) {
     return handoff(result)
@@ -53,18 +54,17 @@ async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
     return handoff(result)
   }
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
-  with_serving(Some(turn.plan.brief.id), () => {
-    guard job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) else {
-      // Unbound since it was claimed: nothing is sent, nothing runs.
-      return handoff(
-        job.store.write(dry_run=false, tx => turn.end(tx, "superseded")).0,
-      )
-    }
-    if turn.plan.phase == "review" {
-      return handoff(turn.review(o, db))
-    }
-    handoff(turn.deliver(o, db))
-  })
+  let m = meter.for_mandate(Some(turn.plan.brief.id))
+  guard job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) else {
+    // Unbound since it was claimed: nothing is sent, nothing runs.
+    return handoff(
+      job.store.write(dry_run=false, tx => turn.end(tx, "superseded")).0,
+    )
+  }
+  if turn.plan.phase == "review" {
+    return handoff(turn.review(o, db, meter=m))
+  }
+  handoff(turn.deliver(o, db, meter=m))
 }
 
 ///|
@@ -548,9 +548,10 @@ async fn Turn::reach(
   self : Turn,
   o : Origin,
   asked? : Map[String, (Int32, String)],
+  meter? : Meter,
 ) -> Json? {
   let store = self.job.store
-  match showing(o, asked?) {
+  match showing(o, asked?, meter?) {
     Live => None
     Closed =>
       Some(
@@ -615,18 +616,23 @@ const BUSY_WAIT_MS : Int64 = 300000L
 /// program, another conversation of the engine), or a server that cannot
 /// be verified, defers it, sending nothing; a confirmed closure stops the
 /// mandate instead.
-async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
+async fn Turn::deliver(
+  self : Turn,
+  o : Origin,
+  db : String,
+  meter? : Meter,
+) -> Json {
   let id = self.plan.brief.id
   let store = self.job.store
   // The block is asked once for this decision: whether it shows the
   // conversation and whether it is busy read one program status.
   let asked = Map([])
-  if self.reach(o, asked~) is Some(result) {
+  if self.reach(o, asked~, meter?) is Some(result) {
     return result
   }
   // A lead is speculative: it never interrupts a block busy with other
   // work, and waits for it, its wake kept (docs/adr/0020).
-  if speculative(self.plan.due_reason) && busy(o, asked~) {
+  if speculative(self.plan.due_reason) && busy(o, asked~, meter?) {
     return store.write(dry_run=false, tx => {
         self.postpone(tx, BUSY_WAIT_MS, self.plan.due_reason)
         let result = self.end(tx, "deferred")
