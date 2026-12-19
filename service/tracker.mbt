@@ -211,11 +211,9 @@ fn context(
         "kind": ToJson::to_json(r.text(0)),
         "issue": number_at(r, 1),
         "status": ToJson::to_json(r.text(2)),
-        "detail": if r.is_null(3) {
-          Json::null()
-        } else {
-          ToJson::to_json(clip(r.text(3), 200))
-        },
+        "detail": opt_text(r, 3).map_or(Json::null(), d => {
+          ToJson::to_json(clip(d, 200))
+        }),
       }
     })
   let fields : Map[String, Json] = {
@@ -312,13 +310,7 @@ fn leaks(text : String) -> Bool {
 
 ///|
 fn normal(title : String) -> String {
-  title
-  .to_lower()
-  .split(" ")
-  .filter(w => !w.is_empty())
-  .map(w => w.to_owned())
-  .collect()
-  .join(" ")
+  line(title.to_lower(), title.length())
 }
 
 ///|

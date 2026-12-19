@@ -257,6 +257,21 @@ fn bind_origin(
 
 ///|
 /// End origin `o`'s binding, saying why, its outstanding turns superseded:
+fn supersede_attempts(
+  tx : @db.Tx,
+  target : @moondb.Value,
+  at : Int64,
+  by_origin~ : Bool = false,
+) -> Unit raise {
+  let col = if by_origin { "origin" } else { "id" }
+  tx.execute(
+    "UPDATE attempts SET outcome='superseded',ended=? WHERE \{col}=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
+    [Int64(at), target],
+  )
+}
+
+///|
+/// End origin `o`'s binding, saying why, its outstanding turns superseded:
 /// a late answer from it then finds none.
 fn end_origin(
   tx : @db.Tx,
@@ -269,10 +284,7 @@ fn end_origin(
     "UPDATE origins SET ended=?,why=?,state=? WHERE serial=? AND ended IS NULL",
     [Int64(at), Text(why), Text(state), Int(o.serial)],
   )
-  tx.execute(
-    "UPDATE attempts SET outcome='superseded',ended=? WHERE origin=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
-    [Int64(at), Int(o.serial)],
-  )
+  supersede_attempts(tx, Int(o.serial), at, by_origin=true)
   tx.change(
     kind="origin",
     id=o.id,
@@ -286,10 +298,7 @@ fn end_origin(
 /// as a pause, steer, stop or disable ends a call in flight: a late answer
 /// then finds none, and the next wake delivers a new turn.
 fn supersede_delivered(tx : @db.Tx, id : String) -> Unit raise {
-  tx.execute(
-    "UPDATE attempts SET outcome='superseded',ended=? WHERE id=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
-    [Int64(@jobs.clock(tx)), Text(id)],
-  )
+  supersede_attempts(tx, Text(id), @jobs.clock(tx))
 }
 
 ///|
@@ -657,43 +666,25 @@ fn origins_json(tx : @db.Tx) -> Json raise {
     )
     .map(r => {
       let o = origin_of(r)
-      let json = origin_json(
-        o,
-        if r.is_null(12) {
-          "bound"
-        } else {
-          r.text(14)
-        },
-      )
+      let live = r.is_null(12)
+      let json = origin_json(o, if live { "bound" } else { r.text(14) })
       if json is Object(fields) {
         fields["bound_ms"] = Json::number(r.int64(15).to_double())
-        fields["ended_ms"] = if r.is_null(12) {
-          Json::null()
-        } else {
-          Json::number(r.int64(12).to_double())
-        }
-        fields["why"] = if r.is_null(13) {
-          Json::null()
-        } else {
-          Json::string(r.text(13))
-        }
-        fields["checked"] = if r.is_null(12) && !r.is_null(14) {
-          Json::string(r.text(14))
-        } else {
-          Json::null()
-        }
+        fields["ended_ms"] = number_at(r, 12)
+        fields["why"] = text_at(r, 13)
+        fields["checked"] = if live { text_at(r, 14) } else { Json::null() }
         // What its engine can do, apart from what was verified of it.
         fields["delivers"] = Json::boolean(delivers(o.engine))
         let (shown, warning) = readiness(
           o,
-          if r.is_null(12) && !r.is_null(16) {
-            Some(r.text(16))
+          if live {
+            opt_text(r, 16)
           } else {
             None
           },
         )
         fields["shown"] = shown
-        fields["warning"] = if !r.is_null(12) {
+        fields["warning"] = if !live {
           Json::null()
         } else if latest(tx, o.id, now(tx)) is Some(b) && b.ended() {
           Json::string(

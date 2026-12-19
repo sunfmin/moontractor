@@ -84,25 +84,26 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       "SELECT id,source,digest,observed,retry,material,action,evidence FROM following",
       [],
     ) {
-    if id is None || id == Some(row.text(0)) {
-      sources[row.text(0)] = row.text(1)
+    let key = row.text(0)
+    if id is None || id == Some(key) {
+      sources[key] = row.text(1)
       if row.int(2) == 1 {
-        digest.push(row.text(0))
+        digest.push(key)
       }
       if row.int(4) == 1 || row.is_null(3) {
-        fetch.insert(row.text(0))
+        fetch.insert(key)
       }
-      if !row.is_null(3) {
-        observed[row.text(0)] = @json.from_json(@json.parse(row.text(3)))
+      if opt_text(row, 3) is Some(t) {
+        observed[key] = @json.from_json(@json.parse(t))
       }
-      if !row.is_null(5) {
-        material[row.text(0)] = @json.from_json(@json.parse(row.text(5)))
+      if opt_text(row, 5) is Some(t) {
+        material[key] = @json.from_json(@json.parse(t))
       }
-      if !row.is_null(6) {
-        action[row.text(0)] = @json.from_json(@json.parse(row.text(6)))
+      if opt_text(row, 6) is Some(t) {
+        action[key] = @json.from_json(@json.parse(t))
       }
-      if !row.is_null(7) {
-        evidence[row.text(0)] = row.text(7)
+      if opt_text(row, 7) is Some(t) {
+        evidence[key] = t
       }
     }
   }
