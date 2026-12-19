@@ -75,7 +75,7 @@ fn Turn::framed(
     context["problems"] = Json::array(named)
   }
   // A research turn: how to research and report, and what earlier research
-  // concluded on its question (docs/adr/0028).
+  // concluded on its question (docs/adr/0029).
   if !review && asked(tx, id, self.plan.due_reason, self.number) is Some(a) {
     context["research"] = research_details(tx, id, a)
   }
@@ -138,7 +138,7 @@ fn reported(obj : Map[String, Json]) -> Json {
     }
   }
   // A research answer, whole up to 16 KB; its check keeps what it may
-  // (docs/adr/0028).
+  // (docs/adr/0029).
   if obj.get(research_field) is Some(v) {
     fields[research_field] = if v.stringify().length() <= 16384 {
       v

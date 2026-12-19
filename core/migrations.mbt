@@ -208,7 +208,7 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE enrollment ADD COLUMN chosen TEXT;
     #|ALTER TABLE enrollment ADD COLUMN looked INTEGER;
   ),
-  // What an exploring mandate learned by research (docs/adr/0028): each
+  // What an exploring mandate learned by research (docs/adr/0029): each
   // conclusion, kept with the thread (the problem or question) it answers,
   // its sources, decision and reason, experiment and result, and what would
   // reopen it; a later one on the same thread supersedes it, kept. Bounded

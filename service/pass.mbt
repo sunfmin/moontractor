@@ -155,7 +155,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let exploring = plan.explore && !review
   let resolutions = resolutions(tx, b.id, json, exploring~)
   // A research turn's answer, checked before anything is kept
-  // (docs/adr/0028).
+  // (docs/adr/0029).
   let research = researched(tx, self, json, exploring~)
   let refused = if invalid {
     Some(
@@ -257,7 +257,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     intake(tx, b.id, json)
   }
   // A conclusion is kept with its thread; a transfer worth testing, or
-  // one a local test supported, is a finding (docs/adr/0028).
+  // one a local test supported, is a finding (docs/adr/0029).
   if research is Ok(Some((a, record))) &&
     keep_conclusion(tx, b.id, self.number, a, record) {
     tx.execute("UPDATE enrollment SET quiet=0 WHERE id=?", [Text(b.id)])

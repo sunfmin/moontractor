@@ -1,5 +1,5 @@
 #!/bin/sh
-# Research within exploration (docs/adr/0028) on one fixed workload, against
+# Research within exploration (docs/adr/0029) on one fixed workload, against
 # the stand-ins and a controlled search fixture: a disposable store, Rex
 # block and Codex thread, never a real engine, tracker, network, owner
 # mandate or setting.

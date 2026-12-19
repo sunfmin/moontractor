@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Every read keeps its evidence as before.",
+  "source": "docs/adr/0028-recall-what-was-known.md:12",
+  "why": "ADR 0028's decision and its limit"
+}

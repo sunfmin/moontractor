@@ -93,7 +93,7 @@ async fn control(
             Int(if ongoing { 2 } else { 0 }),
             // Its research may use the origin's own public search and
             // reading tools; every enrollment from before stays local
-            // (docs/adr/0028).
+            // (docs/adr/0029).
             Int(if ongoing { 1 } else { 0 }),
           ],
         )

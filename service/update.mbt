@@ -901,7 +901,7 @@ fn Turn::message(
       // The specific investigation the agent named, said as it named it.
       if asked(tx, b.id, self.plan.due_reason, self.number) is Some(a) {
         // A question that asks for research, or the experiment research
-        // proposed (docs/adr/0028).
+        // proposed (docs/adr/0029).
         research_said(tx, b.id, self.plan.due_reason, a, zh)
       } else if lead_of(self.plan.due_reason) is Some(lead) {
         let why = lead_rationale(tx, b.id, lead)

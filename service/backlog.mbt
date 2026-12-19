@@ -150,7 +150,7 @@ priv struct Candidate {
   /// Its row, or 0.
   serial : Int64
   /// What a question that asks for research keeps: the decision a result
-  /// could change and the thread it answers (docs/adr/0028); None for any
+  /// could change and the thread it answers (docs/adr/0029); None for any
   /// other.
   research : Json?
 }
@@ -201,7 +201,7 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
   .filter(e => line(field(e, "question"), 200) != "")
   // Research is asked only tied to the work: why it matters here, the
   // decision a result could change, and the problem or evidence it rests
-  // on (docs/adr/0028). An unrelated trend is none.
+  // on (docs/adr/0029). An unrelated trend is none.
   .filter(e => {
     field(e, "kind") != "research" ||
     (
@@ -258,7 +258,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   // A question research already concluded, by its problem or reworded, is
   // answered: dropped on the evidence it was concluded on, with no lookup
   // again; on new evidence it reopens that thread once, as research
-  // (docs/adr/0028).
+  // (docs/adr/0029).
   let reopened = match concluded(tx, id, c.problem, mine) {
     Some((_, before)) if c.evidence == "" || c.evidence == before => return
     Some((thread, _)) => {
@@ -578,7 +578,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 
 ///|
 /// The research questions mandate `b`'s own evidence grounds
-/// (docs/adr/0028): how others solved the problem it last named and still
+/// (docs/adr/0029): how others solved the problem it last named and still
 /// has open, and how others reach its last measurement's result faster;
 /// each with the decision a result could change.
 fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
@@ -822,7 +822,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
 
 ///|
 /// What the selection chose, with the research `c` asks for and what it
-/// could change, when it does (docs/adr/0028).
+/// could change, when it does (docs/adr/0029).
 fn asking(c : Candidate, chosen : Map[String, Json]) -> Map[String, Json] {
   if c.research is Some(r) {
     chosen["research"] = r

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A person's comment first seen on a new topic, such as a split note written only there, wakes once: no tracker fact says it came with the filing.",
+  "source": "docs/adr/0028-recall-what-was-known.md:32",
+  "why": "ADR 0028's decision and its limit"
+}

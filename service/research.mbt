@@ -1,6 +1,6 @@
 ///|
 /// Where an exploring mandate's research may look, as `enrollment.research`
-/// keeps it (docs/adr/0028): local evidence only; public sources too, by
+/// keeps it (docs/adr/0029): local evidence only; public sources too, by
 /// the origin's own search and reading tools as its project allows; or
 /// public, found out of reach, local until the owner sets it again.
 fn research_name(research : Int32) -> String {
@@ -50,7 +50,7 @@ let bearings : Array[String] = [
 ]
 
 ///|
-/// The report field that holds a research turn's answer (docs/adr/0028).
+/// The report field that holds a research turn's answer (docs/adr/0029).
 let research_field : String = "research"
 
 ///|
@@ -673,7 +673,7 @@ fn spaced(text : String) -> Array[String] {
 ///|
 /// `runner explore ID --research public|local`: Some refusal, or None when
 /// set, in place, keeping every conclusion, the backlog, the wait, origin
-/// and grant (docs/adr/0028). Public again lifts a hold set when public
+/// and grant (docs/adr/0029). Public again lifts a hold set when public
 /// sources were out of reach.
 fn research_set(tx : @db.Tx, id : String, name : String) -> @core.Answer? raise {
   guard research_setting(name) is Some(level) else {

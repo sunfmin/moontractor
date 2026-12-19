@@ -438,7 +438,7 @@ fn propose(
     Err("the grant has no writes left")
   } else if asked(tx, b.id, turn.plan.due_reason, turn.number) is Some(_) &&
     !(report is { "research": { "decision": "accepted", .. }, .. }) {
-    // No ticket on a citation alone (docs/adr/0028).
+    // No ticket on a citation alone (docs/adr/0029).
     Err(
       "research files nothing until a local experiment supports it: decide experiment, test it, and ask for the write with the accepted result",
     )
