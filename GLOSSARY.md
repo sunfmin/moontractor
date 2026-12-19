@@ -52,6 +52,9 @@ How an enrolled ongoing **mandate** explores, set in place by the owner: proacti
 **Grounded question**:
 A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria and measurements with their numbers; none when nothing new is grounded.
 
+**Measured work**:
+A report's before and after given as timing work: each a complete, measured execution of the same workload. Only it grounds an elapsed-work **grounded question** or its **research**; a planned interval, a simulated clock step or pickup lag stays evidence.
+
 **Measured lead**:
 An **exploration** the runner itself proposes, with no model, when its own measurements of an exploring **mandate**'s work show a sustained slowdown, the same call repeated, or **wakes** by evidence that move nothing: told once an episode, until it recovers.
 

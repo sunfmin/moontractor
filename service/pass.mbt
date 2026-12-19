@@ -1,7 +1,7 @@
 ///|
 let report_fields : Array[String] = [
   "fact", "next", "status", "check", "reference", "validation", "failed", "hypothesis",
-  "before", "after", "quality", "resources", "unknowns",
+  "before", "after", "timing", "quality", "resources", "unknowns",
 ]
 
 ///|

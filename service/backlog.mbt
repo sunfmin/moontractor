@@ -442,9 +442,48 @@ fn grounded(
 }
 
 ///|
+/// A timing pair a report gave as measured work: seconds before and after,
+/// and the quality it stated.
+priv struct Work {
+  before : Double
+  after : Double
+  quality : String
+}
+
+///|
+/// The last pair mandate `id`'s reports gave as measured work since its
+/// last steer, the one timing its elapsed-work questions rest on
+/// (docs/adr/0033): a planned interval, a simulated clock step, pickup lag
+/// or a pair of unstated kind is evidence, never execution time, and a
+/// later one of them hides no earlier work.
+fn measured_work(tx : @db.Tx, id : String) -> Work? raise {
+  for
+    r in tx.query(
+      (
+        #|SELECT json_extract(request,'$.before'),json_extract(request,'$.after'),
+        #| COALESCE(json_extract(request,'$.quality'),'')
+        #|FROM history WHERE id=?1 AND brief IS NOT NULL
+        #| AND json_extract(request,'$.verb')='report'
+        #| AND json_extract(request,'$.timing')='work'
+        #| AND seq>COALESCE((SELECT MAX(seq) FROM history WHERE id=?1
+        #|  AND brief IS NOT NULL AND json_extract(request,'$.verb')='steer'),0)
+        #|ORDER BY seq DESC LIMIT 1
+      ),
+      [Text(id)],
+    ) {
+    return Some({
+      before: @string.parse_double(r.text(0)),
+      after: @string.parse_double(r.text(1)),
+      quality: r.text(2),
+    })
+  }
+  None
+}
+
+///|
 /// The questions mandate `b`'s own evidence grounds, each with the numbers
 /// it rests on, and none without them (docs/adr/0027): a criterion with no
-/// evidence, the time its last measurement took, its history's growth over
+/// evidence, the time its last measured work took, its history's growth over
 /// a year, a call the runner repeated or the slowest one, reports refused.
 /// No model, no baseline the store does not hold, no stock text.
 fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
@@ -480,16 +519,13 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if shown
-    is { "findings": { "after_seconds": Number(after, ..), .. } as f, .. } &&
-    after >= 1.0 {
-    let before = match f {
-      { "before_seconds": Number(s, ..), .. } => " (\{s} s before)"
-      _ => ""
-    }
-    let quality = match f {
-      { "quality": String(q), .. } => ", quality “\{line(q, 80)}”"
-      _ => ""
+  if measured_work(tx, id) is Some(w) && w.after >= 1.0 {
+    let after = w.after
+    let before = " (\{w.before} s before)"
+    let quality = if w.quality == "" {
+      ""
+    } else {
+      ", quality “\{line(w.quality, 80)}”"
     }
     out.push(
       grounded(
@@ -585,7 +621,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 ///|
 /// The research questions mandate `b`'s own evidence grounds
 /// (docs/adr/0029): how others solved the problem it last named and still
-/// has open, and how others reach its last measurement's result faster;
+/// has open, and how others reach its last measured work's result faster;
 /// each with the decision a result could change.
 fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let asks = (
@@ -632,9 +668,7 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if ToJson::to_json(b)
-    is { "findings": { "after_seconds": Number(after, ..), .. }, .. } &&
-    after >= 1.0 {
+  if measured_work(tx, b.id) is Some({ after, .. }) && after >= 1.0 {
     out.push(
       asks(
         grounded(
