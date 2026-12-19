@@ -810,7 +810,7 @@ check = ["test status names the build driving each runner job, an older or unkno
 name = "held-answer-applied-once-after-restart"
 says = "While a running job's build is not the answering binary's, `runner answer` keeps the report as `held`: received once, applied by no runner."
 source = "docs/adr/0024-hold-answers-for-the-new-build.md:7"
-check = ["test an answer naming a lead, taken while an older build drives the runner, is applied once after the restart: the lead waits for a busy block, then is named once, and the installation wakes once", "test an answer naming no lead, taken while an older build drives the runner, is applied once after the restart and types nothing until the installation, once"]
+check = ["test an answer naming a lead, taken while an older build drives the runner, is applied once when the installed build takes up the runner: the lead waits for a busy block, then is named once, and the installation wakes once", "test an answer naming no lead, taken while an older build drives the runner, is applied once when the installed build takes up the runner and types nothing until the installation, once"]
 
 [[promise]]
 name = "action-routine-quiet"
@@ -976,3 +976,9 @@ name = "filing-notes-quiet"
 says = "An issue's leading comments by `owner` in factorium's filing words, `distinct from <checkout>#N: …` or `apart from what it waits for, …`, are part of the filing: on every read they are no evidence and no action, never wake and are never told."
 source = "docs/adr/0034-filing-notes-are-no-word.md:7"
 check = ["test the notes factorium writes as the origin files an issue wake nothing; a person's word after them still does"]
+
+[[promise]]
+name = "held-answer-takes-up-installed-build"
+says = "The new process records its build (ADR 0019), and with no other build running applies each held answer once (ADR 0024)."
+source = "docs/adr/0035-take-up-the-installed-build.md:7"
+check = ["test an answer naming a lead, taken while an older build drives the runner, is applied once when the installed build takes up the runner: the lead waits for a busy block, then is named once, and the installation wakes once", "test a job handed over is queued again for the runner its taker starts, and its runner takes no other job"]
