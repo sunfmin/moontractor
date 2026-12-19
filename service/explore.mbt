@@ -116,7 +116,7 @@ fn Turn::pursue(
   current : @core.Brief,
   finished~ : Bool,
   failed~ : Bool,
-  resolutions~ : Array[(String, String)],
+  resolutions~ : Map[String, String],
 ) -> (String?, Int32) raise {
   let plan = self.plan
   let id = plan.brief.id
@@ -163,10 +163,10 @@ fn Turn::pursue(
   }
   // Problems one verification run resolved together, each with its own
   // evidence (docs/adr/0022).
-  for r in resolutions {
+  for problem, fact in resolutions {
     tx.execute(
       "UPDATE problems SET status='resolved',fact=?,failed=NULL,failures=0,turn=? WHERE id=? AND problem=?",
-      [Text(r.1), Int(self.number), Text(id), Text(r.0)],
+      [Text(fact), Int(self.number), Text(id), Text(problem)],
     )
   }
   let progress = finished ||
@@ -192,7 +192,7 @@ let resolved_problems : String = "resolved_problems"
 
 ///|
 /// The problems a report resolves by its `resolved_problems` list, as
-/// (problem, fact): none without it. Err says why it could resolve
+/// problem to fact: none without it. Err says why it could resolve
 /// something falsely: a list that is empty or not one; an entry without a
 /// problem an earlier turn of `id` named or without nonblank evidence of
 /// its own; a name twice; one fact for two; a failed attempt beside it; or
@@ -203,9 +203,9 @@ fn resolutions(
   id : String,
   json : Json,
   exploring~ : Bool,
-) -> Result[Array[(String, String)], String] raise {
+) -> Result[Map[String, String], String] raise {
   guard json is Object(obj) && obj.get(resolved_problems) is Some(given) else {
-    return Ok([])
+    return Ok(Map([]))
   }
   let refuse = (why : String) => {
     Err(
@@ -221,17 +221,17 @@ fn resolutions(
   if field(json, "failed") != "" {
     return refuse("failed says this step failed")
   }
-  let out : Array[(String, String)] = []
+  let out : Map[String, String] = Map([])
   for e in entries {
     let problem = line(field(e, "problem"), 80)
     let fact = field(e, "fact")
     if problem == "" || fact == "" {
       return refuse("an entry has no problem or no fact")
     }
-    if out.iter().any(r => r.0 == problem) {
+    if out.contains(problem) {
       return refuse("\{problem} is listed twice")
     }
-    if out.iter().any(r => r.1 == fact) {
+    if out.values().any(f => f == fact) {
       return refuse("two problems share one fact")
     }
     if tx
@@ -242,12 +242,10 @@ fn resolutions(
       .is_empty() {
       return refuse("no earlier turn named \{problem}")
     }
-    out.push((problem, fact))
+    out[problem] = fact
   }
   let own = line(field(json, "problem"), 80)
-  if own != "" &&
-    !(json is { "resolved": true, .. }) &&
-    out.iter().any(r => r.0 == own) {
+  if own != "" && !(json is { "resolved": true, .. }) && out.contains(own) {
     return refuse("problem \{own} is reported open beside it")
   }
   Ok(out)

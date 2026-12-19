@@ -1,0 +1,10 @@
+{
+  "tree": "67f9324616761e6aff6f6dbb4ba13608afc3e128+0afba68636d899ce",
+  "lines": 86,
+  "serves": "moontractor#50",
+  "considered": "Turn::pursue's one-problem upsert (kept, the list adds one UPDATE beside it), reported()'s flat-field filter (extended for the one list), and the refusal and correction path of ADR 0012 (reused for bad lists, no new path)",
+  "reviewer": "codex:01a28bd5-8b11-7401-b740-285961175494:default",
+  "author": "claude-code:cb7b1524-9de3-5c55-a2fa-6b6d28ee7e15:opus",
+  "cut": "In service/agent.mbt, replace the nested entry-copy loop with a map filter retaining only string-valued problem and fact keys. In service/explore.mbt, collect resolutions in a Map[String, String], reuse key lookup for duplicate names and the report’s own problem, and check values for duplicate facts. In service/pass.mbt, pass the validated map to pursue with the same empty fallback.",
+  "answer": "Made all three cuts: agent.mbt keeps an entry by one pattern match; resolutions() collects into a Map[String, String] and checks names by key and facts by values; pass.mbt passes the map with an empty Map fallback. Tests green (15/15)."
+}

@@ -239,7 +239,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       current,
       finished~,
       failed~,
-      resolutions=resolutions.unwrap_or([]),
+      resolutions=resolutions.unwrap_or(Map([])),
     )
   } else {
     (None, plan.quiet)
