@@ -167,4 +167,17 @@ pub let migrations : Array[String] = [
   // source is dropped or replaced (docs/adr/0021). 0 for every write from
   // before: no repair is guessed.
   "ALTER TABLE actions ADD COLUMN followed INTEGER NOT NULL DEFAULT 0;",
+  // The wake builds before the lead wrote for an exploration on time alone
+  // (docs/adr/0023), due or not, is retired as this build would have
+  // written it: a waiting mandate waits, its await armed; a ready one keeps
+  // its time as a backoff. Enrollment, history, turns out, the owner's
+  // explorations, leads, timers and wakes are kept.
+  (
+    #|UPDATE enrollment SET hold=0,
+    #| due=CASE WHEN (SELECT json_extract(brief,'$.status') FROM history h WHERE h.id=enrollment.id AND brief IS NOT NULL ORDER BY seq DESC LIMIT 1)='ready' THEN due END,
+    #| why=CASE WHEN (SELECT json_extract(brief,'$.status') FROM history h WHERE h.id=enrollment.id AND brief IS NOT NULL ORDER BY seq DESC LIMIT 1)='ready' THEN 'backoff after an unchanged result'
+    #|  WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits
+    #|  ELSE 'the agent waits for outside evidence' END
+    #|WHERE why LIKE 'an exploration of another direction in the mandate''s scope: no ready work, %';
+  ),
 ]
