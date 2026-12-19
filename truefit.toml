@@ -867,3 +867,21 @@ name = "backlog-merge"
 says = "A repeat by problem, or a rewording sharing three quarters of its terms, merges; one told, or about a resolved problem, returns only on new evidence."
 source = "docs/adr/0027-investigation-backlog.md:9"
 check = ["test one answer's leads are ranked by benefit, cost and novelty, a rewording merged, the winner explained; the queue keeps 12, a better one replacing the lowest, and another mandate's stays its own", "test a question told before or about a resolved problem comes back only with new evidence, renewed and first"]
+
+[[promise]]
+name = "research-where"
+says = "New enrollments are public; older ones stay local, which uses no network."
+source = "docs/adr/0028-research-within-exploration.md:9"
+check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed", "test an exploration 0.1.19 delivered is answered after the upgrade once, and not delivered again", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round"]
+
+[[promise]]
+name = "research-kept"
+says = "A conclusion is kept per mandate on its thread, at most 60"
+source = "docs/adr/0028-research-within-exploration.md:13"
+check = ["test a mandate keeps at most 60 conclusions, superseded ones going first, a retried turn's once, and another mandate's apart", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round", "test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed"]
+
+[[promise]]
+name = "research-files-on-a-local-test"
+says = "Only then may a tracker write follow, and only an installed check resolves the problem."
+source = "docs/adr/0028-research-within-exploration.md:13"
+check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed", "test public research never keeps a query that carries private data, keeps hostile source text as data that files nothing, and stays local once its tools are out of reach until the owner allows it again"]

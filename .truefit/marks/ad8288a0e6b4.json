@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A conclusion is kept per mandate on its thread, at most 60 (\"Keep decisions and reconsideration criteria with the relevant mandate\"). A question it answers, by problem, rewording or naming it, is never queued or looked up again; new evidence reopens it once and supersedes it, kept for `--all`. A transfer worth testing queues its experiment, high.",
+  "source": "docs/adr/0028-research-within-exploration.md:13",
+  "why": "a measurement's setup, not a promise"
+}

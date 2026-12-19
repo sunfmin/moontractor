@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Only then may a tracker write follow, and only an installed check resolves the problem.",
+  "source": "docs/adr/0028-research-within-exploration.md:13",
+  "why": "a measurement's setup, not a promise"
+}

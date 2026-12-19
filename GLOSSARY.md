@@ -66,3 +66,9 @@ The restart, `runner stop` then `runner start`, that puts a newer installed buil
 
 **Held answer**:
 A report `runner answer` took while an older **runner build** drove the runner: applied by none until the **upgrade**, then once by the new build.
+
+**Research**:
+An **exploration** that asks how others solved a problem the **mandate** has now, tied to that problem or its evidence and to the decision a result could change: answered by the **origin** with its own tools, public or kept local, and kept as a **conclusion**.
+
+**Conclusion**:
+What one **research** turn decided, kept with the **mandate** on its thread with its sources, reason, experiment and what would reopen it: a question it answers is not looked up again until new evidence supersedes it.

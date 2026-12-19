@@ -93,8 +93,14 @@ async test "an exploration 0.1.19 delivered is answered after the upgrade once, 
     t.once("unchanged") |> ignore
     t.quiet_until(2200000L, 1000000L + 2L * 3600000L)
     assert_eq(t.messages(), 2)
+    // An enrollment from before researches locally (docs/adr/0028).
     assert_true(
-      t.plan("out") is { "await_named": "installed:tool>1.0.0", .. },
+      t.plan("out")
+      is {
+        "await_named": "installed:tool>1.0.0",
+        "exploration": { "research": { "where": "local", .. }, .. },
+        ..
+      },
       msg=t.plan("out").stringify(),
     )
   })
