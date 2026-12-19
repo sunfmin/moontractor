@@ -1,0 +1,10 @@
+{
+  "tree": "7406897638a3db886b272e3befc0c1586107beef+d12d2c2a80899895",
+  "lines": 246,
+  "serves": "moontractor#74",
+  "considered": "propose's existing checked chain and its refused-row insert (reused for a refused answer), conclude (reused for held and dropped, now also writing to_answer), the existing Ask struct and ask() validation (extended with distinct rather than a new request path), reported()'s resolved_problems list handling (mirrored for tracker_distinct), and the actions table (two columns added instead of a new table)",
+  "reviewer": "codex:01a28e06-19d6-7b12-93e3-78f21297ffaa:default",
+  "author": "claude-code:3a5ec3d7-69ab-51e3-b2da-c55ac2367c67:opus",
+  "cut": "In service/tracker.mbt, handle answer_held directly in propose’s existing checked chain after the grant checks, returning early on success and Err(why) on failure, eliminating mutable barred and its second dispatch. Reuse a shared issue-number membership helper across distinctions, answer_held and send, and fold the to_answer update into conclude’s existing status update.",
+  "answer": "Did all three: answer_held now sits in propose's checked chain (no mutable barred), a names() helper replaces the four membership lambdas, and conclude takes to_answer so send no longer runs a second UPDATE. The rest is the held/answer path the issue asks for."
+}

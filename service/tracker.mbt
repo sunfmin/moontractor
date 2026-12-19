@@ -353,12 +353,18 @@ fn distinctions(json : Json) -> Result[Array[(Int32, String)], String] {
       )
     }
     let n = n.to_int()
-    guard !out.iter().any(d => d.0 == n) else {
+    guard !names(out, n) else {
       return Err("tracker_distinct names #\{n} twice")
     }
     out.push((n, why))
   }
   Ok(out)
+}
+
+///|
+/// Whether `distinct` answers issue `n`.
+fn names(distinct : Array[(Int32, String)], n : Int32) -> Bool {
+  distinct.iter().any(d => d.0 == n)
 }
 
 ///|
@@ -581,24 +587,18 @@ fn propose(
   let at = @jobs.clock(tx)
   let g = granted(tx, b.id)
   let checkout = g.map_or("", g => g.checkout)
-  let mut barred = if outcome is ("rejected" | "superseded") {
-    Some("the turn's report was not applied")
+  let checked = if outcome is ("rejected" | "superseded") {
+    Err("the turn's report was not applied")
   } else if g is None {
-    Some("no live tracker grant")
+    Err("no live tracker grant")
   } else if shown is None || shown.unwrap().0 != g.unwrap().serial {
-    Some("the turn was shown no grant, or another than the one live now")
-  } else {
-    None
-  }
-  // An answer to a held open sends that write again, charged once.
-  if field(report, "tracker") == "answer" && barred is None {
+    Err("the turn was shown no grant, or another than the one live now")
+  } else if field(report, "tracker") == "answer" {
+    // An answer to a held open sends that write again, charged once.
     match answer_held(tx, b.id, report, g.unwrap().serial) {
       Ok(key) => return Some(key)
-      Err(why) => barred = Some(why)
+      Err(why) => Err(why)
     }
-  }
-  let checked = if barred is Some(why) {
-    Err(why)
   } else if g.unwrap().writes is Finite(n) && n <= 0 {
     Err("the grant has no writes left")
   } else if asked(tx, b.id, turn.plan.due_reason, turn.number) is Some(_) &&
@@ -722,14 +722,14 @@ fn answer_held(
     Ok(d) => d
     Err(why) => return Err(why)
   }
-  let missing = h.to_answer.filter(n => !given.iter().any(d => d.0 == n))
+  let missing = h.to_answer.filter(n => !names(given, n))
   guard missing.is_empty() else {
     let named = missing.map(n => "#\{n}").join(", ")
     return Err(
       "tracker_distinct must answer each held issue: \{named} not answered",
     )
   }
-  let joined = h.distinct.filter(d => !given.iter().any(e => e.0 == d.0))
+  let joined = h.distinct.filter(d => !names(given, d.0))
   joined.push_iter(given.iter())
   tx.execute(
     "UPDATE actions SET status='prepared', distinct_from=?, to_answer=NULL, detail=NULL WHERE key=? AND status='held'",
@@ -751,7 +751,8 @@ fn value(v : @moondb.Value?) -> @moondb.Value {
 }
 
 ///|
-/// Settles write `key`, still `from`, as `status`. An opened issue becomes
+/// Settles write `key`, still `from`, as `status`, a held one with the
+/// issues it waits to have answered. An opened issue becomes
 /// its mandate's briefing source when it has none, and is followed beside
 /// the one it has otherwise (docs/adr/0021).
 fn conclude(
@@ -761,13 +762,19 @@ fn conclude(
   status : String,
   issue : Int32?,
   detail : String,
+  to_answer~ : Array[Int32] = [],
 ) -> Unit raise {
   tx.execute(
-    "UPDATE actions SET status=?, issue=COALESCE(?,issue), detail=?, ended=? WHERE key=? AND status=?",
+    "UPDATE actions SET status=?, issue=COALESCE(?,issue), detail=?, to_answer=?, ended=? WHERE key=? AND status=?",
     [
       Text(status),
       issue.map_or(Null, n => Int(n)),
       Text(detail),
+      if to_answer.is_empty() {
+        Null
+      } else {
+        Text(ToJson::to_json(to_answer).stringify())
+      },
       if status is ("uncertain" | "held") {
         Null
       } else {
@@ -887,8 +894,7 @@ async fn send(job : @jobs.Job, key : String) -> Unit {
   // to answer them; one it answered already is refused for good.
   let unanswered = match reply {
     { "error": { "code": "maybe_duplicate", "message": String(m), .. }, .. } if kind ==
-      "open" =>
-      listed_duplicates(m).filter(n => !distinct.iter().any(d => d.0 == n))
+      "open" => listed_duplicates(m).filter(n => !names(distinct, n))
     _ => []
   }
   let (status, opened, detail) = match reply {
@@ -917,13 +923,7 @@ async fn send(job : @jobs.Job, key : String) -> Unit {
       )
   }
   job.store.write(dry_run=false, tx => {
-    conclude(tx, key, "sending", status, opened, detail)
-    if status == "held" {
-      tx.execute("UPDATE actions SET to_answer=? WHERE key=?", [
-        Text(ToJson::to_json(unanswered).stringify()),
-        Text(key),
-      ])
-    }
+    conclude(tx, key, "sending", status, opened, detail, to_answer=unanswered)
   })
   |> ignore
 }
