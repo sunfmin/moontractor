@@ -395,10 +395,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       Int(current.revision),
       Text(phase),
       Int(stalls),
-      match due {
-        Some(t) => Int64(t)
-        None => Null
-      },
+      due.map_or(Null, t => Int64(t)),
       Int(if not_before { 1 } else { 0 }),
       Text(why),
       // An exploring mandate's kept await keeps what was last seen of it,
@@ -719,10 +716,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         [
           Int(o.serial),
           Text(secret),
-          match shown {
-            Some(n) => Int(n)
-            None => Null
-          },
+          shown.map_or(Null, n => Int(n)),
           Text(self.plan.due_reason),
           Int(@utf8.encode(message).length()),
           Int(self.number),

@@ -305,3 +305,20 @@ test "render_message formats a StoryFrame in-process without SQLite" {
   assert_true(rendered.contains("Start with: Run benchmark."))
   assert_true(rendered.has_suffix("\n\n↳ moontractor runner turn m --turn 1"))
 }
+
+///|
+test "parse_json, first_line, parse_report and split_evidence_line handle edge cases" {
+  assert_true(parse_json("{bad") is Null)
+  assert_eq(first_line("  first line\nsecond line\n"), "first line")
+  assert_eq(first_line("  \n"), "")
+  assert_eq(
+    parse_report("{\"fact\":\"ok\",\"extra\":1,\"nested\":{}}").stringify(),
+    "{\"fact\":\"ok\"}",
+  )
+  assert_eq(parse_report("not json").stringify(), "{}")
+  assert_eq(
+    split_evidence_line("m", "m app#1 working — #1 owner: hi"),
+    ("app#1 working", "#1 owner: hi"),
+  )
+  assert_eq(split_evidence_line("m", "m app#1 ready"), ("app#1 ready", ""))
+}

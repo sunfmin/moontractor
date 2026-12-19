@@ -237,14 +237,8 @@ fn bind_origin(
       Text(c.block),
       Text(c.engine),
       Text(c.conversation),
-      match c.home {
-        Some(h) => Text(h)
-        None => Null
-      },
-      match @env.current_dir() {
-        Some(d) => Text(d)
-        None => Null
-      },
+      c.home.map_or(Null, h => Text(h)),
+      @env.current_dir().map_or(Null, d => Text(d)),
       Int64(@jobs.clock(tx)),
       Text(why),
     ],

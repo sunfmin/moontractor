@@ -532,10 +532,7 @@ fn conclude(
     "UPDATE actions SET status=?, issue=COALESCE(?,issue), detail=?, ended=? WHERE key=? AND status=?",
     [
       Text(status),
-      match issue {
-        Some(n) => Int(n)
-        None => Null
-      },
+      issue.map_or(Null, n => Int(n)),
       Text(detail),
       if status == "uncertain" {
         Null

@@ -140,10 +140,7 @@ fn append(
     Text(key),
     Int64(at),
     Text(request.stringify()),
-    match next {
-      None => Null
-      Some(b) => Text(ToJson::to_json(b).stringify())
-    },
+    next.map_or(Null, b => Text(ToJson::to_json(b).stringify())),
   ])
   let current = match next {
     Some(b) => {
