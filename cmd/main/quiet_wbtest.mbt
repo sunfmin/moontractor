@@ -477,3 +477,151 @@ async test "one comment alone is told once, routine notes wake no one, and comme
     assert_true(details.contains("#4 owner: request 4"), msg=details)
   })
 }
+
+///|
+async test "a comment cut in the turn's details points to where it is whole, and nothing else does" {
+  let pointer = "(`factorium issue show app 1`)"
+  let tail = "MEASURE-P95"
+  // One long comment: its tail lost from the details, the pointer given,
+  // and the pointed issue holds it.
+  trial(t => {
+    let long = "Please run the suite. ".repeat(30) + tail
+    let (woke, details) = t.comments_while_out(
+      "long",
+      [("owner", long)],
+      apart=true,
+    )
+    assert_false(details.contains(tail), msg=details)
+    assert_true(
+      woke.contains("the end of the last cut off here \{pointer}"),
+      msg=woke,
+    )
+    assert_true(@fs.read_text(t.db + ".issue").contains(tail))
+  })
+  // A whole short comment ending in its own ellipsis: no cut is told.
+  trial(t => {
+    let (woke, details) = t.comments_while_out(
+      "dots",
+      [("owner", "Then we wait…")],
+      apart=true,
+    )
+    assert_true(woke.contains("“Then we wait…”"), msg=woke)
+    assert_false(woke.contains("cut off"), msg=woke)
+    assert_false(details.contains("[cut]"), msg=details)
+  })
+  // Cut for the message only: the details hold it whole, no pointer.
+  trial(t => {
+    let mid = "Please run the suite. ".repeat(12) + tail
+    let (woke, details) = t.comments_while_out(
+      "mid",
+      [("owner", mid)],
+      apart=true,
+    )
+    assert_true(details.contains(tail), msg=details)
+    assert_false(woke.contains(tail), msg=woke)
+    assert_false(woke.contains("issue show"), msg=woke)
+  })
+  // Earlier whole comments dropped and the newest cut: one pointer for both.
+  trial(t => {
+    let said = [
+      ("owner", "request 1"),
+      ("owner", "request 2"),
+      ("owner", "Please run the suite. ".repeat(30) + tail),
+    ]
+    let (woke, details) = t.comments_while_out("both", said, apart=false)
+    assert_false(details.contains(tail), msg=details)
+    assert_true(
+      woke.contains(
+        "2 earlier comments there not shown here and the end of the last cut off here \{pointer}",
+      ),
+      msg=woke,
+    )
+    assert_eq(woke.split("issue show").count() - 1, 1, msg=woke)
+  })
+}
+
+///|
+/// Mandate `id` whose first turn showed one owner comment, kept as 0.1.16
+/// kept it, without its place, when `unnumbered`; then `new` short
+/// comments in one tick while it is out, and its answer: the message that
+/// wakes it and its turn's details, after which a replay and a restart
+/// deliver nothing more.
+async fn Trial::after_one(
+  self : Trial,
+  id : String,
+  new : Int32,
+  unnumbered~ : Bool,
+) -> (String, String) {
+  let here = self.bound_waiter(id)
+  let said = [("owner", "zero")]
+  self.issue(1, comments=said)
+  self.once("delivered") |> ignore
+  let first = self.queued("thread-a")[0]
+  assert_true(first.contains("“zero”"), msg=first)
+  if unnumbered {
+    self.sql(
+      "UPDATE attempts SET context=replace(context,'#1 owner:','owner:')",
+    )
+  }
+  for n in 1..<=new {
+    said.push(("owner", "r\{n}"))
+  }
+  self.issue(2, comments=said)
+  self.once("idle") |> ignore
+  self.reply_to(here, id, first, {
+    "fact": "f",
+    "next": "n",
+    "status": "waiting",
+  })
+  |> ignore
+  self.once("waiting") |> ignore
+  self.once("delivered") |> ignore
+  for _ in 0..<2 {
+    self.once("idle") |> ignore
+  }
+  assert_eq(self.messages(), 2)
+  let woke = self.queued("thread-a")[1]
+  let details = self
+    .from(here, ["runner", "turn", id, "--turn", named(woke)])
+    .stringify()
+  (woke, details)
+}
+
+///|
+async test "a conversation last shown an unnumbered comment is told every new one kept, and where to read the rest when it cannot tell" {
+  for unnumbered in [false, true] {
+    for new in [2, 3, 4] {
+      trial(t => {
+        let (woke, details) = t.after_one("m", new, unnumbered~)
+        let say = "unnumbered=\{unnumbered} new=\{new}: \{woke}"
+        let told = (1)
+          .until(new, inclusive=true)
+          .filter(n => woke.contains("“r\{n}”"))
+          .collect()
+        let kept = (1).until(new, inclusive=true).filter(n => n > new - 3)
+        assert_eq(told, kept.collect(), msg=say)
+        assert_false(woke.contains("“zero”"), msg=say)
+        assert_eq(woke.split("the owner wrote").count() - 1, 1, msg=say)
+        for n in kept {
+          assert_true(details.contains("owner: r\{n}"), msg=details)
+        }
+        let pointer = "(`factorium issue show app 1`)"
+        match (new, unnumbered) {
+          (4, false) =>
+            assert_true(
+              woke.contains("1 earlier comment there not shown here \{pointer}"),
+              msg=say,
+            )
+          (4, true) =>
+            assert_true(
+              woke.contains(
+                "earlier comments there may not be shown here \{pointer}",
+              ),
+              msg=say,
+            )
+          _ => assert_false(woke.contains("earlier"), msg=say)
+        }
+      })
+    }
+  }
+}

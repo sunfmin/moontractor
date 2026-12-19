@@ -37,20 +37,30 @@ test "a linked change is each topic that moved past churn, and each new comment 
         link: "app#1",
         state: None,
         comments: [("owner", "The fix is in R18.")],
-        unshown: 0,
+        unshown: Some(0),
+        cut: false,
       },
       {
         link: "app#2",
         state: Some("closed landed as abc"),
         comments: [],
-        unshown: 0,
+        unshown: Some(0),
+        cut: false,
       },
     ],
   )
   assert_true(moved("m", before, Some(before)).is_empty())
   assert_true(
     moved("m", "m app#2 ready", None)
-    is [{ link: "app#2", state: Some("ready"), comments: [], unshown: 0, }],
+    is [
+      {
+        link: "app#2",
+        state: Some("ready"),
+        comments: [],
+        unshown: Some(0),
+        cut: false,
+      },
+    ],
   )
   assert_eq(spoken(true, 900L), "15 分钟")
   assert_eq(spoken(false, 3600L), "1 hour")
@@ -89,7 +99,7 @@ test "every comment a topic gained since the conversation's last update is told,
     is [
       {
         comments: [("owner", "two — and more"), ("felix", "three lines")],
-        unshown: 0,
+        unshown: Some(0),
         ..
       },
     ],
@@ -97,25 +107,115 @@ test "every comment a topic gained since the conversation's last update is told,
   // Four since the last update, three shown: the first is counted.
   assert_true(
     moved("m", line(4), Some("m app#1 working"))
-    is [{ comments: [_, _, ("owner", "four")], unshown: 1, .. }],
+    is [{ comments: [_, _, ("owner", "four")], unshown: Some(1), .. }],
   )
   // A line kept before places were: what follows its comment is new.
   assert_true(
     moved("m", line(4), Some("m app#1 working — felix: three lines"))
-    is [{ comments: [("owner", "four")], unshown: 0, .. }],
+    is [{ comments: [("owner", "four")], unshown: Some(0), .. }],
   )
-  // Bounded: the newest kept, cut, when nothing else fits.
-  let tight = noted(said, 12)
-  assert_eq(tight.iter().count(), 12)
-  assert_true(tight.has_prefix(" — #4 owner"), msg=tight)
+  // Bounded: the newest kept, cut and marked so, when nothing else fits;
+  // told with the rest's place, in the conversation's language.
+  let tight = noted(said, 15)
+  assert_eq(tight, " — #4 own…[cut]")
+  let cut = noted([("owner", "measure P95 latency")], 24)
+  assert_true(moved("m", "m app#1 working" + cut, None) is [{ cut: true, .. }])
+  assert_true(
+    moved("m", "m app#1 working" + noted([("owner", "wait…")], 24), None)
+    is [{ comments: [("owner", "wait…")], cut: false, .. }],
+  )
+  let short = (zh : Bool) => {
+    wrote(zh, {
+      link: "app#1",
+      state: None,
+      comments: [("owner", "measure P95")],
+      unshown: Some(0),
+      cut: true,
+    })
+  }
+  assert_eq(
+    short(false),
+    "the owner wrote on app#1: “measure P95…”, the end of the last cut off here (`factorium issue show app 1`)",
+  )
+  assert_eq(
+    short(true),
+    "对方在 app#1 上写道：「measure P95…」，最后一条的结尾在这里被截掉了（`factorium issue show app 1`）",
+  )
   let told = wrote(false, {
     link: "app#1",
     state: None,
     comments: [("owner", "a"), ("owner", "b"), ("felix", "c")],
-    unshown: 2,
+    unshown: Some(2),
+    cut: false,
   })
   assert_eq(
     told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`factorium issue show app 1`)",
+  )
+}
+
+///|
+test "a line kept before places were, whose comment has left the kept three, tells every one kept and points to the rest" {
+  let said = [
+    ("owner", "one"),
+    ("owner", "a"),
+    ("owner", "b"),
+    ("owner", "c"),
+    ("owner", "d"),
+  ]
+  let line = (n : Int32) => "m app#1 working" + noted(said[:n].to_owned(), 600)
+  let old = Some("m app#1 working — owner: one")
+  // Two new: the old comment is still kept, what follows it is new.
+  assert_true(
+    moved("m", line(3), old)
+    is [{ comments: [("owner", "a"), ("owner", "b")], unshown: Some(0), .. }],
+  )
+  // Three new: the old one at place 1 is before #2, the first kept, so
+  // all three kept are new and none were left out.
+  assert_true(
+    moved("m", line(4), old)
+    is [
+      {
+        comments: [("owner", "a"), ("owner", "b"), ("owner", "c")],
+        unshown: Some(0),
+        ..
+      },
+    ],
+  )
+  // Four new: the three kept are new, and one before them may be: how
+  // many is not known, so none is counted and the full read is named.
+  let four = moved("m", line(5), old)
+  assert_true(
+    four
+    is [
+      {
+        comments: [("owner", "b"), ("owner", "c"), ("owner", "d")],
+        unshown: None,
+        ..
+      },
+    ],
+  )
+  assert_eq(
+    wrote(false, four[0]),
+    "the owner wrote on app#1: “b”, “c”, “d”, earlier comments there may not be shown here (`factorium issue show app 1`)",
+  )
+  assert_eq(
+    wrote(true, four[0]),
+    "对方在 app#1 上写道：「b」，「c」，「d」，那里可能还有更早的留言没列出（`factorium issue show app 1`）",
+  )
+  // The whole history kept and the old comment not in it: which is new is
+  // not known, so the newest alone is told, as before.
+  assert_true(
+    moved("m", line(3), Some("m app#1 working — owner: gone"))
+    is [{ comments: [("owner", "b")], unshown: Some(0), .. }],
+  )
+  // The old comment kept cut as the newest is still the old comment.
+  let long = "measure P95 latency on the bench"
+  assert_true(
+    moved(
+      "m",
+      "m app#1 working" + noted([("owner", long)], 30),
+      Some("m app#1 working — owner: " + long),
+    ).is_empty(),
   )
 }
 
@@ -131,14 +231,20 @@ test "a line of linked evidence keeps its comments within its room, the head's c
   // No room for a cut: nothing.
   assert_eq(noted(said, 1), "")
   // The head counts against the line's room: the comment is cut to fit.
-  let head = String::make(590, 'x')
-  let line = linked_line(head, [("owner", "hello there")])
+  let head = String::make(588, 'x')
+  let line = "m " + linked_line("m", head, [("owner", "hello there")])
   assert_eq(line.iter().count(), line_room)
-  assert_true(line.has_suffix("…"), msg=line)
+  assert_true(line.has_suffix(cut_mark), msg=line)
 }
 
 ///|
 test "a comment on a line kept before places were, the first the conversation hears of, counts none unshown" {
-  assert_eq(unheard([(0, "felix", "hi")], None), ([(0, "felix", "hi")], 0))
-  assert_eq(unheard([(3, "felix", "hi")], None), ([(3, "felix", "hi")], 2))
+  assert_eq(
+    unheard([(0, "felix", "hi")], None),
+    ([(0, "felix", "hi")], Some(0)),
+  )
+  assert_eq(
+    unheard([(3, "felix", "hi")], None),
+    ([(3, "felix", "hi")], Some(2)),
+  )
 }

@@ -379,7 +379,7 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       id,
       link_id,
       rank,
-      linked_line(head, said.map(c => (label(c, "by"), label(c, "text")))),
+      linked_line(id, head, said.map(c => (label(c, "by"), label(c, "text")))),
       detail,
       material~,
       card?,
@@ -393,9 +393,14 @@ let line_room = 600
 
 ///|
 /// A topic's line of linked evidence: its `head`, then the last words on
-/// it (`noted`) in the room `line_room` leaves after the head.
-fn linked_line(head : String, said : Array[(String, String)]) -> String {
-  head + noted(said, line_room - head.iter().count())
+/// it (`noted`) in the room `line_room` leaves after the head and the
+/// mandate `id`, which `Picture::add` puts before it with a space.
+fn linked_line(
+  id : String,
+  head : String,
+  said : Array[(String, String)],
+) -> String {
+  head + noted(said, line_room - id.iter().count() - 1 - head.iter().count())
 }
 
 ///|
@@ -404,7 +409,9 @@ fn linked_line(head : String, said : Array[(String, String)]) -> String {
 /// `room` characters, oldest first, each ` — #N by: text` on one line,
 /// N its place among all of them. What someone said, never what the
 /// runner saw; by N a reader tells which it has heard and how many it
-/// was not shown (`comments_in`).
+/// was not shown (`comments_in`). The newest, when it alone does not
+/// fit, is kept cut and marked so (`cut_mark`), never with an ellipsis its
+/// author may have written.
 fn noted(said : Array[(String, String)], room : Int32) -> String {
   let kept = []
   let mut left = room
@@ -417,8 +424,9 @@ fn noted(said : Array[(String, String)], room : Int32) -> String {
       left -= size
     } else {
       // The newest is kept cut rather than dropped.
-      if kept.is_empty() && left > 1 {
-        kept.push(String::from_iter(note.iter().take(left - 1)) + "…")
+      let mark = cut_mark.iter().count()
+      if kept.is_empty() && left > mark {
+        kept.push(String::from_iter(note.iter().take(left - mark)) + cut_mark)
       }
       break
     }
@@ -426,6 +434,10 @@ fn noted(said : Array[(String, String)], room : Int32) -> String {
   kept.rev_in_place()
   kept.join("")
 }
+
+///|
+/// What ends a comment `noted` kept cut: its tail is on the tracker only.
+let cut_mark = "…[cut]"
 
 ///|
 /// The comments a line of linked evidence ends with (`noted`), each with
