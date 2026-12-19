@@ -32,7 +32,7 @@ The agent conversation, in a Rex terminal block, that created a **mandate** or w
 A **mandate** with no **origin**: kept, read and bindable, it runs and queues nothing until `runner bind` from its conversation.
 
 **Material change**:
-A change of a followed source that can end or change a wait: churn among the statuses of work under way, progress notes and echoes of our own writes are none.
+A change of a followed source that permits action: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done (not while an installation is awaited, nor a goal member's). Workers' comments and decisions, the watch's notes, a wait met, stages of work under way or of a release and echoes of our own writes are none.
 
 **Repair**:
 An issue a **mandate**'s own tracker write opened while it followed another source: followed beside that source, its first read a baseline, until a turn has read it closed.

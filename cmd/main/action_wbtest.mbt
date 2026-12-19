@@ -1,0 +1,391 @@
+///|
+/// App#1 as the tracker shows it, changed at event `n`: its `status`, its
+/// `reason`, its `comments` as the tracker gives them and its unmet waits.
+async fn Trial::app(
+  self : Trial,
+  n : Int32,
+  status : String,
+  reason? : String,
+  comments~ : Array[Json] = [],
+  waits~ : Array[String] = [],
+) -> Unit {
+  let issue : Json = {
+    "checkout": "app",
+    "number": 1,
+    "status": Json::string(status),
+    "reason": reason.map_or(Json::null(), Json::string),
+    "comments": Json::array(comments),
+    "waits": Json::array(
+      waits.map(w => {
+        "on": Json::string(w),
+        "why": "declared",
+        "met": Json::null(),
+      }),
+    ),
+  }
+  @fs.write_text(self.db + ".issue", issue.stringify())
+  @fs.write_text(
+    self.db + ".events",
+    "{\"changes\":[{\"kind\":\"issue\",\"checkout\":\"app\",\"number\":1}],\"cursor\":\"a\{n}\"}",
+  )
+}
+
+///|
+/// A comment as the tracker answers it: `decided` names a worker's decision.
+fn said(by : String, text : String, decided? : String) -> Json {
+  match decided {
+    Some(d) =>
+      {
+        "by": Json::string(by),
+        "text": Json::string(text),
+        "decided": Json::string(d),
+        "at": 1,
+      }
+    None => { "by": Json::string(by), "text": Json::string(text), "at": 1 }
+  }
+}
+
+///|
+/// The routine life of app#1 while a release is awaited: ready, working, a
+/// worker's decision with the watch's note (one claiming the version),
+/// landing, landed and waiting for its cut. Each step a tick of its own.
+let routine_steps : Array[(String, String?, Array[Json])] = [
+  ("ready", None, []),
+  ("working", None, []),
+  (
+    "working",
+    None,
+    [
+      said(
+        "worker w1",
+        "Decided (worker, for Felix): keep the old cursor format",
+        decided="D1",
+      ),
+      said("watch", "w1 is on track; tool 1.2 is released"),
+    ],
+  ),
+  ("landing", None, []),
+  ("closed", Some("landed as abc"), []),
+  ("closed", Some("landed as abc"), [said("watch", "waits for the cut of app")]),
+]
+
+///|
+/// Plays `routine_steps` from event `from`, a pass after each, keeping
+/// every comment once made; answers the comments the last step shows.
+async fn Trial::routine(self : Trial, from : Int32) -> Array[Json] {
+  let kept = []
+  for i, step in routine_steps {
+    let (status, reason, comments) = step
+    kept.push_iter(comments.iter())
+    self.app(from + i, status, reason?, comments=kept.copy())
+    self.clock(1000000L + 60000L * (from + i).to_int64())
+    self.once("idle") |> ignore
+  }
+  kept
+}
+
+///|
+/// Mandate `ship`, bound to block:a's conversation and following app#1,
+/// whose first turn answered that it awaits `awaited`.
+async fn Trial::release_waiter(
+  self : Trial,
+  awaited : String,
+) -> Map[String, String] {
+  let here = self.bound_waiter("ship")
+  self.once("delivered") |> ignore
+  self.reply_to(here, "ship", self.queued("thread-a")[0], {
+    "fact": "tool 1.1 is installed and lacks the fix",
+    "next": "verify once 1.2 is installed",
+    "status": "waiting",
+    "await": Json::string(awaited),
+  })
+  |> ignore
+  self.once("waiting") |> ignore
+  here
+}
+
+///|
+async test "a release's routine life wakes nothing while its installation is awaited, and the installation wakes once, without the stale commentary" {
+  trial(t => {
+    let t = t.with_tool()
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    let here = t.release_waiter("installed:tool>=1.2")
+    t.routine(1) |> ignore
+    assert_eq(t.messages(), 1)
+    assert_false(@fs.exists(t.db + ".effects"))
+    // The history keeps what woke nothing, in order, on demand.
+    let shown = t.briefing(["show", "ship"]).stringify()
+    assert_true(shown.contains("keep the old cursor format"), msg=shown)
+    t.clock(1000000L + 3600000L)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    @fs.write_text(t.db + ".tool-version", "1.2.0")
+    t.once("delivered") |> ignore
+    assert_eq(t.messages(), 2)
+    let woke = t.queued("thread-a")[1]
+    assert_true(woke.contains("tool 1.2.0"), msg=woke)
+    assert_false(woke.contains("cursor format"), msg=woke)
+    assert_false(woke.contains("on track"), msg=woke)
+    t.reply_to(here, "ship", woke, checked) |> ignore
+    t.once("verified") |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+  })
+}
+
+///|
+async test "with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not" {
+  trial(t => {
+    let here = t.release_waiter("linked")
+    // Up to landing: nothing.
+    let kept = []
+    for i, step in routine_steps[:4] {
+      let (status, reason, comments) = step
+      kept.push_iter(comments.iter())
+      t.app(1 + i, status, reason?, comments=kept.copy())
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.messages(), 1)
+    t.app(5, "closed", reason="landed as abc", comments=kept.copy())
+    t.once("delivered") |> ignore
+    assert_eq(t.messages(), 2)
+    let woke = t.queued("thread-a")[1]
+    assert_true(woke.contains("app#1"), msg=woke)
+    t.reply_to(here, "ship", woke, {
+      "fact": "landed; not cut yet",
+      "next": "verify once the cut is installed",
+      "status": "waiting",
+      "await": "linked",
+    })
+    |> ignore
+    t.once("waiting") |> ignore
+    // Waiting for the cut is no news either.
+    kept.push(said("watch", "waits for the cut of app"))
+    t.app(6, "closed", reason="landed as abc", comments=kept.copy())
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+  })
+}
+
+///|
+async test "while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too" {
+  let cases : Array[(String, String?, Array[Json], Array[String], String)] = [
+    (
+      "working",
+      None,
+      [said("watch", "routine"), said("owner", "also check the Windows build")],
+      [],
+      "Windows build",
+    ),
+    ("waiting_for_human", None, [said("worker w1", "progress")], [], "app#1"),
+    ("ready", None, [said("watch", "routine")], ["api#2"], "api#2"),
+    ("closed", Some("superseded"), [said("watch", "routine")], [], "app#1"),
+  ]
+  for case in cases {
+    let (status, reason, comments, waits, told) = case
+    trial(t => {
+      let t = t.with_tool()
+      @fs.write_text(t.db + ".tool-version", "1.1.0")
+      t.release_waiter("installed:tool>=1.2") |> ignore
+      t.app(1, "working")
+      t.once("idle") |> ignore
+      t.app(2, status, reason?, comments~, waits~)
+      t.briefing(["tick"]) |> ignore
+      t.briefing(["tick"]) |> ignore
+      t.once("delivered") |> ignore
+      assert_eq(t.messages(), 2, msg=status)
+      let woke = t.queued("thread-a")[1]
+      assert_true(woke.contains(told), msg=woke)
+      assert_false(woke.contains("“routine”"), msg=woke)
+      assert_false(woke.contains("“progress”"), msg=woke)
+      // Replayed and restarted: nothing again, the await kept.
+      t.briefing(["tick"]) |> ignore
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 2, msg=status)
+    })
+  }
+}
+
+///|
+async test "an installation and the landing in the same pass, or the landing before its wake is delivered, wake once" {
+  trial(t => {
+    let t = t.with_tool()
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.release_waiter("installed:tool>=1.2") |> ignore
+    t.app(1, "working")
+    t.once("idle") |> ignore
+    @fs.write_text(t.db + ".tool-version", "1.2.0")
+    t.app(2, "closed", reason="landed as abc", comments=[
+      said("watch", "landed"),
+    ])
+    t.once("delivered") |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+    assert_false(t.queued("thread-a")[1].contains("watch"))
+  })
+  trial(t => {
+    let t = t.with_tool()
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.release_waiter("installed:tool>=1.2") |> ignore
+    @fs.write_text(t.db + ".tool-version", "1.2.0")
+    // The installation is seen, then the landing, before any delivery.
+    t.runner(["status"]) |> ignore
+    t.app(1, "closed", reason="landed as abc", comments=[
+      said("watch", "landed"),
+    ])
+    t.briefing(["tick"]) |> ignore
+    t.once("delivered") |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+    assert_false(t.queued("thread-a")[1].contains("watch"))
+  })
+}
+
+///|
+async test "a store from before keeps no action: its routine change wakes nothing, a person's word still does" {
+  trial(t => {
+    let t = t.with_tool()
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.release_waiter("installed:tool>=1.2") |> ignore
+    let forget = () => {
+      @process.run("sqlite3", [t.db, "UPDATE following SET action=NULL"])
+      |> ignore
+    }
+    forget()
+    t.app(1, "working", comments=[
+      said("worker w1", "Decided: one way", decided="D1"),
+    ])
+    t.once("idle") |> ignore
+    forget()
+    t.app(2, "closed", reason="landed as abc")
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    forget()
+    t.app(3, "closed", reason="landed as abc", comments=[
+      said("owner", "please also check the log"),
+    ])
+    t.once("delivered") |> ignore
+    assert_eq(t.messages(), 2)
+  })
+}
+
+///|
+/// Goal 7 as the tracker shows it, changed at event `n`: app#1 in `first`
+/// and api#2 in `second` (`asks`, `waiting`, `under_way` or `done`),
+/// `state` and what is `stuck`.
+async fn Trial::goal(
+  self : Trial,
+  n : Int32,
+  first : String,
+  second : String,
+  state~ : String = "open",
+  stuck~ : Array[Json] = [],
+) -> Unit {
+  let groups : Map[String, Array[Json]] = Map([])
+  for pair in [(first, "app#1"), (second, "api#2")] {
+    let row : Json = match pair.0 {
+      "done" => { "issue": Json::string(pair.1), "finished": true }
+      "under_way" => { "issue": Json::string(pair.1), "at": "cut" }
+      _ => { "issue": Json::string(pair.1), "why": "declared" }
+    }
+    groups[pair.0] = [..groups.get(pair.0).unwrap_or([]), row]
+  }
+  let goal : Map[String, Json] = {
+    "goal": 7,
+    "of": 2,
+    "name": "migration",
+    "state": Json::string(state),
+    "stuck": Json::array(stuck),
+  }
+  for k, v in groups {
+    goal[k] = Json::array(v)
+  }
+  @fs.write_text(self.db + ".goal", Json::object(goal).stringify())
+  @fs.write_text(
+    self.db + ".events",
+    "{\"changes\":[{\"kind\":\"goal\",\"data\":{\"goal\":7}}],\"cursor\":\"g\{n}\"}",
+  )
+}
+
+///|
+async test "a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once" {
+  for stuck_case in [false, true] {
+    trial(t => {
+      t.goal(0, "waiting", "waiting")
+      t.app(0, "ready")
+      t.conversation("block:a", "thread-a")
+      let here = t.in_rex("block:a", "thread-a")
+      t.create_in(here, "ship") |> ignore
+      t.briefing(["follow", "ship", "--source", "goal:7", "--revision", "1"])
+      |> ignore
+      t.briefing(["tick"]) |> ignore
+      t.once("delivered") |> ignore
+      t.reply_to(here, "ship", t.queued("thread-a")[0], {
+        "fact": "the migration is not out",
+        "next": "verify the migration once the goal is done",
+        "status": "waiting",
+      })
+      |> ignore
+      t.once("waiting") |> ignore
+      t.app(1, "working")
+      t.goal(1, "under_way", "waiting")
+      t.once("idle") |> ignore
+      t.app(2, "closed", reason="landed as abc", comments=[
+        said("worker w1", "Decided: x", decided="D1"),
+      ])
+      t.goal(2, "done", "under_way")
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 1)
+      if stuck_case {
+        t.goal(3, "done", "under_way", stuck=[
+          { "issue": "api#2", "why": "waits for a cut api does not make" },
+        ])
+        t.once("delivered") |> ignore
+        assert_eq(t.messages(), 2)
+        assert_true(
+          t.queued("thread-a")[1].contains("api#2"),
+          msg=t.queued("thread-a")[1],
+        )
+      } else {
+        t.goal(3, "done", "done", state="done")
+        t.once("delivered") |> ignore
+        assert_eq(t.messages(), 2)
+        assert_true(
+          t.queued("thread-a")[1].contains("goal:7"),
+          msg=t.queued("thread-a")[1],
+        )
+      }
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 2)
+    })
+  }
+}
+
+///|
+async test "an ask that wakes stays told when the issue lands before its turn, and is told once" {
+  trial(t => {
+    let t = t.with_tool()
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.release_waiter("installed:tool>=1.2") |> ignore
+    t.app(1, "working")
+    t.once("idle") |> ignore
+    // The origin is busy: the wake waits.
+    t.app(2, "waiting_for_human", comments=[
+      said("owner", "is the old format still needed?"),
+    ])
+    t.briefing(["tick"]) |> ignore
+    t.app(3, "closed", reason="landed as abc", comments=[
+      said("owner", "is the old format still needed?"),
+    ])
+    t.briefing(["tick"]) |> ignore
+    t.briefing(["tick"]) |> ignore
+    t.once("delivered") |> ignore
+    assert_eq(t.messages(), 2)
+    let woke = t.queued("thread-a")[1]
+    assert_true(woke.contains("waits for a person"), msg=woke)
+    assert_true(woke.contains("old format"), msg=woke)
+    assert_eq(woke.split("old format").count(), 2, msg=woke)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+  })
+}

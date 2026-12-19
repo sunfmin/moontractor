@@ -57,7 +57,9 @@ fn Turn::framed(
     "brief": self.plan.brief.show(),
   }
   let opening = first || review
-  if opening || fresh {
+  // Kept with every turn, told only when fresh: what woke nothing is read
+  // on demand (`runner turn`), never told after (docs/adr/0025).
+  if opening || fresh || linked is Some(_) {
     context["linked"] = ToJson::to_json(linked)
   }
   if opening {

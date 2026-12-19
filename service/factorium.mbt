@@ -253,6 +253,10 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       "state": Json::string(state),
       "members": ToJson::to_json(work.copy()),
     }
+    let unfinished = rows(goal, "done")
+      .filter(r => property(r, "finished") is False)
+      .map(reference)
+    unfinished.sort()
     completion = if state == "done" {
       Some("goal-done:\{n}/\{total.to_int()}")
     } else {
@@ -264,6 +268,18 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       3,
       source + " " + state + " " + label(goal, "name"),
       detail,
+      // Done is when verification becomes possible; done with members
+      // closed without their work is trouble, which changes as each of
+      // them is finished (docs/adr/0025).
+      action=action_of(
+        trouble?=match state {
+          "dropped" => Some(state)
+          "done" if !unfinished.is_empty() =>
+            Some("done unfinished: " + unfinished.join(" "))
+          _ => None
+        },
+        done=state == "done" && unfinished.is_empty(),
+      ),
       card?=completion,
     )
   } else if source != "local" {
@@ -374,6 +390,27 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
         said.map(c => Json::array([property(c, "by"), property(c, "text")])),
       ),
     }
+    // What permits action, apart from progress a check cannot use yet
+    // (docs/adr/0025): a worker's decision and the watch's notes are no
+    // part of it, nor a wait met or a stage of a release.
+    let action = action_of(
+      ask?=if ask {
+        Some(fingerprint(label(row, "since") + " " + label(row, "why")))
+      } else {
+        None
+      },
+      stuck?=stuck.get(link_id).map(fingerprint),
+      trouble?=if stage is ("unfinished" | "closed without landing") {
+        Some(stage)
+      } else {
+        None
+      },
+      blocked=waits
+        .filter(w => property(w, "met") is Null)
+        .map(w => label(w, "on")),
+      people=said.filter(person).map(c => label(c, "text")),
+      done=stage is ("closed" | "finished in tracker"),
+    )
     let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
     p.add(
       id,
@@ -382,6 +419,7 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       linked_line(id, head, said.map(c => (label(c, "by"), label(c, "text")))),
       detail,
       material~,
+      action~,
       card?,
     )
   }
@@ -495,6 +533,91 @@ fn material_comment(c : Json) -> Bool {
 }
 
 ///|
+/// Whether a comment `material_comment` keeps is a person's: not a
+/// worker's decision, nor the watch's note (docs/adr/0025).
+fn person(c : Json) -> Bool {
+  !routine_author(label(c, "by"))
+}
+
+///|
+/// Whether a comment's author `by` writes only routine notes for a mandate
+/// waiting on its issue: a worker, its decisions among them, or the watch
+/// (docs/adr/0025).
+fn routine_author(by : String) -> Bool {
+  by.has_prefix("worker") || by == "watch"
+}
+
+///|
+/// What a linked topic shows that permits action (docs/adr/0025), in
+/// typed facts the tracker gives, each a fingerprint or a name, never a
+/// copy of what someone wrote: a request of the owner (`ask`), what keeps
+/// it from moving (`stuck`), a closure without its work or a goal dropped
+/// (`trouble`), the waits not met (`blocked`), how many comments people
+/// made (`people`) and what they said (`heard`, of their texts `people`)
+/// and whether it is done.
+fn action_of(
+  ask? : String,
+  stuck? : String,
+  trouble? : String,
+  blocked~ : Array[String] = [],
+  people~ : Array[String] = [],
+  done~ : Bool,
+) -> Json {
+  let text = (s : String?) => s.map_or(Json::null(), Json::string)
+  {
+    "ask": text(ask),
+    "stuck": text(stuck),
+    "trouble": text(trouble),
+    "blocked": ToJson::to_json(blocked),
+    "people": Json::number(people.length().to_double()),
+    "heard": if people.is_empty() {
+      Json::null()
+    } else {
+      Json::string(fingerprint(people.join("\n")))
+    },
+    "done": Json::boolean(done),
+  }
+}
+
+///|
+/// Whether topic action `now` gained on `before` what permits action
+/// (docs/adr/0025): a new ask, stuck or trouble, a wait not met before, a
+/// person's new or changed word, or, unless `progress` is quiet, being
+/// done. A
+/// loss (a wait met, an ask answered) is progress, never a reason to
+/// wake. `before` is null when nothing was kept: then everything shown
+/// is new.
+fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
+  let text = (j : Json, k : String) => {
+    if property(j, k) is String(s) {
+      Some(s)
+    } else {
+      None
+    }
+  }
+  let count = (j : Json) => {
+    if property(j, "people") is Number(n, ..) {
+      n
+    } else {
+      0.0
+    }
+  }
+  let kept = rows(before, "blocked")
+  let new_ = (k : String) => {
+    text(now, k) is Some(_) && text(now, k) != text(before, k)
+  }
+  ["ask", "stuck", "trouble"].iter().any(new_) ||
+  // A comment taken away is no word of anyone's.
+  (new_("heard") && count(now) >= count(before)) ||
+  rows(now, "blocked").iter().any(w => !kept.contains(w)) ||
+  (
+    progress &&
+    property(now, "done") is True &&
+    !(property(before, "done") is True)
+  )
+}
+
+///|
 /// Commit evidence, wake and source cursor together. An acknowledgement can
 /// never consume a wake. Failed links keep their fingerprints and retry
 /// independently of the shared stream position, even on a quiet tick.
@@ -519,9 +642,16 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     }
     let previous = p.observed.get(b.id)
     let before = p.material.get(b.id)
+    let acted = p.action.get(b.id)
     let repairs = p.repairs.get(b.id).unwrap_or([])
+    let source = p.sources.get(b.id).unwrap_or("")
+    // While an installation is awaited, or its wake not yet delivered,
+    // the work landing is no news: the installation wakes it
+    // (docs/adr/0025).
+    let installing = awaiting_installation(tx, b.id)
     let stamps = Map([])
     let materials = Map([])
+    let actions = Map([])
     let changed = []
     let current = []
     for item in p.items {
@@ -531,16 +661,28 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       }
       stamps[m.topic] = m.stamp
       materials[m.topic] = item.material
+      actions[m.topic] = item.action
       let line = String::from_iter(item.text.iter().take(line_room))
-      // Only what can end or change a wait is a change; a store from
-      // before kept no material baseline, and its whole read stands in
-      // once (docs/adr/0014).
+      // Progress wakes only where it is what the check waits for: a goal's
+      // members are quiet, the goal done is not; a landing is quiet while
+      // an installation is awaited (docs/adr/0025).
+      let progress = !installing &&
+        (!source.has_prefix("goal:") || m.topic == source)
+      let was = acted.bind(a => a.get(m.topic)).unwrap_or(Json::null())
+      // Only what permits action is a change; a store from before kept no
+      // material baseline, and its whole read stands in once (docs/adr/0014).
       let moved = match (before, previous) {
         // A repair's first read is its baseline: filing it, or work on it
         // under way, wakes nothing; only its closure does (docs/adr/0021).
         (Some(kept), _) if repairs.contains(m.topic) && !kept.contains(m.topic) =>
-          p.closed.contains(m.topic)
-        (Some(kept), _) => kept.get(m.topic) != Some(item.material)
+          p.closed.contains(m.topic) &&
+          gained(action_of(done=false), item.action, progress~)
+        (Some(kept), _) =>
+          (
+            kept.get(m.topic) != Some(item.material) ||
+            (!(was is Null) && was != item.action)
+          ) &&
+          gained(was, item.action, progress~)
         (None, Some(old)) => old.get(m.topic) != Some(m.stamp)
         (None, None) => false
       }
@@ -553,18 +695,37 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     if stamps.is_empty() {
       continue
     }
+    // While a wake waits for its turn, what woke it stays told though the
+    // topic moved on: a risk never vanishes behind a later success. Its
+    // state alone; its comments the current line holds (docs/adr/0025).
+    let heads = [..changed, ..current].map(head_of)
+    let pending = tx
+      .query(
+        "SELECT evidence FROM following WHERE id=? AND wake IS NOT NULL AND evidence IS NOT NULL",
+        [Text(b.id)],
+      )
+      .get(0)
+      .map_or([], r => {
+        r
+        .text(0)
+        .split("\n")
+        .map(l => head_of(l.to_owned()))
+        .filter(h => h != "" && !heads.contains(h))
+        .collect()
+      })
     let evidence = String::from_iter(
-      [..changed, ..current].join("\n").iter().take(3600),
+      [..changed, ..pending, ..current].join("\n").iter().take(3600),
     )
     let wake = !changed.is_empty() &&
       b.status is ("ready" | "waiting" | "blocked") &&
       b.order == "validate" &&
       !tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(b.id)]).is_empty()
     tx.execute(
-      "UPDATE following SET retry=0,observed=?,material=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
+      "UPDATE following SET retry=0,observed=?,material=?,action=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
       [
         Text(ToJson::to_json(stamps).stringify()),
         Text(ToJson::to_json(materials).stringify()),
+        Text(ToJson::to_json(actions).stringify()),
         Text(evidence),
         Int(if wake { 1 } else { 0 }),
         Int64(@jobs.clock(tx)),
@@ -594,4 +755,27 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       )
     }
   }
+}
+
+///|
+/// A line of linked evidence without the comments it ends with
+/// (`linked_line`).
+fn head_of(line : String) -> String {
+  match line.split_once(" — ") {
+    Some((head, _)) => head.to_owned()
+    None => line
+  }
+}
+
+///|
+/// Whether mandate `id` awaits an installation, or the wake its
+/// installation made is not yet delivered: no turn of it is out
+/// (docs/adr/0025).
+fn awaiting_installation(tx : @db.Tx, id : String) -> Bool raise {
+  !tx
+  .query(
+    "SELECT 1 FROM enrollment WHERE id=? AND (awaits LIKE 'installed:%' OR (awaits IS NULL AND phase='unblock' AND why LIKE ? AND NOT EXISTS (SELECT 1 FROM attempts WHERE id=? AND ended IS NULL)))",
+    [Text(id), Text(await_came + "%"), Text(id)],
+  )
+  .is_empty()
 }

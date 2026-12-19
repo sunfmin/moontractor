@@ -669,7 +669,8 @@ priv struct Waits {
   learned : String
   checked : String
   learned_again : String
-  /// Two material comments, by the watch and by the owner.
+  /// Two comments of people, both the owner's: a watch's note wakes no one
+  /// (docs/adr/0025).
   comment : String
   again : String
   /// The step once the wait is over, what came of it, and the step after.
@@ -689,7 +690,7 @@ let chinese_waits : Waits = {
   start: "看 app#1 现在的状态",
   next: "等 app#1 合入的消息",
   first: "app#1 还在排队，没有新消息",
-  learned: "watch 说修复方案已定，但还没合入",
+  learned: "对方说修复方案已定，但还没合入",
   checked: "定时看了一眼，跟踪器没动",
   learned_again: "对方说合入前要先补一个测试",
   comment: "修复方案定了：改成先关旧对话。",
@@ -700,7 +701,7 @@ let chinese_waits : Waits = {
   report: "测试机环境已经备好",
   after_install: "重做切换实验，看旧对话还收不收得到任务",
   replies: [
-    "看了 app#1：还在排队，先等合入的消息。", "watch 说方案定了，还没合入，我继续等。",
+    "看了 app#1：还在排队，先等合入的消息。", "对方说方案定了，还没合入，我继续等。",
     "定时看了一次，跟踪器没变化，继续等。", "对方要求合入前补回归测试，我先写测试。",
     "回归测试写好了，本地通过，下面去测试机上跑。", "测试机上也通过了；我等本机装上 1.2 再重做实验。",
     "本机装上 1.2 了，重做实验，切换后旧对话没收到任务。",
@@ -713,7 +714,7 @@ let english_waits : Waits = {
   start: "look at app#1's state",
   next: "wait for news that app#1 landed",
   first: "app#1 is still queued, with no news",
-  learned: "the watch says the fix is settled but has not landed",
+  learned: "the owner says the fix is settled but has not landed",
   checked: "a timed look: the tracker did not move",
   learned_again: "the owner wants a test before it lands",
   comment: "The fix is settled: close the old conversation first.",
@@ -724,7 +725,7 @@ let english_waits : Waits = {
   report: "the test host is set up",
   after_install: "redo the switch experiment and see whether the old conversation still gets turns",
   replies: [
-    "Looked at app#1: still queued, so I am waiting for it to land.", "The watch says the fix is settled but not landed; still waiting.",
+    "Looked at app#1: still queued, so I am waiting for it to land.", "The owner says the fix is settled but not landed; still waiting.",
     "Checked on the timer: nothing moved on the tracker; still waiting.", "The owner wants a regression test first, so I am writing it.",
     "The regression test is written and passes here; the test host is next.", "It passes on the test host too; waiting for 1.2 here before redoing the experiment.",
     "1.2 is installed here; redid the experiment and the old conversation got no turn after the switch.",
@@ -785,7 +786,7 @@ async fn Trial::waits(self : Trial, w : Waits) -> Array[String] {
   answer(waiting(w.first, {}), "waiting")
   // A comment: the agent learns something, the step the same, and sets
   // itself a timer. Stored as a result that moved nothing.
-  let said = [("watch", w.comment)]
+  let said = [("owner", w.comment)]
   t.issue(1, status="ready", comments=said)
   t.once("delivered") |> ignore
   answer(waiting(w.learned, { "wake_seconds": 600 }), "unchanged")
@@ -856,7 +857,7 @@ async fn Trial::waited(self : Trial, w : Waits, zh : Bool) -> Unit {
   // Each comment by its author, and no generic "see whether this is it"
   // after a step the agent just set.
   says(1, w.comment)
-  says(1, say("watch wrote on app#1", "watch 在 app#1 上写道"))
+  says(1, say("the owner wrote on app#1", "对方在 app#1 上写道"))
   says(3, w.again)
   for i in [1, 3] {
     never(i, say("see whether this is it", "先看这是不是你等的"))

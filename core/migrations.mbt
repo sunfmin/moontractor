@@ -180,4 +180,10 @@ pub let migrations : Array[String] = [
     #|  ELSE 'the agent waits for outside evidence' END
     #|WHERE why LIKE 'an exploration of another direction in the mandate''s scope: no ready work, %';
   ),
+  // What each linked topic showed that permits action, as last read: an
+  // ask, a stuck or a closure without the work, the waits not met, how
+  // many comments people made and whether it is done (docs/adr/0025).
+  // NULL on a store from before: a material change is then measured from
+  // nothing, once.
+  "ALTER TABLE following ADD COLUMN action TEXT;",
 ]
