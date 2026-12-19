@@ -445,34 +445,14 @@ async fn drive(
 /// this one ends (docs/adr/0035). A held answer the installed build
 /// drives already, as when another runner's build holds it, is left.
 async fn take_up(job : @jobs.Job, db : String) -> Unit {
-  let driving = job.store.read(tx => {
-    if tx
-      .query("SELECT 1 FROM attempts WHERE outcome='held' LIMIT 1", [])
-      .is_empty() {
-      None
-    } else {
-      driving(tx, job.id)
-    }
-  })
-  guard driving is Some(driving) else { return }
-  let exe = @env.args()[0]
-  guard exec(exe, ["--version"], timeout_ms=5000) is Some(ran) &&
-    installed_build(ran.stdout_text()) is Some(installed) &&
-    installed != driving else {
+  let held = "SELECT build FROM runner_builds WHERE job=? AND EXISTS (SELECT 1 FROM attempts WHERE outcome='held')"
+  guard job.store.read(tx => tx.query(held, [Text(job.id)]).get(0)) is Some(row) &&
+    exec(@env.args()[0], ["--version"], timeout_ms=5000) is Some(ran) &&
+    ran.stdout_text().trim().strip_prefix("\{@core.binary} ") is Some(installed) &&
+    installed.trim() != row.text(0) else {
     return
   }
-  job.emit({
-    "runner": "upgrade",
-    "from": Json::string(driving),
-    "to": Json::string(installed),
-  })
   job.hand_over(@jobs.pid(), () => spawn(job.id, db))
-}
-
-///|
-/// The build `<binary> --version` printed, as `out`.
-fn installed_build(out : String) -> String? {
-  out.trim().strip_prefix("\{@core.binary} ").map(b => b.trim().to_owned())
 }
 
 ///|
