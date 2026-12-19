@@ -50,6 +50,11 @@ const OPEN_KEPT : Int32 = 12
 const TRIED_KEPT : Int32 = 100
 
 ///|
+/// How many earlier evidence strings a question keeps from while it was
+/// queued, the newest (docs/adr/0030).
+const EARLIER_KEPT : Int32 = 8
+
+///|
 /// Why an exploration of a question the runner chose is due.
 fn chosen_why(question : String) -> String {
   "\{exploration_why}, a question the runner chose: \{question}"
@@ -258,9 +263,11 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   // A question research already concluded, by its problem or reworded, is
   // answered: dropped on the evidence it was concluded on, with no lookup
   // again; on new evidence it reopens that thread once, as research
-  // (docs/adr/0029).
+  // (docs/adr/0029). Evidence a conclusion it superseded was reached on is
+  // as old as the current one's (docs/adr/0030).
   let reopened = match concluded(tx, id, c.problem, mine) {
-    Some((_, before)) if c.evidence == "" || c.evidence == before => return
+    Some((_, before)) if c.evidence == "" || before.contains(c.evidence) =>
+      return
     Some((thread, _)) => {
       // Its research, on the thread it reopens.
       let kept = match c.research {
@@ -274,15 +281,24 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   }
   let c = if reopened is Some(_) { { ..c, research: reopened, } } else { c }
   let rows = tx.query(
-    "SELECT serial,state,terms,COALESCE(problem,''),evidence FROM backlog WHERE id=? ORDER BY state='open' DESC,serial DESC",
+    "SELECT serial,state,terms,COALESCE(problem,''),evidence,earlier FROM backlog WHERE id=? ORDER BY state='open' DESC,serial DESC",
     [Text(id)],
   )
-  let same = rows
-    .iter()
-    .find_first(r => {
-      (c.problem != "" && r.text(3) == c.problem) ||
-      alike(mine, r.text(2).split(" ").map(t => t.to_owned()).collect())
-    })
+  // What every retained row of the question rested on, the open one first:
+  // its evidence, then what it took in while queued, the newest last.
+  let same = []
+  for r in rows {
+    if (c.problem != "" && r.text(3) == c.problem) ||
+      alike(mine, r.text(2).split(" ").map(t => t.to_owned()).collect()) {
+      let rested = r
+        .text(5)
+        .split("\n")
+        .filter(e => e != "")
+        .map(e => e.to_owned())
+        .collect()
+      same.push((r.int64(0), r.text(1), r.text(4), rested))
+    }
+  }
   let fresh = c.evidence != ""
   // A question about a problem verified resolved waits for new evidence.
   let resolved = c.problem != "" &&
@@ -299,20 +315,32 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       Text(lead_why(c.question)),
     ])
     .is_empty()
-  let renewed = match same {
-    Some(r) => {
-      let news = fresh && c.evidence != r.text(4)
-      let open = r.text(1) == "open"
-      // Merged into the one queued, or a repeat of one told: kept once.
+  let renewed = match same.get(0) {
+    Some((serial, state, evidence, earlier)) => {
+      // New only when no retained row of the question rested on it: a later
+      // observation does not make an earlier one new again (docs/adr/0030).
+      let news = fresh &&
+        !same.iter().any(s => s.2 == c.evidence || s.3.contains(c.evidence))
+      let open = state == "open"
+      // Merged into the one queued, or a repeat of one told: kept once. New
+      // evidence replaces the queued one's, which it keeps among the newest
+      // `EARLIER_KEPT` it took in.
       if open || !news {
+        let earlier = if open && news && evidence != "" {
+          [..earlier, evidence]
+        } else {
+          earlier
+        }
+        let earlier = earlier[(earlier.length() - EARLIER_KEPT).max(0):]
         tx.execute(
-          "UPDATE backlog SET value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,renewed=CASE WHEN ? THEN 1 ELSE renewed END WHERE serial=?",
+          "UPDATE backlog SET value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END WHERE serial=?",
           [
             Int(if open { c.value } else { 0 }),
             Int(if open && news { 1 } else { 0 }),
             Text(c.evidence),
+            Text(earlier.to_owned().join("\n")),
             Int(if open && news { 1 } else { 0 }),
-            Int64(r.int64(0)),
+            Int64(serial),
           ],
         )
         return
@@ -655,7 +683,7 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       terms(c.question),
     )
     is Some((_, before)) &&
-    before == c.evidence)
+    before.contains(c.evidence))
   })
 }
 

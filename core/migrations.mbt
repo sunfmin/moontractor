@@ -222,4 +222,8 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE enrollment ADD COLUMN research INTEGER NOT NULL DEFAULT 0;
     #|ALTER TABLE backlog ADD COLUMN research TEXT;
   ),
+  // The evidence a queued backlog question took in before newer evidence
+  // replaced it, newline-separated, the newest few (docs/adr/0030): kept
+  // when it is told, so none of it is new again. A row from before has none.
+  "ALTER TABLE backlog ADD COLUMN earlier TEXT NOT NULL DEFAULT '';",
 ]

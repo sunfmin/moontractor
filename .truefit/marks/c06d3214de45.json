@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Installed 0.1.22 compared a lead's evidence only with the newest row of its question, and research only with the current conclusion: after A then B, A was new again, and a batch [A,B] queued A and overwrote it with B.",
+  "source": "docs/adr/0030-old-evidence-stays-old.md:3",
+  "why": "a measured account of the old build, not a promise"
+}

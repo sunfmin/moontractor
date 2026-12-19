@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "0.1.22 never told C: a replayed B overwrote it.",
+  "source": "docs/adr/0030-old-evidence-stays-old.md:18",
+  "why": "a measured account of the old build, not a promise"
+}
