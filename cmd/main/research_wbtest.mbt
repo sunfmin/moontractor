@@ -647,3 +647,83 @@ async test "public research never keeps a query that carries private data, keeps
     )
   })
 }
+
+///|
+async test "a rejection superseded by a later one keeps its evidence old: replays of A and B reopen nothing, a new C reopens its thread once" {
+  trial(t => {
+    // Four criteria with no evidence: turns enough to carry the replays.
+    t.explorer(
+      "again",
+      follow=false,
+      policy="proactive",
+      criteria=four_criteria,
+    )
+    t.runner(["explore", "again", "--research", "local"]) |> ignore
+    t.reply(noisy)
+    t.once("waiting") |> ignore
+    let due = t.due_at("again")
+    let rejected = merged(nothing, {
+      "research": {
+        "decision": "rejected",
+        "reason": "the local notes hold no grouping that keeps an ask apart",
+        "access": "local",
+        "unknowns": "how other notifiers keep an ask apart: no public source was read",
+        "reopen_when": "bursts start to carry asks",
+      },
+    })
+    let lead = (evidence : String) => {
+      Json::object({
+        "question": "How do other notifiers group routine alerts?",
+        "kind": "research",
+        "why": "3 of 6 messages were routine",
+        "decides": "whether to group",
+        "problem": "routine alerts",
+        "evidence": Json::string(evidence),
+      })
+    }
+    let (a, b, c) = (
+      lead("a burst of 4 alerts in one pass"),
+      lead("a burst of 7 alerts in one pass"),
+      lead("an ask lost in a burst"),
+    )
+    t.clock(due)
+    t.reply(rejected)
+    t.once("unchanged") |> ignore
+    // Rejected on A, then on B: B's conclusion supersedes A's.
+    for e in [a, b] {
+      t.clock(t.due_at("again"))
+      t.reply(merged(nothing, { "leads": [e] }))
+      t.once("unchanged") |> ignore
+      t.clock(t.due_at("again"))
+      t.reply(rejected)
+      t.once("unchanged") |> ignore
+    }
+    assert_eq(t.conclusions("again").length(), 1)
+    assert_eq(t.conclusions("again", all=true).length(), 3)
+    assert_eq(t.naming("research question"), 3)
+    // A, B, both, either way round: each answered by a conclusion kept.
+    t.clock(t.due_at("again"))
+    t.reply(merged(nothing, { "leads": [a, b, a, b, b, a] }))
+    t.once("unchanged") |> ignore
+    assert_false(
+      t.exploration("again") is { "queued_count": _, .. },
+      msg=t.exploration("again").stringify(),
+    )
+    // A new C among them reopens the thread, once.
+    t.clock(t.due_at("again"))
+    t.reply(merged(nothing, { "leads": [a, c, b, a] }))
+    t.once("unchanged") |> ignore
+    assert_true(
+      t.exploration("again") is { "queued_count": 1, .. },
+      msg=t.exploration("again").stringify(),
+    )
+    t.clock(t.due_at("again"))
+    t.reply(merged(rejected, { "leads": [c, a, b] }))
+    t.once("unchanged") |> ignore
+    assert_eq(t.naming("research question"), 4)
+    assert_false(
+      t.exploration("again") is { "queued_count": _, .. },
+      msg=t.exploration("again").stringify(),
+    )
+  })
+}

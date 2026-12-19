@@ -173,31 +173,40 @@ fn asked(
 
 ///|
 /// The current conclusion of mandate `id` that answers a question on
-/// `problem` or worded with `words`: its thread and the evidence it was
-/// reached on.
+/// `problem` or worded with `words`: its thread and the evidence every kept
+/// conclusion of that thread was reached on, those it superseded among them
+/// (docs/adr/0030).
 fn concluded(
   tx : @db.Tx,
   id : String,
   problem : String,
   words : Array[String],
-) -> (String, String)? raise {
-  tx
-  .query(
-    "SELECT thread,evidence,terms FROM research WHERE id=? AND superseded IS NULL ORDER BY serial DESC",
-    [Text(id)],
-  )
-  .iter()
-  .find_first(r => {
-    let named = terms(r.text(0))
-    (problem != "" && r.text(0) == problem) ||
-    alike(words, spaced(r.text(2))) ||
-    // A question that names the thread's problem in its words.
-    (
-      named.length() >= 2 &&
-      named.iter().all(t => words.binary_search(t) is Ok(_))
+) -> (String, Array[String])? raise {
+  let current = tx
+    .query(
+      "SELECT thread,evidence,terms FROM research WHERE id=? AND superseded IS NULL ORDER BY serial DESC",
+      [Text(id)],
     )
-  })
-  .map(r => (r.text(0), r.text(1)))
+    .iter()
+    .find_first(r => {
+      let named = terms(r.text(0))
+      (problem != "" && r.text(0) == problem) ||
+      alike(words, spaced(r.text(2))) ||
+      // A question that names the thread's problem in its words.
+      (
+        named.length() >= 2 &&
+        named.iter().all(t => words.binary_search(t) is Ok(_))
+      )
+    })
+  guard current is Some(r) else { return None }
+  let thread = r.text(0)
+  let seen = tx
+    .query("SELECT evidence FROM research WHERE id=? AND thread=?", [
+      Text(id),
+      Text(thread),
+    ])
+    .map(r => r.text(0))
+  Some((thread, seen))
 }
 
 ///|

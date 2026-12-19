@@ -434,3 +434,72 @@ async test "a proactive mandate's own calls are measured: a sustained slowdown i
     assert_eq(t.naming("own evidence"), 0)
   })
 }
+
+///|
+async test "an observation tried before stays old after a newer one: replays of A and B in any order add nothing, nor overwrite a fresh C queued between them, under either policy and for no other mandate" {
+  for policy in ["evidence", "proactive"] {
+    trial(t => {
+      t.explorer("rep", follow=false, policy~)
+      let lead = (evidence : String) => {
+        Json::object({
+          "question": "whether the cold start reads the whole history",
+          "problem": "cold start",
+          "value": "high",
+          "cost": "low",
+          "evidence": Json::string(evidence),
+        })
+      }
+      let (a, b, c) = (
+        lead("a trace shows 3 s in history reads"),
+        lead("a profile shows 40 MB read at start"),
+        lead("a user report of a 9 s start"),
+      )
+      t.reply(merged(nothing, { "await": "owner", "leads": [a] }))
+      t.once("unchanged") |> ignore
+      t.clock(t.due_at("rep"))
+      t.reply(merged(nothing, { "leads": [b] }))
+      t.once("unchanged") |> ignore
+      // A told, B queued on evidence new since.
+      assert_true(
+        t.exploration("rep") is { "told": 1, "queued_count": 1, .. },
+        msg=t.exploration("rep").stringify(),
+      )
+      // B told; A and B again, alone and in batches either way round: none
+      // is new, and a truly new C among them is queued, as C.
+      t.clock(t.due_at("rep"))
+      t.reply(merged(nothing, { "leads": [a, b, a, b, b, a, c, a, b] }))
+      t.once("unchanged") |> ignore
+      assert_true(
+        t.exploration("rep") is { "told": 2, "queued_count": 1, .. },
+        msg=t.exploration("rep").stringify(),
+      )
+      // C told, once: none of the three comes back.
+      t.clock(t.due_at("rep"))
+      t.reply(merged(nothing, { "leads": [c, a, b, b, a] }))
+      t.once("unchanged") |> ignore
+      let e = t.exploration("rep")
+      assert_true(
+        e is { "told": 3, .. } && !(e is { "queued_count": _, .. }),
+        msg=e.stringify(),
+      )
+      // Another mandate's history is its own: A and B are new there, B
+      // replacing A in the one question queued.
+      t.explorer("other", follow=false, policy~)
+      t.reply(merged(nothing, { "await": "owner", "leads": [a, b] }))
+      t.once("unchanged") |> ignore
+      assert_true(
+        t.exploration("other") is { "queued_count": 1, .. },
+        msg=t.exploration("other").stringify(),
+      )
+      // Told on B, it took A in while queued: A again is not new.
+      t.clock(t.due_at("other"))
+      t.reply(merged(nothing, { "leads": [a, b] }))
+      t.once("unchanged") |> ignore
+      let e = t.exploration("other")
+      assert_true(
+        e is { "told": 1, .. } && !(e is { "queued_count": _, .. }),
+        msg=e.stringify(),
+      )
+    })
+  }
+}
