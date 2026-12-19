@@ -1,5 +1,3 @@
-// tide-cli skeleton 36, c87609c97db015c4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 /// Why a job command refused, or why a job's run stopped: each is a refusal
 /// of the tool's, its code named beside it.
@@ -498,10 +496,13 @@ pub async fn run(
 ///|
 /// Spawns `exe` with `args` detached, as a job's runner: it outlives this
 /// process, reads nothing and writes nowhere, and no one waits for it.
+/// It leads a session of its own (setsid(2)), with no controlling terminal,
+/// before this returns: a caller whose process group is killed as it ends,
+/// or whose terminal hangs up, as an agent's tool command is, ends it not.
 pub async fn spawn(exe : String, args : Array[String]) -> Unit {
   @process.run(
-    "/bin/sh",
-    ["-c", "\"$0\" \"$@\" </dev/null >/dev/null 2>&1 &", exe, ..args],
+    "perl",
+    ["-MPOSIX", "-e", detach, exe, ..args],
     stdin=Empty,
     stdout=Discard,
     stderr=Discard,
@@ -509,3 +510,20 @@ pub async fn spawn(exe : String, args : Array[String]) -> Unit {
   )
   |> ignore
 }
+
+///|
+/// perl, which macOS and Linux have, for setsid(2): the runner forked, its
+/// session made, its stdio at /dev/null and `exec`ed; the parent returns once
+/// the pipe closes on that exec (perl marks it close-on-exec), so the runner
+/// is in its session before the caller can end.
+let detach : String =
+  #|pipe(my $r, my $w) or exit 1;
+  #|my $pid = fork() // exit 1;
+  #|if ($pid) { close $w; sysread($r, my $b, 1); exit 0 }
+  #|close $r;
+  #|POSIX::setsid();
+  #|open STDIN, '<', '/dev/null';
+  #|open STDOUT, '>', '/dev/null';
+  #|open STDERR, '>', '/dev/null';
+  #|exec @ARGV;
+  #|exit 127;

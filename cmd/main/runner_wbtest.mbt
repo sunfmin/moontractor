@@ -724,3 +724,88 @@ async test "a steer away from a stalled direction claims and judges by the new d
     })
   }
 }
+
+///|
+/// The runner of job `id` in the store at `db`, once it runs it: its pid.
+async fn runner_pid(db : String, id : String) -> Int32 {
+  let pid = Ref(0)
+  until(
+    "job \{id} run by a runner",
+    async fn() {
+      let store = jobs_store(db)
+      defer store.close()
+      pid.val = store.read(tx => {
+        tx.query("SELECT coalesce(runner, 0) FROM jobs WHERE id = ?", [Text(id)])[0].int(
+          0,
+        )
+      })
+      pid.val > 1
+    },
+    async fn() { @async.sleep(20) },
+  )
+  pid.val
+}
+
+///|
+/// Whether the process `pid` is there to signal.
+async fn alive(pid : Int32) -> Bool {
+  @process.run("kill", ["-0", pid.to_string()], stderr=Discard, accepted_exit_code=_ => {
+    true
+  }).exit_code ==
+  0
+}
+
+///|
+async test "a runner started by a caller that kills its own process group outlives it, in a session of its own, until stopped" {
+  trial(t => {
+    // An agent's tool command (issue #48): `runner start` run in a process
+    // group of its own, which is killed whole as the command ends.
+    let out = t.db + ".start"
+    @process.run(
+      "perl",
+      [
+        "-e",
+        "setpgrp(0, 0); open STDOUT, '>', shift; system(@ARGV); kill 'KILL', -$$",
+        out,
+        t.exe,
+        "--db",
+        t.db,
+        "runner",
+        "start",
+      ],
+      extra_env=outside_rex({ "PATH": t.path, "TRIAL": t.db }),
+      stdin=Empty,
+      stdout=Discard,
+      stderr=Discard,
+      accepted_exit_code=_ => true,
+    )
+    |> ignore
+    let job = queued_id(@json.parse(@fs.read_text(out)))
+    let pid = runner_pid(t.db, job)
+    // Its runner leads a session of its own, with no terminal: the group's
+    // kill missed it, and no terminal's hangup reaches it.
+    let ps = @process.run(
+      "ps",
+      ["-o", "pgid=,tty=", "-p", pid.to_string()],
+      stdout=Collect,
+      accepted_exit_code=_ => true,
+    )
+    let fields = ps
+      .stdout_text()
+      .trim()
+      .split(" ")
+      .filter(f => f != "")
+      .to_array()
+    assert_true(
+      fields is [group, "?" | "??"] && group == pid.to_string(),
+      msg="runner \{pid}: \{ps.stdout_text()}",
+    )
+    assert_eq(status(t.db, job), "running")
+    // Stopped, it ends, and nothing of it is left.
+    t.runner(["stop"]) |> ignore
+    until("runner \{pid} gone", async fn() { !alive(pid) }, async fn() {
+      @async.sleep(20)
+    })
+    assert_eq(status(t.db, job), "canceled")
+  })
+}
