@@ -59,9 +59,9 @@ read_source() { echo "$1" >> "$db.reads"; }
 sources='[{"url":"https://example.org/alerting/grouping","published":"v0.27, 2024-03","claim":"a burst of one kind pages once","bearing":"supports","basis":"documented"},{"url":"https://example.org/postmortems/grouping-hid-a-page","published":"2025-06-02","claim":"grouping held a page that needed action","bearing":"contradicts","basis":"documented"},{"url":"https://example.org/email/daily-digest","published":"2023-11","claim":"a digest batches a day","bearing":"incompatible","basis":"inferred"},{"url":"https://example.org/chat/group-threads","published":"2024-01","claim":"chats thread replies","bearing":"irrelevant","basis":"documented"}]'
 await='installed:tool>1.0.0'
 nothing='{"fact":"nothing new: the check still waits","next":"run the check once it can","status":"waiting","unchanged":true,"await":"'$await'"}'
+turn() { last | tr ' ' '\n' | awk 'p{print; exit} $0=="--turn"{p=1}' | tr -dc 0-9; }
 answers=0
 answer() {
-  turn=$(last | tr ' ' '\n' | awk 'p{print; exit} $0=="--turn"{p=1}' | tr -dc 0-9)
   report=$nothing
   if last | grep -q 'research question tied to this work'; then
     if [ "$research" = public ]; then
@@ -72,14 +72,10 @@ answer() {
       report=$(jq -nc --argjson n "$nothing" '$n + {research: {decision: "rejected", reason: "nothing local keeps an ask apart from a group", access: "local", unknowns: "how other notifiers keep an ask apart", reopen_when: "public sources are allowed"}}')
     fi
   fi
-  here mt runner answer self --turn "$turn" --report "$report" > /dev/null
+  here mt runner answer self --turn "$(turn)" --report "$report" > /dev/null
   answers=$((answers + 1))
 }
-trace=
-once() {
-  got=$(mt runner once --wait --timeout 30 | jq -r .runner)
-  trace="$trace $1:$got"
-}
+once() { got=$(mt runner once --wait --timeout 30 | jq -r .runner); }
 pass() {
   once "$1"
   if [ "$got" = delivered ]; then
@@ -101,7 +97,7 @@ mt runner enable self > /dev/null
 mt briefing follow self --source "app#1" --revision 1 > /dev/null
 mt briefing tick > /dev/null
 once 0
-here mt runner answer self --turn "$(last | tr ' ' '\n' | awk 'p{print; exit} $0=="--turn"{p=1}' | tr -dc 0-9)" \
+here mt runner answer self --turn "$(turn)" \
   --report '{"fact":"action-bench delivered 6 messages, 3 of them routine progress","next":"run the check once it can","status":"waiting","await":"'$await'","problem":"routine alerts"}' > /dev/null
 once 0
 case $research in

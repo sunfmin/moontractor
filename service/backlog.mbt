@@ -259,26 +259,20 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   // answered: dropped on the evidence it was concluded on, with no lookup
   // again; on new evidence it reopens that thread once, as research
   // (docs/adr/0028).
-  let (c, reopened) = match concluded(tx, id, c.problem, mine) {
-    Some((_, _, _, before)) if c.evidence == "" || c.evidence == before =>
-      return
-    Some((_, thread, _, _)) =>
-      (
-        {
-          ..c,
-          research: Some(
-            Json::object({
-              "thread": Json::string(thread),
-              "decides": Json::string(
-                c.research.map_or("", r => field(r, "decides")),
-              ),
-            }),
-          ),
-        },
-        true,
-      )
-    None => (c, false)
+  let reopened = match concluded(tx, id, c.problem, mine) {
+    Some((_, before)) if c.evidence == "" || c.evidence == before => return
+    Some((thread, _)) => {
+      // Its research, on the thread it reopens.
+      let kept = match c.research {
+        Some(Object(r)) => r
+        _ => Map([])
+      }
+      kept["thread"] = Json::string(thread)
+      Some(Json::object(kept))
+    }
+    None => None
   }
+  let c = if reopened is Some(_) { { ..c, research: reopened, } } else { c }
   let rows = tx.query(
     "SELECT serial,state,terms,COALESCE(problem,''),evidence FROM backlog WHERE id=? ORDER BY state='open' DESC,serial DESC",
     [Text(id)],
@@ -345,7 +339,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       Int(c.value),
       Int(c.cost),
       Int64(at),
-      Int(if renewed || reopened { 1 } else { 0 }),
+      Int(if renewed || reopened is Some(_) { 1 } else { 0 }),
       c.research.map_or(Null, r => Text(r.stringify())),
     ],
   )
@@ -660,7 +654,7 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       c.research.map_or("", r => field(r, "thread")),
       terms(c.question),
     )
-    is Some((_, _, _, before)) &&
+    is Some((_, before)) &&
     before == c.evidence)
   })
 }

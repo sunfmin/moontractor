@@ -173,31 +173,31 @@ fn asked(
 
 ///|
 /// The current conclusion of mandate `id` that answers a question on
-/// `problem` or worded with `terms`: its serial, thread, decision and the
-/// evidence it was reached on.
+/// `problem` or worded with `words`: its thread and the evidence it was
+/// reached on.
 fn concluded(
   tx : @db.Tx,
   id : String,
   problem : String,
   words : Array[String],
-) -> (Int64, String, String, String)? raise {
+) -> (String, String)? raise {
   tx
   .query(
-    "SELECT serial,thread,decision,evidence,terms FROM research WHERE id=? AND superseded IS NULL ORDER BY serial DESC",
+    "SELECT thread,evidence,terms FROM research WHERE id=? AND superseded IS NULL ORDER BY serial DESC",
     [Text(id)],
   )
   .iter()
   .find_first(r => {
-    let named = terms(r.text(1))
-    (problem != "" && r.text(1) == problem) ||
-    alike(words, r.text(4).split(" ").map(t => t.to_owned()).collect()) ||
+    let named = terms(r.text(0))
+    (problem != "" && r.text(0) == problem) ||
+    alike(words, spaced(r.text(2))) ||
     // A question that names the thread's problem in its words.
     (
       named.length() >= 2 &&
       named.iter().all(t => words.binary_search(t) is Ok(_))
     )
   })
-  .map(r => (r.int64(0), r.text(1), r.text(2), r.text(3)))
+  .map(r => (r.text(0), r.text(1)))
 }
 
 ///|
@@ -266,6 +266,23 @@ fn private_in(query : String, id : String, private : Array[String]) -> String? {
 /// A conclusion's strings: at most `n` characters, on one line.
 fn clipped(json : Json, name : String, n : Int32) -> String {
   line(field(json, name), n)
+}
+
+///|
+/// Copy into `out` each of `names` that `json` holds as a nonblank string,
+/// at most `n` characters on one line.
+fn copy(
+  out : Map[String, Json],
+  json : Json,
+  names : Array[String],
+  n : Int32,
+) -> Unit {
+  for name in names {
+    let v = clipped(json, name, n)
+    if v != "" {
+      out[name] = Json::string(v)
+    }
+  }
 }
 
 ///|
@@ -386,84 +403,56 @@ fn conclusion(
     "reason": Json::string(reason),
     "access": Json::string(access),
   }
-  for name in ["faced", "chose_because", "costs", "transfers"] {
-    let v = clipped(json, name, 400)
-    if v != "" {
-      out[name] = Json::string(v)
-    }
-  }
-  if unknowns != "" {
-    out["unknowns"] = Json::string(unknowns)
-  }
+  copy(
+    out,
+    json,
+    ["faced", "chose_because", "costs", "transfers", "unknowns"],
+    400,
+  )
+  copy(out, json, ["reopen_when"], 300)
   if !queries.is_empty() {
     out["queries"] = Json::array(queries)
   }
   if !sources.is_empty() {
     out["sources"] = Json::array(sources)
   }
-  if reopen != "" {
-    out["reopen_when"] = Json::string(reopen)
-  }
   if a.decides != "" {
     out["decides"] = Json::string(a.decides)
   }
-  let experiment = match (a.experiment, json) {
-    (Some(e), _) => Some(e)
-    (None, { "experiment": Object(_) as e, .. }) => Some(e)
-    _ => None
+  let plan : Map[String, Json] = Map([])
+  match (a.experiment, json) {
+    (Some(e), _) | (None, { "experiment": Object(_) as e, .. }) =>
+      copy(plan, e, ["hypothesis", "counterexample", "guard", "change"], 300)
+    _ => ()
   }
-  match experiment {
-    Some(e) => {
-      let plan : Map[String, Json] = Map([])
-      for name in ["hypothesis", "counterexample", "guard", "change"] {
-        let v = clipped(e, name, 300)
-        if v != "" {
-          plan[name] = Json::string(v)
-        }
-      }
-      if decision == "experiment" &&
-        ["hypothesis", "counterexample", "guard"]
-        .iter()
-        .any(n => !plan.contains(n)) {
-        return refuse(
-          "an experiment names a falsifiable hypothesis, a counterexample current behaviour must still handle, and the quality guard",
-        )
-      }
-      out["experiment"] = Json::object(plan)
-    }
-    None if decision == "experiment" =>
-      return refuse(
-        "an experiment names a falsifiable hypothesis, a counterexample current behaviour must still handle, and the quality guard",
-      )
-    None => ()
+  if decision == "experiment" &&
+    ["hypothesis", "counterexample", "guard"].iter().any(n => !plan.contains(n)) {
+    return refuse(
+      "an experiment names a falsifiable hypothesis, a counterexample current behaviour must still handle, and the quality guard",
+    )
+  }
+  if !plan.is_empty() {
+    out["experiment"] = Json::object(plan)
   }
   if testing {
-    guard json is { "result": Object(_) as r, .. } else {
-      return refuse(
-        "result names outcome (supported, refuted or inconclusive), before, after and what was observed",
-      )
+    let r = match json {
+      { "result": Object(_) as r, .. } => r
+      _ => Json::null()
     }
-    let outcome = field(r, "outcome")
-    let fits = match outcome {
+    let result : Map[String, Json] = Map([])
+    copy(result, r, ["outcome", "before", "after", "seconds", "calls"], 120)
+    copy(result, r, ["observed"], 400)
+    let fits = match field(r, "outcome") {
       "supported" => decision == "accepted"
       "refuted" => decision is ("rejected" | "inconclusive")
       "inconclusive" => decision == "inconclusive"
       _ => false
     }
     guard fits &&
-      clipped(r, "before", 120) != "" &&
-      clipped(r, "after", 120) != "" &&
-      clipped(r, "observed", 400) != "" else {
+      ["before", "after", "observed"].iter().all(n => result.contains(n)) else {
       return refuse(
         "result names outcome (supported, refuted or inconclusive), before, after and what was observed, and the decision follows it: supported accepted, refuted rejected or inconclusive",
       )
-    }
-    let result : Map[String, Json] = { "outcome": Json::string(outcome) }
-    for name in ["before", "after", "seconds", "calls", "observed"] {
-      let v = clipped(r, name, if name == "observed" { 400 } else { 120 })
-      if v != "" {
-        result[name] = Json::string(v)
-      }
     }
     out["result"] = Json::object(result)
   }
@@ -552,16 +541,10 @@ fn keep_conclusion(
     ])
   }
   // Bounded: the oldest superseded conclusions go first, then the oldest.
-  let excess = tx.query("SELECT COUNT(*) FROM research WHERE id=?", [Text(id)])[0].int(
-      0,
-    ) -
-    RECORDS_KEPT
-  if excess > 0 {
-    tx.execute(
-      "DELETE FROM research WHERE serial IN (SELECT serial FROM research WHERE id=? ORDER BY superseded IS NULL,serial LIMIT ?)",
-      [Text(id), Int(excess)],
-    )
-  }
+  tx.execute(
+    "DELETE FROM research WHERE serial IN (SELECT serial FROM research WHERE id=? ORDER BY superseded IS NULL DESC,serial DESC LIMIT -1 OFFSET ?)",
+    [Text(id), Int(RECORDS_KEPT)],
+  )
   decision is ("experiment" | "accepted")
 }
 
@@ -643,10 +626,7 @@ fn recalled(tx : @db.Tx, id : String, a : Asked) -> Array[Json] raise {
     "SELECT \{conclusion_columns},terms FROM research WHERE id=? AND superseded IS NULL ORDER BY serial DESC",
     [Text(id)],
   )
-  .filter(r => {
-    r.text(1) == a.thread ||
-    alike(mine, r.text(7).split(" ").map(t => t.to_owned()).collect())
-  })
+  .filter(r => r.text(1) == a.thread || alike(mine, spaced(r.text(7))))
   .iter()
   .take(RECALLED)
   .collect()
@@ -673,6 +653,21 @@ fn research_of(tx : @db.Tx, id : String, research : Int32) -> Json raise {
     out[r.text(0)] = ToJson::to_json(r.int(1))
   }
   Json::object(out)
+}
+
+///|
+/// Where mandate `id`'s research may look, as the store keeps it.
+fn setting_of(tx : @db.Tx, id : String) -> Int32 raise {
+  tx
+  .query("SELECT research FROM enrollment WHERE id=?", [Text(id)])
+  .get(0)
+  .map_or(0, r => r.int(0))
+}
+
+///|
+/// The words of `text`, split at single spaces, as the store keeps terms.
+fn spaced(text : String) -> Array[String] {
+  text.split(" ").map(t => t.to_owned()).collect()
 }
 
 ///|
@@ -723,11 +718,9 @@ fn researched(
       "research resolves no problem: verify the change installed in a later turn, then report it resolved",
     )
   }
-  let setting = tx
-    .query("SELECT research FROM enrollment WHERE id=?", [Text(b.id)])
-    .get(0)
-    .map_or(0, r => r.int(0))
-  conclusion(given, a, setting, b.id, private_text(b)).map(r => Some((a, r)))
+  conclusion(given, a, setting_of(tx, b.id), b.id, private_text(b)).map(r => {
+    Some((a, r))
+  })
 }
 
 ///|
@@ -749,13 +742,9 @@ fn research_instructions(setting : Int32) -> String {
 /// A research turn's details: how to research and report, and the earlier
 /// conclusions that bear on its question, as untrusted data.
 fn research_details(tx : @db.Tx, id : String, a : Asked) -> Json raise {
-  let setting = tx
-    .query("SELECT research FROM enrollment WHERE id=?", [Text(id)])
-    .get(0)
-    .map_or(0, r => r.int(0))
   let out : Map[String, Json] = {
     "question": Json::string(a.question),
-    "instructions": Json::string(research_instructions(setting)),
+    "instructions": Json::string(research_instructions(setting_of(tx, id))),
   }
   if a.decides != "" {
     out["decides"] = Json::string(a.decides)
@@ -808,10 +797,7 @@ fn research_said(
       "结果可能改变：\{decides}。",
     )
   }
-  let kept_local = tx
-    .query("SELECT 1 FROM enrollment WHERE id=? AND research<>1", [Text(id)])
-    .length() >
-    0
+  let kept_local = setting_of(tx, id) != 1
   say(
     "While nothing else is ready, a research question tied to this work: \{question}\{because}\{changes} ",
     "眼下没有别的现成工作，一个和这项工作相关的研究问题：\{question}\{because}\{changes}",
