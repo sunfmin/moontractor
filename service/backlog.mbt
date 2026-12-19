@@ -442,21 +442,13 @@ fn grounded(
 }
 
 ///|
-/// A timing pair a report gave as measured work: seconds before and after,
-/// and the quality it stated.
-priv struct Work {
-  before : Double
-  after : Double
-  quality : String
-}
-
-///|
 /// The last pair mandate `id`'s reports gave as measured work since its
-/// last steer, the one timing its elapsed-work questions rest on
+/// last steer, when it took a second or more: its seconds before and after
+/// and the quality stated, the one timing its elapsed-work questions rest on
 /// (docs/adr/0033): a planned interval, a simulated clock step, pickup lag
 /// or a pair of unstated kind is evidence, never execution time, and a
 /// later one of them hides no earlier work.
-fn measured_work(tx : @db.Tx, id : String) -> Work? raise {
+fn measured_work(tx : @db.Tx, id : String) -> (Double, Double, String)? raise {
   for
     r in tx.query(
       (
@@ -471,11 +463,10 @@ fn measured_work(tx : @db.Tx, id : String) -> Work? raise {
       ),
       [Text(id)],
     ) {
-    return Some({
-      before: @string.parse_double(r.text(0)),
-      after: @string.parse_double(r.text(1)),
-      quality: r.text(2),
-    })
+    let after = @string.parse_double(r.text(1))
+    if after >= 1.0 {
+      return Some((@string.parse_double(r.text(0)), after, r.text(2)))
+    }
   }
   None
 }
@@ -519,13 +510,12 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if measured_work(tx, id) is Some(w) && w.after >= 1.0 {
-    let after = w.after
-    let before = " (\{w.before} s before)"
-    let quality = if w.quality == "" {
+  if measured_work(tx, id) is Some((before, after, quality)) {
+    let before = " (\{before} s before)"
+    let quality = if quality == "" {
       ""
     } else {
-      ", quality “\{line(w.quality, 80)}”"
+      ", quality “\{line(quality, 80)}”"
     }
     out.push(
       grounded(
@@ -668,7 +658,7 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if measured_work(tx, b.id) is Some({ after, .. }) && after >= 1.0 {
+  if measured_work(tx, b.id) is Some((_, after, _)) {
     out.push(
       asks(
         grounded(

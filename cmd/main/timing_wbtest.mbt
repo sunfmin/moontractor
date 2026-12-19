@@ -71,12 +71,8 @@ async fn Trial::cadence(
   t.clock(1000000L + 4L * HOUR + 60000L)
   // Verified installed, the same pair repeated, the wait over.
   guard then is Object(fields) else { fail("not a report") }
-  let verified : Map[String, Json] = Map([])
-  for k, v in fields {
-    if k != "await" {
-      verified[k] = v
-    }
-  }
+  let verified = fields.copy()
+  verified.remove("await")
   verified["fact"] = "tool 1.1.0 verified: the cadence holds"
   t.reply(Json::object(verified))
   t.settled()

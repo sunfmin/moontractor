@@ -46,7 +46,6 @@ export HOME="$db.home"
 mt() { "$binary" --db "$db" "$@"; }
 here() { (export REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home"; "$@"); }
 clock() { sqlite3 -cmd ".timeout 10000" "$db" "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$1)"; }
-messages() { grep -c '^-- queued --$' "$db.queued.thread-a" 2>/dev/null || echo 0; }
 last() { awk 'BEGIN{RS="\n-- queued --\n"} {m=$0} END{print m}' "$db.queued.thread-a"; }
 turn() { last | tr ' ' '\n' | awk 'p{print; exit} $0=="--turn"{p=1}' | tr -dc 0-9; }
 pair() { printf '"before":"%s","after":"%s"%s' "$1" "$2" "${3:+,\"timing\":\"$3\"}"; }
@@ -116,7 +115,7 @@ named() { grep -o "$1" "$db.queued.thread-a" 2>/dev/null | sed 's/.*took \([0-9.
 count() { cat "$db.$1" 2>/dev/null | wc -l | tr -d ' '; }
 jq -n \
   --arg case "$case" \
-  --argjson messages "$(messages)" \
+  --argjson messages "$(told '^-- queued --$')" \
   --argjson cut "$(told 'can that time be cut')" \
   --argjson research "$(told 'how do comparable tools or methods')" \
   --arg seconds "$(named 'measurement took [0-9.]* s')" \

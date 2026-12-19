@@ -1,0 +1,10 @@
+{
+  "tree": "dfa269a2463912d87b699ba5b30ccff8467b2ea0+aa4dc50c30b18dd4",
+  "lines": 46,
+  "serves": "moontractor#73",
+  "considered": "Reusing the brief's findings (core/mandate.mbt) as the questions did: they hold only the last report's pair, so a later planned pair would hide earlier work; adding a retained work pair to findings would duplicate what history already holds. Reusing runner compare's history scan (service/performance.mbt): it pairs every report and resets on steer, but answers a comparison handoff, not the last work pair; measured_work is one SQL query beside it.",
+  "reviewer": "codex:01a28e04-f4a1-77c3-9ffb-59152888edcc:default",
+  "author": "claude-code:c8d4d6fc-bf87-5a8e-89a9-cd06a3400f08:opus",
+  "cut": "In service/backlog.mbt, return a (Double, Double, String)? tuple from measured_work and destructure it at both callers to remove Work, and centralize the shared after >= 1.0 threshold in measured_work after selecting the latest pair. In scripts/timing-bench.sh, reuse told '^-- queued --$' and delete messages. In cmd/main/timing_wbtest.mbt, copy fields and remove await instead of rebuilding verified in a loop.",
+  "answer": "Made all three cuts: Work removed for a tuple, the 1-second threshold inside measured_work, messages() gone from the bench, the verified report a copy with await removed; tests and bench counts unchanged."
+}
