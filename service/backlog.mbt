@@ -475,7 +475,7 @@ fn measured_work(tx : @db.Tx, id : String) -> (Double, Double, String)? raise {
 /// The questions mandate `b`'s own evidence grounds, each with the numbers
 /// it rests on, and none without them (docs/adr/0027): a criterion with no
 /// evidence, the time its last measured work took, its history's growth over
-/// a year, a call the runner repeated or the slowest one, reports refused.
+/// a year in UTF-8 bytes, a call the runner repeated or the slowest one, reports refused.
 /// No model, no baseline the store does not hold, no stock text.
 fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let id = b.id
@@ -529,7 +529,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     )
   }
   let r = tx.query(
-      "SELECT COUNT(*),COALESCE(SUM(length(request)+COALESCE(length(brief),0)),0),MIN(at),MAX(at) FROM history WHERE id=?",
+      "SELECT COUNT(*),COALESCE(SUM(octet_length(request)+COALESCE(octet_length(brief),0)),0),MIN(at),MAX(at) FROM history WHERE id=?",
       [Text(id)],
     )[0]
   let (rows, bytes) = (r.int(0), r.int64(1))

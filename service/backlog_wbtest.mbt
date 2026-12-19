@@ -300,17 +300,185 @@ async test "a question repeated without new evidence is kept once: an open one n
 
 ///|
 async test "history's growth over a year is asked only after ten rows over an hour" {
-  for case in [(60L, false), (7200L, true)] {
-    let (span, asked) = case
+  for
+    case in [
+      (10, 60L, false),
+      (9, 3600L, false),
+      (10, 3599L, false),
+      (10, 3600L, true),
+    ] {
+    let (rows, span, asked) = case
     with_store("growth", tx => {
-      for i in 0..<10 {
+      for i in 0..<rows {
         tx.execute(
           "INSERT INTO history(id,key,at,request) VALUES('m',?,?,'a request')",
-          [Text("k\{i}"), Int64(span * i.to_int64() / 9L)],
+          [Text("k\{i}"), Int64(span * i.to_int64() / (rows - 1).to_int64())],
         )
       }
       let keys = grounded_questions(tx, waiting_brief("m")).map(c => c.problem)
       assert_eq(keys.contains("runner:growth"), asked, msg=keys.join(","))
+    })
+  }
+}
+
+///|
+/// Mandate `m`'s history: `rows` rows of `(request, brief)`, both JSON
+/// where a brief is kept, the first at
+/// 0 and the last `span` seconds later.
+fn grown(
+  tx : @db.Tx,
+  rows : Array[(String, String?)],
+  span : Int64,
+) -> Unit raise {
+  for i, row in rows {
+    tx.execute(
+      "INSERT INTO history(id,key,at,request,brief) VALUES('m',?,?,?,?)",
+      [
+        Text("k\{i}"),
+        Int64(span * i.to_int64() / (rows.length() - 1).to_int64()),
+        Text(row.0),
+        match row.1 {
+          Some(b) => Text(b)
+          None => Null
+        },
+      ],
+    )
+  }
+}
+
+///|
+/// The growth question mandate `m`'s history grounds.
+fn growth(tx : @db.Tx) -> Candidate raise {
+  grounded_questions(tx, waiting_brief("m"))
+  .iter()
+  .find_first(c => c.problem == "runner:growth")
+  .unwrap()
+}
+
+///|
+/// What `rows` hold, counted in UTF-8 bytes apart from the store.
+fn utf8_bytes(rows : Array[(String, String?)]) -> Int64 {
+  rows.fold(init=0L, (n, r) => {
+    n +
+    @utf8.encode(r.0).length().to_int64() +
+    @utf8.encode(r.1.unwrap_or("")).length().to_int64()
+  })
+}
+
+///|
+/// One year, in seconds: over it a history's annual projection is its size.
+let a_year : Int64 = 365L * 86400L
+
+///|
+async test "history's growth counts UTF-8 bytes: Chinese, emoji and combining characters weigh more than ASCII of as many characters" {
+  // 中 3 bytes, 😀 4, e and its combining acute 1 + 2: 10 bytes in 4
+  // characters, against 4 bytes of ASCII.
+  let mixed = "中😀e\u{301}"
+  let ascii = "abcd"
+  for text in [ascii, mixed] {
+    let rows : Array[(String, String?)] = [("", None)]
+    for _ in 0..<8 {
+      rows.push(
+        (
+          Json::string(text.repeat(4096)).stringify(),
+          Some(Json::string(text.repeat(1024)).stringify()),
+        ),
+      )
+    }
+    rows.push((Json::string(text.repeat(4096)).stringify(), None))
+    let bytes = utf8_bytes(rows)
+    with_store("growth-utf8", tx => {
+      grown(tx, rows, a_year)
+      let c = growth(tx)
+      assert_eq(c.evidence, "2^\{magnitude(bytes)} bytes a year")
+      assert_true(
+        c.question.contains("grew to \{bytes / 1024L} KB in 8760 h"),
+        msg=c.question,
+      )
+      assert_true(c.question.contains("about \{bytes / 1048576L} MB"))
+    })
+  }
+  assert_eq(utf8_bytes([(mixed.repeat(4096), None)]), 40960L)
+}
+
+///|
+async test "a year's growth changes its band only when its UTF-8 bytes reach the next power of two" {
+  // Nine rows of 10 bytes in 4 characters each, then ASCII and an empty
+  // brief to the total.
+  for case in [(-1L, 20), (0L, 21), (1L, 21)] {
+    let (off, band) = case
+    let rows : Array[(String, String?)] = Array::make(
+      9,
+      ("中😀e\u{301}", None),
+    )
+    rows.push(
+      (
+        Json::string("x".repeat((1048576L + off - 94L).to_int())).stringify(),
+        Some("{}"),
+      ),
+    )
+    assert_eq(utf8_bytes(rows), 1048576L + off)
+    with_store("growth-band", tx => {
+      grown(tx, rows, a_year)
+      assert_eq(growth(tx).evidence, "2^\{band} bytes a year")
+    })
+  }
+}
+
+///|
+async test "counting bytes corrects a growth question told on characters once, and replays none whose band it keeps" {
+  // 1040020 characters, band 2^20 when characters were counted: 2600020
+  // bytes, band 2^22, for the mixed one, the same band for ASCII.
+  for case in [("中😀e\u{301}", true), ("abcd", false)] {
+    let (text, corrected) = case
+    with_store("growth-upgrade", tx => {
+      let rows : Array[(String, String?)] = Array::make(
+        10,
+        (Json::string(text.repeat(26000)).stringify(), None),
+      )
+      grown(tx, rows, a_year)
+      tx.execute(
+        "UPDATE history SET brief=? WHERE seq=(SELECT MAX(seq) FROM history)",
+        [Text(ToJson::to_json(waiting_brief("m")).stringify())],
+      )
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore,awaits,why) VALUES('m',10,600,1,'wait',0,2,'owner',?)",
+        [Text(waiting_await_prefix + "owner")],
+      )
+      tx.execute(
+        "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound) VALUES('m','s','h','r','b','codex','c',0)",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn) VALUES('m','runner','q','','runner:growth','2^20 bytes a year','',1,1,'tried',0,0,1)",
+        [],
+      )
+      let chosen = () => {
+        match chosen_json(tx, "m") {
+          Some({ "key": String(k), "evidence": String(e), .. }) => Some((k, e))
+          _ => None
+        }
+      }
+      // Pending, its wait is kept and nothing is chosen.
+      tx.execute("UPDATE enrollment SET pending='turn' WHERE id='m'", [])
+      offer(tx, "m")
+      assert_eq(chosen(), None)
+      tx.execute("UPDATE enrollment SET pending=NULL WHERE id='m'", [])
+      offer(tx, "m")
+      if !corrected {
+        assert_false(chosen() is Some(("runner:growth", _)))
+        return
+      }
+      assert_eq(chosen(), Some(("runner:growth", "2^22 bytes a year")))
+      let why = tx.query("SELECT why FROM enrollment WHERE id='m'", [])[0].text(
+        0,
+      )
+      told_question(tx, "m", why, 2)
+      tx.execute("UPDATE enrollment SET due=NULL,why=? WHERE id='m'", [
+        Text(waiting_await_prefix + "owner"),
+      ])
+      offer(tx, "m")
+      assert_false(chosen() is Some(("runner:growth", _)))
     })
   }
 }
