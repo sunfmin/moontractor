@@ -106,7 +106,7 @@ fn delivers(engine : String) -> Bool {
 ///|
 /// Where `engine` keeps its own state, as this process's environment says:
 /// Codex's home, Claude Code's configuration directory (its `sessions/`),
-/// agy's data directory (its `conversations/`).
+/// agy's data directory (its `presence/` and `conversations/`).
 fn engine_home(engine : String) -> String? {
   let home = variable("HOME")
   match engine {
@@ -556,7 +556,8 @@ async fn showing(o : Origin) -> Liveness {
 ///   `sessions/<pid>.json` in its configuration directory naming the
 ///   session.
 /// - agy: a process of that group holds its data directory's
-///   `conversations/<id>.db` open, and no other conversation's.
+///   `presence/<id>.lock` (held idle or busy) or `conversations/<id>.db`
+///   (held during a turn) open, and no other conversation's of either.
 async fn displays(
   o : Origin,
   wake~ : Bool = false,
@@ -627,14 +628,22 @@ async fn in_front(o : Origin) -> String? {
     }
   } else {
     let mut ours = false
+    // Its presence lock, held while it runs, idle or not; its db, while
+    // it works a turn (measured on a live agy).
+    let signals = [
+      ("\{home}/presence/", ".lock"),
+      ("\{home}/conversations/", ".db"),
+    ]
     for f in files {
-      let prefix = "\{home}/conversations/"
-      if f.has_prefix(prefix) && f.has_suffix(".db") {
-        let id = f[prefix.length():f.length() - 3].to_owned()
-        if id == o.conversation {
-          ours = true
-        } else if !others.contains(id) {
-          others.push(id)
+      for signal in signals {
+        let (prefix, suffix) = signal
+        if f.has_prefix(prefix) && f.has_suffix(suffix) {
+          let id = f[prefix.length():f.length() - suffix.length()].to_owned()
+          if id == o.conversation {
+            ours = true
+          } else if !others.contains(id) {
+            others.push(id)
+          }
         }
       }
     }
