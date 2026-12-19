@@ -1,0 +1,40 @@
+{
+  "tree": "d193edb4f72bfae418b2f703079627fbc156c297+d1fba762150c532c",
+  "picker": "codex:01a28ddf-86b5-7830-92f9-816b0e1792e5:default",
+  "author": "claude-code:c50edf6c-da5a-5329-9ca0-832fb6df579c:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:450:22: replace shared_server with false in liveness [m-9e4eee696bf148b5]",
+        "why": "A shared whoami would be billed to the first mandate despite the isolated-meter test passing.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:450:22: replace shared_server with true in liveness [m-5983c97d10095730]",
+        "why": "A single-origin server would silently lose its mandate's whoami sample while liveness still succeeds.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:134:34: replace == with != in rex [m-a3729f86cc063861]",
+        "why": "Reversing Rex exit-code classification changes which calls are metered without changing the answers callers receive.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/await.mbt:137:20: replace - with + in check_awaits [m-364afab92a80d0a3]",
+        "why": "Version checks could report inflated latency while still producing the correct version and wake decision.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/pass.mbt:61:31: replace false with true in pass [m-ca739831f7f6b5ce]",
+        "why": "An origin unbound after claim could return a superseded result without persisting the turn's termination.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 153
+}
