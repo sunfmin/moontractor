@@ -111,3 +111,78 @@ test "engine delivers, engine_home and go_on handle all supported and unknown en
   )
   assert_true(go_on({ ..base, engine: "other", }).contains("its client"))
 }
+
+///|
+async test "readiness, token, close_origin and origins_json enforce origin lifecycle invariants" {
+  let base : Origin = {
+    serial: 1,
+    id: "m",
+    server: "unix:///s",
+    host: "h",
+    rex_session: "s1",
+    block: "b1",
+    engine: "codex",
+    conversation: "conv-1",
+    home: None,
+    dir: None,
+    turns: 0,
+    rules: 0,
+  }
+  assert_eq(readiness(base, Some("shown")).0, Json::boolean(true))
+  assert_eq(readiness(base, Some("shown")).1, Json::null())
+  assert_eq(readiness(base, Some("wrong thread")).0, Json::boolean(false))
+  assert_true(readiness(base, None).0 is Null)
+  assert_eq(
+    readiness({ ..base, engine: "other", }, Some("shown")).0,
+    Json::boolean(false),
+  )
+  assert_eq(token().length(), 32)
+  @scratch.with_dir("origin-lifecycle", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    let raw =
+      #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"waiting","next":"n","evidence":[],"rounds":0}
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
+        [Text(raw)],
+      )
+      tx.execute(
+        "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,rules,shown) VALUES('m','unix:///s','h','s1','b1','codex','c1',10,'live',1,'shown')",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome,origin,token) VALUES(1,'m',1,'j',1,'act',0,0,'delivered',1,'tok')",
+        [],
+      )
+      assert_true(bound(tx, "m") is Some({ serial: 1, .. }))
+      let live_json = origins_json(tx)
+      assert_true(
+        live_json is [{ "state": "bound", "delivers": true, "shown": true, .. }],
+      )
+      // Closure stops active mandate and supersedes delivered turn; repeat is None.
+      assert_true(close_origin(tx, 1) is Some({ "stopped": true, .. }))
+      assert_true(close_origin(tx, 1) is None)
+      assert_true(bound(tx, "m") is None)
+      assert_eq(
+        tx.query("SELECT outcome FROM attempts WHERE turn=1", [])[0].text(0),
+        "superseded",
+      )
+      let ended_json = origins_json(tx)
+      assert_true(ended_json is [{ "state": "closed", "warning": Null, .. }])
+      // Rebound origin on a stopped mandate shows ended-mandate warning.
+      tx.execute(
+        "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,rules,shown) VALUES('m','unix:///s','h','s1','b2','codex','c2',20,'live',1,'shown')",
+        [],
+      )
+      assert_true(
+        origins_json(tx) is [{ "state": "bound", "warning": String(_), .. }, ..],
+      )
+    })
+    |> ignore
+  })
+}

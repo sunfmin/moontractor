@@ -108,3 +108,220 @@ test "a source link may point at a public section, and carries nothing private, 
     )
   }
 }
+
+///|
+async test "conclusion, research_set, research_details, concluded and research_read enforce ADR 0029" {
+  let ask : Asked = {
+    question: "How do others bound log growth?",
+    problem: "log-growth",
+    thread: "log-growth",
+    decides: "whether to compact",
+    decides_zh: "是否压缩",
+    evidence: "e1",
+    experiment: None,
+  }
+  let valid_src : Json = {
+    "url": "https://example.org/notes",
+    "published": "2026-01",
+    "claim": "compaction caps WAL size",
+    "bearing": "supports",
+    "basis": "documented",
+  }
+  let exp : Json = {
+    "hypothesis": "compacting halves disk",
+    "counterexample": "readers stay consistent",
+    "guard": "latency stays within 5%",
+  }
+  // Core refusal rules on research reports.
+  assert_true(conclusion(Json::null(), ask, 1, "m-1", []) is Err(_))
+  assert_true(
+    conclusion({ "decision": "bogus", "reason": "r" }, ask, 1, "m-1", [])
+    is Err(_),
+  )
+  assert_true(
+    conclusion(
+      {
+        "decision": "accepted",
+        "reason": "r",
+        "access": "local",
+        "unknowns": "u",
+      },
+      ask,
+      1,
+      "m-1",
+      [],
+    )
+    is Err(_),
+  )
+  assert_true(
+    conclusion(
+      {
+        "decision": "rejected",
+        "reason": "r",
+        "access": "local",
+        "unknowns": "u",
+      },
+      ask,
+      1,
+      "m-1",
+      [],
+    )
+    is Err(_),
+  )
+  assert_true(
+    conclusion(
+      {
+        "decision": "experiment",
+        "reason": "worth trying",
+        "access": "public",
+        "queries": ["log compaction"],
+        "sources": [valid_src],
+        "experiment": exp,
+      },
+      ask,
+      0,
+      "m-1",
+      [],
+    )
+    is Err(_),
+  )
+  assert_true(
+    conclusion(
+      {
+        "decision": "experiment",
+        "reason": "worth trying",
+        "access": "public",
+        "queries": ["log compaction /Users/alice/secret"],
+        "sources": [valid_src],
+        "experiment": exp,
+      },
+      ask,
+      1,
+      "m-1",
+      [],
+    )
+    is Err(_),
+  )
+  assert_true(
+    conclusion(
+      {
+        "decision": "experiment",
+        "reason": "worth trying",
+        "access": "public",
+        "queries": ["log compaction"],
+        "sources": [
+          {
+            "url": "https://example.org/irrelevant",
+            "published": "2026-01",
+            "claim": "unrelated",
+            "bearing": "irrelevant",
+            "basis": "documented",
+          },
+        ],
+        "experiment": exp,
+      },
+      ask,
+      1,
+      "m-1",
+      [],
+    )
+    is Err(_),
+  )
+  // Valid public experiment research succeeds.
+  assert_true(
+    conclusion(
+      {
+        "decision": "experiment",
+        "reason": "worth trying",
+        "access": "public",
+        "queries": ["log compaction"],
+        "sources": [valid_src],
+        "experiment": exp,
+      },
+      ask,
+      1,
+      "m-1",
+      [],
+    )
+    is Ok({ "decision": "experiment", .. }),
+  )
+  // Experiment turn accepts only matching result outcome.
+  let testing : Asked = { ..ask, experiment: Some(exp), }
+  assert_true(
+    conclusion(
+      {
+        "decision": "accepted",
+        "reason": "measured win",
+        "access": "local",
+        "result": {
+          "outcome": "refuted",
+          "before": "10",
+          "after": "12",
+          "observed": "slower",
+        },
+      },
+      testing,
+      1,
+      "m-1",
+      [],
+    )
+    is Err(_),
+  )
+  assert_true(
+    conclusion(
+      {
+        "decision": "accepted",
+        "reason": "measured win",
+        "access": "local",
+        "result": {
+          "outcome": "supported",
+          "before": "10",
+          "after": "4",
+          "observed": "halved disk",
+        },
+      },
+      testing,
+      1,
+      "m-1",
+      [],
+    )
+    is Ok(
+      { "decision": "accepted", "result": { "outcome": "supported", .. }, .. },
+    ),
+  )
+  // SQLite state: research_set, research_details, concluded, research_read.
+  @scratch.with_dir("research-state", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      assert_true(research_set(tx, "m", "bogus") is Some(Refused(..)))
+      assert_true(research_set(tx, "m", "local") is Some(Refused(..)))
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore,research) VALUES('m',NULL,NULL,1,'explore',0,2,1)",
+        [],
+      )
+      assert_true(research_set(tx, "m", "local") is None)
+      assert_true(
+        research_details(tx, "m", ask)
+        is { "instructions": String(_), "decides": "whether to compact", .. },
+      )
+      keep_conclusion(tx, "m", 1, ask, {
+        "decision": "rejected",
+        "reason": "no fit",
+        "reopen_when": "new engine",
+      })
+      |> ignore
+      assert_true(
+        concluded(tx, "m", "log-growth", terms(ask.question)) is Some(_),
+      )
+      assert_true(research_read(tx, "m", None, false) is Handoff(..))
+      assert_true(research_read(tx, "m", Some("rejected"), true) is Handoff(..))
+      assert_true(research_of(tx, "m", 0) is { "where": "local", .. })
+    })
+    |> ignore
+  })
+}

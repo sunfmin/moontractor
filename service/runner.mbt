@@ -72,7 +72,7 @@ async fn control(
             calls is None ||
             (calls is Some((b, s)) && b > 0 && s > 0 && s <= 900)
           ) &&
-          latest(tx, id, now(tx)) is Some({ order: "validate", .. }) else {
+          latest(tx, id, now(tx)) is Some({ order: "validate", mode, .. }) else {
           return @core.Answer::usage(
             "choose a validation mandate, positive budget and 1 to 900 seconds",
           )
@@ -85,7 +85,7 @@ async fn control(
         // An ongoing mandate enrolled for the first time explores while a
         // check waits, proactive; enabling again changes no enrollment's
         // choice (docs/adr/0020, 0027).
-        let ongoing = latest(tx, id, now(tx)) is Some({ mode: "ongoing", .. })
+        let ongoing = mode == "ongoing"
         tx.execute(
           (
             #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?,?)
