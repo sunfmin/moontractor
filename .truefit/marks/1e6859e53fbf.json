@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Code never infers a resolution from prose, a closed ticket or a shared release.",
+  "source": "docs/adr/0022-resolve-problems-verified-together.md:9"
+}

@@ -148,6 +148,10 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     ])
     .is_empty()
   let awaited = if review { Ok(None) } else { awaited_of(json, followed) }
+  // An exploring mandate goes on elsewhere while a check waits, and
+  // reviews only a repair that failed twice (docs/adr/0020).
+  let exploring = plan.explore && !review
+  let resolutions = resolutions(tx, b.id, json, exploring~)
   let refused = if invalid {
     Some(
       if review {
@@ -157,6 +161,8 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       },
     )
   } else if awaited is Err(why) {
+    Some(why)
+  } else if resolutions is Err(why) {
     Some(why)
   } else {
     match self.report(json, key) {
@@ -225,12 +231,16 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // Waiting with no timer of its own, a mandate needs no call until a
   // signal: time passing is none.
   let untimed = waiting && timer is None
-  // An exploring mandate goes on elsewhere while a check waits, and
-  // reviews only a repair that failed twice (docs/adr/0020): the problem
-  // to review, if any.
-  let exploring = plan.explore && !review
+  // The problem to review, if any.
   let (repair, quiet) = if exploring {
-    self.pursue(tx, json, current, finished~, failed~)
+    self.pursue(
+      tx,
+      json,
+      current,
+      finished~,
+      failed~,
+      resolutions=resolutions.unwrap_or(Map([])),
+    )
   } else {
     (None, plan.quiet)
   }

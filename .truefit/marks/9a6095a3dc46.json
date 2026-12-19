@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "On installed 0.1.17 a report named one `problem` and one `resolved` flag (ADR 0020). One verification run of `moontractor-self` verified three open problems; its report resolved only the row it named, and two more origin deliveries recorded the rest, 48 s between first and last.",
+  "source": "docs/adr/0022-resolve-problems-verified-together.md:3",
+  "why": "history of what was seen, no promise"
+}

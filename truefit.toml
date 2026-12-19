@@ -751,3 +751,15 @@ name = "story-unnumbered-comment"
 says = "If the last one shown was unplaced and is gone, all kept are told and earlier ones may be new."
 source = "docs/adr/0016-told-as-a-story.md:9"
 check = ["test a conversation last shown an unnumbered comment is told every new one kept, and where to read the rest when it cannot tell"]
+
+[[promise]]
+name = "resolutions-one-list"
+says = "It is the one list a report may hold; each entry keeps only those two strings."
+source = "docs/adr/0022-resolve-problems-verified-together.md:7"
+check = ["test one report resolves several verified problems in one delivery, keeps the waiting check and writes nothing more"]
+
+[[promise]]
+name = "resolutions-never-inferred"
+says = "Code never infers a resolution from prose, a closed ticket or a shared release."
+source = "docs/adr/0022-resolve-problems-verified-together.md:9"
+check = ["test an incomplete or conflicting list of resolutions resolves nothing and is corrected", "test the one-problem resolution still works beside the list"]
