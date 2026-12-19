@@ -146,6 +146,23 @@ fn reported(obj : Map[String, Json]) -> Json {
       v
     }
   }
+  // The issues a tracker open is not the same as, each entry kept to its
+  // flat issue and why (docs/adr/0007).
+  if obj.get(distinct_field) is Some(v) {
+    fields[distinct_field] = if v is Array(entries) {
+      Json::array(
+        entries.map(e => {
+          if e is { "issue": Number(_, ..) as n, "why": String(_) as w, .. } {
+            Json::object({ "issue": n, "why": w })
+          } else {
+            Json::null()
+          }
+        }),
+      )
+    } else {
+      v
+    }
+  }
   // A research answer, whole up to 16 KB; its check keeps what it may
   // (docs/adr/0029).
   if obj.get(research_field) is Some(v) {

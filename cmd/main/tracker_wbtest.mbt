@@ -386,23 +386,134 @@ async test "duplicates, unfollowed issues, other checkouts and leaks are refused
         msg=answer.stringify(),
       )
     }
-    @fs.write_text(t.db + ".dup", "")
-    t.clock(9000000L)
-    t.reply(opening())
-    let dup = t.once("waiting")
-    assert_true(
-      dup
-      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
-      why.contains("maybe_duplicate"),
-      msg=dup.stringify(),
-    )
     t.once("idle") |> ignore
     assert_eq(t.effects(), "")
-    assert_eq(
-      @fs.read_text(t.db + ".tracker").split("issue add").count() - 1,
-      1,
+    // None was sent, and none charged.
+    assert_true(
+      !@fs.exists(t.db + ".tracker") ||
+      !@fs.read_text(t.db + ".tracker").contains("issue add"),
     )
-    // Only the write factorium refused was charged.
+    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 9, .. }], .. })
+  })
+}
+
+///|
+/// The checkout's open #1, filed by a worker just now, that factorium takes
+/// any open for (`.dup`) until it is answered.
+async fn Trial::busy(self : Trial) -> Unit {
+  self.seed(1, "Localise the settings screen")
+  self.seed(2, "QA trial of 0.1.22")
+  @fs.write_text(self.db + ".dup", "")
+  self.enroll("index", options=["--mode", "ongoing"])
+  self.runner([
+    "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "9",
+  ])
+  |> ignore
+}
+
+///|
+async fn Trial::adds(self : Trial) -> Array[String] {
+  @fs.read_text(self.db + ".tracker")
+  .split("\n")
+  .filter(l => l.has_prefix("issue add"))
+  .map(l => l.to_owned())
+  .collect()
+}
+
+///|
+async test "an open with tracker_distinct passes --distinct-from for each and is filed" {
+  trial(t => {
+    t.busy()
+    let reply = opening()
+    if reply is Object(fields) {
+      fields["tracker_distinct"] = [
+        { "issue": 1, "why": "localisation, not the cursor" },
+        { "issue": 2, "why": "a release trial, not this bug" },
+      ]
+    }
+    t.reply(reply)
+    let answer = t.once("waiting")
+    assert_true(
+      answer is { "tracker": { "status": "done", "issue": 3, .. }, .. },
+      msg=answer.stringify(),
+    )
+    let adds = t.adds()
+    assert_eq(adds.length(), 1)
+    assert_true(
+      adds[0].contains("--distinct-from 1: localisation, not the cursor") &&
+      adds[0].contains("--distinct-from 2: a release trial, not this bug"),
+      msg=adds[0],
+    )
+    assert_eq(t.effects(), "added 3\n")
+  })
+}
+
+///|
+async test "an open held as a possible duplicate comes back with its issues and is sent once after the answer" {
+  trial(t => {
+    t.busy()
+    t.reply(opening())
+    let first = t.once("waiting")
+    assert_true(
+      first
+      is { "tracker": { "status": "held", "detail": String(why), .. }, .. } &&
+      why.contains("#1") &&
+      why.contains("Old work"),
+      msg=first.stringify(),
+    )
+    assert_eq(t.effects(), "")
+    // The next turn is shown it, with the issue to answer.
+    t.clock(1100000L)
+    t.reply({
+      "fact": "looked",
+      "next": "answer it",
+      "status": "waiting",
+      "wake_seconds": 60,
+      "tracker": "answer",
+      "tracker_distinct": [{ "issue": 2, "why": "a release trial" }],
+    })
+    let partial = t.once("waiting")
+    assert_true(
+      partial
+      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+      why.contains("#1 not answered"),
+      msg=partial.stringify(),
+    )
+    let prompt = @fs.read_text(t.db + ".prompt")
+    assert_true(
+      prompt.contains("\"held\"") && prompt.contains("\"answer\":[1]"),
+      msg=prompt,
+    )
+    assert_eq(t.adds().length(), 1)
+    t.clock(1200000L)
+    t.reply({
+      "fact": "answered",
+      "next": "follow it",
+      "status": "waiting",
+      "wake_seconds": 60,
+      "tracker": "answer",
+      "tracker_distinct": [
+        { "issue": 1, "why": "localisation, not the cursor" },
+      ],
+    })
+    let sent = t.once("waiting")
+    assert_true(
+      sent is { "tracker": { "status": "done", "issue": 3, .. }, .. },
+      msg=sent.stringify(),
+    )
+    let adds = t.adds()
+    assert_eq(adds.length(), 2)
+    assert_true(
+      adds[1].contains("--distinct-from 1: localisation, not the cursor"),
+      msg=adds[1],
+    )
+    assert_eq(t.effects(), "added 3\n")
+    // Sent once: a later turn sends nothing more, and the write was
+    // charged once.
+    t.clock(1300000L)
+    t.reply({ "fact": "quiet", "next": "wait", "status": "waiting" })
+    t.once("waiting") |> ignore
+    assert_eq(t.adds().length(), 2)
     assert_true(t.runner(["status"]) is { "grants": [{ "writes": 8, .. }], .. })
   })
 }
