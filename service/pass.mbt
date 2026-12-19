@@ -262,7 +262,6 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let fruitless = plan.phase == "experiment" && stalled
   // Waiting with no timer of its own, a mandate needs no call until a
   // signal: time passing is none.
-  let untimed = waiting && timer is None
   // A conclusion is kept with its thread; a transfer worth testing, or
   // one a local test supported, is a finding handed to pursue (docs/adr/0029).
   let research_found = research is Ok(Some((a, record))) &&
@@ -285,60 +284,6 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // next, and when, is selected once the turn has ended (docs/adr/0027).
   if exploring {
     intake(tx, b.id, json)
-  }
-  let phase = if review {
-    "experiment"
-  } else if repair is Some(_) ||
-    (!exploring && stalls >= 2 && !fruitless && !untimed) {
-    "review"
-  } else if timer is Some(_) {
-    "unblock"
-  } else if waiting || finished {
-    "explore"
-  } else if !current.evidence.is_empty() {
-    "verify"
-  } else {
-    "act"
-  }
-  let (due, why) = if review {
-    (Some(at), "the experiment the review designed")
-  } else if repair is Some(problem) {
-    // The review waits for the agent's own timer, a not-before or a
-    // fallback check alike (docs/adr/0020).
-    (
-      Some(at + timer.unwrap_or(0L)),
-      repair_review +
-      problem +
-      (match timer {
-        None => ""
-        Some(_) if not_before => ", at the agent's not-before"
-        Some(_) => ", at the agent's fallback check; new evidence comes first"
-      }),
-    )
-  } else if fruitless && timer is None && !exploring {
-    (None, "a review and its experiment changed nothing")
-  } else if timer is Some(delay) {
-    let floor = if phase == "review" { backoff(stalls) } else { 0L }
-    (
-      Some(at + delay.max(floor)),
-      if not_before {
-        not_before_why
-      } else {
-        fallback_check_why
-      },
-    )
-  } else if untimed {
-    (
-      None,
-      match awaited {
-        Ok(Some(a)) => waiting_await_prefix + a
-        _ => waiting_outside
-      },
-    )
-  } else if finished || stalled {
-    (Some(at + backoff(stalls)), "backoff after an unchanged result")
-  } else {
-    (Some(at), ready_work_why)
   }
   let awaits = match awaited {
     Ok(Some(a)) if waiting => Some(a)
@@ -365,16 +310,23 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     })
     .map(r => r.text(0))
   }
-  let (phase, due, why, awaits) = match came {
-    Some(wake) =>
-      (
-        "unblock",
-        Some(if not_before { due.unwrap_or(at) } else { at }),
-        wake,
-        None,
-      )
-    None => (phase, due, why, awaits)
-  }
+  let (phase, due, why, awaits) = decide_turn(
+    at~,
+    review~,
+    exploring~,
+    repair~,
+    stalls~,
+    fruitless~,
+    waiting~,
+    finished~,
+    stalled~,
+    has_evidence=!current.evidence.is_empty(),
+    timer~,
+    not_before~,
+    awaited=awaited.unwrap_or(None),
+    awaits~,
+    came~,
+  )
   tx.execute(
     "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,wake_kind=NULL,wake_ref=NULL,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",
     [
@@ -449,6 +401,93 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     offer(tx, b.id)
   }
   result
+}
+
+///|
+/// Pure next-enrollment transition computed from validated turn facts
+/// (phase, due time, reason, and awaited target, including `came` preemption).
+fn decide_turn(
+  at~ : Int64,
+  review~ : Bool,
+  exploring~ : Bool,
+  repair~ : String?,
+  stalls~ : Int32,
+  fruitless~ : Bool,
+  waiting~ : Bool,
+  finished~ : Bool,
+  stalled~ : Bool,
+  has_evidence~ : Bool,
+  timer~ : Int64?,
+  not_before~ : Bool,
+  awaited~ : String?,
+  awaits~ : String?,
+  came~ : String?,
+) -> (String, Int64?, String, String?) {
+  let untimed = waiting && timer is None
+  let phase = if review {
+    "experiment"
+  } else if repair is Some(_) ||
+    (!exploring && stalls >= 2 && !fruitless && !untimed) {
+    "review"
+  } else if timer is Some(_) {
+    "unblock"
+  } else if waiting || finished {
+    "explore"
+  } else if has_evidence {
+    "verify"
+  } else {
+    "act"
+  }
+  let (due, why) = if review {
+    (Some(at), "the experiment the review designed")
+  } else if repair is Some(problem) {
+    // The review waits for the agent's own timer, a not-before or a
+    // fallback check alike (docs/adr/0020).
+    (
+      Some(at + timer.unwrap_or(0L)),
+      repair_review +
+      problem +
+      (match timer {
+        None => ""
+        Some(_) if not_before => ", at the agent's not-before"
+        Some(_) => ", at the agent's fallback check; new evidence comes first"
+      }),
+    )
+  } else if fruitless && timer is None && !exploring {
+    (None, "a review and its experiment changed nothing")
+  } else if timer is Some(delay) {
+    let floor = if phase == "review" { backoff(stalls) } else { 0L }
+    (
+      Some(at + delay.max(floor)),
+      if not_before {
+        not_before_why
+      } else {
+        fallback_check_why
+      },
+    )
+  } else if untimed {
+    (
+      None,
+      match awaited {
+        Some(a) => waiting_await_prefix + a
+        None => waiting_outside
+      },
+    )
+  } else if finished || stalled {
+    (Some(at + backoff(stalls)), "backoff after an unchanged result")
+  } else {
+    (Some(at), ready_work_why)
+  }
+  match came {
+    Some(wake) =>
+      (
+        "unblock",
+        Some(if not_before { due.unwrap_or(at) } else { at }),
+        wake,
+        None,
+      )
+    None => (phase, due, why, awaits)
+  }
 }
 
 ///|

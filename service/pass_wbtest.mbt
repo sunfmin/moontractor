@@ -202,3 +202,111 @@ async test "Turn::report, postpone and apply handle progress, waits, refusals, f
     |> ignore
   })
 }
+
+///|
+fn test_decide(
+  review~ : Bool = false,
+  exploring~ : Bool = false,
+  repair? : String,
+  stalls~ : Int32 = 0,
+  fruitless~ : Bool = false,
+  waiting~ : Bool = false,
+  finished~ : Bool = false,
+  stalled~ : Bool = false,
+  has_evidence~ : Bool = false,
+  timer? : Int64,
+  not_before~ : Bool = false,
+  awaited? : String,
+  awaits? : String,
+  came? : String,
+) -> (String, Int64?, String, String?) {
+  decide_turn(
+    at=1000L,
+    review~,
+    exploring~,
+    repair~,
+    stalls~,
+    fruitless~,
+    waiting~,
+    finished~,
+    stalled~,
+    has_evidence~,
+    timer~,
+    not_before~,
+    awaited~,
+    awaits~,
+    came~,
+  )
+}
+
+///|
+test "decide_turn computes pure phase, timer, repair, fruitless and came preemption without SQLite" {
+  assert_eq(
+    test_decide(review=true),
+    ("experiment", Some(1000L), "the experiment the review designed", None),
+  )
+  assert_eq(
+    test_decide(exploring=true, repair="p1", timer=500L, not_before=true),
+    (
+      "review",
+      Some(1500L),
+      repair_review + "p1, at the agent's not-before",
+      None,
+    ),
+  )
+  assert_eq(
+    test_decide(fruitless=true, stalled=true),
+    ("act", None, "a review and its experiment changed nothing", None),
+  )
+  assert_eq(
+    test_decide(stalled=true),
+    ("act", Some(1000L + backoff(0)), "backoff after an unchanged result", None),
+  )
+  assert_eq(
+    test_decide(repair="p1"),
+    ("review", Some(1000L), repair_review + "p1", None),
+  )
+  assert_eq(
+    test_decide(repair="p1", timer=500L),
+    (
+      "review",
+      Some(1500L),
+      repair_review +
+      "p1, at the agent's fallback check; new evidence comes first",
+      None,
+    ),
+  )
+  assert_eq(
+    test_decide(stalls=2, timer=500L),
+    ("review", Some(1000L + backoff(2)), fallback_check_why, None),
+  )
+  assert_eq(
+    test_decide(fruitless=true, waiting=true),
+    ("explore", None, "a review and its experiment changed nothing", None),
+  )
+  assert_eq(
+    test_decide(waiting=true, awaited="owner", awaits="owner"),
+    ("explore", None, waiting_await_prefix + "owner", Some("owner")),
+  )
+  assert_eq(
+    test_decide(waiting=true, awaits="owner"),
+    ("explore", None, waiting_outside, Some("owner")),
+  )
+  assert_eq(
+    test_decide(has_evidence=true),
+    ("verify", Some(1000L), ready_work_why, None),
+  )
+  assert_eq(
+    test_decide(waiting=true, timer=500L, came="installed came"),
+    ("unblock", Some(1000L), "installed came", None),
+  )
+  assert_eq(
+    test_decide(
+      waiting=true,
+      timer=500L,
+      not_before=true,
+      came="installed came",
+    ),
+    ("unblock", Some(1500L), "installed came", None),
+  )
+}
