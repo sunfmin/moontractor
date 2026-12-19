@@ -136,3 +136,9 @@ test "a line of linked evidence keeps its comments within its room, the head's c
   assert_eq(line.iter().count(), line_room)
   assert_true(line.has_suffix("…"), msg=line)
 }
+
+///|
+test "a comment on a line kept before places were, the first the conversation hears of, counts none unshown" {
+  assert_eq(unheard([(0, "felix", "hi")], None), ([(0, "felix", "hi")], 0))
+  assert_eq(unheard([(3, "felix", "hi")], None), ([(3, "felix", "hi")], 2))
+}
