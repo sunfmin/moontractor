@@ -1,0 +1,34 @@
+{
+  "tip": "88d72041597c6361ac19243fc537b5eb782728b5",
+  "from": "d63d8a7a71ad1fc2c67942f101ad6c71c47e4845",
+  "pool": 6,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:852:41: replace && with || in watch_origins [m-43d543f3c46dc05e]",
+        "outcome": "unviable",
+        "at": "852:41"
+      },
+      {
+        "name": "service/origin.mbt:941:32: replace !r.is_null(12) with true in origins_json [m-4b9e0a3d540c27e1]",
+        "outcome": "killed",
+        "at": "941:32"
+      },
+      {
+        "name": "core/mandate.mbt:171:10: replace b.ended() with true in decide [m-be186b60ae682f6e]",
+        "outcome": "killed",
+        "at": "171:10"
+      },
+      {
+        "name": "service/origin.mbt:943:56: replace && with || in origins_json [m-9855173aeb216f1f]",
+        "outcome": "unviable",
+        "at": "943:56"
+      },
+      {
+        "name": "service/origin.mbt:943:19: replace latest(tx, o.id, now(tx)) is Some(b) && b.ended() with true in origins_json [m-764696a8661ed08c]",
+        "outcome": "unviable",
+        "at": "943:19"
+      }
+    ]
+  }
+}

@@ -761,6 +761,17 @@ async test "a watching runner stops a mandate within seconds of its block's clos
     assert_eq(t.queued("thread-a").length(), 1)
     assert_eq(t.queued("thread-b").length(), 1)
     assert_false(@fs.exists(t.db + ".effects"))
+    // Closed origins of now stopped mandates: ended, so no warning.
+    guard t.runner(["status"]) is { "origins": Array(origins), .. } else {
+      fail("no origins")
+    }
+    assert_eq(origins.length(), 2)
+    for o in origins {
+      assert_true(
+        o is { "ended_ms": Number(_), "warning": Null, .. },
+        msg=o.stringify(),
+      )
+    }
   })
 }
 

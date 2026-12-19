@@ -1,0 +1,22 @@
+{
+  "tree": "88d72041597c6361ac19243fc537b5eb782728b5+9a04f426e9867388",
+  "picker": "codex:01a28bf0-c6bd-7992-85e5-4a83943017d8:default",
+  "author": "claude-code:1a2ab40b-a90a-5d43-ab48-e2ce27c65bee:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:941:32: replace !r.is_null(12) with false in origins_json [m-3786d0421eca3216]",
+        "why": "Closed origins could incorrectly display an ended-mandate warning because the new test checks only bindings that remain open.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "core/mandate.mbt:171:10: replace b.ended() with false in decide [m-70d6aee2deee92fb]",
+        "why": "The watch test leaves ended mandates untouched without exercising rejection of a write at their current revision.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 17
+}
