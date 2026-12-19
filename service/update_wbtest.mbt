@@ -37,14 +37,14 @@ test "a linked change is each topic that moved past churn, and each new comment 
         link: "app#1",
         state: None,
         comments: [("owner", "The fix is in R18.")],
-        unshown: 0,
+        unshown: Some(0),
         cut: false,
       },
       {
         link: "app#2",
         state: Some("closed landed as abc"),
         comments: [],
-        unshown: 0,
+        unshown: Some(0),
         cut: false,
       },
     ],
@@ -57,7 +57,7 @@ test "a linked change is each topic that moved past churn, and each new comment 
         link: "app#2",
         state: Some("ready"),
         comments: [],
-        unshown: 0,
+        unshown: Some(0),
         cut: false,
       },
     ],
@@ -99,7 +99,7 @@ test "every comment a topic gained since the conversation's last update is told,
     is [
       {
         comments: [("owner", "two — and more"), ("felix", "three lines")],
-        unshown: 0,
+        unshown: Some(0),
         ..
       },
     ],
@@ -107,12 +107,12 @@ test "every comment a topic gained since the conversation's last update is told,
   // Four since the last update, three shown: the first is counted.
   assert_true(
     moved("m", line(4), Some("m app#1 working"))
-    is [{ comments: [_, _, ("owner", "four")], unshown: 1, .. }],
+    is [{ comments: [_, _, ("owner", "four")], unshown: Some(1), .. }],
   )
   // A line kept before places were: what follows its comment is new.
   assert_true(
     moved("m", line(4), Some("m app#1 working — felix: three lines"))
-    is [{ comments: [("owner", "four")], unshown: 0, .. }],
+    is [{ comments: [("owner", "four")], unshown: Some(0), .. }],
   )
   // Bounded: the newest kept, cut and marked so, when nothing else fits;
   // told with the rest's place, in the conversation's language.
@@ -129,7 +129,7 @@ test "every comment a topic gained since the conversation's last update is told,
       link: "app#1",
       state: None,
       comments: [("owner", "measure P95")],
-      unshown: 0,
+      unshown: Some(0),
       cut: true,
     })
   }
@@ -145,10 +145,76 @@ test "every comment a topic gained since the conversation's last update is told,
     link: "app#1",
     state: None,
     comments: [("owner", "a"), ("owner", "b"), ("felix", "c")],
-    unshown: 2,
+    unshown: Some(2),
     cut: false,
   })
   assert_eq(
     told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`factorium issue show app 1`)",
+  )
+}
+
+///|
+test "a line kept before places were, whose comment has left the kept three, tells every one kept and points to the rest" {
+  let said = [
+    ("owner", "one"),
+    ("owner", "a"),
+    ("owner", "b"),
+    ("owner", "c"),
+    ("owner", "d"),
+  ]
+  let line = (n : Int32) => "m app#1 working" + noted(said[:n].to_owned(), 600)
+  let old = Some("m app#1 working — owner: one")
+  // Two new: the old comment is still kept, what follows it is new.
+  assert_true(
+    moved("m", line(3), old)
+    is [{ comments: [("owner", "a"), ("owner", "b")], unshown: Some(0), .. }],
+  )
+  // Three new: the old one at place 1 is before #2, the first kept, so
+  // all three kept are new and none were left out.
+  assert_true(
+    moved("m", line(4), old)
+    is [
+      {
+        comments: [("owner", "a"), ("owner", "b"), ("owner", "c")],
+        unshown: Some(0),
+        ..
+      },
+    ],
+  )
+  // Four new: the three kept are new, and one before them may be: how
+  // many is not known, so none is counted and the full read is named.
+  let four = moved("m", line(5), old)
+  assert_true(
+    four
+    is [
+      {
+        comments: [("owner", "b"), ("owner", "c"), ("owner", "d")],
+        unshown: None,
+        ..
+      },
+    ],
+  )
+  assert_eq(
+    wrote(false, four[0]),
+    "the owner wrote on app#1: “b”, “c”, “d”, earlier comments there may not be shown here (`factorium issue show app 1`)",
+  )
+  assert_eq(
+    wrote(true, four[0]),
+    "对方在 app#1 上写道：「b」，「c」，「d」，那里可能还有更早的留言没列出（`factorium issue show app 1`）",
+  )
+  // The whole history kept and the old comment not in it: which is new is
+  // not known, so the newest alone is told, as before.
+  assert_true(
+    moved("m", line(3), Some("m app#1 working — owner: gone"))
+    is [{ comments: [("owner", "b")], unshown: Some(0), .. }],
+  )
+  // The old comment kept cut as the newest is still the old comment.
+  let long = "measure P95 latency on the bench"
+  assert_true(
+    moved(
+      "m",
+      "m app#1 working" + noted([("owner", long)], 30),
+      Some("m app#1 working — owner: " + long),
+    ).is_empty(),
   )
 }

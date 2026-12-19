@@ -1,12 +1,12 @@
 # Tell each update as the next part of the story
 
-The owner reads the bound conversation to follow the work after time away. Updates filled in one form each time: mandate, why now, change, next, and a reporting footer. A linked change was cut to its first line. Chinese labels carried the scheduler's English reasons.
+The owner follows the work in the bound conversation after time off. Each update was one form: mandate, why now, change, next, footer. A linked change was cut to its first line. Chinese labels held the scheduler's English.
 
 ## Decision
 
 Code composes each update from what the runner and the store already hold; no model, call or session writes or classifies text. It leads with what the conversation has not heard: a correction and what to put right; a review's doubt, its alternative and the test that tells them apart; the owner's words; each followed topic that moved past churn since the last update, and each new comment by its author, in order; an awaited build the runner saw installed.
 
-Of a topic's comments it tells the newest three that fit its line. The rest are counted, and a newest one cut in that line is said to be cut (marked so, never by an ellipsis of its own), with the command that reads them whole.
+Of a topic's comments it tells the newest three that fit its line. The rest are counted, and a newest one cut in that line is said to be cut (marked so, never by an ellipsis of its own), with the command that reads them whole. If the last one shown was unplaced and is gone, all kept are told and earlier ones may be new.
 
 Then what it enables: the step, or a pointer to the step already planned. With no news it names the timer that came, the failure to recover from or the result that moved nothing.
 

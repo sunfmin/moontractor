@@ -745,3 +745,9 @@ name = "story-cut-comment"
 says = "The rest are counted, and a newest one cut in that line is said to be cut (marked so, never by an ellipsis of its own), with the command that reads them whole."
 source = "docs/adr/0016-told-as-a-story.md:9"
 check = ["test a comment cut in the turn's details points to where it is whole, and nothing else does"]
+
+[[promise]]
+name = "story-unnumbered-comment"
+says = "If the last one shown was unplaced and is gone, all kept are told and earlier ones may be new."
+source = "docs/adr/0016-told-as-a-story.md:9"
+check = ["test a conversation last shown an unnumbered comment is told every new one kept, and where to read the rest when it cannot tell"]
