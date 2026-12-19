@@ -182,12 +182,20 @@ fn author(zh : Bool, by : String) -> String {
 
 ///|
 /// The comments topic `t` gained, in order, each run by one author named
-/// once, and how to read those it was not shown.
+/// once, and how to read those it was not shown or the end of one cut.
 fn wrote(zh : Bool, t : Moved) -> String {
   let say = (en : String, cn : String) => if zh { cn } else { en }
   let parts = []
   for i, c in t.comments {
-    let words = quote(zh, c.1)
+    let cut = t.cut && i == t.comments.length() - 1
+    let words = quote(
+      zh,
+      if cut {
+        c.1.trim_end().to_owned() + "…"
+      } else {
+        c.1
+      },
+    )
     let who = author(zh, c.0)
     parts.push(
       if i > 0 && t.comments[i - 1].0 == c.0 {
@@ -202,16 +210,29 @@ fn wrote(zh : Bool, t : Moved) -> String {
       },
     )
   }
+  let missed = []
   if t.unshown > 0 {
+    missed.push(
+      say(
+        "\{t.unshown} earlier \{if t.unshown == 1 { "comment" } else { "comments" }} there not shown here",
+        "那里还有 \{t.unshown} 条更早的留言没列出",
+      ),
+    )
+  }
+  if t.cut {
+    missed.push(
+      say(
+        "the end of the last cut off here", "最后一条的结尾在这里被截掉了",
+      ),
+    )
+  }
+  if !missed.is_empty() {
     let read = match t.link.split_once("#") {
       Some((repo, n)) => "`factorium issue show \{repo} \{n}`"
       None => t.link
     }
     parts.push(
-      say(
-        "\{t.unshown} earlier \{if t.unshown == 1 { "comment" } else { "comments" }} there not shown here (\{read})",
-        "那里还有 \{t.unshown} 条更早的留言没列出（\{read}）",
-      ),
+      missed.join(say(" and ", "，")) + say(" (\{read})", "（\{read}）"),
     )
   }
   parts.join(say(", ", "，"))
@@ -306,13 +327,15 @@ fn refusal_meant(why : String) -> String? {
 ///|
 /// A followed topic that moved since the conversation's last update: its
 /// state, when it moved past churn, the comments it has not heard, in
-/// order, by their authors, and how many more it was not shown. Someone's
-/// word, never what the runner saw.
+/// order, by their authors, how many more it was not shown, and whether
+/// the last was cut short (`cut_mark`). Someone's word, never what the
+/// runner saw.
 priv struct Moved {
   link : String
   state : String?
   comments : Array[(String, String)]
   unshown : Int32
+  cut : Bool
 }
 
 ///|
@@ -376,8 +399,14 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
     }
     let (heard, unshown) = unheard(comments, said)
     let comments = heard.map(c => (c.1, c.2))
+    let mut cut = false
+    if comments.last() is Some((by, text)) &&
+      text.strip_suffix(cut_mark) is Some(kept) {
+      comments[comments.length() - 1] = (by, kept.to_owned())
+      cut = true
+    }
     if state is Some(_) || !comments.is_empty() {
-      out.push({ link, state, comments, unshown, })
+      out.push({ link, state, comments, unshown, cut, })
     }
   }
   out

@@ -477,3 +477,65 @@ async test "one comment alone is told once, routine notes wake no one, and comme
     assert_true(details.contains("#4 owner: request 4"), msg=details)
   })
 }
+
+///|
+async test "a comment cut in the turn's details points to where it is whole, and nothing else does" {
+  let pointer = "(`factorium issue show app 1`)"
+  let tail = "MEASURE-P95"
+  // One long comment: its tail lost from the details, the pointer given,
+  // and the pointed issue holds it.
+  trial(t => {
+    let long = "Please run the suite. ".repeat(30) + tail
+    let (woke, details) = t.comments_while_out(
+      "long",
+      [("owner", long)],
+      apart=true,
+    )
+    assert_false(details.contains(tail), msg=details)
+    assert_true(
+      woke.contains("the end of the last cut off here \{pointer}"),
+      msg=woke,
+    )
+    assert_true(@fs.read_text(t.db + ".issue").contains(tail))
+  })
+  // A whole short comment ending in its own ellipsis: no cut is told.
+  trial(t => {
+    let (woke, details) = t.comments_while_out(
+      "dots",
+      [("owner", "Then we wait…")],
+      apart=true,
+    )
+    assert_true(woke.contains("“Then we wait…”"), msg=woke)
+    assert_false(woke.contains("cut off"), msg=woke)
+    assert_false(details.contains("[cut]"), msg=details)
+  })
+  // Cut for the message only: the details hold it whole, no pointer.
+  trial(t => {
+    let mid = "Please run the suite. ".repeat(12) + tail
+    let (woke, details) = t.comments_while_out(
+      "mid",
+      [("owner", mid)],
+      apart=true,
+    )
+    assert_true(details.contains(tail), msg=details)
+    assert_false(woke.contains(tail), msg=woke)
+    assert_false(woke.contains("issue show"), msg=woke)
+  })
+  // Earlier whole comments dropped and the newest cut: one pointer for both.
+  trial(t => {
+    let said = [
+      ("owner", "request 1"),
+      ("owner", "request 2"),
+      ("owner", "Please run the suite. ".repeat(30) + tail),
+    ]
+    let (woke, details) = t.comments_while_out("both", said, apart=false)
+    assert_false(details.contains(tail), msg=details)
+    assert_true(
+      woke.contains(
+        "2 earlier comments there not shown here and the end of the last cut off here \{pointer}",
+      ),
+      msg=woke,
+    )
+    assert_eq(woke.split("issue show").count() - 1, 1, msg=woke)
+  })
+}
