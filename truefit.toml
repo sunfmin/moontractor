@@ -875,6 +875,18 @@ source = "docs/adr/0029-research-within-exploration.md:9"
 check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed", "test an exploration 0.1.19 delivered is answered after the upgrade once, and not delivered again", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round"]
 
 [[promise]]
+name = "research-section-anchor"
+says = "After it, a section anchor of letters, digits, `-`, `_` and `.`, that is no issue number (all digits), terminal reference, long identifier or the mandate's id. The link is kept exact."
+source = "docs/adr/0031-cite-a-documentation-section.md:7"
+check = ["test a source link may point at a public section, and carries nothing private, in its fragment or anywhere else", "test a public source may cite a documentation section: the anchored link applies as the page's does, the first time, kept exact"]
+
+[[promise]]
+name = "research-other-refusals-unchanged"
+says = "Queries, local research and every other refusal are unchanged."
+source = "docs/adr/0031-cite-a-documentation-section.md:7"
+check = ["test a public query carries nothing private: no path, key, address, private host, reference, long identifier, distinctive id or four words of the mandate's own", "test public research never keeps a query that carries private data, keeps hostile source text as data that files nothing, and stays local once its tools are out of reach until the owner allows it again", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round", "test a source link may point at a public section, and carries nothing private, in its fragment or anywhere else"]
+
+[[promise]]
 name = "research-kept"
 says = "A conclusion is kept per mandate on its thread, at most 60"
 source = "docs/adr/0029-research-within-exploration.md:13"

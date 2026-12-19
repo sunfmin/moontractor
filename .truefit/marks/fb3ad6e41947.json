@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Installed 0.1.22 and 0.1.23 refused a report citing `https://v1-36.docs.kubernetes.io/docs/reference/using-api/api-concepts/#streaming-lists` (\"each source has a stable public http(s) link\") and kept it only after a correction without the anchor: 3 messages and 35 Rex calls against 2 and 27, the cited section lost.",
+  "source": "docs/adr/0031-cite-a-documentation-section.md:3"
+}

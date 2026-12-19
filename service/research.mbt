@@ -264,6 +264,42 @@ fn private_in(query : String, id : String, private : Array[String]) -> String? {
 }
 
 ///|
+/// What keeps `url` from being a source's stable public link, or None. A
+/// citation is not a query: it may end in a section anchor, kept as given
+/// so the exact section can be read again, while the page's link before it
+/// carries nothing a query may not (`private_in`, the mandate's own words
+/// aside, as a page's path may share them). The anchor is one word of
+/// letters, digits, `-`, `_` and `.`, and is no issue number, terminal
+/// reference, long identifier or the mandate's id.
+fn source_link(url : String, id : String) -> String? {
+  guard (url.has_prefix("https://") || url.has_prefix("http://")) &&
+    !url.contains(" ") &&
+    url.length() <= 300 else {
+    return Some("it is not an http(s) link")
+  }
+  let (page, anchor) = match url.find("#") {
+    Some(at) => (url[:at].to_owned(), Some(url[at + 1:].to_owned()))
+    None => (url, None)
+  }
+  if private_in(page, id, []) is Some(what) {
+    return Some(what)
+  }
+  guard anchor is Some(anchor) else { return None }
+  guard anchor != "" &&
+    anchor
+    .iter()
+    .all(c => {
+      c.is_ascii_alphabetic() || c.is_ascii_digit() || c is ('-' | '_' | '.')
+    }) else {
+    return Some("a section anchor that is not one")
+  }
+  if anchor.iter().all(c => c.is_ascii_digit()) {
+    return Some("an issue or terminal reference")
+  }
+  private_in(anchor, id, [])
+}
+
+///|
 /// A conclusion's strings: at most `n` characters, on one line.
 fn clipped(json : Json, name : String, n : Int32) -> String {
   line(field(json, name), n)
@@ -363,11 +399,10 @@ fn conclusion(
   if json is { "sources": Array(given), .. } {
     for s in given[:given.length().min(SOURCES_KEPT)] {
       let url = field(s, "url")
-      guard (url.has_prefix("https://") || url.has_prefix("http://")) &&
-        !url.contains(" ") &&
-        url.length() <= 300 &&
-        private_in(url, id, []) is None else {
-        return refuse("each source has a stable public http(s) link")
+      if source_link(url, id) is Some(what) {
+        return refuse(
+          "each source has a stable public http(s) link, a section anchor at most: \{url} carries \{what}",
+        )
       }
       let published = clipped(s, "published", 60)
       let claim = clipped(s, "claim", 300)

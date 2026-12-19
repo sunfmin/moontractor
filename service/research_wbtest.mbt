@@ -74,3 +74,37 @@ async test "a mandate keeps at most 60 conclusions, superseded ones going first,
     |> ignore
   })
 }
+
+///|
+test "a source link may point at a public section, and carries nothing private, in its fragment or anywhere else" {
+  let page = "https://v1-36.docs.kubernetes.io/docs/reference/using-api/api-concepts/"
+  // The page and a section of it: the citation kept to the exact anchor.
+  for url in [page, page + "#streaming-lists", page + "#Section_2.1"] {
+    assert_eq(source_link(url, "release-2026"), None)
+  }
+  for
+    canary in [
+      ("ftp://example.org/alerts", "it is not an http(s) link"),
+      ("https://example.org/alert grouping", "it is not an http(s) link"),
+      ("https://example.org/" + "a".repeat(300), "it is not an http(s) link"),
+      ("https://localhost:8080/alerts#grouping", "a private host"),
+      ("https://felix@example.org/alerts", "an address"),
+      (
+        "https://example.org/search?q=ghp_abcdefghijklmnopqrstuvwxyz0123", "something like a key or token",
+      ),
+      (page + "#12", "an issue or terminal reference"),
+      (page + "#thread-a", "an issue or terminal reference"),
+      (page + "#block:4f2a", "a section anchor that is not one"),
+      (page + "#lists#12", "a section anchor that is not one"),
+      (page + "#", "a section anchor that is not one"),
+      (page + "#/Users/felix/app", "a section anchor that is not one"),
+      (page + "#9f86d081884c7d659a2feaa0", "a long identifier"),
+      (page + "#release-2026", "the mandate's id"),
+    ] {
+    assert_eq(
+      source_link(canary.0, "release-2026"),
+      Some(canary.1),
+      msg=canary.0,
+    )
+  }
+}
