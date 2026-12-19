@@ -566,32 +566,20 @@ fn keep_conclusion(
 }
 
 ///|
-/// A kept conclusion, as `runner research` and a later turn read it.
-fn shown_conclusion(r : @moondb.Row, sources~ : Bool) -> Json raise {
-  let record = @json.parse(r.text(4))
+/// A kept conclusion, as `runner research` reads it; a later turn reads it
+/// without `left_out`, its queries and sources.
+fn shown_conclusion(
+  r : @moondb.Row,
+  left_out~ : Array[String] = [],
+) -> Json raise {
   let out : Map[String, Json] = {
     "thread": Json::string(r.text(1)),
-    "question": Json::string(r.text(2)),
-    "decision": Json::string(r.text(3)),
     "turn": ToJson::to_json(r.int(5)),
   }
-  if record is Object(fields) {
+  if @json.parse(r.text(4)) is Object(fields) {
     for k, v in fields {
-      if k != "question" && k != "decision" && (sources || k != "queries") {
+      if !left_out.contains(k) {
         out[k] = v
-      }
-    }
-    if !sources {
-      out.remove("sources")
-      if fields.get("sources") is Some(Array(all)) {
-        out["sources"] = Json::array(
-          all.map(s => {
-            Json::object({
-              "url": Json::string(field(s, "url")),
-              "bearing": Json::string(field(s, "bearing")),
-            })
-          }),
-        )
       }
     }
   }
@@ -638,9 +626,7 @@ fn research_read(
     body=Json::object({
       "id": Json::string(id),
       "research": Json::string(research_name(e.int(0))),
-      "conclusions": Json::array(
-        rows.map(r => shown_conclusion(r, sources=true)),
-      ),
+      "conclusions": Json::array(rows.map(r => shown_conclusion(r))),
       "count": ToJson::to_json(rows.length()),
     }).stringify(),
   )
@@ -664,7 +650,7 @@ fn recalled(tx : @db.Tx, id : String, a : Asked) -> Array[Json] raise {
   .iter()
   .take(RECALLED)
   .collect()
-  .map(r => shown_conclusion(r, sources=false))
+  .map(r => shown_conclusion(r, left_out=["queries", "sources"]))
 }
 
 ///|
@@ -710,66 +696,6 @@ fn research_set(tx : @db.Tx, id : String, name : String) -> @core.Answer? raise 
     Text(id),
   ])
   None
-}
-
-///|
-/// A research answer as it may cross from model output (docs/adr/0028):
-/// its known fields, strings clipped, lists cut to what a conclusion keeps;
-/// whatever else it holds is dropped. Anything but an object crosses as it
-/// is, for the check to refuse.
-fn research_reported(v : Json) -> Json {
-  guard v is Object(given) else { return v }
-  let strings = (o : Map[String, Json], names : Array[String], n : Int32) => {
-    let out : Map[String, Json] = Map([])
-    for name in names {
-      if o.get(name) is Some(String(s)) {
-        out[name] = Json::string(clip(s, n))
-      }
-    }
-    out
-  }
-  let out = strings(
-    given,
-    [
-      "question", "decision", "reason", "access", "faced", "chose_because", "costs",
-      "transfers", "unknowns", "reopen_when",
-    ],
-    1200,
-  )
-  if given.get("queries") is Some(Array(qs)) {
-    out["queries"] = Json::array(
-      qs[:qs.length().min(QUERIES_KEPT)].map(q => {
-        if q is String(s) {
-          Json::string(clip(s, 400))
-        } else {
-          Json::null()
-        }
-      }),
-    )
-  }
-  if given.get("sources") is Some(Array(ss)) {
-    out["sources"] = Json::array(
-      ss[:ss.length().min(SOURCES_KEPT)].map(s => {
-        if s is Object(o) {
-          Json::object(
-            strings(o, ["url", "published", "claim", "bearing", "basis"], 1200),
-          )
-        } else {
-          Json::null()
-        }
-      }),
-    )
-  }
-  for
-    name, names in {
-      "experiment": ["hypothesis", "counterexample", "guard", "change"],
-      "result": ["outcome", "before", "after", "seconds", "calls", "observed"],
-    } {
-    if given.get(name) is Some(Object(o)) {
-      out[name] = Json::object(strings(o, names, 1200))
-    }
-  }
-  Json::object(out)
 }
 
 ///|

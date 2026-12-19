@@ -137,9 +137,14 @@ fn reported(obj : Map[String, Json]) -> Json {
       v
     }
   }
-  // A research answer, its known fields bounded (docs/adr/0028).
+  // A research answer, whole up to 16 KB; its check keeps what it may
+  // (docs/adr/0028).
   if obj.get(research_field) is Some(v) {
-    fields[research_field] = research_reported(v)
+    fields[research_field] = if v.stringify().length() <= 16384 {
+      v
+    } else {
+      Json::string("more than 16 KB")
+    }
   }
   // The follow-up questions it proposes, each kept to its flat strings
   // (docs/adr/0027).
