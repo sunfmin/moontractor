@@ -629,7 +629,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       stamps[m.topic] = m.stamp
       materials[m.topic] = item.material
       actions[m.topic] = item.action
-      let line = String::from_iter(item.text.iter().take(line_room))
+      let line = clip(item.text, line_room)
       // Progress wakes only where it is what the check waits for: a goal's
       // members are quiet, the goal done is not; a landing is quiet while
       // an installation is awaited (docs/adr/0025).

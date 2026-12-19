@@ -29,11 +29,12 @@ fn reviewing(tx : @db.Tx, turn : Int32) -> String raise {
     is Some(r) else {
     return "turn \{turn} is an independent review"
   }
-  let place = if r.is_null(1) {
-    "its terminal, labelled \"\{r.text(0)}\", is being looked up in Rex"
-  } else {
-    "in the Rex terminal labelled \"\{r.text(0)}\": `rex -S \{r.text(2)} block focus \{r.text(1)}` shows it"
-  }
+  let place = opt_text(r, 1).map_or(
+    "its terminal, labelled \"\{r.text(0)}\", is being looked up in Rex",
+    b => {
+      "in the Rex terminal labelled \"\{r.text(0)}\": `rex -S \{r.text(2)} block focus \{b}` shows it"
+    },
+  )
   "turn \{turn} is an independent review, running \{place}; its answer returns to the origin conversation once"
 }
 
@@ -311,10 +312,7 @@ async fn Review::settle(self : Review, job : @jobs.Job) -> Json? {
           "runner": "superseded",
           "turn": ToJson::to_json(self.turn),
           "id": Json::string(self.id),
-          "closed": match block {
-            Some(b) => Json::string(b)
-            None => Json::null()
-          },
+          "closed": block.map_or(Json::null(), Json::string),
         }
         tx.change(kind="attempt", id=self.id, from=None, to=Some(result))
         Some(result)

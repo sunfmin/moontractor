@@ -41,7 +41,7 @@ fn noted(said : Array[(String, String)], room : Int32) -> String {
       // The newest is kept cut rather than dropped.
       let mark = cut_mark.iter().count()
       if kept.is_empty() && left > mark {
-        kept.push(String::from_iter(note.iter().take(left - mark)) + cut_mark)
+        kept.push(clip(note, left - mark) + cut_mark)
       }
       break
     }

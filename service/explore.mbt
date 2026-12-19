@@ -89,8 +89,8 @@ fn problems_of(tx : @db.Tx, id : String) -> Array[Json] raise {
       "failures": ToJson::to_json(r.int(4)),
       "review_waits_for_new_evidence": Json::boolean(r.int(5) == 1),
     }
-    if !r.is_null(3) {
-      json["failed"] = Json::string(r.text(3))
+    if opt_text(r, 3) is Some(f) {
+      json["failed"] = Json::string(f)
     }
     Json::object(json)
   })
