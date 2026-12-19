@@ -149,6 +149,10 @@ priv struct Candidate {
   seen : Int64
   /// Its row, or 0.
   serial : Int64
+  /// What a question that asks for research keeps: the decision a result
+  /// could change and the thread it answers (docs/adr/0029); None for any
+  /// other.
+  research : Json?
 }
 
 ///|
@@ -195,6 +199,17 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
   }
   entries
   .filter(e => line(field(e, "question"), 200) != "")
+  // Research is asked only tied to the work: why it matters here, the
+  // decision a result could change, and the problem or evidence it rests
+  // on (docs/adr/0029). An unrelated trend is none.
+  .filter(e => {
+    field(e, "kind") != "research" ||
+    (
+      field(e, "why") != "" &&
+      field(e, "decides") != "" &&
+      (field(e, "problem") != "" || field(e, "evidence") != "")
+    )
+  })
   .map(e => {
     source: "agent",
     question: line(field(e, "question"), 200),
@@ -208,6 +223,13 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
     novel: true,
     seen: at,
     serial: 0L,
+    research: if field(e, "kind") == "research" {
+      Some(
+        Json::object({ "decides": Json::string(line(field(e, "decides"), 300)) }),
+      )
+    } else {
+      None
+    },
   })
 }
 
@@ -233,6 +255,24 @@ fn intake(tx : @db.Tx, id : String, json : Json) -> Unit raise {
 fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let at = @jobs.clock(tx)
   let mine = terms(c.question)
+  // A question research already concluded, by its problem or reworded, is
+  // answered: dropped on the evidence it was concluded on, with no lookup
+  // again; on new evidence it reopens that thread once, as research
+  // (docs/adr/0029).
+  let reopened = match concluded(tx, id, c.problem, mine) {
+    Some((_, before)) if c.evidence == "" || c.evidence == before => return
+    Some((thread, _)) => {
+      // Its research, on the thread it reopens.
+      let kept = match c.research {
+        Some(Object(r)) => r
+        _ => Map([])
+      }
+      kept["thread"] = Json::string(thread)
+      Some(Json::object(kept))
+    }
+    None => None
+  }
+  let c = if reopened is Some(_) { { ..c, research: reopened, } } else { c }
   let rows = tx.query(
     "SELECT serial,state,terms,COALESCE(problem,''),evidence FROM backlog WHERE id=? ORDER BY state='open' DESC,serial DESC",
     [Text(id)],
@@ -283,7 +323,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
     None => resolved || explored
   }
   tx.execute(
-    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,renewed) VALUES(?,?,?,?,?,?,?,?,?,'open',?,?)",
+    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,renewed,research) VALUES(?,?,?,?,?,?,?,?,?,'open',?,?,?)",
     [
       Text(id),
       Text(c.source),
@@ -299,7 +339,8 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       Int(c.value),
       Int(c.cost),
       Int64(at),
-      Int(if renewed { 1 } else { 0 }),
+      Int(if renewed || reopened is Some(_) { 1 } else { 0 }),
+      c.research.map_or(Null, r => Text(r.stringify())),
     ],
   )
   // At capacity the lowest ranked open question gives way, the newcomer
@@ -317,7 +358,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
 fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
   let open = tx
     .query(
-      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)) FROM backlog b WHERE id=? AND state='open'",
+      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research FROM backlog b WHERE id=? AND state='open'",
       [Text(id)],
     )
     .map(r => {
@@ -333,6 +374,11 @@ fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
       seen: r.int64(8),
       renewed: r.int(9) == 1,
       novel: r.int(10) == 1,
+      research: if r.is_null(11) {
+        None
+      } else {
+        Some(@json.parse(r.text(11)))
+      },
     })
   open.sort_by((a, b) => b.rank().compare(a.rank()))
   open
@@ -376,6 +422,7 @@ fn grounded(
     novel: true,
     seen: 0L,
     serial: 0L,
+    research: None,
   }
 }
 
@@ -525,7 +572,91 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
+  out.append(research_questions(tx, b))
   out
+}
+
+///|
+/// The research questions mandate `b`'s own evidence grounds
+/// (docs/adr/0029): how others solved the problem it last named and still
+/// has open, and how others reach its last measurement's result faster;
+/// each with the decision a result could change.
+fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
+  let asks = (
+    c : Candidate,
+    thread : String,
+    problem : String,
+    en : String,
+    zh : String,
+  ) => {
+    ..c,
+    research: Some(
+      Json::object({
+        "thread": Json::string(thread),
+        "problem": Json::string(problem),
+        "decides": Json::string(en),
+        "decides_zh": Json::string(zh),
+      }),
+    ),
+  }
+  let out = []
+  for
+    r in tx.query(
+      "SELECT problem,fact FROM problems WHERE id=? AND status='open' ORDER BY turn DESC LIMIT 1",
+      [Text(b.id)],
+    ) {
+    let p = line(r.text(0), 80)
+    let fact = line(r.text(1), 160)
+    let last = if fact == "" { "" } else { " (last: “\{fact}”)" }
+    let zh_last = if fact == "" { "" } else { "（最近：「\{fact}」）" }
+    out.push(
+      asks(
+        grounded(
+          "runner:research:\{p}",
+          "open",
+          "Problem “\{p}” is still open\{last}: how have others solved this kind of problem, why that way and at what cost, and what of it would transfer here?",
+          "问题「\{p}」仍未解决\{zh_last}：别人怎么解决这类问题、为什么那样做、代价是什么，哪些能搬到这里？",
+          2,
+          1,
+        ),
+        p,
+        p,
+        "how this mandate deals with “\{p}”",
+        "这个任务怎么处理「\{p}」",
+      ),
+    )
+  }
+  if ToJson::to_json(b)
+    is { "findings": { "after_seconds": Number(after, ..), .. }, .. } &&
+    after >= 1.0 {
+    out.push(
+      asks(
+        grounded(
+          "runner:research:measured-time",
+          "2^\{magnitude(after.to_int64())} s",
+          "Its last measurement took \{after} s: how do comparable tools or methods reach the same result faster, and would that transfer here at equal quality?",
+          "最近一次测量耗时 \{after} 秒：同类工具或方法怎样更快得到同样的结果，在质量不变时能搬到这里吗？",
+          1,
+          1,
+        ),
+        "runner:research:measured-time",
+        "",
+        "whether to try another method for this measurement",
+        "要不要为这次测量换一种方法",
+      ),
+    )
+  }
+  // Concluded on the same evidence: answered, never looked up again.
+  out.filter(c => {
+    !(concluded(
+      tx,
+      b.id,
+      c.research.map_or("", r => field(r, "thread")),
+      terms(c.question),
+    )
+    is Some((_, before)) &&
+    before == c.evidence)
+  })
 }
 
 ///|
@@ -638,12 +769,12 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
           (
             lead_why(c.question),
             at.max(base.max(c.seen) + delay),
-            {
+            asking(c, {
               "source": "agent",
               "question": Json::string(c.question),
               "why": Json::string(c.why),
               "reason": Json::string(reason(c, open.length(), slowed~)),
-            },
+            }),
           )
         }
         None if e.int(0) >= 2 =>
@@ -652,7 +783,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
               (
                 chosen_why(c.question),
                 at.max(base + (if slowed { SLOWED_MS } else { CHOSEN_MS })),
-                {
+                asking(c, {
                   "source": "runner",
                   "question": Json::string(c.question),
                   "key": Json::string(c.problem),
@@ -662,7 +793,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
                     "nothing is queued: of \{all.length()} question(s) the mandate's own evidence grounds, " +
                     reason(c, all.length(), slowed~),
                   ),
-                },
+                }),
               )
             [] => ("", 0L, Map([]))
           }
@@ -687,6 +818,16 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
       Text(id),
     ],
   )
+}
+
+///|
+/// What the selection chose, with the research `c` asks for and what it
+/// could change, when it does (docs/adr/0029).
+fn asking(c : Candidate, chosen : Map[String, Json]) -> Map[String, Json] {
+  if c.research is Some(r) {
+    chosen["research"] = r
+  }
+  chosen
 }
 
 ///|
@@ -765,7 +906,7 @@ fn told_question(
       }
       let c = Json::object(c)
       tx.execute(
-        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn) VALUES(?,'runner',?,'',?,?,?,1,1,'tried',?,?,?)",
+        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn,research) VALUES(?,'runner',?,'',?,?,?,1,1,'tried',?,?,?,?)",
         [
           Text(id),
           Text(q),
@@ -775,6 +916,10 @@ fn told_question(
           Int64(at),
           Int64(at),
           Int(number),
+          match c {
+            { "research": Object(_) as r, .. } => Text(r.stringify())
+            _ => Null
+          },
         ],
       )
     }
@@ -827,6 +972,7 @@ fn exploration_of(
   explore : Int32,
   quiet : Int32,
   chosen : String?,
+  research : Int32,
 ) -> Json raise {
   let open = open_questions(tx, id)
   let tried = tx.query(
@@ -839,6 +985,7 @@ fn exploration_of(
     "slowed": Json::boolean(quiet >= SLOW_AFTER),
     "told": ToJson::to_json(tried.int(0)),
     "found": ToJson::to_json(tried.int(1)),
+    "research": research_of(tx, id, research),
     "change": Json::string(
       "runner explore \{id} --policy proactive|evidence|off: proactive also asks a question its own evidence grounds when nothing is queued, evidence only the leads reports name and what the runner measures, off nothing; each keeps the wait, history and backlog",
     ),

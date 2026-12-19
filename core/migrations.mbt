@@ -208,4 +208,18 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE enrollment ADD COLUMN chosen TEXT;
     #|ALTER TABLE enrollment ADD COLUMN looked INTEGER;
   ),
+  // What an exploring mandate learned by research (docs/adr/0029): each
+  // conclusion, kept with the thread (the problem or question) it answers,
+  // its sources, decision and reason, experiment and result, and what would
+  // reopen it; a later one on the same thread supersedes it, kept. Bounded
+  // per mandate, never by time. `research` reads 1 where research may use
+  // public sources, 2 where they were found out of reach; every enrollment
+  // from before keeps 0, local. A backlog question that asks for research
+  // keeps what it could change.
+  (
+    #|CREATE TABLE research(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, thread TEXT NOT NULL, question TEXT NOT NULL, terms TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL, evidence TEXT NOT NULL, record TEXT NOT NULL, turn INTEGER NOT NULL, at INTEGER NOT NULL, superseded INTEGER);
+    #|CREATE INDEX research_of ON research(id, thread);
+    #|ALTER TABLE enrollment ADD COLUMN research INTEGER NOT NULL DEFAULT 0;
+    #|ALTER TABLE backlog ADD COLUMN research TEXT;
+  ),
 ]

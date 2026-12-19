@@ -30,6 +30,7 @@ test "ranking prefers new evidence, then benefit less cost plus novelty, then th
     novel: true,
     seen: 100L,
     serial: 5L,
+    research: None,
   }
   let all = [
     { ..base, serial: 6L, },

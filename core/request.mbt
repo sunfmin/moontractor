@@ -64,7 +64,11 @@ pub(all) enum RunnerVerb {
   Disable(id~ : String)
   /// `runner explore`: Let an enrolled ongoing mandate explore other directions
   /// while a check waits; --policy sets proactive, evidence or off.
-  Explore(id~ : String, off~ : Bool, policy~ : String?)
+  Explore(id~ : String, off~ : Bool, policy~ : String?, research~ : String?)
+  /// `runner research`: Read what an exploring mandate's research concluded:
+  /// each thread's current conclusion, its sources, decision, experiment and
+  /// what would reopen it.
+  Research(id~ : String, decision~ : String?, all~ : Bool)
   /// `runner resolve`: Confirm an uncertain external attempt is reconciled.
   Resolve(id~ : String)
   /// `runner compare`: Compare paired timings for one mandate.
@@ -168,8 +172,10 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("budget", @help.nullable(budget)), ("seconds", @help.nullable(seconds)), ("unlimited", ToJson::to_json(unlimited))], verb="enable")
     Runner(Disable(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="disable")
-    Runner(Explore(id~, off~, policy~)) =>
-      @help.tagged("runner", [("id", ToJson::to_json(id)), ("off", ToJson::to_json(off)), ("policy", @help.nullable(policy))], verb="explore")
+    Runner(Explore(id~, off~, policy~, research~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("off", ToJson::to_json(off)), ("policy", @help.nullable(policy)), ("research", @help.nullable(research))], verb="explore")
+    Runner(Research(id~, decision~, all~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("decision", @help.nullable(decision)), ("all", ToJson::to_json(all))], verb="research")
     Runner(Resolve(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="resolve")
     Runner(Compare(id~)) =>
@@ -251,7 +257,9 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
       Runner(Enable(id=fields.need("id"), budget=fields.optional("budget"), seconds=fields.optional("seconds"), unlimited=fields.or("unlimited", false)))
     ("runner", Some("disable")) => Runner(Disable(id=fields.need("id")))
     ("runner", Some("explore")) =>
-      Runner(Explore(id=fields.need("id"), off=fields.or("off", false), policy=fields.optional("policy")))
+      Runner(Explore(id=fields.need("id"), off=fields.or("off", false), policy=fields.optional("policy"), research=fields.optional("research")))
+    ("runner", Some("research")) =>
+      Runner(Research(id=fields.need("id"), decision=fields.optional("decision"), all=fields.or("all", false)))
     ("runner", Some("resolve")) => Runner(Resolve(id=fields.need("id")))
     ("runner", Some("compare")) => Runner(Compare(id=fields.need("id")))
     ("runner", Some("status")) => Runner(Status)

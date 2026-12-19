@@ -14,6 +14,8 @@ async fn control(
 ) -> @core.Answer {
   match verb {
     Compare(id~) => return store.read(tx => compare(tx, id))
+    Research(id~, decision~, all~) =>
+      return store.read(tx => research_read(tx, id, decision, all))
     Status => return store.read(tx => status(tx, build))
     Bind(id~) => return rebind(store, id, true)
     Unbind(id~) => return rebind(store, id, false)
@@ -80,7 +82,7 @@ async fn control(
         let ongoing = latest(tx, id, now(tx)) is Some({ mode: "ongoing", .. })
         tx.execute(
           (
-            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?)
+            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?,?)
             #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
           ),
           [
@@ -89,19 +91,27 @@ async fn control(
             seconds.value(),
             Int64(@jobs.clock(tx)),
             Int(if ongoing { 2 } else { 0 }),
+            // Its research may use the origin's own public search and
+            // reading tools; every enrollment from before stays local
+            // (docs/adr/0029).
+            Int(if ongoing { 1 } else { 0 }),
           ],
         )
         id
       }
-      Explore(id~, off~, policy~) => {
-        let policy = match (off, policy) {
-          (true, None | Some("off")) => "off"
-          (true, Some(_)) =>
+      Explore(id~, off~, policy~, research~) => {
+        let policy = match (off, policy, research) {
+          (true, None | Some("off"), _) => "off"
+          (true, Some(_), _) =>
             return @core.Answer::usage("give --off or --policy, not both")
-          (false, Some(p)) => p
-          (false, None) => "on"
+          (false, Some(p), _) => p
+          (false, None, Some(_)) => ""
+          (false, None, None) => "on"
         }
-        if explore(tx, id, policy) is Some(refused) {
+        if research is Some(r) && research_set(tx, id, r) is Some(refused) {
+          return refused
+        }
+        if policy != "" && explore(tx, id, policy) is Some(refused) {
           return refused
         }
         id

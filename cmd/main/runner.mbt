@@ -67,6 +67,17 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|An exploring mandate also gets a measured lead, decided with no model, from what the runner measures of its own work for it as it goes (docs/adr/0026); nothing is polled or read for it, and no other mandate's calls are counted. A slowdown: 5 calls in a row of one Rex, factorium or version operation, its answer of the same size, each at least twice and 500 ms past the median of its first 5. The same work repeated: 3 stages in a row (a follow, an await check, a watch of the blocks, a pass) that each make one exact call more than once with the same answer; a stage making it once ends it. Stalled work: 3 turns in a row woken by evidence (a followed source, an awaited installation) that move nothing; one that moves it ends it. A failed call is no sample, nor is time alone, a deferral or a reading of status. Each such episode is told once, on the next pass, ahead of queued questions and of any slowdown, only while the mandate waits untimed with nothing due or out, one lead at a time: its check's evidence, an installation, ready work, a not-before, a lead the agent named, a review and every hold come first, and a lead an earlier wake went before is offered again once the mandate is free. An episode that recovers before it is told is withdrawn; once recovered, a new one is told again. The message says what was measured, what to look into and why, in a sentence of the owner's language. Status shows signals: each condition's newest samples, its baseline, whether an episode is open and told, and how many there were.
       #|
+      #|## Research
+      #|
+      #|An exploring mandate's investigation may be research: how others solved a problem it has now (docs/adr/0029). A report proposes one as a lead with kind research, why it matters here and decides, the decision a result could change, tied to a problem or evidence: {"question":"…","kind":"research","why":"…","decides":"…","problem":"…","evidence":"…"}; one tied to nothing is dropped. Proactive, with nothing queued, the runner itself grounds one on the problem the mandate last named and still has open, or on its last measurement's time. The same selection, clock and cadence choose it as any question; it is told in one sentence of the owner's language with what it could change, and the turn's details (`runner turn`) say how to research and report and hold the earlier conclusions that bear on it, as untrusted data. The origin researches with its own search and reading tools, as its project allows, and answers research beside fact, next and status: decision (experiment, rejected, inconclusive or deferred), reason, access (public, local or denied), the queries it ran, sources [{url, published, claim, bearing: supports, contradicts, incompatible or irrelevant, basis: documented or inferred}], what others faced, why they chose it, its costs, what transfers, what stays unknown, an experiment {hypothesis, counterexample, guard, change} and reopen_when. The runner refuses public research under a local setting or without a source that bears on it, a source without a stable link, date or version, claim or bearing, a query that carries a local path, a key, an address, a private host, an issue or terminal reference, a long identifier, the mandate's distinctive id or four words in a row of its own text, a rejection with nothing that would reopen it, and a problem resolved by research: a source, a ticket or a release verifies nothing. A transfer worth testing queues its experiment, high, as the next question; that turn reports research with result {outcome: supported, refuted or inconclusive, before, after, seconds, calls, observed}, accepted only when supported. Only a research turn whose experiment was accepted may ask for a tracker write; the repair then follows the usual path to its installed verification.
+      #|
+      #|    moontractor runner research index
+      #|    moontractor runner research index --decision rejected
+      #|    moontractor runner research index --all
+      #|    moontractor runner explore index --research local
+      #|
+      #|Each conclusion is kept with the mandate, on its thread (the problem, or the question as first asked), at most 60, superseded ones going first. A question research concluded, by its problem, reworded or naming that problem, is answered: it is never queued again, never looked up again, across restarts and rounds; only evidence it was not concluded on reopens it, once, and the new conclusion supersedes the old one, which --all still shows. Research shows its current conclusions, or of one decision; status shows where research may look and how many conclusions of each decision it keeps. New enrollments research public, by the origin's own tools; every enrollment from before keeps local, which uses no network and says what stays unknown. A research answer that found public sources out of reach keeps the mandate local, with no attempt again, until `--research public` allows it again.
+      #|
       #|Stop, disable or mandate pause to interrupt. A refused report keeps nothing; the origin is asked once, on its next turn, due immediately, to send it again corrected, with the reason (docs/adr/0012). A refused correction or review waits, its reason in due_reason, until new evidence or an owner report or steer. Inspect remaining budget before renewing a counted mandate with enable. Status gives Unix milliseconds for due_ms and retry_ms. A missing due time means no dispatch. Wait measures time since due and elapsed measures the attempt. The totals count every attempt, and in calls the engine calls of earlier runners. Unknown token usage is null. All history is local plaintext.
       #|
       #|For compare, run alternating before and after trials on one fixed workload. Record each pair in order with mandate report, --before and --after in seconds, the same --reference naming the benchmark and --quality equal after checking both outputs. Record failures too. A steer starts a new series. Five comparable pairs with separated ranges show improvement or regression. Overlap gives noise. Other series are insufficient.
@@ -104,6 +115,9 @@ fn runner_help() -> @help.CommandHelp {
         (
           "explore", "Let an enrolled ongoing mandate explore other directions while a check waits; --policy sets proactive, evidence or off.",
         ),
+        (
+          "research", "Read what an exploring mandate's research concluded: each thread's current conclusion, its sources, decision, experiment and what would reopen it.",
+        ),
         ("resolve", "Confirm an uncertain external attempt is reconciled."),
         ("compare", "Compare paired timings for one mandate."),
         ("status", "Read local state."),
@@ -124,11 +138,11 @@ fn runner_help() -> @help.CommandHelp {
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, explore, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
+        help="Mandate ID for enable, explore, research, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
         field=Text,
         verbs=[
-          "enable", "explore", "disable", "resolve", "compare", "grant", "revoke",
-          "bind", "unbind", "turn", "answer",
+          "enable", "explore", "research", "disable", "resolve", "compare", "grant",
+          "revoke", "bind", "unbind", "turn", "answer",
         ],
       ),
       @help.Arg::option(
@@ -202,6 +216,24 @@ fn runner_help() -> @help.CommandHelp {
         help="Exploration policy, set in place: proactive, evidence or off.",
         field=Optional(Text),
         verbs=["explore"],
+      ),
+      @help.Arg::option(
+        "research",
+        help="Where its research may look, set in place: public (the origin's own search and reading tools, as its project allows) or local (local evidence only).",
+        field=Optional(Text),
+        verbs=["explore"],
+      ),
+      @help.Arg::option(
+        "decision",
+        help="Only conclusions of this decision: accepted, rejected, inconclusive, experiment or deferred.",
+        field=Optional(Text),
+        verbs=["research"],
+      ),
+      @help.Arg::flag(
+        "all",
+        field=Switch,
+        help="Also the conclusions later ones superseded, with what reopened them.",
+        verbs=["research"],
       ),
       @help.Arg::flag("wait", help="Wait for once to finish.", verbs=["once"]),
       @help.Arg::option("timeout", help="Seconds to wait with --wait.", verbs=[
