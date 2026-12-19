@@ -86,33 +86,15 @@ fn size_class(answer : String) -> Int32 {
 const KEPT : Int32 = 10
 
 ///|
-/// Latency: the samples a baseline is the median of, the slow ones in a row
-/// that make a regression, each at least `SLOWER` times the baseline and
-/// `SLOWER_BY` ms past it, and the ones in a row under that that end one.
+/// Latency: the samples a baseline is the median of; a slow one is at least
+/// `SLOWER` times the baseline and `SLOWER_BY` ms past it.
 const BASELINE : Int32 = 5
-
-///|
-const SLOW_RUN : Int32 = 5
 
 ///|
 const SLOWER : Int64 = 2L
 
 ///|
 const SLOWER_BY : Int64 = 500L
-
-///|
-const RECOVERED_RUN : Int32 = 3
-
-///|
-/// Redundant calls: the stages in a row that each repeat one exact call
-/// with the same answer, and the stages in a row that make it once, that
-/// open and end one.
-const REPEAT_RUN : Int32 = 3
-
-///|
-/// Stalled work: the turns in a row woken by new evidence that end with no
-/// progress open one; one with progress ends it.
-const STALL_RUN : Int32 = 3
 
 ///|
 /// The kinds of condition, as `signals` keeps them.
@@ -125,12 +107,17 @@ let repeated : String = "repeated"
 let stalled : String = "stalled"
 
 ///|
-/// The last `n` of `samples`, or None when there are fewer.
-fn last_n(samples : Array[Int64], n : Int32) -> ArrayView[Int64]? {
-  if samples.length() < n {
-    None
+/// How many samples in a row against it open an episode of `kind`, and how
+/// many in a row not against it end one: 5 slow calls and 3 others; 3
+/// stages repeating one exact call and 3 that do not; 3 turns woken by
+/// evidence that moved nothing and 1 that moved it.
+fn runs(kind : String) -> (Int32, Int32) {
+  if kind == latency {
+    (5, 3)
+  } else if kind == repeated {
+    (3, 3)
   } else {
-    Some(samples[samples.length() - n:])
+    (3, 1)
   }
 }
 
@@ -145,44 +132,26 @@ fn median(values : ArrayView[Int64]) -> Int64 {
 ///|
 /// What one condition's samples show, with its baseline: Some(true) when an
 /// episode opens, Some(false) when the open one ends, None when neither.
+/// A latency sample counts against it once slow against a baseline; any
+/// other, once above 0.
 fn judged(
   kind : String,
   samples : Array[Int64],
   base : Int64?,
   open : Bool,
 ) -> Bool? {
-  if kind == latency {
+  let against = if kind == latency {
     guard base is Some(b) else { return None }
     let slow = (b * SLOWER).max(b + SLOWER_BY)
-    if !open &&
-      last_n(samples, SLOW_RUN) is Some(run) &&
-      run.iter().all(v => v >= slow) {
-      Some(true)
-    } else if open &&
-      last_n(samples, RECOVERED_RUN) is Some(run) &&
-      run.iter().all(v => v < slow) {
-      Some(false)
-    } else {
-      None
-    }
-  } else if kind == repeated {
-    if !open &&
-      last_n(samples, REPEAT_RUN) is Some(run) &&
-      run.iter().all(v => v > 0L) {
-      Some(true)
-    } else if open &&
-      last_n(samples, REPEAT_RUN) is Some(run) &&
-      run.iter().all(v => v == 0L) {
-      Some(false)
-    } else {
-      None
-    }
-  } else if !open &&
-    last_n(samples, STALL_RUN) is Some(run) &&
-    run.iter().all(v => v > 0L) {
-    Some(true)
-  } else if open && samples.last() is Some(0L) {
-    Some(false)
+    (v : Int64) => v >= slow
+  } else {
+    (v : Int64) => v > 0L
+  }
+  let (opens, ends) = runs(kind)
+  let n = if open { ends } else { opens }
+  guard samples.length() >= n else { return None }
+  if samples[samples.length() - n:].iter().all(v => against(v) != open) {
+    Some(!open)
   } else {
     None
   }
@@ -197,14 +166,8 @@ fn observation(
   samples : Array[Int64],
   base : Int64?,
 ) -> Json {
-  let run = if kind == latency {
-    SLOW_RUN
-  } else if kind == repeated {
-    REPEAT_RUN
-  } else {
-    STALL_RUN
-  }
-  let seen = last_n(samples, run).unwrap()
+  let run = runs(kind).0
+  let seen = samples[samples.length() - run:]
   let out : Map[String, Json] = {
     "kind": Json::string(kind),
     "key": Json::string(key),
@@ -232,7 +195,7 @@ fn sample(
 ) -> Unit raise {
   let row = tx
     .query(
-      "SELECT samples,base,opened FROM signals WHERE id=? AND kind=? AND key=?",
+      "SELECT samples,base,opened,offered,episodes FROM signals WHERE id=? AND kind=? AND key=?",
       [Text(id), Text(kind), Text(key)],
     )
     .get(0)
@@ -295,17 +258,10 @@ fn sample(
       )
     Some(false) => {
       // Recovered before it was told: its lead is withdrawn, not typed.
-      let why = tx
-        .query(
-          "SELECT episodes FROM signals WHERE id=? AND kind=? AND key=? AND offered IS NULL",
-          [Text(id), Text(kind), Text(key)],
-        )
-        .get(0)
-        .map(r => measured_why(kind, key, r.int(0)))
-      if why is Some(w) {
+      if row is Some(r) && r.is_null(3) {
         tx.execute(
           "UPDATE enrollment SET due=NULL,hold=0,why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END WHERE id=? AND why=?",
-          [Text(id), Text(w)],
+          [Text(id), Text(measured_why(kind, key, r.int(4)))],
         )
       }
       tx.execute(
@@ -454,19 +410,19 @@ fn flush(store : @db.Store) -> Unit {
   }
   // A store that cannot be written now loses these samples, nothing else.
   (store.write(dry_run=false, tx => {
-    let ids : Array[String] = []
+    let by_mandate : Map[String, Array[Call]] = Map([])
     for c in calls {
-      if !ids.contains(c.id) {
-        ids.push(c.id)
+      match by_mandate.get(c.id) {
+        Some(mine) => mine.push(c)
+        None => by_mandate[c.id] = [c]
       }
     }
-    for id in ids {
+    for id, mine in by_mandate {
       if tx
         .query("SELECT 1 FROM enrollment WHERE id=? AND explore=1", [Text(id)])
         .is_empty() {
         continue
       }
-      let mine = calls.filter(c => c.id == id)
       let by_work : Map[String, (String, Int64, Bool)] = Map([])
       for c in mine {
         sample(tx, id, latency, "\{c.op} ~2^\{size_class(c.answer)}B", c.ms)
