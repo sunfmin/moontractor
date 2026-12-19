@@ -432,20 +432,16 @@ fn noted(said : Array[(String, String)], room : Int32) -> String {
 fn comments_in(tail : String) -> Array[(Int32, String, String)] {
   let out : Array[(Int32, String, String)] = []
   for part in tail.split(" — ") {
-    let numbered = match part.strip_prefix("#") {
-      Some(rest) =>
-        match rest.split_once(" ") {
-          Some((n, said)) =>
-            match
-              (@string.parse_int(n) catch { _ => -1 }, said.split_once(": ")) {
-              (place, Some((by, text))) if place > 0 =>
-                Some((place, by.to_owned(), text.trim().to_owned()))
-              _ => None
-            }
-          None => None
-        }
-      None => None
-    }
+    let numbered = part
+      .strip_prefix("#")
+      .bind(rest => rest.split_once(" "))
+      .bind(ns => {
+        let place = @string.parse_int(ns.0) catch { _ => -1 }
+        ns.1
+        .split_once(": ")
+        .filter(_ => place > 0)
+        .map(bt => (place, bt.0.to_owned(), bt.1.trim().to_owned()))
+      })
     match (numbered, out.last()) {
       (Some(c), _) => out.push(c)
       // A text that itself holds ` — `.

@@ -185,25 +185,23 @@ fn author(zh : Bool, by : String) -> String {
 /// once, and how to read those it was not shown.
 fn wrote(zh : Bool, t : Moved) -> String {
   let say = (en : String, cn : String) => if zh { cn } else { en }
-  let runs : Array[(String, Array[String])] = []
-  for c in t.comments {
-    match runs.last() {
-      Some((by, words)) if by == c.0 => words.push(quote(zh, c.1))
-      _ => runs.push((c.0, [quote(zh, c.1)]))
-    }
+  let parts = []
+  for i, c in t.comments {
+    let words = quote(zh, c.1)
+    let who = author(zh, c.0)
+    parts.push(
+      if i > 0 && t.comments[i - 1].0 == c.0 {
+        words
+      } else if i == 0 {
+        say(
+          "\{who} wrote on \{t.link}: \{words}",
+          "\{who}在 \{t.link} 上写道：\{words}",
+        )
+      } else {
+        say("then \{who}: \{words}", "随后\{who}写道：\{words}")
+      },
+    )
   }
-  let parts = runs.mapi((i, r) => {
-    let words = r.1.join(say(", ", "，"))
-    let who = author(zh, r.0)
-    if i == 0 {
-      say(
-        "\{who} wrote on \{t.link}: \{words}",
-        "\{who}在 \{t.link} 上写道：\{words}",
-      )
-    } else {
-      say("then \{who}: \{words}", "随后\{who}写道：\{words}")
-    }
-  })
   if t.unshown > 0 {
     let read = match t.link.split_once("#") {
       Some((repo, n)) => "`factorium issue show \{repo} \{n}`"
@@ -357,10 +355,10 @@ fn churn(before : String, after : String) -> Bool {
 /// evidence the conversation was last shown, did not, topic by topic,
 /// wherever it is in the text. Every topic when nothing was shown before.
 fn moved(id : String, now : String, before : String?) -> Array[Moved] {
-  let shown : Map[String, (String, Array[(Int32, String, String)])] = Map([])
+  let shown : Map[String, (String, (Int32, String, String)?)] = Map([])
   for l in before.map_or([], b => b.split("\n").collect()) {
-    let (link, state, comment) = topic(id, l.to_owned())
-    shown[link] = (state, comment)
+    let (link, state, comments) = topic(id, l.to_owned())
+    shown[link] = (state, comments.last())
   }
   let out = []
   for l in now.split("\n") {
@@ -370,7 +368,7 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
     let (link, state, comments) = topic(id, l.to_owned())
     let (was, said) = match shown.get(link) {
       Some((w, c)) => (Some(w), c)
-      None => (None, [])
+      None => (None, None)
     }
     let state = match was {
       Some(w) if w == state || churn(w, state) => None
@@ -386,16 +384,16 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
 }
 
 ///|
-/// Of the comments a topic's line shows `now`, those after the ones the
-/// conversation was shown, `said`, in order, and how many new ones came
-/// between those and the first shown now. A line kept before places were
+/// Of the comments a topic's line shows `now`, those after the last one
+/// the conversation was shown, `said`, in order, and how many new ones
+/// came between it and the first shown now. A line kept before places were
 /// (place 0) is matched by its words: what follows it is new, and when it
 /// is gone, the last comment alone, as such a line held.
 fn unheard(
   now : Array[(Int32, String, String)],
-  said : Array[(Int32, String, String)],
+  said : (Int32, String, String)?,
 ) -> (Array[(Int32, String, String)], Int32) {
-  match said.last() {
+  match said {
     None => (now, now.get(0).map_or(0, c => if c.0 > 1 { c.0 - 1 } else { 0 }))
     Some((0, by, text)) =>
       match now.search_by(c => c.1 == by && c.2 == text) {
