@@ -1,0 +1,16 @@
+{
+  "tree": "05b3c1a9513a4a21002bb69ed281340dc3fc6ec4+d1fba762150c532c",
+  "picker": "codex:01a28db2-bfe0-7173-ae20-44a343de3821:default",
+  "author": "claude-code:2a0ba453-f1ee-50d3-8477-587c06ab03af:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:762:37: replace + with - in select [m-07fa905ae4b6d0f4]",
+        "why": "The new timing tests exercise runner choices, leaving queued agent leads less directly checked for waiting the full delay after the later of the last turn and seen time.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 23
+}

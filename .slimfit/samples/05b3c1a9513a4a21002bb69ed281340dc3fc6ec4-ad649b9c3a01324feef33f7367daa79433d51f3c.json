@@ -1,0 +1,34 @@
+{
+  "tip": "05b3c1a9513a4a21002bb69ed281340dc3fc6ec4",
+  "from": "ad649b9c3a01324feef33f7367daa79433d51f3c",
+  "pool": 6,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:819:13: replace c.value >= 2 with true in pace [m-289c8808ab4f8e71]",
+        "outcome": "killed",
+        "at": "819:13"
+      },
+      {
+        "name": "service/backlog.mbt:775:29: replace + with - in select [m-c8d00b5c67c5a6f6]",
+        "outcome": "killed",
+        "at": "775:29"
+      },
+      {
+        "name": "service/backlog.mbt:817:6: replace slowed with false in pace [m-8fdd21c49e11cc52]",
+        "outcome": "killed",
+        "at": "817:6"
+      },
+      {
+        "name": "service/backlog.mbt:817:6: replace slowed with true in pace [m-8a6c455f263a6d35]",
+        "outcome": "killed",
+        "at": "817:6"
+      },
+      {
+        "name": "service/backlog.mbt:819:13: replace c.value >= 2 with false in pace [m-71268c803870ecc6]",
+        "outcome": "killed",
+        "at": "819:13"
+      }
+    ]
+  }
+}
