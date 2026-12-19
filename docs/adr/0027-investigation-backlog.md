@@ -8,7 +8,7 @@ An ongoing validation mandate explores proactive, evidence-only or off. New enro
 
 A report may name `leads`, each with why, benefit, cost, problem and evidence; `lead` stays one, rated high. They persist in a backlog, 12 open and 100 told. A repeat by problem, or a rewording sharing three quarters of its terms, merges; one told, or about a resolved problem, returns only on new evidence. At capacity the lowest ranked gives way.
 
-One selection, with no model (ADR 0010), picks: a measured anomaly next pass (ADR 0026); else the best queued (new evidence, then twice benefit less cost plus novelty, then oldest, then row) 15 minutes after the last turn if high, 30 if ordinary; else, proactive, a question the mandate's own numbers ground, 2 hours after. None new: quiet.
+One selection, with no model (ADR 0010), picks: a measured anomaly next pass (ADR 0026); else the best queued (new evidence, then twice benefit less cost plus novelty, then oldest, then row) 15 minutes after the last turn if high, 30 if ordinary; else, proactive, a question the mandate's own numbers ground, paced the same by its benefit (ADR 0032; it was 2 hours). None new: quiet.
 
 Three investigations in a row without a finding slow speculative ones to 6 hours; a finding resets it; a deferral or another turn does not. ADRs 0015, 0018, 0020, 0023 and 0024 hold.
 

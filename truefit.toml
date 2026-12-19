@@ -860,7 +860,20 @@ check = ["test a sustained Rex slowdown against its baseline gives one measured 
 name = "backlog-policy"
 says = "An ongoing validation mandate explores proactive, evidence-only or off."
 source = "docs/adr/0027-investigation-backlog.md:7"
-check = ["test a healthy proactive mandate with no lead is asked four distinct grounded questions at 2, 4 and 6 hours, then 12 after three found nothing, then none; evidence-only and off are asked none", "test an existing mandate is set proactive in place and back, its origin, evidence and await kept"]
+check = ["test a healthy proactive mandate with no lead is asked four distinct grounded questions of ordinary benefit 30 minutes apart, then 6 hours on after three found nothing, then none; evidence-only and off are asked none", "test an existing mandate is set proactive in place and back, its origin, evidence and await kept"]
+
+[[promise]]
+name = "chosen-pace"
+says = "A grounded question, research among them, waits after the last turn by the benefit it was ranked with: high 15 minutes, ordinary 30, the rule a lead takes"
+source = "docs/adr/0032-pace-chosen-questions-by-benefit.md:7"
+check = ["test a question the runner chooses waits by its benefit, a high research question 15 minutes after the last turn and an ordinary one 30, not a millisecond less, told once at eligibility as status says"]
+
+[[promise]]
+name = "chosen-pace-upgrade"
+says = "At upgrade, a choice still pending 2 hours after the last turn, not slowed, deferred for a busy block, held by a not-before, replaced by an appointment or in flight, is due by its benefit after that same turn: at once if that is past."
+source = "docs/adr/0032-pace-chosen-questions-by-benefit.md:9"
+check = ["test at upgrade a choice still pending 2 hours on is due by its benefit after the same last turn, told once at once if that is past, once at eligibility if not, across restarts", "test at upgrade a choice deferred for its busy block, held to a not-before or replaced by an appointment keeps its time"]
+why = "\"At once\" is the next pass on the simulated clock, not concurrency: one migration step in its own transaction, then each pass a fresh process at a set time; the test counts the messages and the due time across restarts."
 
 [[promise]]
 name = "backlog-merge"
