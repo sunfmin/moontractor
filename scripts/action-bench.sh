@@ -29,11 +29,13 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/action-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
 mkdir "$work/bin"
-# Each factorium and tool call is counted, with the bytes factorium answered.
+# Each factorium and tool call is counted, with the bytes factorium answered:
+# those captured, counted under the C locale, and the newline printed after.
 cat > "$work/bin/factorium" <<EOF
 #!/bin/sh
 out=\$("$standins/factorium" "\$@") && code=0 || code=\$?
-printf '%s\n' "\$out" | wc -c | tr -d ' ' >> "$db.fetched"
+LC_ALL=C
+echo \$((\${#out} + 1)) >> "$db.fetched"
 printf '%s\n' "\$out"
 exit \$code
 EOF

@@ -52,7 +52,21 @@ echo "$*" >> "$TRIAL.rex-calls"
 case "$*" in
   'block inspect '*) [ -e "$TRIAL.rex-slow" ] && sleep "$(cat "$TRIAL.rex-slow")" ;;
 esac
-live() { [ -e "$TRIAL.rex-blocks" ] && grep -qx "$1" "$TRIAL.rex-blocks"; }
+# Block $1 is live: a whole line of $TRIAL.rex-blocks, the last one even
+# unterminated. An id of letters, digits, ":", "_" and "-" is matched by
+# the shell; any other is grep's pattern, as Rex's own ids never are (one
+# that starts with "-" a pattern too, never an option).
+live() {
+  [ -e "$TRIAL.rex-blocks" ] || return 1
+  case "$1" in
+    '' | -* | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:_-]*)
+      grep -qx -- "$1" "$TRIAL.rex-blocks"; return ;;
+  esac
+  while IFS= read -r b || [ -n "$b" ]; do
+    [ "$b" = "$1" ] && return 0
+  done < "$TRIAL.rex-blocks"
+  return 1
+}
 # The app in front of live block $1: codex unless set; a block not live is
 # refused as Rex refuses it.
 front() {
