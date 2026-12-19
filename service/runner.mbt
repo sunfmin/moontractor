@@ -386,6 +386,9 @@ async fn drive(
   // A closure missed while no runner watched stops its mandate now.
   watch_blocks(job)
   for ;; {
+    // A lease that expired while the host slept is still this runner's:
+    // renewed before it is read, it stops only when canceled or taken over.
+    @jobs.beat(job.store, job.id, @jobs.pid())
     let snapshot = job.store.read(tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) else { return None }
       for
