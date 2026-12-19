@@ -1,0 +1,7 @@
+{
+  "tree": "e8df8959a022c9f08b1b7e170e111d1c618241a2+d1fba762150c532c",
+  "picker": "codex:01a28ea4-04cf-7d22-a20c-24dbcec2d205:default",
+  "author": "claude-code:7bb16a6b-86e3-5738-8856-84f09e2c9d9b:opus",
+  "none": "The only production change replaces length with octet_length inside a SQL string, for which slimfit lists no mutation candidates.",
+  "added_lines": 1
+}
