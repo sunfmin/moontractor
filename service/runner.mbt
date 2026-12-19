@@ -265,9 +265,7 @@ fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
   let jobs = active(tx).map(job => {
     let json = ToJson::to_json(job)
     if json is Object(fields) {
-      fields["build"] = driving(tx, job.id)
-        .map(Json::string)
-        .unwrap_or(Json::null())
+      fields["build"] = driving(tx, job.id).map_or(Json::null(), Json::string)
     }
     json
   })

@@ -285,12 +285,7 @@ fn source_link(url : String, id : String) -> String? {
     return Some(what)
   }
   guard anchor is Some(anchor) else { return None }
-  guard anchor != "" &&
-    anchor
-    .iter()
-    .all(c => {
-      c.is_ascii_alphabetic() || c.is_ascii_digit() || c is ('-' | '_' | '.')
-    }) else {
+  guard anchor != "" && anchor.iter().all(c => token_char(c) || c == '.') else {
     return Some("a section anchor that is not one")
   }
   if anchor.iter().all(c => c.is_ascii_digit()) {

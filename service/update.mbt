@@ -445,8 +445,9 @@ fn Turn::load_story(
       "SELECT context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
       [Text(b.id), Int(self.number)],
     ) {
-    if shown is None {
-      shown = linked_text(@json.parse(r.text(0)))
+    shown = linked_text(@json.parse(r.text(0)))
+    if shown is Some(_) {
+      break
     }
   }
   let other = tx
