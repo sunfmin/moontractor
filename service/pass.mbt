@@ -131,8 +131,6 @@ fn Turn::report(self : Turn, json : Json, key : String) -> @core.MandateVerb? {
 }
 
 ///|
-
-///|
 /// The latest applied working report of mandate `id` and its outcome,
 /// excluding reviews and rejected reports.
 fn last_report(tx : @db.Tx, id : String) -> (Json?, String) raise {
