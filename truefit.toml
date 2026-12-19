@@ -903,3 +903,15 @@ name = "recall-unheard-word"
 says = "A person's comment first seen on a new topic, such as a split note written only there, wakes once: no tracker fact says it came with the filing."
 source = "docs/adr/0028-recall-what-was-known.md:32"
 check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work"]
+
+[[promise]]
+name = "old-evidence-stays-old"
+says = "Evidence is new only when no retained row of the question rested on it: one told, the one queued, or evidence the queued one took in before newer replaced it (the newest 8, kept when told). A replay never replaces a queued question's evidence."
+source = "docs/adr/0030-old-evidence-stays-old.md:7"
+check = ["test an observation tried before stays old after a newer one: replays of A and B in any order add nothing, nor overwrite a fresh C queued between them, under either policy and for no other mandate"]
+
+[[promise]]
+name = "research-old-evidence-stays-old"
+says = "Research compares with every kept conclusion of the thread, superseded ones included."
+source = "docs/adr/0030-old-evidence-stays-old.md:7"
+check = ["test a rejection superseded by a later one keeps its evidence old: replays of A and B reopen nothing, a new C reopens its thread once"]
