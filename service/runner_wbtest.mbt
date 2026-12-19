@@ -127,3 +127,86 @@ async test "a resident runner whose lease expired as the host slept stops once a
   assert_true(ran_on)
   assert_eq(answer, Some({ "runner": "stopped" }))
 }
+
+///|
+async test "runner status, builds_json, reviews_json, sessions_json and reconcile handle stale jobs and held answers" {
+  @scratch.with_dir("runner-status", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    let id = @jobs.queue(store, ToJson::to_json(@core.Request::Runner(Start)))
+    let raw =
+      #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"n","evidence":[],"rounds":0}
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "UPDATE jobs SET status='running', runner=?, lease_until=? WHERE id=?",
+        [Int(@jobs.pid()), Int64(9223372036854775807L), Text(id)],
+      )
+      tx.execute("INSERT INTO runner_builds(job,build) VALUES(?,?)", [
+        Text(id),
+        Text("0.1.0"),
+      ])
+      tx.execute(
+        "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
+        [Text(raw)],
+      )
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'act',0,2)",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,rules,shown) VALUES('m','unix:///s','h','s1','b1','codex','c1',0,'live',1,'shown')",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO sessions(id,engine,account,session,dir,first_turn,ended,why,turns) VALUES('m','codex','acct','s-1','/d',1,10,'retired',2)",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome,origin,review_label,review_block,review_file,review_until) VALUES(1,'m',1,?,?,'review',0,0,'reviewing',1,'lbl','b-rev','/r',999)",
+        [Text(id), Int(@jobs.pid())],
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(2,'m',1,?,?,'act',0,0,'held')",
+        [Text(id), Int(@jobs.pid())],
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(3,'m',1,'999',999,'act',0,0,'external')",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(4,'m',1,'999',999,'act',0,0,'checking')",
+        [],
+      )
+      // Matching build yields no upgrade warning; newer build names held turn.
+      assert_true(builds_json(tx, "0.1.0").1 is Null)
+      let (_, upgrade) = builds_json(tx, "0.2.0")
+      assert_true(
+        upgrade is { "why": String(why), "fix": String(_), .. } &&
+        why.contains("turn 2 of `m`"),
+      )
+      assert_true(
+        reviews_json(tx)
+        is [{ "turn": 1, "block": "b-rev", "find": String(_), .. }],
+      )
+      assert_true(
+        sessions_json(tx) is [{ "id": "m", "live": false, "turns": 2, .. }],
+      )
+      assert_true(status(tx, "0.2.0") is Handoff(..))
+      // Reconcile marks dead external attempts uncertain and dead checking interrupted.
+      reconcile(tx)
+      assert_eq(
+        tx.query("SELECT outcome FROM attempts WHERE turn=3", [])[0].text(0),
+        "uncertain",
+      )
+      assert_eq(
+        tx.query("SELECT outcome FROM attempts WHERE turn=4", [])[0].text(0),
+        "interrupted",
+      )
+    })
+    |> ignore
+  })
+}

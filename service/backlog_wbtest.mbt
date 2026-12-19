@@ -30,6 +30,7 @@ test "ranking prefers new evidence, then benefit less cost plus novelty, then th
     novel: true,
     seen: 100L,
     serial: 5L,
+    research: None,
   }
   let all = [
     { ..base, serial: 6L, },
@@ -73,6 +74,139 @@ test "a fingerprint changes only when a quantity doubles" {
 }
 
 ///|
+async test "backlog take merges, evicts past capacity and select prioritizes measured over lead over grounded" {
+  @scratch.with_dir("backlog-wbtest", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    let raw =
+      #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1"],"order":"validate","priority":"normal","mode":"ongoing","status":"waiting","next":"n","evidence":[],"rounds":0}
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
+        [Text(raw)],
+      )
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore,awaits,why) VALUES('m',NULL,NULL,1,'explore',0,2,'owner',?)",
+        [Text(waiting_await_prefix + "owner")],
+      )
+      tx.execute(
+        "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,rules) VALUES('m','unix:///s','h','s1','b1','codex','c1',0,'bound',1)",
+        [],
+      )
+      let base : Candidate = {
+        source: "agent",
+        question: "Does cache miss spike after restart?",
+        why: "cold latency",
+        said: None,
+        problem: "cold-cache",
+        evidence: "e1",
+        value: 1,
+        cost: 1,
+        renewed: false,
+        novel: true,
+        seen: 10L,
+        serial: 0L,
+        research: None,
+      }
+      take(tx, "m", base)
+      // Same problem merges, elevates value, and moves old evidence into earlier.
+      take(tx, "m", { ..base, value: 2, evidence: "e2", })
+      let open = open_questions(tx, "m")
+      assert_eq(open.length(), 1)
+      assert_eq(open[0].value, 2)
+      assert_eq(open[0].evidence, "e2")
+      assert_eq(
+        tx.query("SELECT earlier FROM backlog WHERE id='m'", [])[0].text(0),
+        "e1",
+      )
+      // Repeating an already-seen evidence does not add a duplicate row.
+      take(tx, "m", { ..base, evidence: "e1", })
+      assert_eq(open_questions(tx, "m").length(), 1)
+      // Capacity caps open rows at OPEN_KEPT.
+      let topics = [
+        "parser allocates per line", "encoder flushes too often", "sqlite wal grows unbounded",
+        "rex socket stalls briefly", "lsof scans idle descriptors", "journal keeps stale cursors",
+        "digest drops long titles", "review terminal leaks focus", "timer wakes before deadline",
+        "queue retries duplicate keys", "grant counter drifts low", "worker misses cut marker",
+        "briefing sorts wrong rank", "notice stream skips pages", "signal baseline skews high",
+      ]
+      for i in 0..<topics.length() {
+        take(tx, "m", {
+          ..base,
+          question: topics[i],
+          problem: "p-\{i}",
+          evidence: "ev-\{i}",
+          value: if i < 2 {
+            2
+          } else {
+            0
+          },
+        })
+      }
+      assert_eq(open_questions(tx, "m").length(), OPEN_KEPT)
+      // Select picks the highest queued lead when no measured signal is open.
+      let plan = plan_for(tx, "m").unwrap()
+      select(tx, plan)
+      assert_true(chosen_json(tx, "m") is Some({ "source": "agent", .. }))
+      // A newly measured anomaly pre-empts a speculative lead wake.
+      tx.execute(
+        "INSERT INTO signals(id,kind,key,samples,base,opened,offered,episodes) VALUES('m','latency','rex', '[900]',10,5,NULL,1)",
+        [],
+      )
+      select(tx, plan_for(tx, "m").unwrap())
+      let chosen = chosen_json(tx, "m")
+      assert_true(chosen is Some({ "source": "measured", .. }))
+      let info = exploration_of(
+        tx,
+        "m",
+        2,
+        0,
+        chosen.map(j => j.stringify()),
+        0,
+      )
+      assert_true(
+        info
+        is {
+          "policy": "proactive",
+          "selected": { "source": "measured", .. },
+          ..
+        },
+      )
+      // Mark lead told and verify state transitions to 'tried'.
+      tx.execute("DELETE FROM signals", [])
+      told_question(
+        tx,
+        "m",
+        lead_why("Does cache miss spike after restart?"),
+        9,
+      )
+      assert_eq(
+        tx.query(
+          "SELECT state FROM backlog WHERE id='m' AND problem='cold-cache'",
+          [],
+        )[0].text(0),
+        "tried",
+      )
+      // Empty queue under proactive policy grounds a question from missing criteria.
+      tx.execute("DELETE FROM backlog", [])
+      tx.execute("UPDATE enrollment SET due=NULL,why=? WHERE id='m'", [
+        Text(waiting_await_prefix + "owner"),
+      ])
+      select(tx, plan_for(tx, "m").unwrap())
+      assert_true(chosen_json(tx, "m") is Some({ "source": "runner", .. }))
+    })
+    |> ignore
+  }) catch {
+    @db.Failed(why) => fail(why)
+    e => raise e
+  }
+}
+
+///|
 test "why a question won names a problem already named as such" {
   let c : Candidate = {
     source: "agent",
@@ -87,6 +221,7 @@ test "why a question won names a problem already named as such" {
     novel: false,
     seen: 0L,
     serial: 0L,
+    research: None,
   }
   assert_eq(
     reason(c, 3, slowed=false),

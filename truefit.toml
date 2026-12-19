@@ -869,6 +869,36 @@ source = "docs/adr/0027-investigation-backlog.md:9"
 check = ["test one answer's leads are ranked by benefit, cost and novelty, a rewording merged, the winner explained; the queue keeps 12, a better one replacing the lowest, and another mandate's stays its own", "test a question told before or about a resolved problem comes back only with new evidence, renewed and first"]
 
 [[promise]]
+name = "research-where"
+says = "New enrollments are public; older ones stay local, which uses no network."
+source = "docs/adr/0029-research-within-exploration.md:9"
+check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed", "test an exploration 0.1.19 delivered is answered after the upgrade once, and not delivered again", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round"]
+
+[[promise]]
+name = "research-section-anchor"
+says = "After it, a section anchor of letters, digits, `-`, `_` and `.`, that is no issue number (all digits), terminal reference, long identifier or the mandate's id. The link is kept exact."
+source = "docs/adr/0031-cite-a-documentation-section.md:7"
+check = ["test a source link may point at a public section, and carries nothing private, in its fragment or anywhere else", "test a public source may cite a documentation section: the anchored link applies as the page's does, the first time, kept exact"]
+
+[[promise]]
+name = "research-other-refusals-unchanged"
+says = "Queries, local research and every other refusal are unchanged."
+source = "docs/adr/0031-cite-a-documentation-section.md:7"
+check = ["test a public query carries nothing private: no path, key, address, private host, reference, long identifier, distinctive id or four words of the mandate's own", "test public research never keeps a query that carries private data, keeps hostile source text as data that files nothing, and stays local once its tools are out of reach until the owner allows it again", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round", "test a source link may point at a public section, and carries nothing private, in its fragment or anywhere else"]
+
+[[promise]]
+name = "research-kept"
+says = "A conclusion is kept per mandate on its thread, at most 60"
+source = "docs/adr/0029-research-within-exploration.md:13"
+check = ["test a mandate keeps at most 60 conclusions, superseded ones going first, a retried turn's once, and another mandate's apart", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round", "test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed"]
+
+[[promise]]
+name = "research-files-on-a-local-test"
+says = "Only then may a tracker write follow, and only an installed check resolves the problem."
+source = "docs/adr/0029-research-within-exploration.md:13"
+check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed", "test public research never keeps a query that carries private data, keeps hostile source text as data that files nothing, and stays local once its tools are out of reach until the owner allows it again"]
+
+[[promise]]
 name = "recall-without-action"
 says = "Where the store kept no action of a topic, the runner recalls one from what it did keep, by code, never by judging what anyone wrote, and the topic wakes only for what the recall does not hold:"
 source = "docs/adr/0028-recall-what-was-known.md:7"
@@ -885,3 +915,15 @@ name = "recall-unheard-word"
 says = "A person's comment first seen on a new topic, such as a split note written only there, wakes once: no tracker fact says it came with the filing."
 source = "docs/adr/0028-recall-what-was-known.md:32"
 check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work"]
+
+[[promise]]
+name = "old-evidence-stays-old"
+says = "Evidence is new only when no retained row of the question rested on it: one told, the one queued, or evidence the queued one took in before newer replaced it (the newest 8, kept when told). A replay never replaces a queued question's evidence."
+source = "docs/adr/0030-old-evidence-stays-old.md:7"
+check = ["test an observation tried before stays old after a newer one: replays of A and B in any order add nothing, nor overwrite a fresh C queued between them, under either policy and for no other mandate"]
+
+[[promise]]
+name = "research-old-evidence-stays-old"
+says = "Research compares with every kept conclusion of the thread, superseded ones included."
+source = "docs/adr/0030-old-evidence-stays-old.md:7"
+check = ["test a rejection superseded by a later one keeps its evidence old: replays of A and B reopen nothing, a new C reopens its thread once"]

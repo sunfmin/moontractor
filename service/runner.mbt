@@ -14,20 +14,28 @@ async fn control(
 ) -> @core.Answer {
   match verb {
     Compare(id~) => return store.read(tx => compare(tx, id))
+    Research(id~, decision~, all~) =>
+      return store.read(tx => research_read(tx, id, decision, all))
     Status => return store.read(tx => status(tx, build))
     Bind(id~) => return rebind(store, id, true)
     Unbind(id~) => return rebind(store, id, false)
     Answer(id~, turn~, token~, report~) => {
       // Without a token, the caller's block is confirmed by its Rex
       // server first: the message names none (docs/adr/0014).
-      if token is None && capture() is Err(why) {
-        return @core.Answer::refuse(
-          Conflict,
-          "this answer's conversation is not confirmed: \{why}",
-          "answer from the conversation the turn was delivered to, in its Rex block",
-        )
+      let verified = match token {
+        None =>
+          match capture() {
+            Ok((caller, _)) => Some(caller)
+            Err(why) =>
+              return @core.Answer::refuse(
+                Conflict,
+                "this answer's conversation is not confirmed: \{why}",
+                "answer from the conversation the turn was delivered to, in its Rex block",
+              )
+          }
+        Some(_) => None
       }
-      return answer(store, id, turn, token, report, build)
+      return answer(store, id, turn, token, report, build, verified?)
     }
     Turn(id~, turn~, issues~) => return details(store, id, turn, issues)
     Grant(id~, checkout~, revision~, writes~, unlimited~) => {
@@ -64,7 +72,7 @@ async fn control(
             calls is None ||
             (calls is Some((b, s)) && b > 0 && s > 0 && s <= 900)
           ) &&
-          latest(tx, id, now(tx)) is Some({ order: "validate", .. }) else {
+          latest(tx, id, now(tx)) is Some({ order: "validate", mode, .. }) else {
           return @core.Answer::usage(
             "choose a validation mandate, positive budget and 1 to 900 seconds",
           )
@@ -77,10 +85,10 @@ async fn control(
         // An ongoing mandate enrolled for the first time explores while a
         // check waits, proactive; enabling again changes no enrollment's
         // choice (docs/adr/0020, 0027).
-        let ongoing = latest(tx, id, now(tx)) is Some({ mode: "ongoing", .. })
+        let ongoing = mode == "ongoing"
         tx.execute(
           (
-            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?)
+            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?,?)
             #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
           ),
           [
@@ -89,19 +97,27 @@ async fn control(
             seconds.value(),
             Int64(@jobs.clock(tx)),
             Int(if ongoing { 2 } else { 0 }),
+            // Its research may use the origin's own public search and
+            // reading tools; every enrollment from before stays local
+            // (docs/adr/0029).
+            Int(if ongoing { 1 } else { 0 }),
           ],
         )
         id
       }
-      Explore(id~, off~, policy~) => {
-        let policy = match (off, policy) {
-          (true, None | Some("off")) => "off"
-          (true, Some(_)) =>
+      Explore(id~, off~, policy~, research~) => {
+        let policy = match (off, policy, research) {
+          (true, None | Some("off"), _) => "off"
+          (true, Some(_), _) =>
             return @core.Answer::usage("give --off or --policy, not both")
-          (false, Some(p)) => p
-          (false, None) => "on"
+          (false, Some(p), _) => p
+          (false, None, Some(_)) => ""
+          (false, None, None) => "on"
         }
-        if explore(tx, id, policy) is Some(refused) {
+        if research is Some(r) && research_set(tx, id, r) is Some(refused) {
+          return refused
+        }
+        if policy != "" && explore(tx, id, policy) is Some(refused) {
           return refused
         }
         id
@@ -119,14 +135,14 @@ async fn control(
           "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome IN ('uncertain','delivered','answered','held')",
           [Int64(@jobs.clock(tx)), Text(id)],
         )
-        let attempt = tx.query("SELECT changes()", [])[0].int(0)
+        let attempt = changes(tx)
         // An uncertain tracker write of that turn is released with it,
         // never sent again.
         tx.execute(
           "UPDATE actions SET status='resolved', ended=? WHERE turn=? AND status='uncertain'",
           [Int64(@jobs.clock(tx)), Text(id)],
         )
-        if attempt + tx.query("SELECT changes()", [])[0].int(0) == 0 {
+        if attempt + changes(tx) == 0 {
           return @core.Answer::usage(
             "resolve an uncertain attempt or write by the turn number runner status shows",
           )
@@ -182,13 +198,6 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
     "reviews": reviews_json(tx),
     "attempts": Json::array(
       rows.map(r => {
-        fn optional(i : Int32) -> Json raise {
-          if r.is_null(i) {
-            Json::null()
-          } else {
-            @json.parse(r.text(i))
-          }
-        }
         let outcome = if r.text(4) == "external" &&
           !@jobs.owns(tx, r.text(2), r.int(10)) {
           "uncertain"
@@ -201,19 +210,15 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
           "job": Json::string(r.text(2)),
           "phase": Json::string(r.text(3)),
           "outcome": Json::string(outcome),
-          "external_pid": optional(5),
+          "external_pid": json_at(r, 5),
           "wait_ms": Json::number(r.int64(6).to_double()),
-          "elapsed_ms": optional(7),
-          "usage": optional(8),
-          "detail": optional(9),
-          "session": optional(11),
-          "wake": if r.is_null(12) {
-            Json::null()
-          } else {
-            Json::string(r.text(12))
-          },
-          "prompt_bytes": optional(13),
-          "origin": optional(14),
+          "elapsed_ms": json_at(r, 7),
+          "usage": json_at(r, 8),
+          "detail": json_at(r, 9),
+          "session": json_at(r, 11),
+          "wake": text_at(r, 12),
+          "prompt_bytes": json_at(r, 13),
+          "origin": json_at(r, 14),
         }
       }),
     ),
@@ -260,9 +265,7 @@ fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
   let jobs = active(tx).map(job => {
     let json = ToJson::to_json(job)
     if json is Object(fields) {
-      fields["build"] = driving(tx, job.id)
-        .map(Json::string)
-        .unwrap_or(Json::null())
+      fields["build"] = driving(tx, job.id).map_or(Json::null(), Json::string)
     }
     json
   })
@@ -296,11 +299,7 @@ fn reviews_json(tx : @db.Tx) -> Json raise {
       [],
     )
     .map(r => {
-      let block = if r.is_null(4) {
-        Json::null()
-      } else {
-        Json::string(r.text(4))
-      }
+      let block = text_at(r, 4)
       {
         "turn": ToJson::to_json(r.int(0)),
         "id": Json::string(r.text(1)),
@@ -383,10 +382,8 @@ async fn drive(
   let mut check_at = 0L
   stamp(job.store, job.id, build)
   if !continuous {
-    follow_links(job)
-    flush(job.store)
-    check_awaits(job)
-    flush(job.store)
+    with_stage(job.store, () => follow_links(job))
+    with_stage(job.store, () => check_awaits(job))
     watch_blocks(job)
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
@@ -415,10 +412,8 @@ async fn drive(
     }
     if job.store.read(@jobs.clock) >= check_at {
       check_at = job.store.read(@jobs.clock) + 60000L
-      follow_links(job)
-      flush(job.store)
-      check_awaits(job)
-      flush(job.store)
+      with_stage(job.store, () => follow_links(job))
+      with_stage(job.store, () => check_awaits(job))
       continue
     }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {
@@ -449,12 +444,13 @@ async fn drive(
 /// Check every origin's block while this runner owns its job, emitting
 /// each closure: a runner stopped meanwhile writes nothing.
 async fn watch_blocks(job : @jobs.Job) -> Unit {
-  if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
-    for closed in watch_origins(job.store) {
-      job.emit(closed)
+  with_stage(job.store, () => {
+    if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
+      for closed in watch_origins(job.store) {
+        job.emit(closed)
+      }
     }
-  }
-  flush(job.store)
+  })
 }
 
 ///|
@@ -484,37 +480,19 @@ fn sessions_json(tx : @db.Tx) -> Json raise {
       [],
     )
     .map(r => {
-      fn text(i : Int32) -> Json raise {
-        if r.is_null(i) {
-          Json::null()
-        } else {
-          Json::string(r.text(i))
-        }
-      }
-
-      fn number(i : Int32) -> Json raise {
-        if r.is_null(i) {
-          Json::null()
-        } else {
-          Json::number(r.int64(i).to_double())
-        }
-      }
-
-      {
-        "serial": ToJson::to_json(r.int(0)),
-        "id": Json::string(r.text(1)),
-        "engine": Json::string(r.text(2)),
-        "account": Json::string(r.text(3)),
-        "session": text(4),
-        "dir": Json::string(r.text(5)),
-        "first_turn": ToJson::to_json(r.int(6)),
-        "live": Json::boolean(r.is_null(7)),
-        "ended_ms": number(7),
-        "why": text(8),
-        "turns": ToJson::to_json(r.int(9)),
-        "context_tokens": number(10),
-        "context_window": number(11),
-      }
+      "serial": ToJson::to_json(r.int(0)),
+      "id": Json::string(r.text(1)),
+      "engine": Json::string(r.text(2)),
+      "account": Json::string(r.text(3)),
+      "session": text_at(r, 4),
+      "dir": Json::string(r.text(5)),
+      "first_turn": ToJson::to_json(r.int(6)),
+      "live": Json::boolean(r.is_null(7)),
+      "ended_ms": number_at(r, 7),
+      "why": text_at(r, 8),
+      "turns": ToJson::to_json(r.int(9)),
+      "context_tokens": number_at(r, 10),
+      "context_window": number_at(r, 11),
     }),
   )
 }

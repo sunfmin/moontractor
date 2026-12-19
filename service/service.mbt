@@ -4,6 +4,82 @@
 let tables : String = @jobs.tables
 
 ///|
+/// Column `i` of `r` as JSON, `null` for `NULL`: a parsed JSON value, a
+/// number, or text.
+fn json_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    @json.parse(r.text(i))
+  }
+}
+
+///|
+fn number_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    Json::number(r.int64(i).to_double())
+  }
+}
+
+///|
+fn text_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    Json::string(r.text(i))
+  }
+}
+
+///|
+fn opt_text(r : @moondb.Row, i : Int32) -> String? raise {
+  if r.is_null(i) {
+    None
+  } else {
+    Some(r.text(i))
+  }
+}
+
+///|
+fn opt_int(r : @moondb.Row, i : Int32) -> Int32? raise {
+  if r.is_null(i) {
+    None
+  } else {
+    Some(r.int(i))
+  }
+}
+
+///|
+fn opt_int64(r : @moondb.Row, i : Int32) -> Int64? raise {
+  if r.is_null(i) {
+    None
+  } else {
+    Some(r.int64(i))
+  }
+}
+
+///|
+/// Rows modified by the preceding statement in `tx`.
+fn changes(tx : @db.Tx) -> Int32 raise {
+  tx.query("SELECT changes()", [])[0].int(0)
+}
+
+///|
+/// Parse JSON, returning `Json::null()` on malformed input.
+fn parse_json(text : String) -> Json {
+  @json.parse(text) catch {
+    _ => Json::null()
+  }
+}
+
+///|
+/// First line of trimmed diagnostics text.
+fn first_line(text : String) -> String {
+  text.trim().split("\n").next().map_or("", l => l.to_owned())
+}
+
+///|
 /// Answers every command: the one function the binary carries a `Request` to.
 /// It opens the store at `db` on this machine, migrating it, answers the
 /// request from it, and holds nothing after. A read answers in one

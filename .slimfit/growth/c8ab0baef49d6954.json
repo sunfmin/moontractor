@@ -1,0 +1,10 @@
+{
+  "tree": "61ad30b8ea64571abff6b29799b2536e7ce3f7aa+0e716f105371395b",
+  "lines": 83,
+  "serves": "mattpocock-cli improve-codebase-architecture refactor across service/",
+  "considered": "keeping wake string checks inline, keeping process calls inline, keeping StoryFrame inline, leaving engine probes inside origin.mbt, reusing existing magnitude/Int64::clz, keeping refund_turn vs single-use enrollment wrappers",
+  "reviewer": "antigravity-cli:c32a8fc5-21ec-46fe-a208-982ea55d9bee:gemini-helium-xhigh",
+  "author": "antigravity-cli:41aeeb89-9549-4a37-a2c6-904d26d6ecac:gemini-helium-xhigh",
+  "cut": "wake.mbt Wake enum/render/classify_wake/WaitMatch and round-trip test; exec.mbt match extra_env and accepted_exit_code default; await.mbt unused ran; signals/backlog bit_length vs Int64::clz; engine.mbt EngineSpec; schedule.mbt plans(), attach_problems in plan_row, charge_turn/set_quiet/record_finding/require_enrolled, prepare_turn double end; update.mbt 4 exploration StoryFrame fields",
+  "answer": "Applied cuts dropping net growth from +226 to +83: removed Wake enum/render/classify_wake/WaitMatch, collapsed exec.mbt match extra_env (kept explicit accepted_exit_code=_ => true because the package default is not verified safe to omit), returned got in await.mbt, replaced bit_length with magnitude using Int64::clz, removed EngineSpec, merged plans into schedule(with_status~), inlined charge_turn/set_quiet/record_finding/require_enrolled, fixed prepare_turn callers to return Err(ended) without double end (kept prepare_turn so deliver and review share one atomic pre-flight), kept attach_problems inline in plan_row alongside with_status signals/exploration, and collapsed the 4 exploration StoryFrame fields into exploration_text."
+}

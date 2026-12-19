@@ -36,31 +36,10 @@ fn awaited_of(json : Json, followed : Bool) -> Result[String?, String] {
 }
 
 ///|
-/// How the wake an awaited installation makes begins.
-let await_came : String = "its await came: "
-
-///|
-/// Why a mandate is due once `installed:` await `named` came, as `seen`.
-fn came_why(named : String, seen : String) -> String {
-  "\{await_came}\{named[10:]} is installed (\{seen})"
-}
-
-///|
-/// The `installed:` await a wake `why` says came, or None when it is no
-/// such wake.
-fn came_of(why : String) -> String? {
-  guard why.strip_prefix(await_came) is Some(rest) &&
-    rest.split_once(" is installed (") is Some((named, _)) else {
-    return None
-  }
-  Some("installed:" + named.to_owned())
-}
-
-///|
 /// The program, the comparison and the version an `installed:` await
 /// names, or None when it is not one.
 fn installed(named : String) -> (String, Bool, Array[Int32])? {
-  guard named.strip_prefix("installed:") is Some(rest) else { return None }
+  guard named.strip_prefix(installed_prefix) is Some(rest) else { return None }
   let (program, strict, version) = match rest.split_once(">=") {
     Some((p, v)) => (p, false, v)
     None =>
@@ -135,7 +114,7 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
     guard @jobs.owns(tx, job.id, @jobs.pid()) else { return [] }
     tx
     .query(
-      "SELECT id,awaits FROM enrollment WHERE awaits LIKE 'installed:%' ORDER BY id",
+      "SELECT id,awaits FROM enrollment WHERE awaits LIKE '\{installed_prefix}%' ORDER BY id",
       [],
     )
     .map(r => (r.text(0), r.text(1)))
@@ -146,32 +125,20 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
       job.store.read(tx => may_wake(tx, id)) else {
       continue
     }
-    serve(Some(id))
-    let began = @async.now()
-    let ran = Some(
-      @async.with_timeout(5000, () => {
-        @process.run(
-          program,
-          ["--version"],
-          stdin=Empty,
-          stdout=Collect,
-          stderr=Discard,
-          accepted_exit_code=_ => true,
-        )
-      }),
-    ) catch {
-      _ => None
-    }
-    let got = ran.bind(r => printed_version(r.stdout_text()))
-    note(
-      program,
-      ["--version"],
-      "",
-      got is Some(_),
-      ran.map_or("", r => r.stdout_text()),
-      @async.now() - began,
-    )
-    serve(None)
+    let got = with_serving(Some(id), () => {
+      let began = @async.now()
+      let ran = exec(program, ["--version"], timeout_ms=5000)
+      let got = ran.bind(r => printed_version(r.stdout_text()))
+      note(
+        program,
+        ["--version"],
+        "",
+        got is Some(_),
+        ran.map_or("", r => r.stdout_text()),
+        @async.now() - began,
+      )
+      got
+    })
     let seen = match got {
       Some(v) => "\{program} \{v.map(n => n.to_string()).join(".")}"
       None => "\{program} answered no version (not installed?)"
@@ -192,7 +159,7 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
             Text(named),
           ],
         )
-        if tx.query("SELECT changes()", [])[0].int(0) == 1 {
+        if changes(tx) == 1 {
           tx.change(
             kind="await",
             id~,

@@ -110,6 +110,24 @@ async test "an exact call repeated with the same answer in three stages in a row
 }
 
 ///|
+async test "with_serving restores the prior mandate even when its body raises" {
+  let prior = serving.val
+  serving.val = Some("outer")
+  let failed = try {
+    with_serving(Some("inner"), fn() -> Unit raise {
+      assert_eq(serving.val, Some("inner"))
+      fail("boom")
+    })
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
+  assert_eq(serving.val, Some("outer"))
+  serving.val = prior
+}
+
+///|
 test "latency opens only on five slow samples in a row against a baseline, and a changed answer size is other work" {
   let base = [10L, 12L, 11L, 9L, 10L]
   let slow = [700L, 700L, 700L, 700L]
@@ -143,5 +161,31 @@ test "latency opens only on five slow samples in a row against a baseline, and a
       "{}",
     ]),
     "rex block call program_status",
+  )
+}
+
+///|
+async test "which finds executables on PATH and exec handles stdin, stderr and missing binaries" {
+  assert_true(which("sh").map_or(false, p => p.has_suffix("/sh")))
+  assert_true(which("moontractor-definitely-missing-bin-xyz") is None)
+  let echoed = exec("/bin/cat", [], timeout_ms=2000, input="hello world")
+  assert_true(
+    echoed.map_or(false, r => {
+      r.exit_code == 0 && r.stdout_text() == "hello world"
+    }),
+  )
+  let failed = exec(
+    "/bin/sh",
+    ["-c", "echo err >&2; exit 3"],
+    timeout_ms=2000,
+    collect_stderr=true,
+  )
+  assert_true(
+    failed.map_or(false, r => {
+      r.exit_code == 3 && r.stderr_text().trim() == "err"
+    }),
+  )
+  assert_true(
+    exec("/moontractor-definitely-missing-bin-xyz", [], timeout_ms=500) is None,
   )
 }

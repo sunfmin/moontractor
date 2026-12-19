@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/research-bench.sh BINARY tests/standins RESEARCH [HISTORY]`, 24 simulated hours, every pass a restart, release builds; ccfe94b against this change:",
+  "source": "docs/adr/0029-research-within-exploration.md:17",
+  "why": "a measurement's setup or result, not a promise"
+}

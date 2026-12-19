@@ -255,71 +255,6 @@ fn wrote(zh : Bool, t : Moved) -> String {
 }
 
 ///|
-/// The stages `observe` writes a topic in, longest first, by their
-/// meaning: in English and in Chinese.
-let stages : Array[(String, String, String)] = [
-  (
-    "closed without landing", "was closed without landing", "没合入就关闭了",
-  ),
-  (
-    "finished in tracker", "is finished on the tracker", "在跟踪器上已完成",
-  ),
-  ("awaiting cut", "waits for a release cut", "在等发版"),
-  ("unfinished", "was closed unfinished", "关闭了但没做完"),
-  ("waiting_for_human", "waits for a person's answer", "在等人答复"),
-  ("ready", "is queued", "在排队"),
-  ("working", "is being worked on", "正在做"),
-  ("landing", "is landing", "正在合入"),
-  ("parked", "is parked", "暂停了"),
-  ("closed", "is closed", "已关闭"),
-]
-
-///|
-/// A topic's state as `observe` writes it (its stage, why and the issues
-/// it waits for) said by its meaning: the stage, a landing, and each wait,
-/// open or met. None when a word of it is none of these: the state is then
-/// quoted as the tracker wrote it, and its details hold the rest.
-fn state_said(zh : Bool, state : String) -> String? {
-  let say = (en : String, cn : String) => if zh { cn } else { en }
-  guard stages
-    .iter()
-    .find_first(s => state == s.0 || state.has_prefix(s.0 + " "))
-    is Some((stage, en, cn)) else {
-    return None
-  }
-  let words : Array[String] = state[stage.length():]
-    .split(" ")
-    .filter(w => w != "")
-    .map(w => w.to_owned())
-    .collect()
-  let parts = []
-  let mut rest = words[:]
-  if (stage, rest) is ("closed", ["landed", "as", _, .. more]) {
-    parts.push(say("has landed", "已合入"))
-    rest = more
-  } else {
-    parts.push(say(en, cn))
-  }
-  while rest is [on, .. more] {
-    guard on.contains("#") else { return None }
-    match more {
-      ["landed", .. after] => {
-        parts.push(
-          say("the \{on} it waits for has landed", "它等的 \{on} 已合入"),
-        )
-        rest = after
-      }
-      [w, ..] if !w.contains("#") => return None
-      _ => {
-        parts.push(say("still waits for \{on}", "还在等 \{on}"))
-        rest = more
-      }
-    }
-  }
-  Some(parts.join(say(" and ", "，")))
-}
-
-///|
 /// What a refusal the runner gives means, in Chinese; None for one it has
 /// no words for, which is then quoted as the runner gave it.
 fn refusal_meant(why : String) -> String? {
@@ -337,150 +272,6 @@ fn refusal_meant(why : String) -> String? {
     )
   } else {
     None
-  }
-}
-
-///|
-/// A followed topic that moved since the conversation's last update: its
-/// state, when it moved past churn, the comments it has not heard, in
-/// order, by their authors, how many more it was not shown (`None` when
-/// some may be and how many is not known), and whether the last was cut
-/// short (`cut_mark`). Someone's word, never what the
-/// runner saw.
-priv struct Moved {
-  link : String
-  state : String?
-  comments : Array[(String, String)]
-  unshown : Int32?
-  cut : Bool
-  /// How many routine notes, of workers and the watch, it gained and is
-  /// not told (docs/adr/0025).
-  routine : Int32
-}
-
-///|
-/// A line of linked evidence of mandate `id`: the topic, its state and
-/// the comments it ends with (`comments_in`).
-fn topic(
-  id : String,
-  text : String,
-) -> (String, String, Array[(Int32, String, String)]) {
-  let l = text.trim()
-  let l = l.strip_prefix(id + " ").unwrap_or(l)
-  let (head, comments) = match l.split_once(" — ") {
-    Some((h, c)) => (h, comments_in(c.to_owned()))
-    None => (l, [])
-  }
-  match head.split_once(" ") {
-    Some((link, state)) =>
-      (link.to_owned(), line(state.to_owned(), 200), comments)
-    None => (head.to_owned(), "", comments)
-  }
-}
-
-///|
-/// Whether a topic's state moved only among the stages of work under way:
-/// churn, never news (docs/adr/0014).
-fn churn(before : String, after : String) -> Bool {
-  let split = (s : String) => {
-    match s.split_once(" ") {
-      Some((stage, rest)) => (stage.to_owned(), rest.to_owned())
-      None => (s, "")
-    }
-  }
-  let (b, b_rest) = split(before)
-  let (a, a_rest) = split(after)
-  routine(b) && routine(a) && b_rest == a_rest
-}
-
-///|
-/// What the linked evidence `now` of mandate `id` shows that `before`, the
-/// evidence the conversation was last shown, did not, topic by topic,
-/// wherever it is in the text. Every topic when nothing was shown before.
-fn moved(id : String, now : String, before : String?) -> Array[Moved] {
-  let shown : Map[String, (String, (Int32, String, String)?)] = Map([])
-  for l in before.map_or([], b => b.split("\n").collect()) {
-    let (link, state, comments) = topic(id, l.to_owned())
-    shown[link] = (state, comments.last())
-  }
-  let out = []
-  for l in now.split("\n") {
-    if l.trim() == "" {
-      continue
-    }
-    let (link, state, comments) = topic(id, l.to_owned())
-    let (was, said) = match shown.get(link) {
-      Some((w, c)) => (Some(w), c)
-      None => (None, None)
-    }
-    let state = match was {
-      Some(w) if w == state || churn(w, state) => None
-      _ => if state == "" { None } else { Some(state) }
-    }
-    let (heard, unshown) = unheard(comments, said)
-    // Routine notes woke no one: they are counted, never told after
-    // (docs/adr/0025).
-    let comments = heard.filter(c => !routine_author(c.1)).map(c => (c.1, c.2))
-    let routine = heard.length() - comments.length()
-    let mut cut = false
-    if comments.last() is Some((by, text)) &&
-      text.strip_suffix(cut_mark) is Some(kept) {
-      comments[comments.length() - 1] = (by, kept.to_owned())
-      cut = true
-    }
-    if state is Some(_) || !comments.is_empty() {
-      out.push({ link, state, comments, unshown, cut, routine, })
-    }
-  }
-  out
-}
-
-///|
-/// Of the comments a topic's line shows `now`, those after the last one
-/// the conversation was shown, `said`, in order, and how many new ones
-/// came between it and the first shown now (`None`: some may have, how
-/// many is not known). A line kept before places were (place 0) is matched
-/// by its words, its newest kept cut matching the whole: what follows it is
-/// new. When it is gone and `now` begins past place 1, it was before them,
-/// so all are new, and between it and them up to the first's place less
-/// two; when `now` begins at place 1, which is new is not known, and the
-/// last comment alone is, as such a line held.
-fn unheard(
-  now : Array[(Int32, String, String)],
-  said : (Int32, String, String)?,
-) -> (Array[(Int32, String, String)], Int32?) {
-  match said {
-    None =>
-      (now, Some(now.get(0).map_or(0, c => if c.0 > 1 { c.0 - 1 } else { 0 })))
-    Some((0, by, text)) => {
-      let same = (c : (Int32, String, String)) => {
-        c.1 == by &&
-        (
-          c.2 == text ||
-          (c.2.strip_suffix(cut_mark) is Some(kept) && text.has_prefix(kept))
-        )
-      }
-      match (now.search_by(same), now.get(0)) {
-        (Some(i), _) => (now[i + 1:].to_owned(), Some(0))
-        (None, Some((first, _, _))) if first > 1 =>
-          (now, if first == 2 { Some(0) } else { None })
-        (None, _) => (now.last().map_or([], c => [c]), Some(0))
-      }
-    }
-    Some((last, _, _)) => {
-      let after = now.filter(c => c.0 > last)
-      (after, Some(after.get(0).map_or(0, c => c.0 - last - 1)))
-    }
-  }
-}
-
-///|
-/// The text of linked evidence as `details` hold it: as `ToJson` keeps an
-/// optional text, the text or it in an array.
-fn linked_text(details : Json) -> String? {
-  match property(details, "linked") {
-    String(e) | Array([String(e)]) => Some(e)
-    _ => None
   }
 }
 
@@ -536,7 +327,7 @@ fn Turn::news(
   }
   // An `installed:` await met since the last report: the runner cleared it
   // and kept what it saw (`check_awaits`).
-  let installed = if self.awaited(tx, last).has_prefix("installed:") {
+  let installed = if self.awaited(tx, last).has_prefix(installed_prefix) {
     tx
     .query(
       "SELECT awaited FROM enrollment WHERE id=? AND awaits IS NULL AND awaited IS NOT NULL",
@@ -589,15 +380,29 @@ fn Turn::awaited(self : Turn, tx : @db.Tx, last : Json?) -> String raise {
 }
 
 ///|
-/// The update a delivered turn puts in its origin conversation, in the
-/// owner's language (docs/adr/0016): what is new, in the context of the
-/// last result where the conversation needs it, and the step or decision
-/// it enables; the tracker grant when it changed since the last turn
-/// delivered there, so a compacted conversation never acts on one it lost
-/// or one it no longer holds; and, last and apart, the command that reads
-/// the turn's details and says how to report. No rules, brief, inventory,
-/// history, scheduler reason or token: those are the details' (`runner
-/// turn`).
+/// Pre-loaded data needed to render a turn's conversational update without
+/// querying SQLite during message formatting.
+priv struct StoryFrame {
+  brief : @core.Brief
+  due_reason : String
+  await_named : String?
+  zh : Bool
+  intro : Intro
+  told : Bool
+  last : Json?
+  outcome : String
+  news : Array[News]
+  given : Bool
+  planned : Bool
+  awaited : String
+  grant_moved : Bool
+  grant : (Int32, String)?
+  retold : Bool
+  locator : String
+  exploration_text : String?
+}
+
+///|
 fn Turn::message(
   self : Turn,
   tx : @db.Tx,
@@ -608,58 +413,43 @@ fn Turn::message(
   retold~ : Bool,
   locator~ : String,
 ) -> String raise {
+  render_message(
+    self.load_story(tx, details~, fresh~, origin~, grant~, retold~, locator~),
+  )
+}
+
+///|
+fn Turn::load_story(
+  self : Turn,
+  tx : @db.Tx,
+  details~ : Map[String, Json],
+  fresh~ : Bool,
+  origin~ : Origin,
+  grant~ : (Int32, String)?,
+  retold~ : Bool,
+  locator~ : String,
+) -> StoryFrame raise {
   let b = self.plan.brief
   let zh = chinese(b.words + b.outcome + b.next)
-  let say = (en : String, cn : String) => if zh { cn } else { en }
-  let said = (text : String) => sentence(zh, text)
-  let quoted_ = (text : String) => quote(zh, text)
-  // The last report applied: the work's latest result, and how it ended.
-  let (last, outcome) = tx
-    .query(
-      "SELECT detail,outcome FROM attempts WHERE id=? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT 1",
-      [Text(b.id)],
-    )
-    .get(0)
-    .map_or((None, ""), r => (Some(@json.parse(r.text(0))), r.text(1)))
-  // What the last turn of this mandate delivered to a conversation showed,
-  // and when; it was answered or not. A review's turn went to its
-  // reviewer, never to the conversation.
+  let (last, outcome) = last_report(tx, b.id)
   let previous = tx
     .query(
       "SELECT context,started,shown,answer IS NOT NULL FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? ORDER BY turn DESC LIMIT 1",
       [Text(b.id), Int(self.number)],
     )
     .get(0)
-    .map(r => {
-      (
-        if r.is_null(0) {
-          Json::null()
-        } else {
-          @json.parse(r.text(0))
-        },
-        r.int64(1),
-        if r.is_null(2) {
-          None
-        } else {
-          Some(r.int(2))
-        },
-        r.int(3) == 1,
-      )
-    })
-  // The linked evidence the conversation was last shown, among the last
-  // few turns delivered.
+    .map(r => (json_at(r, 0), r.int64(1), opt_int(r, 2), r.int(3) == 1))
   let mut shown = None
   for
     r in tx.query(
       "SELECT context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
       [Text(b.id), Int(self.number)],
     ) {
-    if shown is None {
-      shown = linked_text(@json.parse(r.text(0)))
+    shown = linked_text(@json.parse(r.text(0)))
+    if shown is Some(_) {
+      break
     }
   }
-  // Whose turn this conversation saw last: another mandate's means it
-  // comes back to this one.
   let other = tx
     .query(
       "SELECT a.id FROM attempts a JOIN origins s ON s.serial=a.origin WHERE s.block=? AND s.conversation=? AND a.phase<>'review' AND a.turn<? ORDER BY a.turn DESC LIMIT 1",
@@ -667,52 +457,107 @@ fn Turn::message(
     )
     .get(0)
     .map(r => r.text(0))
-  // A conversation that has had updates already knows how they come.
-  let told = other is Some(_)
-  let other = other.map_or(false, last => last != b.id)
   let news = self.news(tx, details, fresh, shown, last)
-  let steered = news.iter().any(n => n is Steered(_))
   let intro = match previous {
     _ if origin.turns == 0 => if last is None { First } else { Rebound }
-    _ if steered => Continue
+    _ if news.iter().any(n => n is Steered(_)) => Continue
     None => Back
     Some((_, at, _, answered)) =>
-      if other || !answered || @jobs.clock(tx) - at >= long_gap_ms {
+      if other.map_or(false, l => l != b.id) ||
+        !answered ||
+        @jobs.clock(tx) - at >= long_gap_ms {
         Back
       } else {
         Continue
       }
   }
-  // The step the last update gave, and the step the agent last set: the
-  // step now is either, unless the owner changed it since.
-  let given = previous is Some((context, _, _, _)) &&
-    property(property(context, "brief"), "next") is String(n) &&
-    n == b.next
-  let planned = last.map_or("", r => label(r, "next")) == b.next
-  // The conversation goes on from an exchange that already said the step:
-  // it is named again only where it must be.
-  let heard = intro is Continue && (given || planned)
-  // What the last report waited for. A step written while waiting that
-  // names the version it waits for, said again once that came, would tell
-  // the conversation to keep waiting for it (docs/adr/0017).
-  let awaited = self.awaited(tx, last)
-  let waiting = last is Some(r) && label(r, "status") != "ready"
-  let version = awaited
-    .rev_find(">")
-    .map_or("", i => awaited[i + 1:].trim_start(chars="=").to_owned())
-  let names_wait = version != "" && b.next.contains(version)
-  let came = news.iter().any(n => n is Installed(_))
+  let exploration_text = if news.is_empty() &&
+    is_exploration(self.plan.due_reason) {
+    if asked(tx, b.id, self.plan.due_reason, self.number) is Some(a) {
+      Some(research_said(tx, b.id, self.plan.due_reason, a, zh))
+    } else if lead_of(self.plan.due_reason) is Some(lead) {
+      let why = lead_rationale(tx, b.id, lead)
+      let because = if why == "" { "" } else { " " + sentence(zh, why) }
+      Some(
+        if zh {
+          "眼下没有别的现成工作，去查你提到的线索：\{sentence(true, lead)}\{because} 没有发现就用一句话说明。"
+        } else {
+          "Time to follow the lead you named, while nothing else is ready: \{sentence(false, lead)}\{because} If nothing turns up, say so in one sentence."
+        },
+      )
+    } else if chosen_of(self.plan.due_reason) is Some(_) &&
+      chosen_said(tx, b.id, zh) is Some(question) {
+      Some(
+        if zh {
+          "眼下没有别的现成工作，从这个任务自己的证据里挑出一个问题：\{question}怎么查由你决定；没有发现就用一句话说明。"
+        } else {
+          "While nothing else is ready, a question from this mandate's own evidence: \{question} Choose how to look into it; if nothing turns up, say so in one sentence."
+        },
+      )
+    } else {
+      measured_lead(tx, b.id, self.plan.due_reason, zh).map(lead => {
+        if zh {
+          "眼下没有别的现成工作，运行器测到一条线索：\{lead}没有发现就用一句话说明。"
+        } else {
+          "While nothing else is ready, a lead the runner measured: \{lead} If nothing turns up, say so in one sentence."
+        }
+      })
+    }
+  } else {
+    None
+  }
+  {
+    brief: b,
+    due_reason: self.plan.due_reason,
+    await_named: self.plan.await_named,
+    zh,
+    intro,
+    told: other is Some(_),
+    last,
+    outcome,
+    news,
+    given: previous is Some((ctx, _, _, _)) &&
+    property(property(ctx, "brief"), "next") is String(n) &&
+    n == b.next,
+    planned: last.map_or("", r => label(r, "next")) == b.next,
+    awaited: self.awaited(tx, last),
+    grant_moved: match previous {
+      None => grant is Some(_)
+      Some((_, _, serial, _)) => serial != grant.map(g => g.0)
+    },
+    grant,
+    retold,
+    locator,
+    exploration_text,
+  }
+}
+
+///|
+/// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`.
+fn render_message(f : StoryFrame) -> String {
+  let b = f.brief
+  let zh = f.zh
+  let say = (en : String, cn : String) => if zh { cn } else { en }
+  let said = (text : String) => sentence(zh, text)
+  let quoted_ = (text : String) => quote(zh, text)
   let next = sentence(zh, b.next)
-  let fact = last.map_or("", r => label(r, "fact"))
+  let fact = f.last.map_or("", r => label(r, "fact"))
+  let heard = f.intro is Continue && (f.given || f.planned)
+  let waiting = f.last is Some(r) && label(r, "status") != "ready"
+  let version = f.awaited
+    .rev_find(">")
+    .map_or("", i => f.awaited[i + 1:].trim_start(chars="=").to_owned())
+  let names_wait = version != "" && b.next.contains(version)
+  let came = f.news.iter().any(n => n is Installed(_))
   let parts = []
-  match intro {
+  match f.intro {
     First | Rebound =>
       parts.push(
         say(
-          "This conversation \{if told { "now also " } else { "" }}carries mandate \{b.id}: \{said(b.outcome)}",
-          "这个对话\{if told { "也" } else { "" }}负责任务 \{b.id}：\{said(b.outcome)}",
+          "This conversation \{if f.told { "now also " } else { "" }}carries mandate \{b.id}: \{said(b.outcome)}",
+          "这个对话\{if f.told { "也" } else { "" }}负责任务 \{b.id}：\{said(b.outcome)}",
         ) +
-        (if told {
+        (if f.told {
           ""
         } else {
           say(
@@ -730,16 +575,14 @@ fn Turn::message(
       )
     Continue => ()
   }
-  // An exploration looks elsewhere: the last result is not said again.
-  let exploring = self.plan.due_reason.has_prefix(exploration_why)
-  if intro is (Rebound | Back) && fact != "" && !exploring {
+  let exploring = is_exploration(f.due_reason)
+  if f.intro is (Rebound | Back) && fact != "" && !exploring {
     parts.push(
       say("The last result: \{said(fact)}", "最近的结果：\{said(fact)}"),
     )
   }
-  // The step it enables, once, after the news.
   let mut then : String? = None
-  for item in news {
+  for item in f.news {
     match item {
       Correction(why) =>
         parts.push(
@@ -766,19 +609,17 @@ fn Turn::message(
           ),
         )
       }
-      // A step the owner kept is no change; one the last update gave and
-      // the agent answered is not asked for again.
-      Reported(f) => {
-        let kept = planned && intro is Continue
+      Reported(rf) => {
+        let kept = f.planned && f.intro is Continue
         parts.push(
           say(
-            "The owner reports \{quoted_(f)}\{if kept { "; the next step stands" } else { "" }}.",
-            "对方补充了情况：\{quoted_(f)}\{if kept { "，下一步不变" } else { "" }}。",
+            "The owner reports \{quoted_(rf)}\{if kept { "; the next step stands" } else { "" }}.",
+            "对方补充了情况：\{quoted_(rf)}\{if kept { "，下一步不变" } else { "" }}。",
           ),
         )
-        then = if kept || (given && !planned) {
+        then = if kept || (f.given && !f.planned) {
           None
-        } else if planned {
+        } else if f.planned {
           Some(
             say("The next step is still: \{next}", "下一步仍是：\{next}"),
           )
@@ -833,9 +674,7 @@ fn Turn::message(
           stopped(zh, say("On the tracker, \{said}", "跟踪器上，\{said}")),
         )
         if then is None && !came {
-          // A comment that names the awaited version is someone's word
-          // about it: the runner has not seen it, and says so.
-          let unseen = awaited.has_prefix("installed:") &&
+          let unseen = f.awaited.has_prefix(installed_prefix) &&
             version != "" &&
             topics
             .iter()
@@ -843,24 +682,21 @@ fn Turn::message(
           if unseen {
             parts.push(
               say(
-                "That is someone's word: the runner has not yet seen \{wanted(zh, awaited)} on this host, so do not rely on it yet.",
-                "这是留言里的说法：运行器还没在本机检测到 \{wanted(zh, awaited)}，先别当真。",
+                "That is someone's word: the runner has not yet seen \{wanted(zh, f.awaited)} on this host, so do not rely on it yet.",
+                "这是留言里的说法：运行器还没在本机检测到 \{wanted(zh, f.awaited)}，先别当真。",
               ),
             )
           }
-          // The step the conversation just heard is not handed back, nor
-          // a generic one in its place; a step that names the version it
-          // waits for is not put after "once it is here".
           if !heard {
             then = Some(
-              if awaited.has_prefix("installed:") && waiting && names_wait {
+              if f.awaited.has_prefix(installed_prefix) && waiting && names_wait {
                 say("The plan stands: \{next}", "计划照旧：\{next}")
-              } else if awaited.has_prefix("installed:") && waiting {
+              } else if f.awaited.has_prefix(installed_prefix) && waiting {
                 say("Once it is here: \{next}", "装上之后：\{next}")
               } else if waiting {
                 say(
-                  "You were waiting for \{wanted(zh, awaited)}: if this is it, go on: \{next}",
-                  "你在等\{wanted(zh, awaited)}：如果就是它，接着做：\{next}",
+                  "You were waiting for \{wanted(zh, f.awaited)}: if this is it, go on: \{next}",
+                  "你在等\{wanted(zh, f.awaited)}：如果就是它，接着做：\{next}",
                 )
               } else {
                 say(
@@ -875,12 +711,10 @@ fn Turn::message(
       Installed(seen) => {
         parts.push(
           say(
-            "This host now has \{seen}: the \{wanted(zh, awaited)} you waited for is here.",
-            "本机已装上 \{seen}，你在等的 \{wanted(zh, awaited)}到了。",
+            "This host now has \{seen}: the \{wanted(zh, f.awaited)} you waited for is here.",
+            "本机已装上 \{seen}，你在等的 \{wanted(zh, f.awaited)}到了。",
           ),
         )
-        // A step written while it waited is never said as one to keep
-        // waiting: it is quoted as written, the version it named met.
         then = Some(
           if names_wait {
             say(
@@ -894,80 +728,53 @@ fn Turn::message(
       }
     }
   }
-  // No news, an exploration: the lead the agent named, or, turned on by
-  // the owner, where to look while the check waits (docs/adr/0020).
-  if news.is_empty() && exploring {
+  if f.news.is_empty() && exploring {
     parts.push(
-      // The specific investigation the agent named, said as it named it.
-      if lead_of(self.plan.due_reason) is Some(lead) {
-        let why = lead_rationale(tx, b.id, lead)
-        let because = if why == "" { "" } else { " " + said(why) }
-        say(
-          "Time to follow the lead you named, while nothing else is ready: \{said(lead)}\{because} If nothing turns up, say so in one sentence.",
-          "眼下没有别的现成工作，去查你提到的线索：\{said(lead)}\{because} 没有发现就用一句话说明。",
-        )
-      } else if chosen_of(self.plan.due_reason) is Some(_) &&
-        chosen_said(tx, b.id, zh) is Some(question) {
-        // A question the mandate's own evidence grounds, chosen with no
-        // model; the agent chooses how to look into it (docs/adr/0027).
-        say(
-          "While nothing else is ready, a question from this mandate's own evidence: \{question} Choose how to look into it; if nothing turns up, say so in one sentence.",
-          "眼下没有别的现成工作，从这个任务自己的证据里挑出一个问题：\{question}怎么查由你决定；没有发现就用一句话说明。",
-        )
-      } else if measured_lead(tx, b.id, self.plan.due_reason, zh) is Some(lead) {
-        // What the runner measured, not a question anyone named
-        // (docs/adr/0026).
-        say(
-          "While nothing else is ready, a lead the runner measured: \{lead} If nothing turns up, say so in one sentence.",
-          "眼下没有别的现成工作，运行器测到一条线索：\{lead}没有发现就用一句话说明。",
-        )
-      } else {
-        let waits = match self.plan.await_named {
-          Some(a) =>
-            say(
-              "Nothing new yet for the check that waits for \{wanted(zh, a)}; it comes back here when there is. Meanwhile take",
-              "等待中的检查（等\{wanted(zh, a)}）还没有新消息，有了会回到这里。先",
-            )
-          None =>
-            say("No work is ready: take", "眼下没有现成的工作：")
+      match f.exploration_text {
+        Some(text) => text
+        None => {
+          let waits = match f.await_named {
+            Some(a) =>
+              say(
+                "Nothing new yet for the check that waits for \{wanted(zh, a)}; it comes back here when there is. Meanwhile take",
+                "等待中的检查（等\{wanted(zh, a)}）还没有新消息，有了会回到这里。先",
+              )
+            None =>
+              say("No work is ready: take", "眼下没有现成的工作：")
+          }
+          waits +
+          say(
+            " another direction within the scope: one question earlier turns have not settled. Tell the person in a sentence which question and why; if nothing turns up, say so in one sentence.",
+            "在任务范围内换个方向，挑一个之前没查清的问题，用一句话告诉对方在查什么、为什么；没有发现就用一句话说明。",
+          )
         }
-        waits +
-        say(
-          " another direction within the scope: one question earlier turns have not settled. Tell the person in a sentence which question and why; if nothing turns up, say so in one sentence.",
-          "在任务范围内换个方向，挑一个之前没查清的问题，用一句话告诉对方在查什么、为什么；没有发现就用一句话说明。",
-        )
       },
     )
-  } else if news.is_empty() {
-    let failed = last.map_or("", r => label(r, "failed"))
-    let timer = last.bind(r => {
+  } else if f.news.is_empty() {
+    let last_failed = f.last.map_or("", r => label(r, "failed"))
+    let last_timer = f.last.bind(r => {
       match property(r, "wake_seconds") {
         Number(s, ..) => Some(s.to_int64())
         _ => None
       }
     })
-    match timer {
-      Some(s) =>
-        parts.push(
-          say(
-            "The check you set for \{spoken(zh, s)} later is due.",
-            "你约在 \{spoken(zh, s)} 后的检查到了。",
-          ),
-        )
-      None => ()
-    }
-    // The step the agent set after a failure is its recovery: said once,
-    // with no second recovery before it.
-    if failed != "" {
-      then = Some(
+    if last_timer is Some(s) {
+      parts.push(
         say(
-          "The last step failed: \{clause(failed)}; now: \{next}",
-          "上一步失败了：\{clause(failed)}，接下来：\{next}",
+          "The check you set for \{spoken(zh, s)} later is due.",
+          "你约在 \{spoken(zh, s)} 后的检查到了。",
         ),
       )
-    } else if outcome == "unchanged" && !waiting {
-      // A wait that learned something is no attempt that changed nothing.
-      if intro is Continue {
+    }
+    if last_failed != "" {
+      then = Some(
+        say(
+          "The last step failed: \{clause(last_failed)}; now: \{next}",
+          "上一步失败了：\{clause(last_failed)}，接下来：\{next}",
+        ),
+      )
+    } else if f.outcome == "unchanged" && !waiting {
+      if f.intro is Continue {
         parts.push(
           say(
             "The last attempt changed nothing: \{said(fact)}",
@@ -981,9 +788,9 @@ fn Turn::message(
           "重复之前，先想想有没有别的办法：\{next}",
         ),
       )
-    } else if last is None {
+    } else if f.last is None {
       then = Some(say("Start with: \{next}", "先做：\{next}"))
-    } else if timer is Some(_) {
+    } else if last_timer is Some(_) {
       then = Some(say("Planned: \{next}", "计划是：\{next}"))
     } else {
       then = Some(say("Go on: \{next}", "接着：\{next}"))
@@ -992,14 +799,9 @@ fn Turn::message(
   if then is Some(t) {
     parts.push(t)
   }
-  // The tracker grant, when it changed since the last turn delivered there.
-  let moved = match previous {
-    None => grant is Some(_)
-    Some((_, _, serial, _)) => serial != grant.map(g => g.0)
-  }
-  if moved {
+  if f.grant_moved {
     parts.push(
-      match grant {
+      match f.grant {
         Some((_, c)) =>
           say(
             "You may now ask for one write to \{c}'s tracker; the details say how.",
@@ -1012,9 +814,7 @@ fn Turn::message(
       },
     )
   }
-  // A conversation an earlier turn told to take one read-only step hears,
-  // once, that this no longer holds (docs/adr/0015).
-  if retold {
+  if f.retold {
     parts.push(
       say(
         "The read-only, no-side-effect step earlier turns asked for no longer holds: make the edits and checks this step needs here, under this project's own rules and the person's scope; the details give the rules.",
@@ -1022,52 +822,5 @@ fn Turn::message(
       ),
     )
   }
-  parts.join(say(" ", "")) + "\n\n↳ " + locator
-}
-
-///|
-/// `runner turn ID --turn N`: the details of a turn delivered to an
-/// origin, as it was delivered: why it was due, the brief, new evidence,
-/// anything it is told once, the rules, the grant it was shown and how to
-/// report. With `issues`, the shown grant's checkout's last issues, read
-/// now. Reads only: the turn's wake and pending were handed over as it
-/// was delivered, whether this is read or not.
-async fn details(
-  store : @db.Store,
-  id : String,
-  turn : Int32,
-  listing : Bool,
-) -> @core.Answer {
-  let found = store.read(tx => {
-    tx
-    .query(
-      "SELECT a.outcome,a.context,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown) FROM attempts a WHERE turn=? AND id=? AND context IS NOT NULL",
-      [Int(turn), Text(id)],
-    )
-    .get(0)
-    .map(r => {
-      (r.text(0), r.text(1), if r.is_null(2) { None } else { Some(r.text(2)) })
-    })
-  })
-  guard found is Some((outcome, context, checkout)) else {
-    return @core.Answer::usage(
-      "turn \{turn} of `\{id}` was never delivered to an origin",
-    )
-  }
-  guard @json.parse(context) is Object(fields) else {
-    return @core.Answer::usage("turn \{turn} of `\{id}` kept no details")
-  }
-  fields["runner"] = Json::string("turn")
-  fields["outcome"] = Json::string(outcome)
-  if listing {
-    fields["issues"] = match checkout {
-      None => Json::string("the turn was shown no tracker grant")
-      Some(c) =>
-        match issues(c) {
-          None => Json::string("factorium could not list the issues of \{c}")
-          Some(rows) => inventory(rows)
-        }
-    }
-  }
-  handoff(Json::object(fields))
+  parts.join(say(" ", "")) + "\n\n↳ " + f.locator
 }

@@ -129,10 +129,10 @@ async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
   let digest = key.has_prefix("digest:")
   let stale = digest && key != "digest:" + today
   let result = match before {
-    "prepared" if digest && (stale || !morning) =>
+    "queued" | "prepared" if before == "queued" ||
+      (digest && (stale || !morning)) =>
       factorium(["moontractor", "receipt", key])
     "prepared" => factorium(["moontractor", "submit"], input=row.text(0))
-    "queued" => factorium(["moontractor", "receipt", key])
     _ =>
       return handoff({
         "key": Json::string(key),
@@ -156,7 +156,7 @@ async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
         Text(key),
         Text(before),
       ])
-      if tx.query("SELECT changes()", [])[0].int(0) == 1 {
+      if changes(tx) == 1 {
         if digest && status is ("covered" | "delivered") {
           acknowledge(tx, @json.from_json(@json.parse(row.text(1))))
         }

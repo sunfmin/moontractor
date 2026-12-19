@@ -72,13 +72,7 @@ fn note(
 /// The size class of an answer, by its bytes' power of two: work whose
 /// answer changed size is other work, compared apart.
 fn size_class(answer : String) -> Int32 {
-  let mut n = @utf8.encode(answer).length()
-  let mut bits = 0
-  while n > 0 {
-    n = n >> 1
-    bits += 1
-  }
-  bits
+  magnitude(@utf8.encode(answer).length().to_int64())
 }
 
 ///|
@@ -183,6 +177,21 @@ fn observation(
 }
 
 ///|
+/// Parse a JSON array of numbers (stored in `signals.samples`) into `Int64`.
+fn parse_int64_array(text : String) -> Array[Int64] raise {
+  match @json.parse(text) {
+    Array(values) =>
+      values.map(v => {
+        match v {
+          Number(n, ..) => n.to_int64()
+          _ => 0L
+        }
+      })
+    _ => []
+  }
+}
+
+///|
 /// Add `value` to mandate `id`'s condition `kind` `key`, and open or end
 /// its episode as the samples now show. A new row is made only for a
 /// sample that counts against it (`value` > 0, or any latency).
@@ -202,29 +211,13 @@ fn sample(
   if row is None && value == 0L && kind != latency {
     return
   }
-  let samples : Array[Int64] = match row {
-    Some(r) =>
-      match @json.parse(r.text(0)) {
-        Array(values) =>
-          values.map(v => {
-            match v {
-              Number(n, ..) => n.to_int64()
-              _ => 0L
-            }
-          })
-        _ => []
-      }
-    None => []
-  }
+  let samples = row.map_or([], r => parse_int64_array(r.text(0)))
   samples.push(value)
   if samples.length() > KEPT {
     samples.remove(0) |> ignore
   }
   let open = row is Some(r) && !r.is_null(2)
-  let mut base = match row {
-    Some(r) if !r.is_null(1) => Some(r.int64(1))
-    _ => None
-  }
+  let mut base = row.bind(r => opt_int64(r, 1))
   // A baseline from the first healthy samples, kept after.
   if kind == latency && base is None && samples.length() >= BASELINE {
     base = Some(median(samples[:BASELINE]))
@@ -259,10 +252,7 @@ fn sample(
     Some(false) => {
       // Recovered before it was told: its lead is withdrawn, not typed.
       if row is Some(r) && r.is_null(3) {
-        tx.execute(
-          "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END WHERE id=? AND why=?",
-          [Text(id), Text(measured_why(kind, key, r.int(4)))],
-        )
+        reset_to_wait(tx, id, measured_why(kind, key, r.int(4)))
       }
       tx.execute(
         "UPDATE signals SET opened=NULL,offered=NULL WHERE id=? AND kind=? AND key=?",
@@ -271,35 +261,6 @@ fn sample(
     }
     None => ()
   }
-}
-
-///|
-/// Why an exploration of a measured lead is due: the condition and its
-/// episode, so that one episode is offered once, whatever its wording.
-fn measured_why(kind : String, key : String, episode : Int32) -> String {
-  "\{exploration_why}, a lead the runner measured: \{kind} #\{episode} of \{key}"
-}
-
-///|
-/// The condition a measured lead's wake `why` names: kind and key.
-fn measured_of(why : String) -> (String, String)? {
-  guard why.strip_prefix("\{exploration_why}, a lead the runner measured: ")
-    is Some(rest) &&
-    rest.split_once(" #") is Some((kind, rest)) &&
-    rest.split_once(" of ") is Some((_, key)) else {
-    return None
-  }
-  Some((kind.to_owned(), key.to_owned()))
-}
-
-///|
-/// Whether a wake `why` is a question from the backlog, the agent's, a
-/// measured one or one the runner chose: each is speculative, and waits
-/// while its block is busy.
-fn speculative(why : String) -> Bool {
-  lead_of(why) is Some(_) ||
-  measured_of(why) is Some(_) ||
-  chosen_of(why) is Some(_)
 }
 
 ///|
@@ -327,8 +288,7 @@ fn turn_sampled(
   woken : String,
   moved : Bool,
 ) -> Unit raise {
-  let evidence = woken.has_prefix("new linked evidence") ||
-    woken.has_prefix(await_came)
+  let evidence = evidence_wake(woken)
   if moved {
     sample(tx, id, stalled, key, 0L)
   } else if evidence {

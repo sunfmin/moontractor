@@ -1,45 +1,13 @@
 ///|
-/// Why an exploration is due: another direction of an ongoing mandate's
-/// scope while a check waits (docs/adr/0020). A turn whose trigger starts
-/// with it is an exploration.
-let exploration_why : String = "an exploration of another direction in the mandate's scope"
-
-///|
-/// Why a review is due after two failed attempts in a row at one problem.
-let repair_review : String = "two failed attempts in a row at problem "
-
-///|
 /// What an exploring conversation is told, beside the rules every turn
 /// gets: no checklist, only how to choose and report (docs/adr/0020).
 let exploration_instructions : String =
-  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Time passing alone starts no exploration. With any answer you may propose follow-up questions in leads, a list: [{"question":"one specific question within the scope not yet tried","why":"why it matters, in a sentence","value":"high or ordinary","cost":"low, medium or high to verify","problem":"its stable name, if it is about one","evidence":"the new evidence it rests on, if any"}]; lead, one such question as a string, still works. They are queued and the runner, with no model, picks one at a time by benefit, cost and novelty; a repeat or a rewording is merged, and one already explored comes back only with new evidence. With none queued, a mandate set proactive may be asked a question its own evidence grounds; choose how to investigate it. Keep the waiting check's await: it comes back to you when its evidence does, even when it comes while you answer another turn.
+  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Time passing alone starts no exploration. With any answer you may propose follow-up questions in leads, a list: [{"question":"one specific question within the scope not yet tried","why":"why it matters, in a sentence","value":"high or ordinary","cost":"low, medium or high to verify","problem":"its stable name, if it is about one","evidence":"the new evidence it rests on, if any"}]; lead, one such question as a string, still works. A lead that asks how others solved a current problem adds kind research and decides, the decision a result could change. They are queued and the runner, with no model, picks one at a time by benefit, cost and novelty; a repeat or a rewording is merged, and one already explored comes back only with new evidence. With none queued, a mandate set proactive may be asked a question its own evidence grounds; choose how to investigate it. Keep the waiting check's await: it comes back to you when its evidence does, even when it comes while you answer another turn.
 
 ///|
 /// The report field that names a specific investigation not yet tried:
 /// the one thing that makes an exploration due (docs/adr/0020).
 let lead_field : String = "lead"
-
-///|
-/// Why an exploration of `lead` is due: the wake its turn keeps, by which
-/// a lead once explored is known as tried.
-fn lead_why(lead : String) -> String {
-  "\{exploration_why}, the lead the agent named: \{lead}"
-}
-
-///|
-/// The lead an exploration's wake `why` names, or None.
-fn lead_of(why : String) -> String? {
-  why.strip_prefix(lead_why("")).map(l => l.to_owned())
-}
-
-///|
-/// Whether a turn due for `why` was woken by something new: linked
-/// evidence, an awaited build or the owner's word.
-fn renewed(why : String) -> Bool {
-  why.has_prefix("new linked evidence") ||
-  why.has_prefix(await_came) ||
-  why.has_prefix("an owner update")
-}
 
 ///|
 /// `runner explore ID`, with `policy` "on" (bare), "proactive", "evidence"
@@ -87,10 +55,7 @@ fn explore(tx : @db.Tx, id : String, policy : String) -> @core.Answer? raise {
   if policy != "on" {
     // A question the runner chose is withdrawn under evidence-only, and
     // the selection runs again under the policy now in force.
-    tx.execute(
-      "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END WHERE id=? AND why LIKE ?",
-      [Text(id), Text(chosen_why("") + "%")],
-    )
+    reset_to_wait(tx, id, chosen_why(""), prefix=true)
     offer(tx, id)
     return None
   }
@@ -124,8 +89,8 @@ fn problems_of(tx : @db.Tx, id : String) -> Array[Json] raise {
       "failures": ToJson::to_json(r.int(4)),
       "review_waits_for_new_evidence": Json::boolean(r.int(5) == 1),
     }
-    if !r.is_null(3) {
-      json["failed"] = Json::string(r.text(3))
+    if opt_text(r, 3) is Some(f) {
+      json["failed"] = Json::string(f)
     }
     Json::object(json)
   })
@@ -152,7 +117,7 @@ fn Turn::pursue(
   if renewed(plan.due_reason) {
     tx.execute("UPDATE problems SET reviewed=0 WHERE id=?", [Text(id)])
   }
-  let problem = line(field(json, "problem"), 80)
+  let problem = clipped(json, "problem", 80)
   let resolved = problem != "" && !failed && json is { "resolved": true, .. }
   let known = if problem == "" {
     None
@@ -205,7 +170,7 @@ fn Turn::pursue(
   // Only an investigation moves the streak: one that found something ends
   // it, one that found nothing adds to it; a turn for another purpose, a
   // deferral, a repeat or a rewording leaves it (docs/adr/0027).
-  let investigated = plan.due_reason.has_prefix(exploration_why)
+  let investigated = is_exploration(plan.due_reason)
   let quiet = if !investigated {
     plan.quiet
   } else if progress {
@@ -265,7 +230,7 @@ fn resolutions(
   }
   let out : Map[String, String] = Map([])
   for e in entries {
-    let problem = line(field(e, "problem"), 80)
+    let problem = clipped(e, "problem", 80)
     let fact = field(e, "fact")
     if problem == "" || fact == "" {
       return refuse("an entry has no problem or no fact")
@@ -286,7 +251,7 @@ fn resolutions(
     }
     out[problem] = fact
   }
-  let own = line(field(json, "problem"), 80)
+  let own = clipped(json, "problem", 80)
   if own != "" && !(json is { "resolved": true, .. }) && out.contains(own) {
     return refuse("problem \{own} is reported open beside it")
   }

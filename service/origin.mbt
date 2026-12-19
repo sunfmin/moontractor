@@ -41,16 +41,8 @@ fn origin_of(r : @moondb.Row) -> Origin raise {
     block: r.text(5),
     engine: r.text(6),
     conversation: r.text(7),
-    home: if r.is_null(8) {
-      None
-    } else {
-      Some(r.text(8))
-    },
-    dir: if r.is_null(9) {
-      None
-    } else {
-      Some(r.text(9))
-    },
+    home: opt_text(r, 8),
+    dir: opt_text(r, 9),
     turns: r.int(10),
     rules: r.int(11),
   }
@@ -81,46 +73,6 @@ priv struct Caller {
 fn variable(name : String) -> String? {
   match @env.get_env_var(name) {
     Some(v) if !v.trim().is_empty() => Some(v.trim().to_owned())
-    _ => None
-  }
-}
-
-///|
-/// The agent clients an origin can be, each by the variable its own tool
-/// processes carry their conversation's id in: Codex's thread, Claude Code's
-/// session, Antigravity CLI's (agy) conversation. What reaches each is the
-/// same Rex delivery (docs/adr/0018); which conversation its block shows is
-/// read the client's own way (`displays`).
-let engines : Array[(String, String)] = [
-  ("codex", "CODEX_THREAD_ID"),
-  ("claude-code", "CLAUDE_CODE_SESSION_ID"),
-  ("agy", "ANTIGRAVITY_CONVERSATION_ID"),
-]
-
-///|
-/// Whether a turn can be delivered to a conversation of `engine`.
-fn delivers(engine : String) -> Bool {
-  engines.iter().any(e => e.0 == engine)
-}
-
-///|
-/// Where `engine` keeps its own state, as this process's environment says:
-/// Codex's home, Claude Code's configuration directory (its `sessions/`),
-/// agy's data directory (its `presence/` and `conversations/`).
-fn engine_home(engine : String) -> String? {
-  let home = variable("HOME")
-  match engine {
-    "codex" =>
-      match variable("CODEX_HOME") {
-        Some(h) => Some(h)
-        None => home.map(h => h + "/.codex")
-      }
-    "claude-code" =>
-      match variable("CLAUDE_CONFIG_DIR") {
-        Some(h) => Some(h)
-        None => home.map(h => h + "/.claude")
-      }
-    "agy" => home.map(h => h + "/.gemini/antigravity-cli")
     _ => None
   }
 }
@@ -169,20 +121,11 @@ async fn rex(
     None => []
   }
   let began = @async.now()
-  let ran = Some(
-    @async.with_timeout(10000, () => {
-      @process.run(
-        "rex",
-        [..target, "--autostart=false", ..args],
-        stdin=Empty,
-        stdout=Collect,
-        stderr=Discard,
-        accepted_exit_code=_ => true,
-      )
-    }),
-  ) catch {
-    _ => None
-  }
+  let ran = exec(
+    "rex",
+    [..target, "--autostart=false", ..args],
+    timeout_ms=10000,
+  )
   let answer = match ran {
     Some(r) => (r.exit_code, r.stdout_text())
     None => (-1, "")
@@ -202,7 +145,7 @@ async fn capture() -> Result[(Caller, Json), String] {
   guard who is Ok(found) else { return Err(who.unwrap_err()) }
   let block = found[0].block
   let (code, out) = rex(None, ["whoami", "--json"])
-  let json = @json.parse(out) catch { _ => Json::null() }
+  let json = parse_json(out)
   guard code == 0 &&
     json
     is {
@@ -294,14 +237,8 @@ fn bind_origin(
       Text(c.block),
       Text(c.engine),
       Text(c.conversation),
-      match c.home {
-        Some(h) => Text(h)
-        None => Null
-      },
-      match @env.current_dir() {
-        Some(d) => Text(d)
-        None => Null
-      },
+      c.home.map_or(Null, h => Text(h)),
+      @env.current_dir().map_or(Null, d => Text(d)),
       Int64(@jobs.clock(tx)),
       Text(why),
     ],
@@ -310,6 +247,21 @@ fn bind_origin(
   let shown = origin_json(o, "bound")
   tx.change(kind="origin", id~, from=None, to=Some(shown))
   shown
+}
+
+///|
+/// End origin `o`'s binding, saying why, its outstanding turns superseded:
+fn supersede_attempts(
+  tx : @db.Tx,
+  target : @moondb.Value,
+  at : Int64,
+  by_origin~ : Bool = false,
+) -> Unit raise {
+  let col = if by_origin { "origin" } else { "id" }
+  tx.execute(
+    "UPDATE attempts SET outcome='superseded',ended=? WHERE \{col}=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
+    [Int64(at), target],
+  )
 }
 
 ///|
@@ -326,10 +278,7 @@ fn end_origin(
     "UPDATE origins SET ended=?,why=?,state=? WHERE serial=? AND ended IS NULL",
     [Int64(at), Text(why), Text(state), Int(o.serial)],
   )
-  tx.execute(
-    "UPDATE attempts SET outcome='superseded',ended=? WHERE origin=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
-    [Int64(at), Int(o.serial)],
-  )
+  supersede_attempts(tx, Int(o.serial), at, by_origin=true)
   tx.change(
     kind="origin",
     id=o.id,
@@ -343,10 +292,7 @@ fn end_origin(
 /// as a pause, steer, stop or disable ends a call in flight: a late answer
 /// then finds none, and the next wake delivers a new turn.
 fn supersede_delivered(tx : @db.Tx, id : String) -> Unit raise {
-  tx.execute(
-    "UPDATE attempts SET outcome='superseded',ended=? WHERE id=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
-    [Int64(@jobs.clock(tx)), Text(id)],
-  )
+  supersede_attempts(tx, Text(id), @jobs.clock(tx))
 }
 
 ///|
@@ -497,7 +443,7 @@ async fn liveness(
   asked? : Map[String, (Int32, String)],
 ) -> Liveness {
   let (code, out) = rex(Some(o.server), ["whoami", "--json"], asked?)
-  let who = @json.parse(out) catch { _ => Json::null() }
+  let who = parse_json(out)
   guard code == 0 && who is { "host_id": String(host), .. } else {
     return Unknown("its Rex server did not answer (exit \{code})")
   }
@@ -509,27 +455,6 @@ async fn liveness(
     3 => Closed
     code => Unknown("rex block inspect exited \{code}")
   }
-}
-
-///|
-/// The characters of a thread id Codex's terminal title shows before it
-/// cuts it with "...": 29 of 36, measured on codex-cli 0.179.0.
-let title_id_chars : Int32 = 29
-
-///|
-/// Whether a terminal title Codex set names `thread`: one of its items,
-/// " | " apart, is that thread id whole, or cut as Codex cuts it.
-fn names_thread(title : String, thread : String) -> Bool {
-  title
-  .split(" | ")
-  .any(item => {
-    item == thread ||
-    (
-      item.has_suffix("...") &&
-      item.length() - 3 >= title_id_chars &&
-      thread.has_prefix(item[:item.length() - 3])
-    )
-  })
 }
 
 ///|
@@ -546,175 +471,11 @@ async fn showing(o : Origin, asked? : Map[String, (Int32, String)]) -> Liveness 
 }
 
 ///|
-/// Why `o`'s live block does not show its conversation now, as its engine
-/// says it, or None when it does. A thread or session changed in the block
-/// (`/new`, `/clear`, a resume of another), a shell or another program in
-/// front, or a client that names no conversation is not confirmed: a turn
-/// typed then would land out of sight, so nothing is.
-/// - Codex: the title codex set names the thread (`untitled`); for a
-///   `wake`, set by the foreground program Rex reports, codex. Create, bind
-///   and a watch read the title alone, asking the block's program nothing.
-/// - Claude Code: a process of the block's foreground process group keeps
-///   `sessions/<pid>.json` in its configuration directory naming the
-///   session.
-/// - agy: a process of that group holds its data directory's
-///   `presence/<id>.lock` (held idle or busy) or `conversations/<id>.db`
-///   (held during a turn) open, and no other conversation's of either.
-async fn displays(
-  o : Origin,
-  wake~ : Bool = false,
-  asked? : Map[String, (Int32, String)],
-) -> String? {
-  match o.engine {
-    "codex" if !wake => untitled(o, asked?)
-    "codex" => {
-      guard block_call(o, "program_status", asked?)
-        is {
-          "records": [
-            { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
-            ..,
-          ],
-          ..
-        } else {
-        return Some("its block does not show codex now. \{go_on(o)}")
-      }
-      untitled(o, by=pid)
-    }
-    "claude-code" | "agy" => in_front(o)
-    engine => Some("no supported path delivers to a \{engine} conversation")
-  }
-}
-
-///|
 /// Whether the program in `o`'s block is busy with a turn now, as Rex's
 /// program status says; not known is not busy.
 async fn busy(o : Origin, asked? : Map[String, (Int32, String)]) -> Bool {
   block_call(o, "program_status", asked?)
   is { "records": [{ "state": "working", .. }, ..], .. }
-}
-
-///|
-/// The Claude Code or agy check of `displays`: the processes of the block's
-/// foreground process group, as Rex names its leader and `lsof` its
-/// members and their open files, read on this machine, so only for a
-/// server on it (a Unix socket).
-async fn in_front(o : Origin) -> String? {
-  let client = if o.engine == "agy" { "agy" } else { "Claude Code" }
-  guard o.server.has_prefix("unix://") else {
-    return Some(
-      "its Rex server \{o.server} is not on this machine, where \{client}'s own record of its conversation is read. \{go_on(o)}",
-    )
-  }
-  guard block_call(o, "process")
-    is { "foreground": { "pid": Number(n, ..), .. }, .. } else {
-    return Some("its block names no foreground process. \{go_on(o)}")
-  }
-  let (pids, files) = group(n.to_int())
-  guard o.home is Some(home) else {
-    return Some(
-      "where \{client} keeps its state was not known at bind. \{go_on(o)}",
-    )
-  }
-  let others : Array[String] = []
-  if o.engine == "claude-code" {
-    for pid in pids {
-      let record = @fs.read_text("\{home}/sessions/\{pid}.json") catch {
-        _ => continue
-      }
-      let parsed = @json.parse(record) catch { _ => Json::null() }
-      match parsed {
-        { "sessionId": String(id), .. } if id == o.conversation => return None
-        { "sessionId": String(id), .. } => others.push(id.to_string())
-        _ => ()
-      }
-    }
-  } else {
-    let mut ours = false
-    // Its presence lock, held while it runs, idle or not; its db, while
-    // it works a turn (measured on a live agy).
-    let signals = [
-      ("\{home}/presence/", ".lock"),
-      ("\{home}/conversations/", ".db"),
-    ]
-    for f in files {
-      for signal in signals {
-        let (prefix, suffix) = signal
-        if f.has_prefix(prefix) && f.has_suffix(suffix) {
-          let id = f[prefix.length():f.length() - suffix.length()].to_owned()
-          if id == o.conversation {
-            ours = true
-          } else if !others.contains(id) {
-            others.push(id)
-          }
-        }
-      }
-    }
-    if ours && others.is_empty() {
-      return None
-    }
-  }
-  Some(
-    if others.is_empty() {
-      "its block does not show \{client} with conversation \{o.conversation} in front now (a shell or another program). \{go_on(o)}"
-    } else {
-      "its block's \{client} shows conversation " +
-      others.join(", ") +
-      ", not \{o.conversation}. \{go_on(o)}"
-    },
-  )
-}
-
-///|
-/// The processes of process group `pgid` and the files they hold open, as
-/// `lsof -a -g PGID -Fpn` lists them; none when it does not answer.
-async fn group(pgid : Int32) -> (Array[Int32], Array[String]) {
-  let ran = Some(
-    @async.with_timeout(10000, () => {
-      @process.run(
-        "lsof",
-        ["-a", "-g", pgid.to_string(), "-Fpn"],
-        stdin=Empty,
-        stdout=Collect,
-        stderr=Discard,
-        accepted_exit_code=_ => true,
-      )
-    }),
-  ) catch {
-    _ => None
-  }
-  let pids = []
-  let files = []
-  if ran is Some(r) {
-    for line in r.stdout_text().split("\n") {
-      if line.has_prefix("p") {
-        let pid = @string.parse_int(line[1:]) catch { _ => -1 }
-        if pid > 0 {
-          pids.push(pid)
-        }
-      } else if line.has_prefix("n") {
-        files.push(line[1:].to_owned())
-      }
-    }
-  }
-  (pids, files)
-}
-
-///|
-/// How the owner goes on when `o`'s block does not show its conversation,
-/// with no setting changed: show it there again, as its client resumes
-/// it, or bind the conversation that should take its turns. Codex names
-/// its thread in its title only with `thread-id` among
-/// `tui.terminal_title`'s items, which `-c` sets for one run (measured on
-/// codex-cli 0.179.0).
-fn go_on(o : Origin) -> String {
-  let again = match o.engine {
-    "codex" =>
-      "`codex resume \{o.conversation} -c 'tui.terminal_title=[\"thread-id\",\"project\"]'`, its thread id in the title for that run only"
-    "claude-code" => "`claude --resume \{o.conversation}`"
-    "agy" => "`agy --conversation \{o.conversation}`"
-    _ => "its client"
-  }
-  "To go on, with no setting changed: show it there again (\{again}), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns. Nothing runs anywhere else meanwhile."
 }
 
 ///|
@@ -730,35 +491,9 @@ async fn block_call(
     asked?,
   )
   if code == 0 {
-    @json.parse(out) catch {
-      _ => Json::null()
-    }
+    parse_json(out)
   } else {
     Json::null()
-  }
-}
-
-///|
-/// Why the title of `o`'s block does not name its conversation's thread
-/// (Codex's `thread-id` title item), set by codex, by process `by` when
-/// given; or None when it does. The title alone asks no program: what
-/// create, bind and a watch check, before a wake asks more.
-async fn untitled(
-  o : Origin,
-  by? : Json,
-  asked? : Map[String, (Int32, String)],
-) -> String? {
-  match block_call(o, "title", asked?) {
-    {
-      "title": String(title),
-      "owner": { "pid": setter, "name": "codex", .. },
-      ..
-    } if (by is None || by == Some(setter)) &&
-      names_thread(title.to_string(), o.conversation) => None
-    _ =>
-      Some(
-        "its block's Codex does not name conversation \{o.conversation} in its title: another may be shown there, or its title has no `thread-id` item. Each wake defers, nothing sent, until it does. \{go_on(o)}",
-      )
   }
 }
 
@@ -874,22 +609,22 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
   let closed = []
   let asked = Map([])
   for o in live {
-    serve(Some(o.id))
-    match liveness(o, asked~) {
-      Closed =>
-        if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
-          is Some(c) {
-          closed.push(c)
+    with_serving(Some(o.id), () => {
+      match liveness(o, asked~) {
+        Closed =>
+          if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
+            is Some(c) {
+            closed.push(c)
+          }
+        Live => {
+          seen(store, o, "live")
+          // What a wake would find, kept for status before one comes.
+          seen(store, o, displays(o, asked~).unwrap_or("shown"), column="shown")
         }
-      Live => {
-        seen(store, o, "live")
-        // What a wake would find, kept for status before one comes.
-        seen(store, o, displays(o, asked~).unwrap_or("shown"), column="shown")
+        Unknown(why) => seen(store, o, why)
       }
-      Unknown(why) => seen(store, o, why)
-    }
+    })
   }
-  serve(None)
   closed
 }
 
@@ -923,43 +658,25 @@ fn origins_json(tx : @db.Tx) -> Json raise {
     )
     .map(r => {
       let o = origin_of(r)
-      let json = origin_json(
-        o,
-        if r.is_null(12) {
-          "bound"
-        } else {
-          r.text(14)
-        },
-      )
+      let live = r.is_null(12)
+      let json = origin_json(o, if live { "bound" } else { r.text(14) })
       if json is Object(fields) {
         fields["bound_ms"] = Json::number(r.int64(15).to_double())
-        fields["ended_ms"] = if r.is_null(12) {
-          Json::null()
-        } else {
-          Json::number(r.int64(12).to_double())
-        }
-        fields["why"] = if r.is_null(13) {
-          Json::null()
-        } else {
-          Json::string(r.text(13))
-        }
-        fields["checked"] = if r.is_null(12) && !r.is_null(14) {
-          Json::string(r.text(14))
-        } else {
-          Json::null()
-        }
+        fields["ended_ms"] = number_at(r, 12)
+        fields["why"] = text_at(r, 13)
+        fields["checked"] = if live { text_at(r, 14) } else { Json::null() }
         // What its engine can do, apart from what was verified of it.
         fields["delivers"] = Json::boolean(delivers(o.engine))
         let (shown, warning) = readiness(
           o,
-          if r.is_null(12) && !r.is_null(16) {
-            Some(r.text(16))
+          if live {
+            opt_text(r, 16)
           } else {
             None
           },
         )
         fields["shown"] = shown
-        fields["warning"] = if !r.is_null(12) {
+        fields["warning"] = if !live {
           Json::null()
         } else if latest(tx, o.id, now(tx)) is Some(b) && b.ended() {
           Json::string(
@@ -1011,24 +728,15 @@ async fn type_in(o : Origin, message : String) -> Delivery {
   guard which("factorium-rex") is Some(program) else {
     return Refused("factorium-rex is not on the runner's PATH")
   }
-  let ran = Some(
-    @async.with_timeout(30000, () => {
-      @process.run(
-        program,
-        ["terminal", "deliver", "--handle", o.block, "--text=" + message],
-        extra_env={ "FACTORIUM_REX_SERVER": o.server },
-        stdin=Empty,
-        stdout=Collect,
-        stderr=Collect,
-        accepted_exit_code=_ => true,
-      )
-    }),
-  ) catch {
-    _ => None
-  }
+  let ran = exec(
+    program,
+    ["terminal", "deliver", "--handle", o.block, "--text=" + message],
+    timeout_ms=30000,
+    extra_env={ "FACTORIUM_REX_SERVER": o.server },
+    collect_stderr=true,
+  )
   guard ran is Some(r) else { return Unknown }
-  match
-    (r.exit_code, @json.parse(r.stdout_text()) catch { _ => Json::null() }) {
+  match (r.exit_code, parse_json(r.stdout_text())) {
     (0, { "delivery": String("submitted" | "queued" as how), .. }) =>
       Typed(how.to_string())
     (code, { "error": String(why), .. }) if code > 0 => Refused(why.to_string())
@@ -1054,12 +762,16 @@ fn answer(
   given : String?,
   report : String,
   build : String,
+  verified? : Caller,
 ) -> @core.Answer raise {
-  let parsed = @json.parse(report) catch { _ => Json::null() }
+  let parsed = parse_json(report)
   guard parsed is Object(_) else {
     return @core.Answer::usage("give --report as one flat JSON object")
   }
-  let who = callers()
+  let who = match verified {
+    Some(c) => Ok([c])
+    None => callers()
+  }
   store.write(dry_run=false, tx => {
     guard tx
       .query(

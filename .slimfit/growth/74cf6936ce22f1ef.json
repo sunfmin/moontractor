@@ -1,0 +1,10 @@
+{
+  "tree": "e558667062c85822c9e9913c49511ee8003cbae0+d1fba762150c532c",
+  "lines": 884,
+  "serves": "moontractor#64",
+  "considered": "Reusing the backlog's Candidate, selection, clock, told-question memory, terms/alike, field/line clipping, leaks() and the tracker grant path instead of new ones; deleting the separate research sanitizer (the conclusion check clips) and the second display mode of a conclusion",
+  "reviewer": "codex:01a28cd9-5927-7d70-ae32-9288c44b1855:default",
+  "author": "claude-code:6fb6b613-5d49-5e3e-bd3e-de297398247a:opus",
+  "cut": "service/research.mbt: return only thread and evidence from concluded, share the enrollment setting lookup and word splitting, reuse one clipped-field collector for conclusions, experiments and results, merge the duplicate missing-experiment refusals, and replace the retention count and conditional delete with DELETE using descending priority and LIMIT -1 OFFSET RECORDS_KEPT. service/backlog.mbt: update the existing research metadata with the reopened thread instead of reconstructing it. scripts/research-bench.sh: delete the unused trace and share the repeated turn-number extraction.",
+  "answer": "Made each: concluded answers (thread, evidence); setting_of and spaced are shared; copy() collects every clipped field of a conclusion, its experiment and result; one missing-experiment refusal; retention is one DELETE ... LIMIT -1 OFFSET 60; take() sets the thread into the candidate's own research object; the bench lost its trace and shares turn(). private_in keeps its own lowercased split, which drops empty words the stored terms never hold."
+}

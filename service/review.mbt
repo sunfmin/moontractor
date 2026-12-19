@@ -29,11 +29,12 @@ fn reviewing(tx : @db.Tx, turn : Int32) -> String raise {
     is Some(r) else {
     return "turn \{turn} is an independent review"
   }
-  let place = if r.is_null(1) {
-    "its terminal, labelled \"\{r.text(0)}\", is being looked up in Rex"
-  } else {
-    "in the Rex terminal labelled \"\{r.text(0)}\": `rex -S \{r.text(2)} block focus \{r.text(1)}` shows it"
-  }
+  let place = opt_text(r, 1).map_or(
+    "its terminal, labelled \"\{r.text(0)}\", is being looked up in Rex",
+    b => {
+      "in the Rex terminal labelled \"\{r.text(0)}\": `rex -S \{r.text(2)} block focus \{b}` shows it"
+    },
+  )
   "turn \{turn} is an independent review, running \{place}; its answer returns to the origin conversation once"
 }
 
@@ -62,16 +63,11 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
     Unlimited => REVIEW_SECONDS
   }
   let prepared = store.write(dry_run=false, tx => {
-      guard self.valid(tx) &&
-        bound(tx, id) is Some(now) &&
-        now.serial == o.serial else {
-        return Err(self.end(tx, "superseded"))
+      let (context, _) = match
+        prepare_turn(tx, self, o, tracker=None, first=false, review=true) {
+        Ok(prepared) => prepared
+        Err(ended) => return Err(ended)
       }
-      tx.execute(
-        "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
-        [Int(self.number), Text(id)],
-      )
-      let (context, _) = self.framed(tx, tracker=None, first=false, review=true)
       context["mandate"] = Json::string(id)
       let prompt = review_instructions +
         "\n" +
@@ -99,7 +95,7 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
   } catch {
     e => (1, "", "its answer file could not be prepared: \{e}")
   }
-  let json = @json.parse(out) catch { _ => Json::null() }
+  let json = parse_json(out)
   store.write(dry_run=false, tx => {
     let result : Map[String, Json] = {
       "turn": ToJson::to_json(self.number),
@@ -122,11 +118,8 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
       _ if code > 0 && out.trim().is_empty() => {
         // Refused, nothing started: tried again in a minute, never
         // anywhere else.
-        let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
-        tx.execute(
-          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-          [Text(id)],
-        )
+        let why = first_line(said)
+        refund_turn(tx, id)
         unlaunched(
           tx,
           id,
@@ -151,11 +144,6 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
     }
   }).0
 }
-
-///|
-/// How the reason of a review that started no reviewer begins: its plan
-/// shows it while the review is due again.
-let no_reviewer : String = "an independent review started no reviewer"
 
 ///|
 /// A review that started no reviewer: due again in a minute, at its
@@ -217,32 +205,11 @@ async fn launch_reviewer(
     "--ignore-user-config", "--no-subagents", "--color", "never", "-o", file, "--",
     prompt,
   ])
-  let ran = Some(
-    @async.with_timeout(15000, () => {
-      @process.run("rex", args, stdin=Empty, stdout=Collect, stderr=Collect, accepted_exit_code=_ => {
-        true
-      })
-    }),
-  ) catch {
-    _ => None
-  }
+  let ran = exec("rex", args, timeout_ms=15000, collect_stderr=true)
   match ran {
     Some(r) => (r.exit_code, r.stdout_text(), r.stderr_text())
     None => (-1, "", "")
   }
-}
-
-///|
-/// The full path of program `name` on this process's PATH, if any.
-async fn which(name : String) -> String? {
-  for dir in variable("PATH").unwrap_or("").split(":") {
-    let path = "\{dir}/\{name}"
-    let found = @fs.exists(path) catch { _ => false }
-    if !dir.is_empty() && found {
-      return Some(path)
-    }
-  }
-  None
 }
 
 ///|
@@ -290,11 +257,7 @@ async fn settle_reviews(job : @jobs.Job) -> Json? {
         revision: r.int(2),
         label: r.text(3),
         file: r.text(4),
-        block: if r.is_null(5) {
-          None
-        } else {
-          Some(r.text(5))
-        },
+        block: opt_text(r, 5),
         until: r.int64(6),
         origin: origin_of(o),
       })
@@ -317,10 +280,7 @@ fn Review::current(self : Review, tx : @db.Tx) -> Plan? raise {
   guard bound(tx, self.id) is Some(o) && o.serial == self.origin.serial else {
     return None
   }
-  schedule(tx)
-  .iter()
-  .find_first(p => {
-    p.brief.id == self.id &&
+  plan_for(tx, self.id).filter(p => {
     p.brief.revision == self.revision &&
     p.brief.status is ("ready" | "waiting" | "blocked")
   })
@@ -347,15 +307,12 @@ async fn Review::settle(self : Review, job : @jobs.Job) -> Json? {
           "UPDATE attempts SET outcome='superseded',ended=? WHERE turn=? AND outcome='reviewing'",
           [Int64(@jobs.clock(tx)), Int(self.turn)],
         )
-        guard tx.query("SELECT changes()", [])[0].int(0) == 1 else { None }
+        guard changes(tx) == 1 else { None }
         let result : Json = {
           "runner": "superseded",
           "turn": ToJson::to_json(self.turn),
           "id": Json::string(self.id),
-          "closed": match block {
-            Some(b) => Json::string(b)
-            None => Json::null()
-          },
+          "closed": block.map_or(Json::null(), Json::string),
         }
         tx.change(kind="attempt", id=self.id, from=None, to=Some(result))
         Some(result)
@@ -430,7 +387,7 @@ async fn Review::find(self : Review) -> (String?, Bool) {
     self.origin.rex_session,
     "--json",
   ])
-  let listed = @json.parse(out) catch { _ => Json::null() }
+  let listed = parse_json(out)
   guard code == 0 && listed is { "blocks": Array(blocks), .. } else {
     return (None, false)
   }
@@ -454,11 +411,7 @@ async fn Review::apply(self : Review, job : @jobs.Job, text : String) -> Json? {
     (Some(a), Some(b)) if a < b => text[a:b + 1].to_owned()
     _ => ""
   }
-  let parsed = @json.parse(object) catch { _ => Json::null() }
-  let report = match parsed {
-    Object(obj) => reported(obj)
-    _ => Json::object({})
-  }
+  let report = parse_report(object)
   let applied = job.store.write(dry_run=false, tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) && self.current(tx) is Some(p) else {
         return None
@@ -496,10 +449,7 @@ fn Review::end(
       job,
     }
     if retry {
-      tx.execute(
-        "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-        [Text(self.id)],
-      )
+      refund_turn(tx, self.id)
       unlaunched(tx, self.id, self.revision, why)
     } else {
       tx.execute(

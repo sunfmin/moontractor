@@ -75,220 +75,251 @@ priv struct Plan {
 }
 
 ///|
-/// Each enrolled mandate's next call: deterministic, so that no model runs
-/// to learn that nothing happened. A wait for outside evidence calls no one
-/// until new linked evidence, an owner update or the agent's own timer; a
-/// timer is a fallback that evidence pre-empts unless the agent named it a
-/// not-before (docs/adr/0010).
-fn schedule(tx : @db.Tx) -> Array[Plan] raise {
+/// Each enrolled mandate's next call. Pass `with_status=false` for
+/// scheduling without building `problems`/`signals`/`exploration` JSON.
+fn schedule(tx : @db.Tx, with_status~ : Bool = true) -> Array[Plan] raise {
   let at = @jobs.clock(tx)
-  tx
-  .query(enrolled, [])
-  .map(r => {
-    let b = brief(r.text(0), at / 1000L)
-    let changed = b.revision != r.int(1)
-    let held = !r.is_null(10)
-    // A held turn's outcome, by its number: one delivered to an origin
-    // waits for its report there.
-    let outcome = if held {
-      tx
-      .query("SELECT outcome FROM attempts WHERE turn=?", [Int(r.int(10))])
-      .get(0)
-      .map(row => row.text(0))
-    } else {
-      None
-    }
-    let delivered = outcome is Some("delivered" | "answered")
-    let stored = if r.is_null(2) { None } else { Some(r.int64(2)) }
-    let hold = r.int(12) != 0
-    let source = if r.is_null(14) { None } else { Some(r.text(14)) }
-    let active = b.status is ("ready" | "waiting" | "blocked")
-    // New linked evidence ends a wait, and comes before a fallback check;
-    // a not-before keeps it, remembered, until then.
-    let linked = !r.is_null(11) &&
-      active &&
-      (changed || stored is None || !hold)
-    let review = r.text(3) == "review"
-    let phase = if review {
-      "review"
-    } else if linked {
-      "unblock"
-    } else if changed {
-      if b.status == "ready" {
-        "act"
-      } else {
-        "explore"
-      }
-    } else {
-      r.text(3)
-    }
-    let calls = limit_at(r, 4)
-    let off = if delivered {
-      let turn = r.int(10)
-      Some(
-        "turn \{turn} was delivered to its origin conversation and awaits its report there; runner resolve \{turn} gives it up",
-      )
-    } else if outcome is Some("reviewing") {
-      Some(reviewing(tx, r.int(10)))
-    } else if held {
-      Some(
-        "an attempt is unfinished: runner status shows it, and runner resolve TURN releases an uncertain one",
-      )
-    } else if calls is Finite(0) {
-      Some("its count of calls is spent: enable it again to renew")
-    } else if b.order != "validate" {
-      Some("notify-only work stays manual")
-    } else if !active {
-      Some("the mandate is \{b.status}")
-    } else if r.is_null(15) {
-      // Never run on its own: no model, no queue (docs/adr/0015).
-      Some(
-        "no origin conversation (" +
-        (if r.is_null(19) {
-          "none was bound: created outside Rex, before origins or unverified"
-        } else {
-          r.text(19)
-        }) +
-        "): " +
-        parked(b.id),
-      )
-    } else if !delivers(r.text(15)) {
-      Some(
-        "its origin is a \{r.text(15)} conversation, to which no supported path delivers (docs/adr/0013): " +
-        parked(b.id),
-      )
-    } else if !r.is_null(16) && r.text(3) != "review" {
-      // One turn at a time in one conversation: the next waits for the
-      // outstanding one's report.
-      Some(
-        "its origin conversation awaits the report of another mandate's turn \{r.int(16)}",
-      )
-    } else {
-      None
-    }
-    let due = if off is Some(_) {
-      None
-    } else if linked {
-      Some(r.int64(11))
-    } else if !changed {
-      stored
-    } else if b.status == "ready" {
-      Some(r.int64(9))
-    } else if b.mode == "ongoing" {
-      Some(r.int64(9) + backoff(r.int(6)))
-    } else {
-      None
-    }
-    let waits_for = match source {
-      Some(s) => "new evidence from \{s} or an owner update"
-      None =>
-        "an owner update: no source is followed, so no evidence can wake it"
-    }
-    let stored_why = if r.is_null(13) { None } else { Some(r.text(13)) }
-    let named = if r.is_null(17) { None } else { Some(r.text(17)) }
-    let explore = r.int(20) != 0 && b.mode == "ongoing" && b.order == "validate"
-    // A check an exploring mandate keeps waiting for while it goes on.
-    let open_check = explore && off is None && named is Some(_)
-    let awaits = if (off is None && due is None && b.status != "ready") ||
-      open_check {
-      Some(
-        match (named, source) {
-          (Some(a), _) if a.has_prefix("installed:") =>
-            "the installed \{a[10:]}, which the runner checks itself each minute; last seen: " +
-            (if r.is_null(18) { "not yet checked" } else { r.text(18) })
-          (Some("owner"), _) | (None, None) =>
-            "the owner: nothing it follows can end this wait"
-          (_, Some(s)) =>
-            "a material change of \{s}: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
-          (Some(a), None) => "\{a}, which no followed source can show"
-        },
-      )
-    } else {
-      None
-    }
-    let due_reason = match (off, due) {
-      (Some(why), _) => why
-      (None, Some(_)) if review =>
-        match stored_why {
-          Some(w) if w.has_prefix(no_reviewer) || w.has_prefix(repair_review) =>
-            w
-          _ =>
-            "Repeated stalls require evidence review after backoff or any later requested wake."
-        }
-      (None, Some(_)) if linked => "new linked evidence from \{source.unwrap()}"
-      (None, Some(_)) if changed => "an owner update at revision \{b.revision}"
-      (None, Some(_)) if hold =>
-        "the agent's not-before; new evidence waits for it"
-      (None, Some(_)) => stored_why.unwrap_or("ready work")
-      (None, None) =>
-        stored_why.map_or("", w => w + "; ") + "waits for " + waits_for
-    }
+  tx.query(enrolled, []).map(r => plan_row(tx, r, at, with_status~))
+}
+
+///|
+/// Scheduling view of one enrolled mandate without scanning the whole store
+/// or building unused status JSON.
+fn attach_problems(tx : @db.Tx, p : Plan) -> Plan raise {
+  if p.explore {
     {
-      brief: b,
-      phase,
-      due_ms: due,
-      hold: hold && due is Some(_) && !linked && !changed,
-      due_reason,
-      awaits,
-      wakes_on: if (off is None && due is None) || open_check {
-        Some(
-          match source {
-            Some(s) =>
-              "a material change of \{s} wakes it; or report or steer it"
-            None =>
-              "follow a source with briefing follow \{b.id} --revision \{b.revision} --source S, or report or steer it"
-          },
-        )
-      } else {
-        None
-      },
-      remaining: calls,
-      seconds: limit_at(r, 5),
-      stalls: r.int(6),
-      last_turn: r.int(7),
-      interventions: r.int(8),
-      held,
-      explore,
-      quiet: r.int(21),
-      await_named: named,
-      problems: if explore {
-        Some(problems_of(tx, b.id)).filter(p => !p.is_empty())
-      } else {
-        None
-      },
-      signals: if explore {
-        Some(signals_of(tx, b.id)).filter(s => !s.is_empty())
-      } else {
-        None
-      },
-      exploration: if explore {
-        Some(
-          exploration_of(
-            tx,
-            b.id,
-            r.int(20),
-            r.int(21),
-            if r.is_null(22) {
-              None
-            } else {
-              Some(r.text(22))
-            },
-          ),
-        )
-      } else {
-        None
-      },
+      ..p,
+      problems: Some(problems_of(tx, p.brief.id)).filter(x => !x.is_empty()),
+    }
+  } else {
+    p
+  }
+}
+
+///|
+fn plan_for(
+  tx : @db.Tx,
+  id : String,
+  with_problems~ : Bool = false,
+) -> Plan? raise {
+  tx
+  .query(enrolled_for, [Text(id)])
+  .get(0)
+  .map(r => {
+    let p = plan_row(tx, r, @jobs.clock(tx), with_status=false)
+    if with_problems {
+      attach_problems(tx, p)
+    } else {
+      p
     }
   })
 }
 
 ///|
-/// Each enrolled mandate with its latest brief, whether an attempt of it is
-/// unfinished (by the `unfinished` index), its linked wake and source, its
-/// origin's engine, another mandate's turn outstanding in the same
-/// conversation, what it awaits, and why its last origin ended. The source
-/// names the repairs followed beside it (docs/adr/0021).
-let enrolled : String =
+/// Each enrolled mandate's next call: deterministic, so that no model runs
+/// to learn that nothing happened. A wait for outside evidence calls no one
+/// until new linked evidence, an owner update or the agent's own timer; a
+/// timer is a fallback that evidence pre-empts unless the agent named it a
+/// not-before (docs/adr/0010).
+fn plan_row(
+  tx : @db.Tx,
+  r : @moondb.Row,
+  at : Int64,
+  with_status~ : Bool,
+) -> Plan raise {
+  let b = brief(r.text(0), at / 1000L)
+  let changed = b.revision != r.int(1)
+  let held = !r.is_null(10)
+  // A held turn's outcome, by its number: one delivered to an origin
+  // waits for its report there.
+  let outcome = if held {
+    tx
+    .query("SELECT outcome FROM attempts WHERE turn=?", [Int(r.int(10))])
+    .get(0)
+    .map(row => row.text(0))
+  } else {
+    None
+  }
+  let delivered = outcome is Some("delivered" | "answered")
+  let stored = opt_int64(r, 2)
+  let hold = r.int(12) != 0
+  let source = opt_text(r, 14)
+  let active = b.status is ("ready" | "waiting" | "blocked")
+  // New linked evidence ends a wait, and comes before a fallback check;
+  // a not-before keeps it, remembered, until then.
+  let linked = !r.is_null(11) && active && (changed || stored is None || !hold)
+  let review = r.text(3) == "review"
+  let phase = if review {
+    "review"
+  } else if linked {
+    "unblock"
+  } else if changed {
+    if b.status == "ready" {
+      "act"
+    } else {
+      "explore"
+    }
+  } else {
+    r.text(3)
+  }
+  let calls = limit_at(r, 4)
+  let off = if delivered {
+    let turn = r.int(10)
+    Some(
+      "turn \{turn} was delivered to its origin conversation and awaits its report there; runner resolve \{turn} gives it up",
+    )
+  } else if outcome is Some("reviewing") {
+    Some(reviewing(tx, r.int(10)))
+  } else if held {
+    Some(
+      "an attempt is unfinished: runner status shows it, and runner resolve TURN releases an uncertain one",
+    )
+  } else if calls is Finite(0) {
+    Some("its count of calls is spent: enable it again to renew")
+  } else if b.order != "validate" {
+    Some("notify-only work stays manual")
+  } else if !active {
+    Some("the mandate is \{b.status}")
+  } else if r.is_null(15) {
+    // Never run on its own: no model, no queue (docs/adr/0015).
+    Some(
+      "no origin conversation (" +
+      (if r.is_null(19) {
+        "none was bound: created outside Rex, before origins or unverified"
+      } else {
+        r.text(19)
+      }) +
+      "): " +
+      parked(b.id),
+    )
+  } else if !delivers(r.text(15)) {
+    Some(
+      "its origin is a \{r.text(15)} conversation, to which no supported path delivers (docs/adr/0013): " +
+      parked(b.id),
+    )
+  } else if !r.is_null(16) && r.text(3) != "review" {
+    // One turn at a time in one conversation: the next waits for the
+    // outstanding one's report.
+    Some(
+      "its origin conversation awaits the report of another mandate's turn \{r.int(16)}",
+    )
+  } else {
+    None
+  }
+  let due = if off is Some(_) {
+    None
+  } else if linked {
+    Some(r.int64(11))
+  } else if !changed {
+    stored
+  } else if b.status == "ready" {
+    Some(r.int64(9))
+  } else if b.mode == "ongoing" {
+    Some(r.int64(9) + backoff(r.int(6)))
+  } else {
+    None
+  }
+  let waits_for = match source {
+    Some(s) => "new evidence from \{s} or an owner update"
+    None => "an owner update: no source is followed, so no evidence can wake it"
+  }
+  let stored_why = opt_text(r, 13)
+  let named = opt_text(r, 17)
+  let explore = r.int(20) != 0 && b.mode == "ongoing" && b.order == "validate"
+  // A check an exploring mandate keeps waiting for while it goes on.
+  let open_check = explore && off is None && named is Some(_)
+  let awaits = if (off is None && due is None && b.status != "ready") ||
+    open_check {
+    Some(
+      match (named, source) {
+        (Some(a), _) if a.has_prefix(installed_prefix) =>
+          "the installed \{a[installed_prefix.length():]}, which the runner checks itself each minute; last seen: " +
+          (if r.is_null(18) { "not yet checked" } else { r.text(18) })
+        (Some("owner"), _) | (None, None) =>
+          "the owner: nothing it follows can end this wait"
+        (_, Some(s)) =>
+          "a material change of \{s}: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
+        (Some(a), None) => "\{a}, which no followed source can show"
+      },
+    )
+  } else {
+    None
+  }
+  let due_reason = match (off, due) {
+    (Some(why), _) => why
+    (None, Some(_)) if review =>
+      match stored_why {
+        Some(w) if keeps_review_reason(w) => w
+        _ =>
+          "Repeated stalls require evidence review after backoff or any later requested wake."
+      }
+    (None, Some(_)) if linked =>
+      "\{linked_evidence_prefix} from \{source.unwrap()}"
+    (None, Some(_)) if changed =>
+      "\{owner_update_prefix} at revision \{b.revision}"
+    (None, Some(_)) if hold =>
+      "the agent's not-before; new evidence waits for it"
+    (None, Some(_)) => stored_why.unwrap_or(ready_work_why)
+    (None, None) =>
+      stored_why.map_or("", w => w + "; ") + "waits for " + waits_for
+  }
+  {
+    brief: b,
+    phase,
+    due_ms: due,
+    hold: hold && due is Some(_) && !linked && !changed,
+    due_reason,
+    awaits,
+    wakes_on: if (off is None && due is None) || open_check {
+      Some(
+        match source {
+          Some(s) => "a material change of \{s} wakes it; or report or steer it"
+          None =>
+            "follow a source with briefing follow \{b.id} --revision \{b.revision} --source S, or report or steer it"
+        },
+      )
+    } else {
+      None
+    },
+    remaining: calls,
+    seconds: limit_at(r, 5),
+    stalls: r.int(6),
+    last_turn: r.int(7),
+    interventions: r.int(8),
+    held,
+    explore,
+    quiet: r.int(21),
+    await_named: named,
+    problems: if with_status && explore {
+      Some(problems_of(tx, b.id)).filter(p => !p.is_empty())
+    } else {
+      None
+    },
+    signals: if with_status && explore {
+      Some(signals_of(tx, b.id)).filter(s => !s.is_empty())
+    } else {
+      None
+    },
+    exploration: if with_status && explore {
+      Some(
+        exploration_of(
+          tx,
+          b.id,
+          r.int(20),
+          r.int(21),
+          opt_text(r, 22),
+          r.int(23),
+        ),
+      )
+    } else {
+      None
+    },
+  }
+}
+
+///|
+/// Shared SELECT body for `enrolled` and `enrolled_for`.
+let enrolled_select : String =
   #|SELECT h.brief,e.revision,e.due,e.phase,e.budget,e.seconds,e.stalls,e.last_turn,e.interventions,e.changed,
   #| (SELECT MAX(turn) FROM attempts WHERE id=e.id AND ended IS NULL), (SELECT wake FROM following WHERE id=e.id AND retry=0),
   #| e.hold,e.why,(SELECT source||COALESCE(' and the repair '||(SELECT group_concat(checkout||'#'||issue,', ') FROM actions WHERE id=e.id AND followed=1)||' it opened','') FROM following WHERE id=e.id),
@@ -296,10 +327,29 @@ let enrolled : String =
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
-  #| e.explore,e.quiet,e.chosen
+  #| e.explore,e.quiet,e.chosen,e.research
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
-  #|ORDER BY e.id
+
+///|
+/// Each enrolled mandate with its latest brief, whether an attempt of it is
+/// unfinished (by the `unfinished` index), its linked wake and source, its
+/// origin's engine, another mandate's turn outstanding in the same
+/// conversation, what it awaits, and why its last origin ended. The source
+/// names the repairs followed beside it (docs/adr/0021).
+let enrolled : String = enrolled_select + "\nORDER BY e.id"
+
+///|
+let enrolled_for : String = enrolled_select + "\nWHERE e.id=?"
+
+///|
+/// Refund one turn to `id`'s enrollment budget when it never launched/delivered.
+fn refund_turn(tx : @db.Tx, id : String) -> Unit raise {
+  tx.execute(
+    "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
+    [Text(id)],
+  )
+}
 
 ///|
 fn backoff(stalls : Int32) -> Int64 {
@@ -334,7 +384,7 @@ fn next_due(tx : @db.Tx) -> Int64? raise {
   } else {
     Some(@jobs.clock(tx) + REVIEW_POLL_MS)
   }
-  for p in schedule(tx) {
+  for p in schedule(tx, with_status=false) {
     guard p.due_ms is Some(t) else { continue }
     if due is None || due.unwrap() > t {
       due = Some(t)
@@ -388,7 +438,7 @@ fn claim(job : @jobs.Job) -> Turn? raise {
     )
     let mut chosen : Plan? = None
     let mut best = (-1, 0, false, 0L)
-    for p in schedule(tx) {
+    for p in schedule(tx, with_status=false) {
       let end = p.brief.deadline.map(s => @string.parse_int64(s))
       let rank = (score(p, n), -p.last_turn, end is Some(_), -end.unwrap_or(0L))
       if p.due_ms is Some(due) && due <= at && rank > best {
@@ -397,6 +447,7 @@ fn claim(job : @jobs.Job) -> Turn? raise {
       }
     }
     guard chosen is Some(p) else { return None }
+    let p = attach_problems(tx, p)
     tx.execute(
       "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(?,?,?,?,?,?,?,?,'checking')",
       [

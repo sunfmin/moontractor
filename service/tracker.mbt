@@ -64,7 +64,7 @@ fn revoke(tx : @db.Tx, id : String, why : String) -> Bool raise {
     "UPDATE grants SET revoked=?, why=? WHERE id=? AND revoked IS NULL",
     [Int64(at), Text(why), Text(id)],
   )
-  if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+  if changes(tx) == 0 {
     return false
   }
   tx.execute(
@@ -211,11 +211,9 @@ fn context(
         "kind": ToJson::to_json(r.text(0)),
         "issue": number_at(r, 1),
         "status": ToJson::to_json(r.text(2)),
-        "detail": if r.is_null(3) {
-          Json::null()
-        } else {
-          ToJson::to_json(clip(r.text(3), 200))
-        },
+        "detail": opt_text(r, 3).map_or(Json::null(), d => {
+          ToJson::to_json(clip(d, 200))
+        }),
       }
     })
   let fields : Map[String, Json] = {
@@ -312,13 +310,7 @@ fn leaks(text : String) -> Bool {
 
 ///|
 fn normal(title : String) -> String {
-  title
-  .to_lower()
-  .split(" ")
-  .filter(w => !w.is_empty())
-  .map(w => w.to_owned())
-  .collect()
-  .join(" ")
+  line(title.to_lower(), title.length())
 }
 
 ///|
@@ -436,6 +428,12 @@ fn propose(
     Err("the turn was shown no grant, or another than the one live now")
   } else if g.unwrap().writes is Finite(n) && n <= 0 {
     Err("the grant has no writes left")
+  } else if asked(tx, b.id, turn.plan.due_reason, turn.number) is Some(_) &&
+    !(report is { "research": { "decision": "accepted", .. }, .. }) {
+    // No ticket on a citation alone (docs/adr/0029).
+    Err(
+      "research files nothing until a local experiment supports it: decide experiment, test it, and ask for the write with the accepted result",
+    )
   } else if !tx
     .query("SELECT 1 FROM actions WHERE id=? AND status IN (\{unsettled})", [
       Text(b.id),
@@ -519,25 +517,6 @@ fn value(v : @moondb.Value?) -> @moondb.Value {
 }
 
 ///|
-/// Column `i` of `r` as JSON, `null` for `NULL`: a number or a text.
-fn number_at(r : @moondb.Row, i : Int32) -> Json raise {
-  if r.is_null(i) {
-    Json::null()
-  } else {
-    Json::number(r.int64(i).to_double())
-  }
-}
-
-///|
-fn text_at(r : @moondb.Row, i : Int32) -> Json raise {
-  if r.is_null(i) {
-    Json::null()
-  } else {
-    Json::string(r.text(i))
-  }
-}
-
-///|
 /// Settles write `key`, still `from`, as `status`. An opened issue becomes
 /// its mandate's briefing source when it has none, and is followed beside
 /// the one it has otherwise (docs/adr/0021).
@@ -553,10 +532,7 @@ fn conclude(
     "UPDATE actions SET status=?, issue=COALESCE(?,issue), detail=?, ended=? WHERE key=? AND status=?",
     [
       Text(status),
-      match issue {
-        Some(n) => Int(n)
-        None => Null
-      },
+      issue.map_or(Null, n => Int(n)),
       Text(detail),
       if status == "uncertain" {
         Null
@@ -567,7 +543,7 @@ fn conclude(
       Text(from),
     ],
   )
-  if tx.query("SELECT changes()", [])[0].int(0) == 0 {
+  if changes(tx) == 0 {
     return
   }
   if status == "done" {

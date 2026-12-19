@@ -272,3 +272,163 @@ test "a worker's or the watch's note among new comments is counted, never told, 
   let quiet = "m app#1 working — #1 owner: First look. — #2 watch: on track"
   assert_true(moved("m", quiet, Some(before)).is_empty())
 }
+
+///|
+test "render_message formats a StoryFrame in-process without SQLite" {
+  let b : @core.Brief = brief(
+    (
+      #|{"id":"m","revision":1,"words":"Check latency","direction":"Check latency","outcome":"Latency measured","scope":"Local","criteria":["Measure"],"order":"validate","priority":"normal","mode":"finite","status":"ready","next":"Run benchmark","evidence":[],"rounds":0}
+    ),
+    0L,
+  )
+  let frame : StoryFrame = {
+    brief: b,
+    due_reason: ready_work_why,
+    await_named: None,
+    zh: false,
+    intro: First,
+    told: false,
+    last: None,
+    outcome: "",
+    news: [],
+    given: false,
+    planned: false,
+    awaited: "",
+    grant_moved: false,
+    grant: None,
+    retold: false,
+    locator: "moontractor runner turn m --turn 1",
+    exploration_text: None,
+  }
+  let rendered = render_message(frame)
+  assert_true(rendered.contains("carries mandate m: Latency measured."))
+  assert_true(rendered.contains("Start with: Run benchmark."))
+  assert_true(rendered.has_suffix("\n\n↳ moontractor runner turn m --turn 1"))
+}
+
+///|
+test "parse_json, first_line, parse_report and split_evidence_line handle edge cases" {
+  assert_true(parse_json("{bad") is Null)
+  assert_eq(first_line("  first line\nsecond line\n"), "first line")
+  assert_eq(first_line("  \n"), "")
+  assert_eq(
+    parse_report("{\"fact\":\"ok\",\"extra\":1,\"nested\":{}}").stringify(),
+    "{\"fact\":\"ok\"}",
+  )
+  assert_eq(parse_report("not json").stringify(), "{}")
+  assert_eq(
+    split_evidence_line("m", "m app#1 working — #1 owner: hi"),
+    ("app#1 working", "#1 owner: hi"),
+  )
+  assert_eq(split_evidence_line("m", "m app#1 ready"), ("app#1 ready", ""))
+}
+
+///|
+test "evidence state_said, comments_in, unheard, churn, head_of and linked_text cover edge cases" {
+  assert_eq(
+    state_said(false, "closed landed as abc123 #2 landed #3"),
+    Some("has landed and the #2 it waits for has landed and still waits for #3"),
+  )
+  assert_eq(
+    state_said(true, "closed landed as abc123 #2 landed #3"),
+    Some("已合入，它等的 #2 已合入，还在等 #3"),
+  )
+  assert_eq(state_said(false, "awaiting cut"), Some("waits for a release cut"))
+  assert_true(state_said(false, "mystery") is None)
+  assert_true(state_said(false, "working elsewhere") is None)
+  assert_eq(head_of("app#1 working — #1 owner: hi"), "app#1 working")
+  assert_eq(head_of("app#1 working"), "app#1 working")
+  assert_true(churn("working #1", "landing #1"))
+  assert_false(churn("working #1", "closed #1"))
+  assert_false(churn("working #1", "landing #2"))
+  assert_eq(linked_text({ "linked": "a" }), Some("a"))
+  assert_eq(linked_text({ "linked": ["b"] }), Some("b"))
+  assert_true(linked_text({}) is None)
+  assert_eq(comments_in("alice: legacy"), [(0, "alice", "legacy")])
+  assert_eq(comments_in("#1 bob: first — second — #x nope"), [
+    (1, "bob", "first — second — #x nope"),
+  ])
+  let current = [(2, "a", "two"), (3, "b", "three")]
+  assert_eq(unheard(current, Some((0, "x", "gone"))).1, Some(0))
+  assert_eq(
+    unheard([(3, "a", "three"), (4, "b", "four")], Some((0, "x", "gone"))).1,
+    None,
+  )
+  assert_eq(
+    unheard([(1, "a", "one"), (2, "b", "two")], Some((0, "x", "gone"))).0,
+    [(2, "b", "two")],
+  )
+  assert_eq(
+    unheard(
+      [(1, "a", "prefix…[cut]"), (2, "b", "two")],
+      Some((0, "a", "prefix and more")),
+    ).0,
+    [(2, "b", "two")],
+  )
+}
+
+///|
+async test "Turn::awaited and Turn::load_story derive intro, news and awaited fallback from SQLite" {
+  @scratch.with_dir("update-story", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    let raw =
+      #|{"id":"m","revision":2,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"n","evidence":[],"rounds":0}
+    let job_id = @jobs.queue(store, Json::object({}))
+    @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
+      store.write(dry_run=false, tx => {
+        tx.execute(
+          "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{\"verb\":\"report\",\"fact\":\"owner update\"}',?)",
+          [Text(raw)],
+        )
+        tx.execute(
+          "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore,why,awaited) VALUES('m',NULL,NULL,1,'unblock',0,1,?, 'mt 1.2')",
+          [Text(came_why("installed:mt>=1.2", "mt 1.2"))],
+        )
+        tx.execute(
+          "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,rules,turns) VALUES('m','unix:///s','h','s1','b1','codex','c1',0,'live',1,0)",
+          [],
+        )
+        tx.execute(
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome,origin,context,detail) VALUES(1,'m',1,'1',1,'act',0,0,10,'progress',1,'{\"linked\":\"m app#1 working\"}','{\"fact\":\"prev\"}')",
+          [],
+        )
+        let plan = plan_for(tx, "m").unwrap()
+        let turn : Turn = { plan, number: 2, job, }
+        assert_eq(turn.awaited(tx, Some({ "await": "owner" })), "owner")
+        assert_eq(turn.awaited(tx, None), "installed:mt>=1.2")
+        let o = bound(tx, "m").unwrap()
+        let f1 = turn.load_story(
+          tx,
+          details={ "linked": "m app#1 closed" },
+          fresh=true,
+          origin=o,
+          grant=None,
+          retold=false,
+          locator="mt runner turn m --turn 2",
+        )
+        assert_true(f1.intro is Rebound)
+        assert_true(f1.news.iter().any(n => n is Installed(_)))
+        assert_true(f1.news.iter().any(n => n is Reported("owner update")))
+        assert_true(f1.news.iter().any(n => n is Linked(_)))
+        let f2 = turn.load_story(
+          tx,
+          details=Map([]),
+          fresh=false,
+          origin={ ..o, turns: 1, },
+          grant=None,
+          retold=false,
+          locator="mt runner turn m --turn 2",
+        )
+        assert_true(f2.intro is Continue)
+      })
+      |> ignore
+      Json::null()
+    })
+    |> ignore
+  })
+}
