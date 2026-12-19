@@ -360,7 +360,7 @@ fn flush(store : @db.Store) -> Unit {
     }
     for id, mine in by_mandate {
       if tx
-        .query("SELECT 1 FROM enrollment WHERE id=? AND explore=1", [Text(id)])
+        .query("SELECT 1 FROM enrollment WHERE id=? AND explore>0", [Text(id)])
         .is_empty() {
         continue
       }

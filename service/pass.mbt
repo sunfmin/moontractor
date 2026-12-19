@@ -249,7 +249,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // The questions the report proposes join the backlog; which is explored
   // next, and when, is selected once the turn has ended (docs/adr/0027).
   if exploring {
-    intake(tx, b.id, json) |> ignore
+    intake(tx, b.id, json)
   }
   let phase = if review {
     "experiment"

@@ -390,3 +390,58 @@ async test "leads answered while an older build drives the runner are queued onc
     assert_eq(t.messages(), 3)
   })
 }
+
+///|
+async test "after a sleep past several due questions one is asked, and the next waits its full interval from that turn" {
+  trial(t => {
+    t.explorer(
+      "sleep",
+      follow=false,
+      policy="proactive",
+      criteria=four_criteria,
+    )
+    t.reply(merged(nothing, { "await": "owner" }))
+    t.once("unchanged") |> ignore
+    // Asleep for 10 hours: due at 2, nothing ran since.
+    let woke = 1000000L + 10L * HOUR
+    t.clock(woke)
+    t.reply(nothing)
+    t.once("unchanged") |> ignore
+    t.once("idle") |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+    assert_eq(t.due_at("sleep"), woke + 2L * HOUR)
+  })
+}
+
+///|
+async test "a proactive mandate's own calls are measured: a sustained slowdown is told on the next pass, ahead of the question its evidence grounds" {
+  trial(t => {
+    let t = t.with_tool()
+    t.installed_waiter("fast", policy="proactive")
+    let chosen = t.due_at("fast")
+    assert_eq(chosen, 1000000L + 2L * HOUR)
+    // A baseline, then Rex's block inspect slow, every pass at 1000000.
+    for _ in 0..<5 {
+      t.once("idle") |> ignore
+    }
+    @fs.write_text(t.db + ".rex-slow", "0.6")
+    t.reply(merged(nothing, { "fact": "Rex was swapping: no tool fault" }))
+    let mut out = t.pass()
+    let mut passes = 1
+    while out is { "runner": "idle", .. } {
+      passes += 1
+      if passes > 6 {
+        fail(t.plan("fast").stringify())
+      }
+      out = t.pass()
+    }
+    guard out is { "runner": "delivered", "turn": Number(turn, ..), .. } else {
+      fail(out.stringify())
+    }
+    t.answer_turn("fast", turn.to_int())
+    t.once("unchanged") |> ignore
+    assert_eq(t.naming("a lead the runner measured"), 1)
+    assert_eq(t.naming("own evidence"), 0)
+  })
+}

@@ -2,14 +2,15 @@
 /// An exploring mandate `id`, as installed: its check waits for the tool
 /// past 1.0.0, which is at 1.0.0, its block `state` (working or idle). Its
 /// first turn's report, unchanged, names `lead` unless it is empty, and is
-/// answered at 1000000 ms.
+/// answered at 1000000 ms. It explores under `policy`.
 async fn Trial::installed_waiter(
   self : Trial,
   id : String,
   lead~ : String = "",
   state~ : String = "idle",
+  policy~ : String = "evidence",
 ) -> Unit {
-  self.explorer(id, follow=false)
+  self.explorer(id, follow=false, policy~)
   @fs.write_text(self.db + ".rex-state.block:a", state)
   @fs.write_text(self.db + ".tool-version", "1.0.0")
   let first = merged(nothing, { "await": "installed:tool>1.0.0" })

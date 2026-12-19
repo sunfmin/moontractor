@@ -243,22 +243,16 @@ let leads_field : String = "leads"
 /// renewed when it brings evidence it did not have; one already told, or
 /// about a problem verified resolved, is dropped unless it brings evidence
 /// new since, when it is queued again as renewed. At capacity the lowest
-/// ranked open question gives way, the newcomer among them. Answers how
-/// many were queued or renewed.
-fn intake(tx : @db.Tx, id : String, json : Json) -> Int32 raise {
-  let at = @jobs.clock(tx)
-  let mut taken = 0
-  for c in proposed(json, at) {
-    if take(tx, id, c) {
-      taken += 1
-    }
+/// ranked open question gives way, the newcomer among them.
+fn intake(tx : @db.Tx, id : String, json : Json) -> Unit raise {
+  for c in proposed(json, @jobs.clock(tx)) {
+    take(tx, id, c)
   }
-  taken
 }
 
 ///|
-/// Queue `c` for mandate `id`: whether it was queued or renewed.
-fn take(tx : @db.Tx, id : String, c : Candidate) -> Bool raise {
+/// Queue `c` for mandate `id`.
+fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let at = @jobs.clock(tx)
   let mine = terms(c.question)
   let rows = tx.query(
@@ -288,29 +282,26 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Bool raise {
     ])
     .is_empty()
   let renewed = match same {
-    Some(r) if r.text(1) == "open" => {
-      tx.execute(
-        "UPDATE backlog SET hits=hits+1,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,renewed=CASE WHEN ? THEN 1 ELSE renewed END WHERE serial=?",
-        [
-          Int(c.value),
-          Int(if fresh && c.evidence != r.text(4) { 1 } else { 0 }),
-          Text(c.evidence),
-          Int(if fresh && c.evidence != r.text(4) { 1 } else { 0 }),
-          Int64(r.int64(0)),
-        ],
-      )
-      return fresh && c.evidence != r.text(4)
-    }
     Some(r) => {
-      if !fresh || c.evidence == r.text(4) {
-        tx.execute("UPDATE backlog SET hits=hits+1 WHERE serial=?", [
-          Int64(r.int64(0)),
-        ])
-        return false
+      let news = fresh && c.evidence != r.text(4)
+      let open = r.text(1) == "open"
+      // Merged into the one queued, or a repeat of one told: kept once.
+      if open || !news {
+        tx.execute(
+          "UPDATE backlog SET hits=hits+1,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,renewed=CASE WHEN ? THEN 1 ELSE renewed END WHERE serial=?",
+          [
+            Int(if open { c.value } else { 0 }),
+            Int(if open && news { 1 } else { 0 }),
+            Text(c.evidence),
+            Int(if open && news { 1 } else { 0 }),
+            Int64(r.int64(0)),
+          ],
+        )
+        return
       }
       true
     }
-    None if (resolved || explored) && !fresh => return false
+    None if (resolved || explored) && !fresh => return
     None => resolved || explored
   }
   tx.execute(
@@ -333,16 +324,14 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Bool raise {
       Int(if renewed { 1 } else { 0 }),
     ],
   )
-  let serial = tx.query("SELECT last_insert_rowid()", [])[0].int64(0)
   // At capacity the lowest ranked open question gives way, the newcomer
   // among them.
   let open = open_questions(tx, id)
   if open.length() > OPEN_KEPT {
-    let last = open[open.length() - 1]
-    tx.execute("DELETE FROM backlog WHERE serial=?", [Int64(last.serial)])
-    return last.serial != serial
+    tx.execute("DELETE FROM backlog WHERE serial=?", [
+      Int64(open[open.length() - 1].serial),
+    ])
   }
-  true
 }
 
 ///|
@@ -630,6 +619,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     )
   // A speculative wake not yet told gives way to a measured anomaly.
   let replaced = e.int(3) == 0 &&
+    p.due_ms is Some(_) &&
     untold is Some(_) &&
     (lead_of(why) is Some(_) || chosen_of(why) is Some(_))
   guard waits || replaced else { return }
