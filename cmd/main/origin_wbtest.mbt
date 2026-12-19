@@ -709,6 +709,67 @@ async test "Claude Code and agy origins take their turns by the same Rex deliver
 }
 
 ///|
+async test "an idle agy holds only its presence lock, which shows its conversation, and another conversation's presence lock does not" {
+  let presence = ".home/.gemini/antigravity-cli/presence/"
+  let db = ".home/.gemini/antigravity-cli/conversations/"
+  for
+    case in [
+      (
+        "presence/conversation-1.lock",
+        "f151\nn{}" + presence + "conversation-1.lock\n",
+        true,
+      ),
+      (
+        "presence/conversation-2.lock",
+        "f151\nn{}" + presence + "conversation-2.lock\n",
+        false,
+      ),
+      (
+        "presence/conversation-2.lock and its db",
+        "f151\nn{}" +
+        presence +
+        "conversation-2.lock\nf13\nn{}" +
+        db +
+        "conversation-2.db\n",
+        false,
+      ),
+    ] {
+    let (what, held, ours) = case
+    trial(t => {
+      let block = "block:agy"
+      @fs.write_text(t.db + ".rex-pid." + block, "300")
+      t.conversation(block, "conversation-1", engine="agy")
+      // As measured on a live idle agy: no conversations/ID.db open.
+      @fs.write_text(
+        t.db + ".lsof.300",
+        "p300\nfcwd\nn/\n" + held.replace_all(old="{}", new=t.db),
+      )
+      let created = t.create_in(
+        t.in_rex(block, "conversation-1", engine="agy"),
+        "index",
+      )
+      if ours {
+        assert_true(
+          created is { "origin": { "shown": true, "warning": Null, .. }, .. },
+          msg=what + ": " + created.stringify(),
+        )
+        assert_true(t.once("delivered") is { "transport": "queued", .. })
+        assert_eq(t.queued("conversation-1").length(), 1)
+      } else {
+        assert_true(
+          created
+          is { "origin": { "shown": false, "warning": String(why), .. }, .. } &&
+          why.contains("shows conversation conversation-2, not conversation-1"),
+          msg=what + ": " + created.stringify(),
+        )
+        t.once("deferred") |> ignore
+        assert_eq(t.queued("conversation-1").length(), 0)
+      }
+    })
+  }
+}
+
+///|
 async test "a watching runner stops a mandate within seconds of its block's closure, with no call, and checks again on restart" {
   trial(t => {
     t.conversation("block:a", "thread-a")

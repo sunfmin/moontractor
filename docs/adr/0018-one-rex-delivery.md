@@ -12,7 +12,7 @@ Before typing, the block must show that very conversation, read from the client'
 
 - Codex: `CODEX_THREAD_ID`, and the thread in its title's `thread-id` item.
 - Claude Code: `CLAUDE_CODE_SESSION_ID`, and sessions/PID.json of a foreground-group process naming it.
-- agy: `ANTIGRAVITY_CONVERSATION_ID`, and such a process holding conversations/ID.db open, with no other conversation's db.
+- agy: `ANTIGRAVITY_CONVERSATION_ID`, and such a process holding presence/ID.lock or conversations/ID.db open, and no other conversation's.
 
 Anything else defers, sending nothing: a shell, another program or conversation, or an unverifiable server. The last two are read by `lsof`, so only for a local Rex server.
 
@@ -34,7 +34,7 @@ Verified: Claude Code 2.1.352's sessions/PID.json `sessionId` equals its `CLAUDE
 
 ## Limits
 
-These were simulated, with no account or model: the agents, Codex's title (as measured in ADR 0013) and a disposable server's whoami. Unverified: that a live agy holds its db open. A switch between the check and the typing goes unseen. A draft may be lost or sent with the message.
+These were simulated, with no account or model: the agents, Codex's title (ADR 0013) and a disposable server's whoami. A live agy holds presence/ID.lock open; its db only in turns. A switch between the check and the typing goes unseen. A draft may be lost or sent with the message.
 
 ## Reproducer
 
