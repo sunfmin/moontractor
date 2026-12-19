@@ -727,3 +727,65 @@ async test "a rejection superseded by a later one keeps its evidence old: replay
     )
   })
 }
+
+///|
+/// The public research report citing `url`, applied in a store of its own,
+/// with what it cost: messages queued, engine calls and Rex calls.
+async fn cited_once(url : String) -> (Int32, Int32, Int32) {
+  let mut spent = (0, 0, 0)
+  trial(t => {
+    t.explorer("cite", follow=false, policy="proactive")
+    t.reply(noisy)
+    t.once("waiting") |> ignore
+    t.clock(t.due_at("cite"))
+    let queries = ["alert grouping burst"]
+    let sources : Array[Json] = [
+      {
+        "url": Json::string(url),
+        "published": "v1.36",
+        "claim": "A watch can stream an initial list, so a client groups what arrives in one burst.",
+        "bearing": "supports",
+        "basis": "documented",
+      },
+    ]
+    t.reply(
+      merged(nothing, { "research": grouping(Json::array(sources), queries) }),
+    )
+    t.once("unchanged") |> ignore
+    // Applied the first time: no correction is asked for.
+    assert_false(
+      t.plan("cite") is { "due_reason": "a correction of a refused report", .. },
+      msg=t.plan("cite").stringify(),
+    )
+    // After a restart, one conclusion, its link the exact one cited.
+    assert_true(
+      t.conclusions("cite")
+      is [{ "decision": "experiment", "sources": [{ "url": u, .. }], .. }] &&
+      u == Json::string(url),
+      msg=Json::array(t.conclusions("cite")).stringify(),
+    )
+    // Its experiment is queued once, and selected.
+    let trial_of = "Test locally: grouping routine progress of one pass cuts action-bench's 6 messages to 4"
+    assert_true(
+      t.exploration("cite")
+      is {
+        "selected": { "question": q, .. },
+        "queued": [{ "question": e, .. }],
+        "queued_count": 1,
+        ..
+      } &&
+      q == Json::string(trial_of) &&
+      e == Json::string(trial_of),
+      msg=t.exploration("cite").stringify(),
+    )
+    let rex = @fs.read_text(t.db + ".rex-calls").split("\n").count() - 1
+    spent = (t.messages(), t.calls(), rex)
+  })
+  spent
+}
+
+///|
+async test "a public source may cite a documentation section: the anchored link applies as the page's does, the first time, kept exact" {
+  let page = "https://v1-36.docs.kubernetes.io/docs/reference/using-api/api-concepts/"
+  assert_eq(cited_once(page + "#streaming-lists"), cited_once(page))
+}
