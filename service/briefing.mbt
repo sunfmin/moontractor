@@ -353,7 +353,19 @@ async fn briefing(
   }
   refresh(p, tick, meter?)
   if tick && p.morning {
-    match_cards(store, p)
+    let candidates = p
+      .delta()
+      .filter(i => i.card is Some(_) && p.digest.contains(i.mark.id))
+    match match_cards(store, candidates) {
+      Err(why) => {
+        p.unavailable.push(why)
+        p.morning = false
+      }
+      Ok(resolved) =>
+        for i, card in resolved {
+          candidates[i].card = card
+        }
+    }
   }
   if tick || verb is Acknowledge {
     let submit = store.write(dry_run=false, tx => {

@@ -262,22 +262,17 @@ fn recall(tx : @db.Tx, wanted : String) -> String? raise {
 /// Resolve candidate references against Factorium's notice stream only
 /// when preparing a digest. A receipt or card is never work evidence. A
 /// digest waits for a read that reached the stream's end, so it never
-/// claims, or misses, coverage it has not seen.
-async fn match_cards(store : @db.Store, p : Picture) -> Unit {
-  let candidates = p
-    .delta()
-    .filter(i => i.card is Some(_) && p.digest.contains(i.mark.id))
+/// claims, or misses, coverage it has not seen. Returns resolved cards by
+/// candidate index, or the reason the notice stream stopped short.
+async fn match_cards(
+  store : @db.Store,
+  candidates : Array[Item],
+) -> Result[Array[String?], String] {
   if candidates.is_empty() {
-    return
+    return Ok([])
   }
   if listen(store) is Some(why) {
-    p.unavailable.push(why)
-    p.morning = false
-    return
+    return Err(why)
   }
-  store.read(tx => {
-    for item in candidates {
-      item.card = recall(tx, item.card.unwrap())
-    }
-  })
+  Ok(store.read(tx => candidates.map(item => recall(tx, item.card.unwrap()))))
 }
