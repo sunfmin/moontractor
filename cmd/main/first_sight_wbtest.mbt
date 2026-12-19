@@ -82,15 +82,30 @@ async fn Trial::goal_waiter(
   t.briefing(["tick"]) |> ignore
   t.clock(1000000L)
   t.once("delivered") |> ignore
-  t.reply_to(here, "ship", t.queued("thread-a")[0], {
-    "fact": "tool 1.1 is installed and lacks the migration",
+  t.still_waiting(
+    here, 0, "tool 1.1 is installed and lacks the migration", "waiting",
+  )
+  (t, here)
+}
+
+///|
+/// Answers message `n` to `here` as a conversation that still waits for
+/// tool 1.2 having seen `fact`; the next pass applies it as `outcome`.
+async fn Trial::still_waiting(
+  self : Trial,
+  here : Map[String, String],
+  n : Int32,
+  fact : String,
+  outcome : String,
+) -> Unit {
+  self.reply_to(here, "ship", self.queued("thread-a")[n], {
+    "fact": Json::string(fact),
     "next": "verify once 1.2 is installed",
     "status": "waiting",
     "await": "installed:tool>=1.2",
   })
   |> ignore
-  t.once("waiting") |> ignore
-  (t, here)
+  self.once(outcome) |> ignore
 }
 
 ///|
@@ -145,14 +160,7 @@ async test "a goal's new member wakes nothing for the order it was filed in or a
       let first = t.pass()
       assert_eq(t.messages(), expected, msg=name + first.stringify())
       if expected == 2 {
-        t.reply_to(here, "ship", t.queued("thread-a")[1], {
-          "fact": "seen",
-          "next": "verify once 1.2 is installed",
-          "status": "waiting",
-          "await": "installed:tool>=1.2",
-        })
-        |> ignore
-        t.once("unchanged") |> ignore
+        t.still_waiting(here, 1, "seen", "unchanged")
       }
       // Read again, by a process of its own, it is told no more.
       t.clock(1120000L)
@@ -194,14 +202,7 @@ async test "after a new member's quiet first read, a later wait on it and the ow
       t.queued("thread-a")[1].contains("fixes#1"),
       msg=t.queued("thread-a")[1],
     )
-    t.reply_to(here, "ship", t.queued("thread-a")[1], {
-      "fact": "app#1 waits for fixes#1 too",
-      "next": "verify once 1.2 is installed",
-      "status": "waiting",
-      "await": "installed:tool>=1.2",
-    })
-    |> ignore
-    t.once("unchanged") |> ignore
+    t.still_waiting(here, 1, "app#1 waits for fixes#1 too", "unchanged")
     t.clock(1180000L)
     t.app(3, "ready", comments=[note, said("owner", "also check Windows")], waits=[
       "api#2", "fixes#1",
@@ -238,14 +239,7 @@ async test "a store from before keeps no action: a worker's decision beside a wa
       // Read by the build from before: the wait and the note woke it once.
       t.app(1, "working", comments=[note], waits=["api#2"])
       t.once("delivered") |> ignore
-      t.reply_to(here, "ship", t.queued("thread-a")[1], {
-        "fact": "app#1 waits for api#2",
-        "next": "verify once 1.2 is installed",
-        "status": "waiting",
-        "await": "installed:tool>=1.2",
-      })
-      |> ignore
-      t.once("unchanged") |> ignore
+      t.still_waiting(here, 1, "app#1 waits for api#2", "unchanged")
       @process.run("sqlite3", [t.db, "UPDATE following SET action=NULL"])
       |> ignore
       t.app(2, "working", comments~, waits~)

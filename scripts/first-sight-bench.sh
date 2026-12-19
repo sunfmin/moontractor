@@ -35,6 +35,7 @@ routine='{"by":"watch","text":"w1 is on track","at":3}'
 word='{"by":"owner","text":"also check the Windows build","at":4}'
 wait='"status":"waiting","await":"installed:tool>=1.2"'
 waiting='{"fact":"seen","next":"verify once 1.2 is installed",'"$wait"'}'
+installed='{"fact":"tool 1.2.0 installed; the replay passes","next":"done","status":"ready","check":1,"validation":"test","reference":"replay","finish":true}'
 # A store of its own for case $1, in $db, with its counters.
 fresh() {
   db=$work/$1/store.db
@@ -117,12 +118,13 @@ finish() {
   echo 1.2.0 > "$db.tool-version"
   clock 180
   m1=$(messages)
-  pass '{"fact":"tool 1.2.0 installed; the replay passes","next":"done","status":"ready","check":1,"validation":"test","reference":"replay","finish":true}'
+  pass "$installed"
   install=$(($(messages) - m1))
   printf '{"case":"%s","at_step":%s,"replay":%s,"install":%s,"evidence_kept":%s}\n' "$1" "$at_step" "$replay" "$install" "$([ "$kept" -gt 0 ] && echo true || echo false)"
 }
-# Goal case $1: the app issue joins in group $2 with status $3, comments $4, waits $5.
-goal_case() {
+# Store $1, its mandate following goal 7 of the api issue alone, opened
+# by BINARY from here on.
+goal_store() {
   fresh "$1"
   api
   app ready '[]' '[]'
@@ -130,6 +132,10 @@ goal_case() {
   mandate goal:7
   bin=$binary
   m0=$(messages)
+}
+# Goal case $1: the app issue joins in group $2 with status $3, comments $4, waits $5.
+goal_case() {
+  goal_store "$1"
   clock 60
   app "$3" "$4" "$5" "$([ "$3" = closed ] && echo '"superseded"' || echo null)"
   goal 1 "$api:under_way" "$app:$2"
@@ -172,13 +178,7 @@ results=$(
   issue_case new_word "[$note,$word]" "$on_api"
 )
 # The sequence, across restarts: every pass a process of its own.
-fresh sequence
-api
-app ready '[]' '[]'
-goal 0 "$api:under_way"
-mandate goal:7
-bin=$binary
-m0=$(messages)
+goal_store sequence
 step() {
   clock "$1"
   app ready "$2" "$3"
@@ -200,7 +200,7 @@ seq="$seq replay:$(($(messages) - m))"
 echo 1.2.0 > "$db.tool-version"
 clock 360
 m=$(messages)
-pass '{"fact":"tool 1.2.0 installed","next":"done","status":"ready","check":1,"validation":"test","reference":"replay","finish":true}'
+pass "$installed"
 seq="$seq install:$(($(messages) - m))"
 end=$(date +%s)
 count() { cat "$work"/*/store.db."$1" 2>/dev/null | wc -l | tr -d ' '; }

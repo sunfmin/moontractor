@@ -402,40 +402,51 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
     // What permits action, apart from progress a check cannot use yet
     // (docs/adr/0025): a worker's decision and the watch's notes are no
     // part of it, nor a wait met or a stage of a release.
+    let asked = if ask {
+      Some(fingerprint(label(row, "since") + " " + label(row, "why")))
+    } else {
+      None
+    }
+    let stuck_on = stuck.get(link_id).map(fingerprint)
+    let trouble = if stage is ("unfinished" | "closed without landing") {
+      Some(stage)
+    } else {
+      None
+    }
+    let done = stage is ("closed" | "finished in tracker")
+    let unmet = waits
+      .filter(w => property(w, "met") is Null)
+      .map(w => (label(w, "on"), wait_link(repo, label(w, "on"))))
+    let people = said
+      .mapi((i, c) => (i + 1, label(c, "by"), label(c, "text")))
+      .filter(c => !routine_author(c.1))
     let action = action_of(
-      ask?=if ask {
-        Some(fingerprint(label(row, "since") + " " + label(row, "why")))
-      } else {
-        None
-      },
-      stuck?=stuck.get(link_id).map(fingerprint),
-      trouble?=if stage is ("unfinished" | "closed without landing") {
-        Some(stage)
-      } else {
-        None
-      },
-      blocked=waits
-        .filter(w => property(w, "met") is Null)
-        .map(w => label(w, "on")),
-      people=said
-        .filter(c => !routine_author(label(c, "by")))
-        .map(c => label(c, "text")),
-      done=stage is ("closed" | "finished in tracker"),
+      ask?=asked,
+      stuck?=stuck_on,
+      trouble?,
+      blocked=unmet.map(w => w.0),
+      people=people.map(c => c.2),
+      done~,
     )
     let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
-    p.recall(
-      id,
-      link_id,
-      action,
-      "\{link_id} \{stage} \{why}".trim().to_owned(),
-      waits
-      .filter(w => property(w, "met") is Null)
-      .map(w => (label(w, "on"), wait_link(repo, label(w, "on")))),
-      said
-      .mapi((i, c) => (i + 1, label(c, "by"), label(c, "text")))
-      .filter(c => !routine_author(c.1)),
-      l => stages.contains(l),
-    )
+    if p.recall(
+        id,
+        link_id,
+        "\{link_id} \{stage} \{why}".trim().to_owned(),
+        unmet,
+        people,
+        l => stages.contains(l),
+      )
+      is Some((same, known, heard)) {
+      p.recalled[(id, link_id)] = action_of(
+        ask?=asked.filter(_ => same),
+        stuck?=stuck_on.filter(_ => same),
+        trouble?=trouble.filter(_ => same),
+        blocked=known.map(w => w.0),
+        people=heard.map(c => c.2),
+        done=same && done,
+      )
+    }
     p.add(
       id,
       link_id,
@@ -464,11 +475,11 @@ fn wait_link(repo : String, on : String) -> String {
 ///|
 /// Recalls what topic `link_id` of mandate `id` showed that permits action
 /// at its last read, where the store kept no action of it, from what it
-/// did keep, by code, never by judging what anyone wrote (docs/adr/0028).
-/// Now it shows
-/// `now`; its line of evidence begins `told`; `unmet` are its waits not
-/// met (each as declared and the issue it names); `people` the comments
-/// of people, each with its place among the comments its line counts.
+/// did keep, by code, never by judging what anyone wrote (docs/adr/0028):
+/// whether its ask, stuck, trouble and done stand, which of `unmet` (its
+/// waits not met now, each as declared and the issue it names) and of
+/// `people` (the comments of people, each with its place among those its
+/// line counts) were known. Its line of evidence begins `told` now.
 ///
 /// - Read before, by a build that kept no action (a store from 0.1.20):
 ///   its last line of evidence says which waits it named and up to which
@@ -487,15 +498,14 @@ fn Picture::recall(
   self : Picture,
   id : String,
   link_id : String,
-  now : Json,
   told : String,
   unmet : Array[(String, String)],
   people : Array[(Int32, String, String)],
   goal_member : (String) -> Bool,
-) -> Unit {
+) -> (Bool, Array[(String, String)], Array[(Int32, String, String)])? {
   guard !(self.action.get(id).bind(a => a.get(link_id)) is Some(_)) &&
     self.material.get(id) is Some(kept) else {
-    return
+    return None
   }
   let lines = self.evidence
     .get(id)
@@ -503,18 +513,14 @@ fn Picture::recall(
   let prefix = id + " " + link_id + " "
   let mut same = false
   let (known_waits, heard) = if kept.contains(link_id) {
-    guard lines.search_by(l => l.has_prefix(prefix)) is Some(i) else { return }
+    guard lines.search_by(l => l.has_prefix(prefix)) is Some(i) else {
+      return None
+    }
     let line = lines[i][id.length() + 1:].to_owned()
     let (head, tail) = line.split_once(" — ").map_or((line[:], ""[:]), h => h)
     same = head == told || head.has_prefix(told + " ")
     let named = head.split(" ").drop(1).map(w => w.to_owned()).collect()
-    let upto = comments_in(tail.to_owned()).fold(init=0, (m, c) => {
-      if c.0 > m {
-        c.0
-      } else {
-        m
-      }
-    })
+    let upto = comments_in(tail.to_owned()).fold(init=0, (m, c) => m.max(c.0))
     (unmet.filter(w => named.contains(w.0)), people.filter(c => c.0 <= upto))
   } else {
     let held = lines
@@ -534,21 +540,7 @@ fn Picture::recall(
       }),
     )
   }
-  let kept_text = (k : String) => {
-    if same && property(now, k) is String(s) {
-      Some(s)
-    } else {
-      None
-    }
-  }
-  self.recalled[(id, link_id)] = action_of(
-    ask?=kept_text("ask"),
-    stuck?=kept_text("stuck"),
-    trouble?=kept_text("trouble"),
-    blocked=known_waits.map(w => w.0),
-    people=heard.map(c => c.2),
-    done=same && property(now, "done") is True,
-  )
+  Some((same, known_waits, heard))
 }
 
 ///|
