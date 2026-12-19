@@ -191,3 +191,94 @@ async test "an installation before an exploration, at its very instant, or after
     })
   }
 }
+
+///|
+async test "an installation seen while an exploration awaits its answer waits for the agent's not-before, not the origin alone" {
+  trial(t => {
+    let t = t.with_tool()
+    t.installed_waiter("later", lead="the store's size")
+    t.clock(1900000L)
+    let out = t.once("delivered")
+    guard out is { "turn": Number(turn, ..), .. } else { fail(out.stringify()) }
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.clock(1960000L)
+    t.once("idle") |> ignore
+    // Answered with a not-before of ten minutes: the wake is kept, at it.
+    t.reply(merged(nothing, { "wake_seconds": 600, "not_before": true }))
+    t.answer_turn("later", turn.to_int())
+    t.clock(2025000L)
+    t.once("unchanged") |> ignore
+    assert_eq(t.due_at("later"), 2025000L + 600000L)
+    t.clock(2025000L + 300000L)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
+    // At the not-before, the turn names the version that came.
+    t.clock(2025000L + 600000L)
+    t.once("delivered") |> ignore
+    assert_eq(t.naming("This host now has tool 1.1.0"), 1)
+  })
+}
+
+///|
+/// Mandate `id`, made in block:main's conversation, not exploring: its
+/// first turn's report awaits the tool past 1.0.0, which is at 1.0.0, with
+/// a fallback check in ten minutes, answered at 1000000 ms.
+async fn Trial::fallback_waiter(self : Trial, id : String) -> Unit {
+  self.enroll(id)
+  @fs.write_text(self.db + ".tool-version", "1.0.0")
+  self.reply({
+    "fact": "tool 1.0.0 lacks the fix",
+    "next": "verify once tool 1.1 is installed",
+    "status": "waiting",
+    "await": "installed:tool>1.0.0",
+    "wake_seconds": 600,
+  })
+  self.once("waiting") |> ignore
+}
+
+///|
+async test "an installation seen while a turn that finishes is out keeps no wake after it" {
+  trial(t => {
+    let t = t.with_tool()
+    t.fallback_waiter("fin")
+    t.clock(1600000L)
+    let out = t.once("delivered")
+    guard out is { "turn": Number(turn, ..), .. } else { fail(out.stringify()) }
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.clock(1660000L)
+    t.once("idle") |> ignore
+    t.reply(checked)
+    t.answer_turn("fin", turn.to_int())
+    t.clock(1700000L)
+    t.once("verified") |> ignore
+    assert_eq(t.shown("fin"), "completed")
+    let plan = t.plan("fin")
+    assert_false(plan.stringify().contains("tool 1.1.0"), msg=plan.stringify())
+    assert_false(plan is { "phase": "unblock", .. }, msg=plan.stringify())
+  })
+}
+
+///|
+async test "a turn that names its installation wait again starts what it saw of it afresh" {
+  trial(t => {
+    let t = t.with_tool()
+    t.fallback_waiter("again")
+    // Seen at 1.0.0 meanwhile.
+    t.clock(1060000L)
+    t.once("idle") |> ignore
+    assert_eq(t.tool_calls().get("tool"), Some(1))
+    t.clock(1600000L)
+    t.reply({
+      "fact": "tool 1.0.0 still lacks the fix",
+      "next": "verify once tool 1.1 is installed",
+      "status": "waiting",
+      "await": "installed:tool>1.0.0",
+    })
+    t.once("unchanged") |> ignore
+    assert_true(
+      t.plan("again") is { "awaits": String(what), .. } &&
+      what.contains("last seen: not yet checked"),
+      msg=t.plan("again").stringify(),
+    )
+  })
+}
