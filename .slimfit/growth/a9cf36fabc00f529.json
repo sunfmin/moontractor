@@ -1,0 +1,10 @@
+{
+  "tree": "85f960faeadd230c86728d646de92efe56ea98e7+d1fba762150c532c",
+  "lines": 718,
+  "serves": "moontractor#63",
+  "considered": "Reused the signals table and its episodes as the measured source instead of copying them into the backlog; reused lead_why wakes and attempts history for tried detection; replaced the 900/1800/3600 cadence and the offer path rather than keeping both",
+  "reviewer": "codex:01a28cb8-67c7-7ff0-898f-ed0414825c43:default",
+  "author": "claude-code:61d8641c-dca3-5199-89cd-acaf5fa76abc:opus",
+  "cut": "In service/backlog.mbt, normalize legacy lead into the same candidate constructor as leads, share benefit and cost labels between reason and exploration_of, reuse field in told_question, and remove the unused value projection in take. In core/migrations.mbt and service/backlog.mbt, drop the unread backlog.said and hits columns and their writes while retaining enrollment.chosen for delivery. In service/explore.mbt and service/pass.mbt, return only the repair problem from pursue since its quiet result is discarded. In cmd/main/backlog_wbtest.mbt and cmd/main/signal_wbtest.mbt, share the identical slowdown delivery loop with a configurable pass limit.",
+  "answer": "Made every cut as named: proposed() builds lead and leads through one path; benefits/costs label arrays shared by reason and exploration_of; told_question uses field; take no longer selects value; said and hits dropped from the unreleased migration and their writes; pursue answers String?; Trial::slowed_until_delivered shared by both trials. 230 tests pass after."
+}
