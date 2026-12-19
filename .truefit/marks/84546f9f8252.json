@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every case: the installation told once at 7200 s, the report applied once, a second answer refused (exit 20). Held to applied took the first pass, 60 to 72 ms.",
+  "source": "docs/adr/0024-hold-answers-for-the-new-build.md:20",
+  "why": "a record of what was measured, not a promise of the system"
+}

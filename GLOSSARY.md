@@ -51,3 +51,6 @@ The version of the process driving a runner job, which it records as it starts; 
 
 **Upgrade**:
 The restart, `runner stop` then `runner start`, that puts a newer installed build in place of the one still driving the runner.
+
+**Held answer**:
+A report `runner answer` took while an older **runner build** drove the runner: applied by none until the **upgrade**, then once by the new build.

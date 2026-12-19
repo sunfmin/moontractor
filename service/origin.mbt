@@ -325,7 +325,7 @@ fn end_origin(
     [Int64(at), Text(why), Text(state), Int(o.serial)],
   )
   tx.execute(
-    "UPDATE attempts SET outcome='superseded',ended=? WHERE origin=? AND ended IS NULL AND outcome IN ('delivered','answered')",
+    "UPDATE attempts SET outcome='superseded',ended=? WHERE origin=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
     [Int64(at), Int(o.serial)],
   )
   tx.change(
@@ -342,7 +342,7 @@ fn end_origin(
 /// then finds none, and the next wake delivers a new turn.
 fn supersede_delivered(tx : @db.Tx, id : String) -> Unit raise {
   tx.execute(
-    "UPDATE attempts SET outcome='superseded',ended=? WHERE id=? AND ended IS NULL AND outcome IN ('delivered','answered')",
+    "UPDATE attempts SET outcome='superseded',ended=? WHERE id=? AND ended IS NULL AND outcome IN ('delivered','answered','held')",
     [Int64(@jobs.clock(tx)), Text(id)],
   )
 }
@@ -1029,13 +1029,18 @@ async fn type_in(o : Origin, message : String) -> Delivery {
 /// Kept only for the outstanding turn of that number and token, of the
 /// origin bound now, from a caller whose block and conversation are that
 /// origin's; the runner applies it on its next pass, under its own checks.
-/// A second answer to the same turn is refused: it is received once.
+/// While a runner job another build than `build` drives runs, it is held
+/// instead, for no such build to apply as it would (a lead it does not
+/// know dropped): a runner of `build` applies it, once, after the owner's
+/// restart (docs/adr/0019). A second answer to the same turn is refused:
+/// it is received once.
 fn answer(
   store : @db.Store,
   id : String,
   turn : Int32,
   given : String?,
   report : String,
+  build : String,
 ) -> @core.Answer raise {
   let parsed = @json.parse(report) catch { _ => Json::null() }
   guard parsed is Object(_) else {
@@ -1085,19 +1090,25 @@ fn answer(
         "answer from that conversation, in its Rex block",
       )
     }
+    let behind = behind(tx, build)
+    let outcome = if behind.is_empty() { "answered" } else { "held" }
     tx.execute(
-      "UPDATE attempts SET outcome='answered',answer=? WHERE turn=? AND outcome='delivered'",
-      [Text(report), Int(turn)],
+      "UPDATE attempts SET outcome=?,answer=? WHERE turn=? AND outcome='delivered'",
+      [Text(outcome), Text(report), Int(turn)],
     )
     let result : Json = {
-      "runner": "answered",
+      "runner": Json::string(outcome),
       "turn": ToJson::to_json(turn),
       "id": Json::string(id),
     }
     tx.change(kind="attempt", id~, from=None, to=Some(result))
     if result is Object(fields) {
       fields["next"] = Json::string(
-        "the runner applies it on its next pass; runner status shows its outcome",
+        if behind.is_empty() {
+          "the runner applies it on its next pass; runner status shows its outcome"
+        } else {
+          "kept, not applied: \{behind.join("; ")}, which would apply it as that build does. Ask the owner for \{restart}: the new runner applies it once"
+        },
       )
     }
     handoff(result)
