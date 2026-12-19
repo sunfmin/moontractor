@@ -218,3 +218,33 @@ test "a line kept before places were, whose comment has left the kept three, tel
     ).is_empty(),
   )
 }
+
+///|
+test "a line of linked evidence keeps its comments within its room, the head's characters taken from it" {
+  // A newer comment that fits ends the line; an older one too long for
+  // what is left is dropped, not cut.
+  let said = [
+    ("owner", "an older comment far too long to fit"),
+    ("felix", "ok"),
+  ]
+  assert_eq(noted(said, 20), " — #2 felix: ok")
+  // No room for a cut: nothing.
+  assert_eq(noted(said, 1), "")
+  // The head counts against the line's room: the comment is cut to fit.
+  let head = String::make(588, 'x')
+  let line = "m " + linked_line("m", head, [("owner", "hello there")])
+  assert_eq(line.iter().count(), line_room)
+  assert_true(line.has_suffix(cut_mark), msg=line)
+}
+
+///|
+test "a comment on a line kept before places were, the first the conversation hears of, counts none unshown" {
+  assert_eq(
+    unheard([(0, "felix", "hi")], None),
+    ([(0, "felix", "hi")], Some(0)),
+  )
+  assert_eq(
+    unheard([(3, "felix", "hi")], None),
+    ([(3, "felix", "hi")], Some(2)),
+  )
+}

@@ -379,12 +379,7 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       id,
       link_id,
       rank,
-      head +
-      noted(
-        said.map(c => (label(c, "by"), label(c, "text"))),
-        // As `Picture::add` puts the mandate before it.
-        line_room - id.iter().count() - 1 - head.iter().count(),
-      ),
+      linked_line(id, head, said.map(c => (label(c, "by"), label(c, "text")))),
       detail,
       material~,
       card?,
@@ -395,6 +390,18 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
 ///|
 /// The characters a topic's line of linked evidence keeps (`observe`).
 let line_room = 600
+
+///|
+/// A topic's line of linked evidence: its `head`, then the last words on
+/// it (`noted`) in the room `line_room` leaves after the head and the
+/// mandate `id`, which `Picture::add` puts before it with a space.
+fn linked_line(
+  id : String,
+  head : String,
+  said : Array[(String, String)],
+) -> String {
+  head + noted(said, line_room - id.iter().count() - 1 - head.iter().count())
+}
 
 ///|
 /// The last words of people, the watch or a worker's decision on a topic,
