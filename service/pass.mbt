@@ -328,11 +328,11 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       [Text(b.id)],
     )
     .get(0)
-    .bind(r => came_of(r.text(0)).map(a => (a, r.text(0))))
-    .filter(c => awaits.map_or(true, a => a == c.0))
+    .map(r => r.text(0))
+    .filter(w => came_of(w) is Some(a) && awaits.map_or(true, x => x == a))
   }
   let (phase, due, why, awaits) = match came {
-    Some((_, wake)) =>
+    Some(wake) =>
       (
         "unblock",
         Some(if not_before { due.unwrap_or(at) } else { at }),

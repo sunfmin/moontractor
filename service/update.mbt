@@ -20,9 +20,8 @@ priv enum News {
   Steered(String)
   /// What the followed source shows that the last update did not.
   Linked(Array[Moved])
-  /// The awaited program, as the runner saw it installed, and the await
-  /// that named it.
-  Installed(String, String)
+  /// The awaited program, as the runner saw it installed.
+  Installed(String)
 }
 
 ///|
@@ -528,27 +527,36 @@ fn Turn::news(
     }
   }
   // An `installed:` await met since the last report: the runner cleared it
-  // and kept what it saw (`check_awaits`); or met while the last turn
-  // awaited its answer, a report that need not name it again, its wake
-  // kept (`Turn::apply`).
-  if tx
+  // and kept what it saw (`check_awaits`).
+  if self.awaited(tx, last).has_prefix("installed:") &&
+    tx
     .query(
-      "SELECT awaited,COALESCE(why,'') FROM enrollment WHERE id=? AND awaits IS NULL AND awaited IS NOT NULL",
+      "SELECT awaited FROM enrollment WHERE id=? AND awaits IS NULL AND awaited IS NOT NULL",
       [Text(b.id)],
     )
     .get(0)
     is Some(r) {
-    let reported = last.map_or("", report => label(report, "await"))
-    let named = if reported.has_prefix("installed:") {
-      Some(reported)
-    } else {
-      came_of(r.text(1))
-    }
-    if named is Some(n) {
-      news.push(Installed(r.text(0), n))
-    }
+    news.push(Installed(r.text(0)))
   }
   news
+}
+
+///|
+/// What the last report awaited; or, when it named nothing, the
+/// installation that came while its turn awaited its answer, its wake kept
+/// (`Turn::apply`).
+fn Turn::awaited(self : Turn, tx : @db.Tx, last : Json?) -> String raise {
+  let reported = last.map_or("", r => label(r, "await"))
+  if reported != "" {
+    return reported
+  }
+  tx
+  .query("SELECT COALESCE(why,'') FROM enrollment WHERE id=?", [
+    Text(self.plan.brief.id),
+  ])
+  .get(0)
+  .bind(r => came_of(r.text(0)))
+  .unwrap_or("")
 }
 
 ///|
@@ -658,18 +666,13 @@ fn Turn::message(
   // What the last report waited for. A step written while waiting that
   // names the version it waits for, said again once that came, would tell
   // the conversation to keep waiting for it (docs/adr/0017).
-  let mut awaited = last.map_or("", r => label(r, "await"))
-  for n in news {
-    if n is Installed(_, named) {
-      awaited = named
-    }
-  }
+  let awaited = self.awaited(tx, last)
   let waiting = last is Some(r) && label(r, "status") != "ready"
   let version = awaited
     .rev_find(">")
     .map_or("", i => awaited[i + 1:].trim_start(chars="=").to_owned())
   let names_wait = version != "" && b.next.contains(version)
-  let came = news.iter().any(n => n is Installed(_, _))
+  let came = news.iter().any(n => n is Installed(_))
   let next = sentence(zh, b.next)
   let fact = last.map_or("", r => label(r, "fact"))
   let parts = []
@@ -840,7 +843,7 @@ fn Turn::message(
           }
         }
       }
-      Installed(seen, _) => {
+      Installed(seen) => {
         parts.push(
           say(
             "This host now has \{seen}: the \{wanted(zh, awaited)} you waited for is here.",
