@@ -95,10 +95,20 @@ fn reaches(got : Array[Int32], want : Array[Int32], strict : Bool) -> Bool {
 }
 
 ///|
+/// Whether an installation mandate `id` awaits may still wake it: not once
+/// it has ended (completed, stopped, expired), whatever its enrollment
+/// still names.
+fn may_wake(tx : @db.Tx, id : String) -> Bool raise {
+  !(latest(tx, id, now(tx)) is Some(b) && b.ended())
+}
+
+///|
 /// Check each waiting mandate's `installed:` await on this host, with no
 /// model: its program is run with `--version` alone, for at most five
 /// seconds. Met, the mandate is due now, its await cleared; else what was
-/// seen is kept, written only when it changed (docs/adr/0014).
+/// seen is kept, written only when it changed (docs/adr/0014). A mandate
+/// that has ended, before its turn in the queue or while its program ran,
+/// is not asked, and nothing its program answered is kept.
 async fn check_awaits(job : @jobs.Job) -> Unit {
   let waiting = job.store.read(tx => {
     guard @jobs.owns(tx, job.id, @jobs.pid()) else { return [] }
@@ -111,7 +121,10 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
   })
   for pair in waiting {
     let (id, named) = pair
-    guard installed(named) is Some((program, strict, want)) else { continue }
+    guard installed(named) is Some((program, strict, want)) &&
+      job.store.read(tx => may_wake(tx, id)) else {
+      continue
+    }
     let ran = Some(
       @async.with_timeout(5000, () => {
         @process.run(
@@ -133,6 +146,9 @@ async fn check_awaits(job : @jobs.Job) -> Unit {
     }
     let met = got is Some(v) && reaches(v, want, strict)
     job.store.write(dry_run=false, tx => {
+      if !may_wake(tx, id) {
+        return
+      }
       if met {
         tx.execute(
           "UPDATE enrollment SET awaits=NULL,awaited=?,due=?,hold=0,phase='unblock',why=? WHERE id=? AND awaits=?",
