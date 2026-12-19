@@ -547,18 +547,18 @@ fn Turn::news(
   } else {
     None
   }
-  if linked_text(Json::object(details)) is Some(evidence) {
+  if (fresh || installed is Some(_)) &&
+    linked_text(Json::object(details)) is Some(evidence) {
+    let topics = moved(b.id, evidence, shown)
     // What woke nothing while the installation was awaited is told by
     // where each topic stands now, never by the comments made meanwhile,
     // which stay on demand (docs/adr/0025).
     let topics = if fresh {
-      moved(b.id, evidence, shown)
-    } else if installed is Some(_) {
-      moved(b.id, evidence, shown)
+      topics
+    } else {
+      topics
       .filter(t => t.state is Some(_))
       .map(t => { ..t, comments: [], unshown: Some(0), cut: false, routine: 0, })
-    } else {
-      []
     }
     if !topics.is_empty() {
       news.push(Linked(topics))

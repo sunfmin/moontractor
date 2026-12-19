@@ -1,0 +1,10 @@
+{
+  "tree": "f37ee75c39eb695a186d0cf6b5d7f467367ba3b1+789c5166944def51",
+  "lines": 154,
+  "serves": "Keep routine tracker decisions and release progress out of the origin until a validation step is actionable",
+  "considered": "Reused the material fingerprint, observe and the repair baseline; replacing material with the action fingerprint would wake every existing store once on upgrade, so material stays for that and for dropping read-closed repairs.",
+  "reviewer": "codex:01a28c7f-b0c5-79b1-a6fb-bf32d01ee76b:default",
+  "author": "claude-code:d3999a87-84ac-5681-b993-39bfe289b9de:opus",
+  "cut": "service/factorium.mbt: remove gained's local text decoder by comparing property values directly with a non-null guard, reuse Json::null() for the empty repair baseline, inline the single-use person predicate, and simplify head_of with split_once and map_or. service/update.mbt: call moved once when fresh or installed and apply the state-only projection only when !fresh. cmd/main/action_wbtest.mbt: parameterize Trial::routine to reuse its first four steps in the plain-landing test and extract the repeated tool setup and installation waiter.",
+  "answer": "Made every cut: gained compares property values with a non-null guard, the repair baseline is Json::null(), person is inlined, head_of is one split_once.map_or, news calls moved once, and the tests share Trial::installing and Trial::routine(steps=)."
+}

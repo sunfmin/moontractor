@@ -408,7 +408,9 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       blocked=waits
         .filter(w => property(w, "met") is Null)
         .map(w => label(w, "on")),
-      people=said.filter(person).map(c => label(c, "text")),
+      people=said
+        .filter(c => !routine_author(label(c, "by")))
+        .map(c => label(c, "text")),
       done=stage is ("closed" | "finished in tracker"),
     )
     let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
@@ -533,13 +535,6 @@ fn material_comment(c : Json) -> Bool {
 }
 
 ///|
-/// Whether a comment `material_comment` keeps is a person's: not a
-/// worker's decision, nor the watch's note (docs/adr/0025).
-fn person(c : Json) -> Bool {
-  !routine_author(label(c, "by"))
-}
-
-///|
 /// Whether a comment's author `by` writes only routine notes for a mandate
 /// waiting on its issue: a worker, its decisions among them, or the watch
 /// (docs/adr/0025).
@@ -588,13 +583,6 @@ fn action_of(
 /// wake. `before` is null when nothing was kept: then everything shown
 /// is new.
 fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
-  let text = (j : Json, k : String) => {
-    if property(j, k) is String(s) {
-      Some(s)
-    } else {
-      None
-    }
-  }
   let count = (j : Json) => {
     if property(j, "people") is Number(n, ..) {
       n
@@ -602,10 +590,10 @@ fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
       0.0
     }
   }
-  let kept = rows(before, "blocked")
   let new_ = (k : String) => {
-    text(now, k) is Some(_) && text(now, k) != text(before, k)
+    property(now, k) is String(_) && property(now, k) != property(before, k)
   }
+  let kept = rows(before, "blocked")
   ["ask", "stuck", "trouble"].iter().any(new_) ||
   // A comment taken away is no word of anyone's.
   (new_("heard") && count(now) >= count(before)) ||
@@ -676,7 +664,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         // under way, wakes nothing; only its closure does (docs/adr/0021).
         (Some(kept), _) if repairs.contains(m.topic) && !kept.contains(m.topic) =>
           p.closed.contains(m.topic) &&
-          gained(action_of(done=false), item.action, progress~)
+          gained(Json::null(), item.action, progress~)
         (Some(kept), _) =>
           (
             kept.get(m.topic) != Some(item.material) ||
@@ -761,10 +749,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
 /// A line of linked evidence without the comments it ends with
 /// (`linked_line`).
 fn head_of(line : String) -> String {
-  match line.split_once(" — ") {
-    Some((head, _)) => head.to_owned()
-    None => line
-  }
+  line.split_once(" — ").map_or(line, h => h.0.to_owned())
 }
 
 ///|

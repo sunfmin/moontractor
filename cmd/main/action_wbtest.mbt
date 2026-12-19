@@ -70,11 +70,16 @@ let routine_steps : Array[(String, String?, Array[Json])] = [
 ]
 
 ///|
-/// Plays `routine_steps` from event `from`, a pass after each, keeping
-/// every comment once made; answers the comments the last step shows.
-async fn Trial::routine(self : Trial, from : Int32) -> Array[Json] {
+/// Plays the first `steps` of `routine_steps` (all by default) from event
+/// `from`, a pass after each, keeping every comment once made; answers
+/// the comments the last step shows.
+async fn Trial::routine(
+  self : Trial,
+  from : Int32,
+  steps~ : Int32 = routine_steps.length(),
+) -> Array[Json] {
   let kept = []
-  for i, step in routine_steps {
+  for i, step in routine_steps[:steps] {
     let (status, reason, comments) = step
     kept.push_iter(comments.iter())
     self.app(from + i, status, reason?, comments=kept.copy())
@@ -105,11 +110,18 @@ async fn Trial::release_waiter(
 }
 
 ///|
+/// This trial with tool 1.1.0 installed, and its `release_waiter` awaiting
+/// tool 1.2.
+async fn Trial::installing(self : Trial) -> (Trial, Map[String, String]) {
+  let t = self.with_tool()
+  @fs.write_text(t.db + ".tool-version", "1.1.0")
+  (t, t.release_waiter("installed:tool>=1.2"))
+}
+
+///|
 async test "a release's routine life wakes nothing while its installation is awaited, and the installation wakes once, without the stale commentary" {
   trial(t => {
-    let t = t.with_tool()
-    @fs.write_text(t.db + ".tool-version", "1.1.0")
-    let here = t.release_waiter("installed:tool>=1.2")
+    let (t, here) = t.installing()
     t.routine(1) |> ignore
     assert_eq(t.messages(), 1)
     assert_false(@fs.exists(t.db + ".effects"))
@@ -138,13 +150,7 @@ async test "with no installation awaited, a plain issue's landing wakes once, an
   trial(t => {
     let here = t.release_waiter("linked")
     // Up to landing: nothing.
-    let kept = []
-    for i, step in routine_steps[:4] {
-      let (status, reason, comments) = step
-      kept.push_iter(comments.iter())
-      t.app(1 + i, status, reason?, comments=kept.copy())
-      t.once("idle") |> ignore
-    }
+    let kept = t.routine(1, steps=4)
     assert_eq(t.messages(), 1)
     t.app(5, "closed", reason="landed as abc", comments=kept.copy())
     t.once("delivered") |> ignore
@@ -184,9 +190,7 @@ async test "while an installation is awaited, a person's word, an ask, a blocker
   for case in cases {
     let (status, reason, comments, waits, told) = case
     trial(t => {
-      let t = t.with_tool()
-      @fs.write_text(t.db + ".tool-version", "1.1.0")
-      t.release_waiter("installed:tool>=1.2") |> ignore
+      let (t, _) = t.installing()
       t.app(1, "working")
       t.once("idle") |> ignore
       t.app(2, status, reason?, comments~, waits~)
@@ -209,9 +213,7 @@ async test "while an installation is awaited, a person's word, an ask, a blocker
 ///|
 async test "an installation and the landing in the same pass, or the landing before its wake is delivered, wake once" {
   trial(t => {
-    let t = t.with_tool()
-    @fs.write_text(t.db + ".tool-version", "1.1.0")
-    t.release_waiter("installed:tool>=1.2") |> ignore
+    let (t, _) = t.installing()
     t.app(1, "working")
     t.once("idle") |> ignore
     @fs.write_text(t.db + ".tool-version", "1.2.0")
@@ -224,9 +226,7 @@ async test "an installation and the landing in the same pass, or the landing bef
     assert_false(t.queued("thread-a")[1].contains("watch"))
   })
   trial(t => {
-    let t = t.with_tool()
-    @fs.write_text(t.db + ".tool-version", "1.1.0")
-    t.release_waiter("installed:tool>=1.2") |> ignore
+    let (t, _) = t.installing()
     @fs.write_text(t.db + ".tool-version", "1.2.0")
     // The installation is seen, then the landing, before any delivery.
     t.runner(["status"]) |> ignore
@@ -244,9 +244,7 @@ async test "an installation and the landing in the same pass, or the landing bef
 ///|
 async test "a store from before keeps no action: its routine change wakes nothing, a person's word still does" {
   trial(t => {
-    let t = t.with_tool()
-    @fs.write_text(t.db + ".tool-version", "1.1.0")
-    t.release_waiter("installed:tool>=1.2") |> ignore
+    let (t, _) = t.installing()
     let forget = () => {
       @process.run("sqlite3", [t.db, "UPDATE following SET action=NULL"])
       |> ignore
@@ -364,9 +362,7 @@ async test "a goal's members moving wake nothing; the goal done wakes once, and 
 ///|
 async test "an ask that wakes stays told when the issue lands before its turn, and is told once" {
   trial(t => {
-    let t = t.with_tool()
-    @fs.write_text(t.db + ".tool-version", "1.1.0")
-    t.release_waiter("installed:tool>=1.2") |> ignore
+    let (t, _) = t.installing()
     t.app(1, "working")
     t.once("idle") |> ignore
     // The origin is busy: the wake waits.
