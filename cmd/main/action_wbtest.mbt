@@ -400,3 +400,38 @@ async test "an ask that wakes stays told when the issue lands before its turn, a
     assert_eq(t.messages(), 2)
   })
 }
+
+///|
+async test "the notes factorium writes as the origin files an issue wake nothing; a person's word after them still does" {
+  trial(t => {
+    let here = t.release_waiter("linked")
+    // `issue add --distinct-from` and `--apart` keep the filer's reasons
+    // as its comments, by owner, before anyone else writes.
+    let kept = [
+      said("owner", "distinct from app#7: different subject; the cursor"),
+      said("owner", "apart from what it waits for, parallel: its own file"),
+    ]
+    t.app(1, "ready", comments=kept.copy())
+    t.once("idle") |> ignore
+    t.app(2, "working", comments=kept.copy())
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    // The same words after anyone else wrote are someone's word.
+    kept.push(said("worker w1", "progress"))
+    kept.push(said("owner", "distinct from app#8: once work began, a word"))
+    t.app(3, "working", comments=kept.copy())
+    t.once("delivered") |> ignore
+    assert_eq(t.messages(), 2)
+    let woke = t.queued("thread-a")[1]
+    assert_true(woke.contains("once work began"), msg=woke)
+    assert_false(woke.contains("the cursor"), msg=woke)
+    t.reply_to(here, "ship", woke, {
+      "fact": "heard",
+      "next": "verify once it lands",
+      "status": "waiting",
+      "await": "linked",
+    })
+    |> ignore
+    t.once("waiting") |> ignore
+  })
+}

@@ -125,6 +125,28 @@ fn material_comment(c : Json) -> Bool {
 }
 
 ///|
+/// An issue's comments after those factorium wrote as it was filed: the
+/// filer's reasons `issue add --distinct-from` and `--apart` keep, by
+/// owner, before anyone else wrote. Part of the filing, never anyone's
+/// word: the origin filing an issue in its turn is no news to it
+/// (docs/adr/0034).
+fn after_filing(comments : Array[Json]) -> Array[Json] {
+  let filing = (c : Json) => {
+    let text = label(c, "text")
+    label(c, "by") == "owner" &&
+    (
+      (text.has_prefix("distinct from ") && text.contains("#")) ||
+      text.has_prefix("apart from what it waits for, ")
+    )
+  }
+  let mut i = 0
+  while i < comments.length() && filing(comments[i]) {
+    i += 1
+  }
+  comments[i:].to_owned()
+}
+
+///|
 /// Whether a comment's author `by` writes only routine notes for a mandate
 /// waiting on its issue: a worker, its decisions among them, or the watch
 /// (docs/adr/0025).

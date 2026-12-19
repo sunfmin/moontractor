@@ -970,3 +970,9 @@ name = "timing-kept-as-evidence"
 says = "Planned, simulated, lag and a pair of no kind, every report from before among them, stay in findings with their kind, readable, never execution time."
 source = "docs/adr/0033-measured-work-grounds-elapsed-questions.md:9"
 check = ["test a planned interval, a simulated clock step, pickup lag or a pair of unstated kind is kept as evidence and asks neither elapsed-work question nor its research", "test beside a planned interval a sustained Rex slowdown is still one measured lead, and the interval asks no elapsed-work question"]
+
+[[promise]]
+name = "filing-notes-quiet"
+says = "An issue's leading comments by `owner` in factorium's filing words, `distinct from <checkout>#N: …` or `apart from what it waits for, …`, are part of the filing: on every read they are no evidence and no action, never wake and are never told."
+source = "docs/adr/0034-filing-notes-are-no-word.md:7"
+check = ["test the notes factorium writes as the origin files an issue wake nothing; a person's word after them still does"]
