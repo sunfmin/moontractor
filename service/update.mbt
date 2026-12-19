@@ -900,9 +900,19 @@ fn Turn::message(
     parts.push(
       // The specific investigation the agent named, said as it named it.
       if lead_of(self.plan.due_reason) is Some(lead) {
+        let why = lead_rationale(tx, b.id, lead)
+        let because = if why == "" { "" } else { " " + said(why) }
         say(
-          "Time to follow the lead you named, while nothing else is ready: \{said(lead)} If nothing turns up, say so in one sentence.",
-          "眼下没有别的现成工作，去查你提到的线索：\{said(lead)} 没有发现就用一句话说明。",
+          "Time to follow the lead you named, while nothing else is ready: \{said(lead)}\{because} If nothing turns up, say so in one sentence.",
+          "眼下没有别的现成工作，去查你提到的线索：\{said(lead)}\{because} 没有发现就用一句话说明。",
+        )
+      } else if chosen_of(self.plan.due_reason) is Some(_) &&
+        chosen_said(tx, b.id, zh) is Some(question) {
+        // A question the mandate's own evidence grounds, chosen with no
+        // model; the agent chooses how to look into it (docs/adr/0027).
+        say(
+          "While nothing else is ready, a question from this mandate's own evidence: \{question} Choose how to look into it; if nothing turns up, say so in one sentence.",
+          "眼下没有别的现成工作，从这个任务自己的证据里挑出一个问题：\{question}怎么查由你决定；没有发现就用一句话说明。",
         )
       } else if measured_lead(tx, b.id, self.plan.due_reason, zh) is Some(lead) {
         // What the runner measured, not a question anyone named

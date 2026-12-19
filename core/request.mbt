@@ -63,8 +63,8 @@ pub(all) enum RunnerVerb {
   /// `runner disable`: Withdraw a mandate.
   Disable(id~ : String)
   /// `runner explore`: Let an enrolled ongoing mandate explore other directions
-  /// while a check waits; --off stops it.
-  Explore(id~ : String, off~ : Bool)
+  /// while a check waits; --policy sets proactive, evidence or off.
+  Explore(id~ : String, off~ : Bool, policy~ : String?)
   /// `runner resolve`: Confirm an uncertain external attempt is reconciled.
   Resolve(id~ : String)
   /// `runner compare`: Compare paired timings for one mandate.
@@ -168,8 +168,8 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("budget", @help.nullable(budget)), ("seconds", @help.nullable(seconds)), ("unlimited", ToJson::to_json(unlimited))], verb="enable")
     Runner(Disable(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="disable")
-    Runner(Explore(id~, off~)) =>
-      @help.tagged("runner", [("id", ToJson::to_json(id)), ("off", ToJson::to_json(off))], verb="explore")
+    Runner(Explore(id~, off~, policy~)) =>
+      @help.tagged("runner", [("id", ToJson::to_json(id)), ("off", ToJson::to_json(off)), ("policy", @help.nullable(policy))], verb="explore")
     Runner(Resolve(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="resolve")
     Runner(Compare(id~)) =>
@@ -251,7 +251,7 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
       Runner(Enable(id=fields.need("id"), budget=fields.optional("budget"), seconds=fields.optional("seconds"), unlimited=fields.or("unlimited", false)))
     ("runner", Some("disable")) => Runner(Disable(id=fields.need("id")))
     ("runner", Some("explore")) =>
-      Runner(Explore(id=fields.need("id"), off=fields.or("off", false)))
+      Runner(Explore(id=fields.need("id"), off=fields.or("off", false), policy=fields.optional("policy")))
     ("runner", Some("resolve")) => Runner(Resolve(id=fields.need("id")))
     ("runner", Some("compare")) => Runner(Compare(id=fields.need("id")))
     ("runner", Some("status")) => Runner(Status)

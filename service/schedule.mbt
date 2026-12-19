@@ -68,6 +68,10 @@ priv struct Plan {
   /// What the runner measured for it, each condition's samples and
   /// episodes (docs/adr/0026).
   signals : Array[Json]?
+  /// Its exploration: the policy and how to change it, the question
+  /// selected, why it won and when it is eligible, and the backlog
+  /// (docs/adr/0027).
+  exploration : Json?
 }
 
 ///|
@@ -257,6 +261,23 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
       } else {
         None
       },
+      exploration: if explore {
+        Some(
+          exploration_of(
+            tx,
+            b.id,
+            r.int(20),
+            r.int(21),
+            if r.is_null(22) {
+              None
+            } else {
+              Some(r.text(22))
+            },
+          ),
+        )
+      } else {
+        None
+      },
     }
   })
 }
@@ -275,7 +296,7 @@ let enrolled : String =
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
-  #| e.explore,e.quiet
+  #| e.explore,e.quiet,e.chosen
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
   #|ORDER BY e.id
@@ -359,8 +380,9 @@ fn claim(job : @jobs.Job) -> Turn? raise {
       .is_empty() else {
       return None
     }
-    // A measured lead a check's evidence went before, offered once free.
-    offer_all(tx)
+    // The next question of a mandate free for one, a measured anomaly a
+    // check's evidence went before among them (docs/adr/0027).
+    select_all(tx)
     let n = tx.query("SELECT COALESCE(MAX(turn),0)+1 FROM attempts", [])[0].int(
       0,
     )

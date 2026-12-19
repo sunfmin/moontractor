@@ -234,7 +234,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // signal: time passing is none.
   let untimed = waiting && timer is None
   // The problem to review, if any.
-  let (repair, quiet) = if exploring {
+  let (repair, _) = if exploring {
     self.pursue(
       tx,
       json,
@@ -246,14 +246,11 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     (None, plan.quiet)
   }
-  // With nothing ready, an exploration of the specific lead the report
-  // names, not yet tried, comes after its delay; time alone starts none
-  // (docs/adr/0020).
-  let lead = if exploring { untried_lead(tx, b.id, json) } else { None }
-  let explores = exploring &&
-    !finished &&
-    lead is Some(_) &&
-    (untimed || (timer is None && stalled && !failed))
+  // The questions the report proposes join the backlog; which is explored
+  // next, and when, is selected once the turn has ended (docs/adr/0027).
+  if exploring {
+    intake(tx, b.id, json) |> ignore
+  }
   let phase = if review {
     "experiment"
   } else if repair is Some(_) ||
@@ -261,7 +258,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     "review"
   } else if timer is Some(_) {
     "unblock"
-  } else if waiting || finished || explores {
+  } else if waiting || finished {
     "explore"
   } else if !current.evidence.is_empty() {
     "verify"
@@ -295,8 +292,6 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
         "the agent's fallback check; new evidence comes first"
       },
     )
-  } else if explores {
-    (Some(at + cadence(quiet)), lead_why(lead.unwrap()))
   } else if untimed {
     (
       None,
@@ -399,7 +394,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       finished || !stalled,
     )
   }
-  self.end(
+  let result = self.end(
     tx,
     if review {
       "reviewed"
@@ -414,6 +409,12 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     },
     reply~,
   )
+  // Free once more, the mandate is given its next question, if any: by
+  // the one selection path every source takes (docs/adr/0027).
+  if exploring && !finished {
+    offer(tx, b.id)
+  }
+  result
 }
 
 ///|
@@ -703,7 +704,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         // or its runner's lease lost: its answer is refused, nothing of it
         // kept.
         guard self.valid(tx) else { return self.end(tx, "superseded") }
-        told(tx, id, self.plan.due_reason)
+        told(tx, id, self.plan.due_reason, self.number)
         // Typed is not received: the turn stays held until its answer.
         tx.execute(
           "UPDATE attempts SET outcome='delivered' WHERE turn=? AND outcome='external'",
@@ -766,7 +767,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
       }
       // No answer: it may have been typed. Held, never sent again.
       Unknown => {
-        told(tx, id, self.plan.due_reason)
+        told(tx, id, self.plan.due_reason, self.number)
         self.end(tx, "uncertain")
       }
     }
