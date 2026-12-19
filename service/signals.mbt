@@ -217,10 +217,7 @@ fn sample(
     samples.remove(0) |> ignore
   }
   let open = row is Some(r) && !r.is_null(2)
-  let mut base = match row {
-    Some(r) if !r.is_null(1) => Some(r.int64(1))
-    _ => None
-  }
+  let mut base = row.bind(r => opt_int64(r, 1))
   // A baseline from the first healthy samples, kept after.
   if kind == latency && base is None && samples.length() >= BASELINE {
     base = Some(median(samples[:BASELINE]))

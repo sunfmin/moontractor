@@ -20,16 +20,8 @@ fn Turn::end(
       } else {
         Int64(@jobs.clock(tx))
       },
-      if reply is Some(r) {
-        Text(r.usage.stringify())
-      } else {
-        Null
-      },
-      if reply is Some(r) {
-        Text(r.report.stringify())
-      } else {
-        Null
-      },
+      reply.map_or(Null, r => Text(r.usage.stringify())),
+      reply.map_or(Null, r => Text(r.report.stringify())),
       Int(self.number),
     ],
   )
@@ -161,13 +153,12 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let at = @jobs.clock(tx)
   let key = "runner-\{self.number}"
   let review = plan.phase == "review"
+  let review_fields = ["review", "hypothesis", "experiment", "falsifier"]
   let previous = last_report(tx, b.id).0
   let same = previous is Some(old) && field(old, "fact") == field(json, "fact")
   let failed = field(json, "failed") != ""
   let invalid = if review {
-    ["review", "hypothesis", "experiment", "falsifier"]
-    .iter()
-    .any(k => field(json, k) == "") ||
+    review_fields.iter().any(k => field(json, k) == "") ||
     field(json, "status") != "ready" ||
     (
       previous is Some(old) &&
@@ -421,7 +412,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // The review's answer goes to the origin once, on its next turn.
   if review {
     let answer : Map[String, Json] = { "turn": ToJson::to_json(self.number) }
-    for k in ["review", "hypothesis", "experiment", "falsifier", "fact"] {
+    for k in [..review_fields, "fact"] {
       answer[k] = Json::string(field(json, k))
     }
     tx.execute("UPDATE enrollment SET pending=? WHERE id=?", [

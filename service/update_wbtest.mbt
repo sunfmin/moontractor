@@ -322,3 +322,47 @@ test "parse_json, first_line, parse_report and split_evidence_line handle edge c
   )
   assert_eq(split_evidence_line("m", "m app#1 ready"), ("app#1 ready", ""))
 }
+
+///|
+test "evidence state_said, comments_in, unheard, churn, head_of and linked_text cover edge cases" {
+  assert_eq(
+    state_said(false, "closed landed as abc123 #2 landed #3"),
+    Some("has landed and the #2 it waits for has landed and still waits for #3"),
+  )
+  assert_eq(
+    state_said(true, "closed landed as abc123 #2 landed #3"),
+    Some("已合入，它等的 #2 已合入，还在等 #3"),
+  )
+  assert_eq(state_said(false, "awaiting cut"), Some("waits for a release cut"))
+  assert_true(state_said(false, "mystery") is None)
+  assert_true(state_said(false, "working elsewhere") is None)
+  assert_eq(head_of("app#1 working — #1 owner: hi"), "app#1 working")
+  assert_eq(head_of("app#1 working"), "app#1 working")
+  assert_true(churn("working #1", "landing #1"))
+  assert_false(churn("working #1", "closed #1"))
+  assert_false(churn("working #1", "landing #2"))
+  assert_eq(linked_text({ "linked": "a" }), Some("a"))
+  assert_eq(linked_text({ "linked": ["b"] }), Some("b"))
+  assert_true(linked_text({}) is None)
+  assert_eq(comments_in("alice: legacy"), [(0, "alice", "legacy")])
+  assert_eq(comments_in("#1 bob: first — second — #x nope"), [
+    (1, "bob", "first — second — #x nope"),
+  ])
+  let current = [(2, "a", "two"), (3, "b", "three")]
+  assert_eq(unheard(current, Some((0, "x", "gone"))).1, Some(0))
+  assert_eq(
+    unheard([(3, "a", "three"), (4, "b", "four")], Some((0, "x", "gone"))).1,
+    None,
+  )
+  assert_eq(
+    unheard([(1, "a", "one"), (2, "b", "two")], Some((0, "x", "gone"))).0,
+    [(2, "b", "two")],
+  )
+  assert_eq(
+    unheard(
+      [(1, "a", "prefix…[cut]"), (2, "b", "two")],
+      Some((0, "a", "prefix and more")),
+    ).0,
+    [(2, "b", "two")],
+  )
+}

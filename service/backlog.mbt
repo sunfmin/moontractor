@@ -716,7 +716,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     !p.held else {
     return
   }
-  let why = if e.is_null(2) { "" } else { e.text(2) }
+  let why = opt_text(e, 2).unwrap_or("")
   let untold = tx
     .query(
       "SELECT kind,key,episodes FROM signals WHERE id=? AND opened IS NOT NULL AND offered IS NULL ORDER BY opened LIMIT 1",

@@ -163,3 +163,29 @@ test "latency opens only on five slow samples in a row against a baseline, and a
     "rex block call program_status",
   )
 }
+
+///|
+async test "which finds executables on PATH and exec handles stdin, stderr and missing binaries" {
+  assert_true(which("sh").map_or(false, p => p.has_suffix("/sh")))
+  assert_true(which("moontractor-definitely-missing-bin-xyz") is None)
+  let echoed = exec("/bin/cat", [], timeout_ms=2000, input="hello world")
+  assert_true(
+    echoed.map_or(false, r => {
+      r.exit_code == 0 && r.stdout_text() == "hello world"
+    }),
+  )
+  let failed = exec(
+    "/bin/sh",
+    ["-c", "echo err >&2; exit 3"],
+    timeout_ms=2000,
+    collect_stderr=true,
+  )
+  assert_true(
+    failed.map_or(false, r => {
+      r.exit_code == 3 && r.stderr_text().trim() == "err"
+    }),
+  )
+  assert_true(
+    exec("/moontractor-definitely-missing-bin-xyz", [], timeout_ms=500) is None,
+  )
+}

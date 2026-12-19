@@ -78,7 +78,7 @@ fn asked_of(
   evidence : String,
   kept : String,
 ) -> Asked {
-  let json = @json.parse(kept) catch { _ => Json::object(Map([])) }
+  let json = parse_json(kept)
   let thread = field(json, "thread")
   let problem = if field(json, "problem") != "" {
     field(json, "problem")

@@ -69,3 +69,45 @@ async test "answer trusts the verified caller instead of re-reading raw environm
     assert_true(accepted is Handoff(..))
   })
 }
+
+///|
+test "engine delivers, engine_home and go_on handle all supported and unknown engines" {
+  assert_true(delivers("codex"))
+  assert_true(delivers("claude-code"))
+  assert_true(delivers("agy"))
+  assert_false(delivers("other"))
+  assert_true(engine_home("unknown") is None)
+  if variable("HOME") is Some(home) {
+    assert_eq(
+      engine_home("codex"),
+      Some(variable("CODEX_HOME").unwrap_or(home + "/.codex")),
+    )
+    assert_eq(
+      engine_home("claude-code"),
+      Some(variable("CLAUDE_CONFIG_DIR").unwrap_or(home + "/.claude")),
+    )
+    assert_eq(engine_home("agy"), Some(home + "/.gemini/antigravity-cli"))
+  }
+  let base : Origin = {
+    serial: 1,
+    id: "m",
+    server: "unix:///s",
+    host: "h",
+    rex_session: "s1",
+    block: "b1",
+    engine: "codex",
+    conversation: "conv-1",
+    home: None,
+    dir: None,
+    turns: 0,
+    rules: 0,
+  }
+  assert_true(go_on(base).contains("codex resume conv-1"))
+  assert_true(
+    go_on({ ..base, engine: "claude-code", }).contains("claude --resume conv-1"),
+  )
+  assert_true(
+    go_on({ ..base, engine: "agy", }).contains("agy --conversation conv-1"),
+  )
+  assert_true(go_on({ ..base, engine: "other", }).contains("its client"))
+}
