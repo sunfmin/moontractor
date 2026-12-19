@@ -55,18 +55,6 @@ const TRIED_KEPT : Int32 = 100
 const EARLIER_KEPT : Int32 = 8
 
 ///|
-/// Why an exploration of a question the runner chose is due.
-fn chosen_why(question : String) -> String {
-  "\{exploration_why}, a question the runner chose: \{question}"
-}
-
-///|
-/// The question a chosen exploration's wake `why` names, or None.
-fn chosen_of(why : String) -> String? {
-  why.strip_prefix(chosen_why("")).map(q => q.to_owned())
-}
-
-///|
 /// Words that say nothing of what a question is about.
 let filler : Array[String] = [
   "the", "and", "for", "with", "that", "this", "whether", "why", "what", "how", "does",
@@ -416,13 +404,11 @@ fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
 /// The power of two a quantity is in: a fingerprint that changes only when
 /// it doubles or halves.
 fn magnitude(n : Int64) -> Int32 {
-  let mut v = n
-  let mut bits = 0
-  while v > 0L {
-    v = v >> 1
-    bits += 1
+  if n <= 0L {
+    0
+  } else {
+    64 - n.clz()
   }
-  bits
 }
 
 ///|
@@ -749,11 +735,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
   let waits = e.int(3) == 1 &&
     p.due_ms is None &&
     p.awaits is Some(_) &&
-    (
-      why == "" ||
-      why.has_prefix("the agent await") ||
-      why.has_prefix("the agent waits")
-    )
+    is_waiting_wake(why)
   // A speculative wake not yet told gives way to a measured anomaly.
   let replaced = e.int(3) == 0 &&
     p.due_ms is Some(_) &&
@@ -886,21 +868,16 @@ fn select_all(tx : @db.Tx) -> Unit raise {
   if due.is_empty() {
     return
   }
-  let ids = due.map(r => r.text(0))
-  for p in schedule(tx) {
-    if ids.contains(p.brief.id) {
-      select(tx, p)
-    }
+  for r in due {
+    offer(tx, r.text(0))
   }
 }
 
 ///|
 /// Select for mandate `id` alone.
 fn offer(tx : @db.Tx, id : String) -> Unit raise {
-  for p in schedule(tx) {
-    if p.brief.id == id {
-      select(tx, p)
-    }
+  if plan_for(tx, id) is Some(p) {
+    select(tx, p)
   }
 }
 

@@ -110,6 +110,24 @@ async test "an exact call repeated with the same answer in three stages in a row
 }
 
 ///|
+async test "with_serving restores the prior mandate even when its body raises" {
+  let prior = serving.val
+  serving.val = Some("outer")
+  let failed = try {
+    with_serving(Some("inner"), fn() -> Unit raise {
+      assert_eq(serving.val, Some("inner"))
+      fail("boom")
+    })
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
+  assert_eq(serving.val, Some("outer"))
+  serving.val = prior
+}
+
+///|
 test "latency opens only on five slow samples in a row against a baseline, and a changed answer size is other work" {
   let base = [10L, 12L, 11L, 9L, 10L]
   let slow = [700L, 700L, 700L, 700L]

@@ -4,6 +4,35 @@
 let tables : String = @jobs.tables
 
 ///|
+/// Column `i` of `r` as JSON, `null` for `NULL`: a parsed JSON value, a
+/// number, or text.
+fn json_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    @json.parse(r.text(i))
+  }
+}
+
+///|
+fn number_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    Json::number(r.int64(i).to_double())
+  }
+}
+
+///|
+fn text_at(r : @moondb.Row, i : Int32) -> Json raise {
+  if r.is_null(i) {
+    Json::null()
+  } else {
+    Json::string(r.text(i))
+  }
+}
+
+///|
 /// Answers every command: the one function the binary carries a `Request` to.
 /// It opens the store at `db` on this machine, migrating it, answers the
 /// request from it, and holds nothing after. A read answers in one

@@ -2,44 +2,24 @@
 /// Only fixed CLI operations cross this boundary. Never echo subprocess diagnostics.
 async fn factorium(args : Array[String], input? : String) -> Json {
   let began = @async.now()
-  @async.with_timeout(15000, () => {
-    async fn run(stdin : @process.ProcessInput) -> @process.ProcessResult {
-      @process.run("factorium", args, stdin~, stdout=Collect, stderr=Discard, accepted_exit_code=_ => {
-        true
-      })
-    }
-    let result = match input {
-      None => run(Empty)
-      Some(text) => {
-        let mut sent = None
-        @async.with_task_group(group => {
-          let (reader, writer) = @process.write_to_process()
-          defer reader.close()
-          group.spawn_bg(() => {
-            defer writer.close()
-            writer.write(@utf8.encode(text))
-          })
-          sent = Some(run(Shared(reader)))
-        })
-        sent.unwrap()
-      }
-    }
-    let json = @json.parse(result.stdout_text())
-    note(
-      "factorium",
-      args,
-      input.unwrap_or(""),
-      result.exit_code == 0,
-      result.stdout_text(),
-      @async.now() - began,
-    )
-    if result.exit_code == 0 || json is { "error": _, .. } {
-      json
-    } else {
-      Json::null()
-    }
-  }) catch {
-    _ => Json::null()
+  guard exec("factorium", args, timeout_ms=15000, input?) is Some(result) else {
+    return Json::null()
+  }
+  let json = @json.parse(result.stdout_text()) catch {
+    _ => return Json::null()
+  }
+  note(
+    "factorium",
+    args,
+    input.unwrap_or(""),
+    result.exit_code == 0,
+    result.stdout_text(),
+    @async.now() - began,
+  )
+  if result.exit_code == 0 || json is { "error": _, .. } {
+    json
+  } else {
+    Json::null()
   }
 }
 
@@ -85,6 +65,8 @@ fn property(j : Json, k : String) -> Json {
 }
 
 ///|
+/// Read an untrimmed string or stringified number from JSON `j` at `k`.
+/// Distinct from `field`, which trims report inputs and rejects numbers.
 fn label(j : Json, k : String) -> String {
   match property(j, k) {
     String(s) => s
@@ -195,9 +177,7 @@ async fn refresh(p : Picture, tick : Bool) -> Unit {
       p.sources.get(b.id) is Some(source) &&
       (source != "local" || p.repairs.contains(b.id)) {
       let before = p.unavailable.length()
-      serve(Some(b.id))
-      resolve(p, b.id, source)
-      serve(None)
+      with_serving(Some(b.id), () => resolve(p, b.id, source))
       if p.unavailable.length() > before {
         p.partial.push(b.id)
       }
@@ -516,19 +496,17 @@ fn Picture::recall(
     guard lines.search_by(l => l.has_prefix(prefix)) is Some(i) else {
       return None
     }
-    let line = lines[i][id.length() + 1:].to_owned()
-    let (head, tail) = line.split_once(" — ").map_or((line[:], ""[:]), h => h)
+    let (head, tail) = split_evidence_line(id, lines[i])
     same = head == told || head.has_prefix(told + " ")
     let named = head.split(" ").drop(1).map(w => w.to_owned()).collect()
-    let upto = comments_in(tail.to_owned()).fold(init=0, (m, c) => m.max(c.0))
+    let upto = comments_in(tail).fold(init=0, (m, c) => m.max(c.0))
     (unmet.filter(w => named.contains(w.0)), people.filter(c => c.0 <= upto))
   } else {
     let held = lines
       .filter(l => l.has_prefix(id + " "))
       .map(l => {
-        l
-        .split_once(" — ")
-        .map_or([], h => comments_in(h.1.to_owned()).map(c => (c.1, c.2)))
+        let (_, tail) = split_evidence_line(id, l)
+        comments_in(tail).map(c => (c.1, c.2))
       })
       .flatten()
     (
@@ -541,121 +519,6 @@ fn Picture::recall(
     )
   }
   Some((same, known_waits, heard))
-}
-
-///|
-/// The characters a topic's line of linked evidence keeps (`observe`).
-let line_room = 600
-
-///|
-/// A topic's line of linked evidence: its `head`, then the last words on
-/// it (`noted`) in the room `line_room` leaves after the head and the
-/// mandate `id`, which `Picture::add` puts before it with a space.
-fn linked_line(
-  id : String,
-  head : String,
-  said : Array[(String, String)],
-) -> String {
-  head + noted(said, line_room - id.iter().count() - 1 - head.iter().count())
-}
-
-///|
-/// The last words of people, the watch or a worker's decision on a topic,
-/// as its line of linked evidence ends: the newest three that fit in
-/// `room` characters, oldest first, each ` — #N by: text` on one line,
-/// N its place among all of them. What someone said, never what the
-/// runner saw; by N a reader tells which it has heard and how many it
-/// was not shown (`comments_in`). The newest, when it alone does not
-/// fit, is kept cut and marked so (`cut_mark`), never with an ellipsis its
-/// author may have written.
-fn noted(said : Array[(String, String)], room : Int32) -> String {
-  let kept = []
-  let mut left = room
-  for i = said.length() - 1; i >= 0 && kept.length() < 3; i = i - 1 {
-    let (by, text) = said[i]
-    let note = " — #\{i + 1} \{by}: " + text.replace_all(old="\n", new=" ")
-    let size = note.iter().count()
-    if size <= left {
-      kept.push(note)
-      left -= size
-    } else {
-      // The newest is kept cut rather than dropped.
-      let mark = cut_mark.iter().count()
-      if kept.is_empty() && left > mark {
-        kept.push(String::from_iter(note.iter().take(left - mark)) + cut_mark)
-      }
-      break
-    }
-  }
-  kept.rev_in_place()
-  kept.join("")
-}
-
-///|
-/// What ends a comment `noted` kept cut: its tail is on the tracker only.
-let cut_mark = "…[cut]"
-
-///|
-/// The comments a line of linked evidence ends with (`noted`), each with
-/// its place, `by` and `text`, in order: from `tail`, what follows the
-/// line's first ` — `. A line written before places were kept holds the
-/// last comment alone, at place 0.
-fn comments_in(tail : String) -> Array[(Int32, String, String)] {
-  let out : Array[(Int32, String, String)] = []
-  for part in tail.split(" — ") {
-    let numbered = part
-      .strip_prefix("#")
-      .bind(rest => rest.split_once(" "))
-      .bind(ns => {
-        let place = @string.parse_int(ns.0) catch { _ => -1 }
-        ns.1
-        .split_once(": ")
-        .filter(_ => place > 0)
-        .map(bt => (place, bt.0.to_owned(), bt.1.trim().to_owned()))
-      })
-    match (numbered, out.last()) {
-      (Some(c), _) => out.push(c)
-      // A text that itself holds ` — `.
-      (None, Some((place, by, text))) =>
-        out[out.length() - 1] = (place, by, text + " — " + part.to_owned())
-      (None, None) =>
-        match part.split_once(": ") {
-          Some((by, text)) =>
-            out.push((0, by.to_owned(), text.trim().to_owned()))
-          None => ()
-        }
-    }
-  }
-  out
-}
-
-///|
-/// Whether an issue's stage is only work under way: a move among them is
-/// churn, never a reason to wake (docs/adr/0014).
-fn routine(stage : String) -> Bool {
-  stage is ("ready" | "working" | "landing" | "parked")
-}
-
-///|
-/// Whether a comment can matter to a mandate waiting on its issue: one a
-/// person or the watch made, or a worker's decision for the owner. A
-/// factorium log (review-growth, landing notes), a worker's progress note
-/// and the echo of a write of our own are not (docs/adr/0014).
-fn material_comment(c : Json) -> Bool {
-  let by = label(c, "by")
-  let text = label(c, "text")
-  !text.contains("moontractor-action:") &&
-  !text.has_prefix("Evidence from the moontractor runner") &&
-  by != "factorium" &&
-  (!by.has_prefix("worker") || !(property(c, "decided") is Null))
-}
-
-///|
-/// Whether a comment's author `by` writes only routine notes for a mandate
-/// waiting on its issue: a worker, its decisions among them, or the watch
-/// (docs/adr/0025).
-fn routine_author(by : String) -> Bool {
-  by.has_prefix("worker") || by == "watch"
 }
 
 ///|
@@ -866,20 +729,13 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
 }
 
 ///|
-/// A line of linked evidence without the comments it ends with
-/// (`linked_line`).
-fn head_of(line : String) -> String {
-  line.split_once(" — ").map_or(line, h => h.0.to_owned())
-}
-
-///|
 /// Whether mandate `id` awaits an installation, or the wake its
 /// installation made is not yet delivered: no turn of it is out
 /// (docs/adr/0025).
 fn awaiting_installation(tx : @db.Tx, id : String) -> Bool raise {
   !tx
   .query(
-    "SELECT 1 FROM enrollment WHERE id=? AND (awaits LIKE 'installed:%' OR (awaits IS NULL AND phase='unblock' AND why LIKE ? AND NOT EXISTS (SELECT 1 FROM attempts WHERE id=? AND ended IS NULL)))",
+    "SELECT 1 FROM enrollment WHERE id=? AND (awaits LIKE '\{installed_prefix}%' OR (awaits IS NULL AND phase='unblock' AND why LIKE ? AND NOT EXISTS (SELECT 1 FROM attempts WHERE id=? AND ended IS NULL)))",
     [Text(id), Text(await_came + "%"), Text(id)],
   )
   .is_empty()

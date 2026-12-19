@@ -22,14 +22,20 @@ async fn control(
     Answer(id~, turn~, token~, report~) => {
       // Without a token, the caller's block is confirmed by its Rex
       // server first: the message names none (docs/adr/0014).
-      if token is None && capture() is Err(why) {
-        return @core.Answer::refuse(
-          Conflict,
-          "this answer's conversation is not confirmed: \{why}",
-          "answer from the conversation the turn was delivered to, in its Rex block",
-        )
+      let verified = match token {
+        None =>
+          match capture() {
+            Ok((caller, _)) => Some(caller)
+            Err(why) =>
+              return @core.Answer::refuse(
+                Conflict,
+                "this answer's conversation is not confirmed: \{why}",
+                "answer from the conversation the turn was delivered to, in its Rex block",
+              )
+          }
+        Some(_) => None
       }
-      return answer(store, id, turn, token, report, build)
+      return answer(store, id, turn, token, report, build, verified?)
     }
     Turn(id~, turn~, issues~) => return details(store, id, turn, issues)
     Grant(id~, checkout~, revision~, writes~, unlimited~) => {
@@ -192,13 +198,6 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
     "reviews": reviews_json(tx),
     "attempts": Json::array(
       rows.map(r => {
-        fn optional(i : Int32) -> Json raise {
-          if r.is_null(i) {
-            Json::null()
-          } else {
-            @json.parse(r.text(i))
-          }
-        }
         let outcome = if r.text(4) == "external" &&
           !@jobs.owns(tx, r.text(2), r.int(10)) {
           "uncertain"
@@ -211,19 +210,15 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
           "job": Json::string(r.text(2)),
           "phase": Json::string(r.text(3)),
           "outcome": Json::string(outcome),
-          "external_pid": optional(5),
+          "external_pid": json_at(r, 5),
           "wait_ms": Json::number(r.int64(6).to_double()),
-          "elapsed_ms": optional(7),
-          "usage": optional(8),
-          "detail": optional(9),
-          "session": optional(11),
-          "wake": if r.is_null(12) {
-            Json::null()
-          } else {
-            Json::string(r.text(12))
-          },
-          "prompt_bytes": optional(13),
-          "origin": optional(14),
+          "elapsed_ms": json_at(r, 7),
+          "usage": json_at(r, 8),
+          "detail": json_at(r, 9),
+          "session": json_at(r, 11),
+          "wake": text_at(r, 12),
+          "prompt_bytes": json_at(r, 13),
+          "origin": json_at(r, 14),
         }
       }),
     ),
@@ -393,10 +388,8 @@ async fn drive(
   let mut check_at = 0L
   stamp(job.store, job.id, build)
   if !continuous {
-    follow_links(job)
-    flush(job.store)
-    check_awaits(job)
-    flush(job.store)
+    with_stage(job.store, () => follow_links(job))
+    with_stage(job.store, () => check_awaits(job))
     watch_blocks(job)
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
@@ -425,10 +418,8 @@ async fn drive(
     }
     if job.store.read(@jobs.clock) >= check_at {
       check_at = job.store.read(@jobs.clock) + 60000L
-      follow_links(job)
-      flush(job.store)
-      check_awaits(job)
-      flush(job.store)
+      with_stage(job.store, () => follow_links(job))
+      with_stage(job.store, () => check_awaits(job))
       continue
     }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {
@@ -459,12 +450,13 @@ async fn drive(
 /// Check every origin's block while this runner owns its job, emitting
 /// each closure: a runner stopped meanwhile writes nothing.
 async fn watch_blocks(job : @jobs.Job) -> Unit {
-  if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
-    for closed in watch_origins(job.store) {
-      job.emit(closed)
+  with_stage(job.store, () => {
+    if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
+      for closed in watch_origins(job.store) {
+        job.emit(closed)
+      }
     }
-  }
-  flush(job.store)
+  })
 }
 
 ///|
@@ -494,37 +486,19 @@ fn sessions_json(tx : @db.Tx) -> Json raise {
       [],
     )
     .map(r => {
-      fn text(i : Int32) -> Json raise {
-        if r.is_null(i) {
-          Json::null()
-        } else {
-          Json::string(r.text(i))
-        }
-      }
-
-      fn number(i : Int32) -> Json raise {
-        if r.is_null(i) {
-          Json::null()
-        } else {
-          Json::number(r.int64(i).to_double())
-        }
-      }
-
-      {
-        "serial": ToJson::to_json(r.int(0)),
-        "id": Json::string(r.text(1)),
-        "engine": Json::string(r.text(2)),
-        "account": Json::string(r.text(3)),
-        "session": text(4),
-        "dir": Json::string(r.text(5)),
-        "first_turn": ToJson::to_json(r.int(6)),
-        "live": Json::boolean(r.is_null(7)),
-        "ended_ms": number(7),
-        "why": text(8),
-        "turns": ToJson::to_json(r.int(9)),
-        "context_tokens": number(10),
-        "context_window": number(11),
-      }
+      "serial": ToJson::to_json(r.int(0)),
+      "id": Json::string(r.text(1)),
+      "engine": Json::string(r.text(2)),
+      "account": Json::string(r.text(3)),
+      "session": text_at(r, 4),
+      "dir": Json::string(r.text(5)),
+      "first_turn": ToJson::to_json(r.int(6)),
+      "live": Json::boolean(r.is_null(7)),
+      "ended_ms": number_at(r, 7),
+      "why": text_at(r, 8),
+      "turns": ToJson::to_json(r.int(9)),
+      "context_tokens": number_at(r, 10),
+      "context_window": number_at(r, 11),
     }),
   )
 }

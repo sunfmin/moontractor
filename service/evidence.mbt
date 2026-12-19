@@ -1,0 +1,337 @@
+///|
+/// The characters a topic's line of linked evidence keeps (`observe`).
+let line_room = 600
+
+///|
+/// What ends a comment `noted` kept cut: its tail is on the tracker only.
+let cut_mark = "…[cut]"
+
+///|
+/// A topic's line of linked evidence: its `head`, then the last words on
+/// it (`noted`) in the room `line_room` leaves after the head and the
+/// mandate `id`, which `Picture::add` puts before it with a space.
+fn linked_line(
+  id : String,
+  head : String,
+  said : Array[(String, String)],
+) -> String {
+  head + noted(said, line_room - id.iter().count() - 1 - head.iter().count())
+}
+
+///|
+/// The last words of people, the watch or a worker's decision on a topic,
+/// as its line of linked evidence ends: the newest three that fit in
+/// `room` characters, oldest first, each ` — #N by: text` on one line,
+/// N its place among all of them. What someone said, never what the
+/// runner saw; by N a reader tells which it has heard and how many it
+/// was not shown (`comments_in`). The newest, when it alone does not
+/// fit, is kept cut and marked so (`cut_mark`), never with an ellipsis its
+/// author may have written.
+fn noted(said : Array[(String, String)], room : Int32) -> String {
+  let kept = []
+  let mut left = room
+  for i = said.length() - 1; i >= 0 && kept.length() < 3; i = i - 1 {
+    let (by, text) = said[i]
+    let note = " — #\{i + 1} \{by}: " + text.replace_all(old="\n", new=" ")
+    let size = note.iter().count()
+    if size <= left {
+      kept.push(note)
+      left -= size
+    } else {
+      // The newest is kept cut rather than dropped.
+      let mark = cut_mark.iter().count()
+      if kept.is_empty() && left > mark {
+        kept.push(String::from_iter(note.iter().take(left - mark)) + cut_mark)
+      }
+      break
+    }
+  }
+  kept.rev_in_place()
+  kept.join("")
+}
+
+///|
+/// A line of linked evidence without the comments it ends with
+/// (`linked_line`).
+fn head_of(line : String) -> String {
+  line.split_once(" — ").map_or(line, h => h.0.to_owned())
+}
+
+///|
+/// Split a stored line of linked evidence for mandate `id` into its
+/// topic head (without the leading `id `) and its comment tail.
+fn split_evidence_line(id : String, text : String) -> (String, String) {
+  let l = text.trim()
+  let l = l.strip_prefix(id + " ").unwrap_or(l)
+  match l.split_once(" — ") {
+    Some((head, tail)) => (head.to_owned(), tail.to_owned())
+    None => (l.to_owned(), "")
+  }
+}
+
+///|
+/// The comments a line of linked evidence ends with (`noted`), each with
+/// its place, `by` and `text`, in order: from `tail`, what follows the
+/// line's first ` — `. A line written before places were kept holds the
+/// last comment alone, at place 0.
+fn comments_in(tail : String) -> Array[(Int32, String, String)] {
+  let out : Array[(Int32, String, String)] = []
+  for part in tail.split(" — ") {
+    let numbered = part
+      .strip_prefix("#")
+      .bind(rest => rest.split_once(" "))
+      .bind(ns => {
+        let place = @string.parse_int(ns.0) catch { _ => -1 }
+        ns.1
+        .split_once(": ")
+        .filter(_ => place > 0)
+        .map(bt => (place, bt.0.to_owned(), bt.1.trim().to_owned()))
+      })
+    match (numbered, out.last()) {
+      (Some(c), _) => out.push(c)
+      // A text that itself holds ` — `.
+      (None, Some((place, by, text))) =>
+        out[out.length() - 1] = (place, by, text + " — " + part.to_owned())
+      (None, None) =>
+        match part.split_once(": ") {
+          Some((by, text)) =>
+            out.push((0, by.to_owned(), text.trim().to_owned()))
+          None => ()
+        }
+    }
+  }
+  out
+}
+
+///|
+/// Whether an issue's stage is only work under way: a move among them is
+/// churn, never a reason to wake (docs/adr/0014).
+fn routine(stage : String) -> Bool {
+  stage is ("ready" | "working" | "landing" | "parked")
+}
+
+///|
+/// Whether a comment can matter to a mandate waiting on its issue: one a
+/// person or the watch made, or a worker's decision for the owner. A
+/// factorium log (review-growth, landing notes), a worker's progress note
+/// and the echo of a write of our own are not (docs/adr/0014).
+fn material_comment(c : Json) -> Bool {
+  let by = label(c, "by")
+  let text = label(c, "text")
+  !text.contains("moontractor-action:") &&
+  !text.has_prefix("Evidence from the moontractor runner") &&
+  by != "factorium" &&
+  (!by.has_prefix("worker") || !(property(c, "decided") is Null))
+}
+
+///|
+/// Whether a comment's author `by` writes only routine notes for a mandate
+/// waiting on its issue: a worker, its decisions among them, or the watch
+/// (docs/adr/0025).
+fn routine_author(by : String) -> Bool {
+  by.has_prefix("worker") || by == "watch"
+}
+
+///|
+/// The stages `observe` writes a topic in, longest first, by their
+/// meaning: in English and in Chinese.
+let stages : Array[(String, String, String)] = [
+  (
+    "closed without landing", "was closed without landing", "没合入就关闭了",
+  ),
+  (
+    "finished in tracker", "is finished on the tracker", "在跟踪器上已完成",
+  ),
+  ("awaiting cut", "waits for a release cut", "在等发版"),
+  ("unfinished", "was closed unfinished", "关闭了但没做完"),
+  ("waiting_for_human", "waits for a person's answer", "在等人答复"),
+  ("ready", "is queued", "在排队"),
+  ("working", "is being worked on", "正在做"),
+  ("landing", "is landing", "正在合入"),
+  ("parked", "is parked", "暂停了"),
+  ("closed", "is closed", "已关闭"),
+]
+
+///|
+/// A topic's state as `observe` writes it (its stage, why and the issues
+/// it waits for) said by its meaning: the stage, a landing, and each wait,
+/// open or met. None when a word of it is none of these: the state is then
+/// quoted as the tracker wrote it, and its details hold the rest.
+fn state_said(zh : Bool, state : String) -> String? {
+  let say = (en : String, cn : String) => if zh { cn } else { en }
+  guard stages
+    .iter()
+    .find_first(s => state == s.0 || state.has_prefix(s.0 + " "))
+    is Some((stage, en, cn)) else {
+    return None
+  }
+  let words : Array[String] = state[stage.length():]
+    .split(" ")
+    .filter(w => w != "")
+    .map(w => w.to_owned())
+    .collect()
+  let parts = []
+  let mut rest = words[:]
+  if (stage, rest) is ("closed", ["landed", "as", _, .. more]) {
+    parts.push(say("has landed", "已合入"))
+    rest = more
+  } else {
+    parts.push(say(en, cn))
+  }
+  while rest is [on, .. more] {
+    guard on.contains("#") else { return None }
+    match more {
+      ["landed", .. after] => {
+        parts.push(
+          say("the \{on} it waits for has landed", "它等的 \{on} 已合入"),
+        )
+        rest = after
+      }
+      [w, ..] if !w.contains("#") => return None
+      _ => {
+        parts.push(say("still waits for \{on}", "还在等 \{on}"))
+        rest = more
+      }
+    }
+  }
+  Some(parts.join(say(" and ", "，")))
+}
+
+///|
+/// A followed topic that moved since the conversation's last update: its
+/// state, when it moved past churn, the comments it has not heard, in
+/// order, by their authors, how many more it was not shown (`None` when
+/// some may be and how many is not known), and whether the last was cut
+/// short (`cut_mark`). Someone's word, never what the runner saw.
+priv struct Moved {
+  link : String
+  state : String?
+  comments : Array[(String, String)]
+  unshown : Int32?
+  cut : Bool
+  /// How many routine notes, of workers and the watch, it gained and is
+  /// not told (docs/adr/0025).
+  routine : Int32
+}
+
+///|
+/// A line of linked evidence of mandate `id`: the topic, its state and
+/// the comments it ends with (`comments_in`).
+fn topic(
+  id : String,
+  text : String,
+) -> (String, String, Array[(Int32, String, String)]) {
+  let (head, tail) = split_evidence_line(id, text)
+  let comments = if tail == "" { [] } else { comments_in(tail) }
+  match head.split_once(" ") {
+    Some((link, state)) =>
+      (link.to_owned(), line(state.to_owned(), 200), comments)
+    None => (head, "", comments)
+  }
+}
+
+///|
+/// Whether a topic's state moved only among the stages of work under way:
+/// churn, never news (docs/adr/0014).
+fn churn(before : String, after : String) -> Bool {
+  let split = (s : String) => {
+    match s.split_once(" ") {
+      Some((stage, rest)) => (stage.to_owned(), rest.to_owned())
+      None => (s, "")
+    }
+  }
+  let (b, b_rest) = split(before)
+  let (a, a_rest) = split(after)
+  routine(b) && routine(a) && b_rest == a_rest
+}
+
+///|
+/// What the linked evidence `now` of mandate `id` shows that `before`, the
+/// evidence the conversation was last shown, did not, topic by topic,
+/// wherever it is in the text. Every topic when nothing was shown before.
+fn moved(id : String, now : String, before : String?) -> Array[Moved] {
+  let shown : Map[String, (String, (Int32, String, String)?)] = Map([])
+  for l in before.map_or([], b => b.split("\n").collect()) {
+    let (link, state, comments) = topic(id, l.to_owned())
+    shown[link] = (state, comments.last())
+  }
+  let out = []
+  for l in now.split("\n") {
+    if l.trim() == "" {
+      continue
+    }
+    let (link, state, comments) = topic(id, l.to_owned())
+    let (was, said) = match shown.get(link) {
+      Some((w, c)) => (Some(w), c)
+      None => (None, None)
+    }
+    let state = match was {
+      Some(w) if w == state || churn(w, state) => None
+      _ => if state == "" { None } else { Some(state) }
+    }
+    let (heard, unshown) = unheard(comments, said)
+    // Routine notes woke no one: they are counted, never told after
+    // (docs/adr/0025).
+    let comments = heard.filter(c => !routine_author(c.1)).map(c => (c.1, c.2))
+    let routine = heard.length() - comments.length()
+    let mut cut = false
+    if comments.last() is Some((by, text)) &&
+      text.strip_suffix(cut_mark) is Some(kept) {
+      comments[comments.length() - 1] = (by, kept.to_owned())
+      cut = true
+    }
+    if state is Some(_) || !comments.is_empty() {
+      out.push({ link, state, comments, unshown, cut, routine, })
+    }
+  }
+  out
+}
+
+///|
+/// Of the comments a topic's line shows `now`, those after the last one
+/// the conversation was shown, `said`, in order, and how many new ones
+/// came between it and the first shown now (`None`: some may have, how
+/// many is not known). A line kept before places were (place 0) is matched
+/// by its words, its newest kept cut matching the whole: what follows it is
+/// new. When it is gone and `now` begins past place 1, it was before them,
+/// so all are new, and between it and them up to the first's place less
+/// two; when `now` begins at place 1, which is new is not known, and the
+/// last comment alone is, as such a line held.
+fn unheard(
+  now : Array[(Int32, String, String)],
+  said : (Int32, String, String)?,
+) -> (Array[(Int32, String, String)], Int32?) {
+  match said {
+    None =>
+      (now, Some(now.get(0).map_or(0, c => if c.0 > 1 { c.0 - 1 } else { 0 })))
+    Some((0, by, text)) => {
+      let same = (c : (Int32, String, String)) => {
+        c.1 == by &&
+        (
+          c.2 == text ||
+          (c.2.strip_suffix(cut_mark) is Some(kept) && text.has_prefix(kept))
+        )
+      }
+      match (now.search_by(same), now.get(0)) {
+        (Some(i), _) => (now[i + 1:].to_owned(), Some(0))
+        (None, Some((first, _, _))) if first > 1 =>
+          (now, if first == 2 { Some(0) } else { None })
+        (None, _) => (now.last().map_or([], c => [c]), Some(0))
+      }
+    }
+    Some((last, _, _)) => {
+      let after = now.filter(c => c.0 > last)
+      (after, Some(after.get(0).map_or(0, c => c.0 - last - 1)))
+    }
+  }
+}
+
+///|
+/// The text of linked evidence as `details` hold it: as `ToJson` keeps an
+/// optional text, the text or it in an array.
+fn linked_text(details : Json) -> String? {
+  match property(details, "linked") {
+    String(e) | Array([String(e)]) => Some(e)
+    _ => None
+  }
+}

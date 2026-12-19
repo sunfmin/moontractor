@@ -1,14 +1,4 @@
 ///|
-/// Why an exploration is due: another direction of an ongoing mandate's
-/// scope while a check waits (docs/adr/0020). A turn whose trigger starts
-/// with it is an exploration.
-let exploration_why : String = "an exploration of another direction in the mandate's scope"
-
-///|
-/// Why a review is due after two failed attempts in a row at one problem.
-let repair_review : String = "two failed attempts in a row at problem "
-
-///|
 /// What an exploring conversation is told, beside the rules every turn
 /// gets: no checklist, only how to choose and report (docs/adr/0020).
 let exploration_instructions : String =
@@ -18,28 +8,6 @@ let exploration_instructions : String =
 /// The report field that names a specific investigation not yet tried:
 /// the one thing that makes an exploration due (docs/adr/0020).
 let lead_field : String = "lead"
-
-///|
-/// Why an exploration of `lead` is due: the wake its turn keeps, by which
-/// a lead once explored is known as tried.
-fn lead_why(lead : String) -> String {
-  "\{exploration_why}, the lead the agent named: \{lead}"
-}
-
-///|
-/// The lead an exploration's wake `why` names, or None.
-fn lead_of(why : String) -> String? {
-  why.strip_prefix(lead_why("")).map(l => l.to_owned())
-}
-
-///|
-/// Whether a turn due for `why` was woken by something new: linked
-/// evidence, an awaited build or the owner's word.
-fn renewed(why : String) -> Bool {
-  why.has_prefix("new linked evidence") ||
-  why.has_prefix(await_came) ||
-  why.has_prefix("an owner update")
-}
 
 ///|
 /// `runner explore ID`, with `policy` "on" (bare), "proactive", "evidence"
@@ -87,10 +55,7 @@ fn explore(tx : @db.Tx, id : String, policy : String) -> @core.Answer? raise {
   if policy != "on" {
     // A question the runner chose is withdrawn under evidence-only, and
     // the selection runs again under the policy now in force.
-    tx.execute(
-      "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END WHERE id=? AND why LIKE ?",
-      [Text(id), Text(chosen_why("") + "%")],
-    )
+    reset_to_wait(tx, id, chosen_why(""), prefix=true)
     offer(tx, id)
     return None
   }
@@ -205,7 +170,7 @@ fn Turn::pursue(
   // Only an investigation moves the streak: one that found something ends
   // it, one that found nothing adds to it; a turn for another purpose, a
   // deferral, a repeat or a rewording leaves it (docs/adr/0027).
-  let investigated = plan.due_reason.has_prefix(exploration_why)
+  let investigated = is_exploration(plan.due_reason)
   let quiet = if !investigated {
     plan.quiet
   } else if progress {

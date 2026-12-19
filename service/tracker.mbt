@@ -525,25 +525,6 @@ fn value(v : @moondb.Value?) -> @moondb.Value {
 }
 
 ///|
-/// Column `i` of `r` as JSON, `null` for `NULL`: a number or a text.
-fn number_at(r : @moondb.Row, i : Int32) -> Json raise {
-  if r.is_null(i) {
-    Json::null()
-  } else {
-    Json::number(r.int64(i).to_double())
-  }
-}
-
-///|
-fn text_at(r : @moondb.Row, i : Int32) -> Json raise {
-  if r.is_null(i) {
-    Json::null()
-  } else {
-    Json::string(r.text(i))
-  }
-}
-
-///|
 /// Settles write `key`, still `from`, as `status`. An opened issue becomes
 /// its mandate's briefing source when it has none, and is followed beside
 /// the one it has otherwise (docs/adr/0021).

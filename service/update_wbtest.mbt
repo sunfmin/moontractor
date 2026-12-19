@@ -272,3 +272,36 @@ test "a worker's or the watch's note among new comments is counted, never told, 
   let quiet = "m app#1 working — #1 owner: First look. — #2 watch: on track"
   assert_true(moved("m", quiet, Some(before)).is_empty())
 }
+
+///|
+test "render_message formats a StoryFrame in-process without SQLite" {
+  let b : @core.Brief = brief(
+    (
+      #|{"id":"m","revision":1,"words":"Check latency","direction":"Check latency","outcome":"Latency measured","scope":"Local","criteria":["Measure"],"order":"validate","priority":"normal","mode":"finite","status":"ready","next":"Run benchmark","evidence":[],"rounds":0}
+    ),
+    0L,
+  )
+  let frame : StoryFrame = {
+    brief: b,
+    due_reason: ready_work_why,
+    await_named: None,
+    zh: false,
+    intro: First,
+    told: false,
+    last: None,
+    outcome: "",
+    news: [],
+    given: false,
+    planned: false,
+    awaited: "",
+    grant_moved: false,
+    grant: None,
+    retold: false,
+    locator: "moontractor runner turn m --turn 1",
+    exploration_text: None,
+  }
+  let rendered = render_message(frame)
+  assert_true(rendered.contains("carries mandate m: Latency measured."))
+  assert_true(rendered.contains("Start with: Run benchmark."))
+  assert_true(rendered.has_suffix("\n\n↳ moontractor runner turn m --turn 1"))
+}

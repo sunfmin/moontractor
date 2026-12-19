@@ -61,20 +61,47 @@ async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
     return handoff(result)
   }
   guard claim(job) is Some(turn) else { return handoff({ "runner": "idle" }) }
-  serve(Some(turn.plan.brief.id))
-  guard job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) else {
-    // Unbound since it was claimed: nothing is sent, nothing runs.
-    return handoff(
-      job.store.write(dry_run=false, tx => turn.end(tx, "superseded")).0,
-    )
-  }
-  if turn.plan.phase == "review" {
-    return handoff(turn.review(o, db))
-  }
-  handoff(turn.deliver(o, db))
+  with_serving(Some(turn.plan.brief.id), () => {
+    guard job.store.read(tx => bound(tx, turn.plan.brief.id)) is Some(o) else {
+      // Unbound since it was claimed: nothing is sent, nothing runs.
+      return handoff(
+        job.store.write(dry_run=false, tx => turn.end(tx, "superseded")).0,
+      )
+    }
+    if turn.plan.phase == "review" {
+      return handoff(turn.review(o, db))
+    }
+    handoff(turn.deliver(o, db))
+  })
 }
 
 ///|
+/// Shared atomic pre-flight for both delivered turns and independent
+/// reviews: verify lease, revision and bound origin, debit budget, and
+/// frame the turn's context.
+fn prepare_turn(
+  tx : @db.Tx,
+  turn : Turn,
+  o : Origin,
+  tracker~ : Json?,
+  first~ : Bool,
+  review~ : Bool,
+) -> Result[(Map[String, Json], Bool), Json] raise {
+  let id = turn.plan.brief.id
+  guard turn.valid(tx) && bound(tx, id) is Some(now) && now.serial == o.serial else {
+    return Err(turn.end(tx, "superseded"))
+  }
+  tx.execute("UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?", [
+    Int(turn.number),
+    Text(id),
+  ])
+  Ok(turn.framed(tx, tracker~, first~, review~))
+}
+
+///|
+/// Read a trimmed string field from report JSON `json` at `name` (empty for
+/// missing or non-string values). Distinct from `label`, which preserves
+/// whitespace and stringifies numbers.
 fn field(json : Json, name : String) -> String {
   if json is Object(obj) && obj.get(name) is Some(String(s)) {
     s.trim().to_owned()
@@ -302,23 +329,23 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     (
       Some(at + delay.max(floor)),
       if not_before {
-        "the agent's not-before"
+        not_before_why
       } else {
-        "the agent's fallback check; new evidence comes first"
+        fallback_check_why
       },
     )
   } else if untimed {
     (
       None,
       match awaited {
-        Ok(Some(a)) => "the agent awaits \{a}"
-        _ => "the agent waits for outside evidence"
+        Ok(Some(a)) => waiting_await_prefix + a
+        _ => waiting_outside
       },
     )
   } else if finished || stalled {
     (Some(at + backoff(stalls)), "backoff after an unchanged result")
   } else {
-    (Some(at), "ready work")
+    (Some(at), ready_work_why)
   }
   let awaits = match awaited {
     Ok(Some(a)) if waiting => Some(a)
@@ -629,15 +656,6 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
     @env.get_env_vars(),
   )
   let prepared = store.write(dry_run=false, tx => {
-      guard self.valid(tx) &&
-        bound(tx, id) is Some(now) &&
-        now.serial == o.serial else {
-        return Err(self.end(tx, "superseded"))
-      }
-      tx.execute(
-        "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
-        [Int(self.number), Text(id)],
-      )
       // The grant the turn is shown, by its serial: its issues are read on
       // demand (`runner turn --issues`) and again, fresh, at the write.
       let grant = granted(tx, id)
@@ -658,7 +676,11 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         None => None
       }
       let first = o.turns == 0
-      let (details, fresh) = self.framed(tx, tracker~, first~)
+      let (details, fresh) = match
+        prepare_turn(tx, self, o, tracker~, first~, review=false) {
+        Ok(prepared) => prepared
+        Err(ended) => return Err(ended)
+      }
       details["turn"] = ToJson::to_json(self.number)
       details["rules"] = Json::string(
         working_instructions +
@@ -732,10 +754,7 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
         result
       }
       Refused(said) => {
-        tx.execute(
-          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-          [Text(id)],
-        )
+        refund_turn(tx, id)
         if closed {
           close_origin(tx, o.serial) |> ignore
           return self.end(tx, "superseded")
@@ -905,7 +924,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
     }
     let (result, key) = job.store.write(dry_run=false, tx => {
         // Disabled since: no plan to judge it by, nothing of it kept.
-        guard schedule(tx).iter().find_first(p => p.brief.id == id) is Some(p) else {
+        guard plan_for(tx, id, with_problems=true) is Some(p) else {
           tx.execute(
             "UPDATE attempts SET outcome='superseded',ended=? WHERE turn=? AND outcome='answered'",
             [Int64(@jobs.clock(tx)), Int(number)],
@@ -958,5 +977,48 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
 }
 
 ///|
-/// Why a turn is due that sends a refused report again, corrected.
-let correction_why : String = "a correction of a refused report"
+/// `runner turn ID --turn N`: the details of a turn delivered to an
+/// origin, as it was delivered: why it was due, the brief, new evidence,
+/// anything it is told once, the rules, the grant it was shown and how to
+/// report. With `issues`, the shown grant's checkout's last issues, read
+/// now. Reads only: the turn's wake and pending were handed over as it
+/// was delivered, whether this is read or not.
+async fn details(
+  store : @db.Store,
+  id : String,
+  turn : Int32,
+  listing : Bool,
+) -> @core.Answer {
+  let found = store.read(tx => {
+    tx
+    .query(
+      "SELECT a.outcome,a.context,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown) FROM attempts a WHERE turn=? AND id=? AND context IS NOT NULL",
+      [Int(turn), Text(id)],
+    )
+    .get(0)
+    .map(r => {
+      (r.text(0), r.text(1), if r.is_null(2) { None } else { Some(r.text(2)) })
+    })
+  })
+  guard found is Some((outcome, context, checkout)) else {
+    return @core.Answer::usage(
+      "turn \{turn} of `\{id}` was never delivered to an origin",
+    )
+  }
+  guard @json.parse(context) is Object(fields) else {
+    return @core.Answer::usage("turn \{turn} of `\{id}` kept no details")
+  }
+  fields["runner"] = Json::string("turn")
+  fields["outcome"] = Json::string(outcome)
+  if listing {
+    fields["issues"] = match checkout {
+      None => Json::string("the turn was shown no tracker grant")
+      Some(c) =>
+        match issues(c) {
+          None => Json::string("factorium could not list the issues of \{c}")
+          Some(rows) => inventory(rows)
+        }
+    }
+  }
+  handoff(Json::object(fields))
+}

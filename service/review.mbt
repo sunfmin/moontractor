@@ -62,16 +62,11 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
     Unlimited => REVIEW_SECONDS
   }
   let prepared = store.write(dry_run=false, tx => {
-      guard self.valid(tx) &&
-        bound(tx, id) is Some(now) &&
-        now.serial == o.serial else {
-        return Err(self.end(tx, "superseded"))
+      let (context, _) = match
+        prepare_turn(tx, self, o, tracker=None, first=false, review=true) {
+        Ok(prepared) => prepared
+        Err(ended) => return Err(ended)
       }
-      tx.execute(
-        "UPDATE enrollment SET budget=budget-1,last_turn=? WHERE id=?",
-        [Int(self.number), Text(id)],
-      )
-      let (context, _) = self.framed(tx, tracker=None, first=false, review=true)
       context["mandate"] = Json::string(id)
       let prompt = review_instructions +
         "\n" +
@@ -123,10 +118,7 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
         // Refused, nothing started: tried again in a minute, never
         // anywhere else.
         let why = said.trim().split("\n").next().map_or("", l => l.to_owned())
-        tx.execute(
-          "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-          [Text(id)],
-        )
+        refund_turn(tx, id)
         unlaunched(
           tx,
           id,
@@ -151,11 +143,6 @@ async fn Turn::review(self : Turn, o : Origin, db : String) -> Json {
     }
   }).0
 }
-
-///|
-/// How the reason of a review that started no reviewer begins: its plan
-/// shows it while the review is due again.
-let no_reviewer : String = "an independent review started no reviewer"
 
 ///|
 /// A review that started no reviewer: due again in a minute, at its
@@ -217,32 +204,11 @@ async fn launch_reviewer(
     "--ignore-user-config", "--no-subagents", "--color", "never", "-o", file, "--",
     prompt,
   ])
-  let ran = Some(
-    @async.with_timeout(15000, () => {
-      @process.run("rex", args, stdin=Empty, stdout=Collect, stderr=Collect, accepted_exit_code=_ => {
-        true
-      })
-    }),
-  ) catch {
-    _ => None
-  }
+  let ran = exec("rex", args, timeout_ms=15000, collect_stderr=true)
   match ran {
     Some(r) => (r.exit_code, r.stdout_text(), r.stderr_text())
     None => (-1, "", "")
   }
-}
-
-///|
-/// The full path of program `name` on this process's PATH, if any.
-async fn which(name : String) -> String? {
-  for dir in variable("PATH").unwrap_or("").split(":") {
-    let path = "\{dir}/\{name}"
-    let found = @fs.exists(path) catch { _ => false }
-    if !dir.is_empty() && found {
-      return Some(path)
-    }
-  }
-  None
 }
 
 ///|
@@ -317,10 +283,7 @@ fn Review::current(self : Review, tx : @db.Tx) -> Plan? raise {
   guard bound(tx, self.id) is Some(o) && o.serial == self.origin.serial else {
     return None
   }
-  schedule(tx)
-  .iter()
-  .find_first(p => {
-    p.brief.id == self.id &&
+  plan_for(tx, self.id).filter(p => {
     p.brief.revision == self.revision &&
     p.brief.status is ("ready" | "waiting" | "blocked")
   })
@@ -496,10 +459,7 @@ fn Review::end(
       job,
     }
     if retry {
-      tx.execute(
-        "UPDATE enrollment SET budget=budget+1 WHERE id=? AND budget IS NOT NULL",
-        [Text(self.id)],
-      )
+      refund_turn(tx, self.id)
       unlaunched(tx, self.id, self.revision, why)
     } else {
       tx.execute(
