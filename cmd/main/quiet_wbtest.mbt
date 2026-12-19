@@ -362,3 +362,118 @@ async test "a burst of evidence while a turn is out wakes the next turn once" {
     assert_true(t.queued("thread-a")[1].contains("note 3"))
   })
 }
+
+///|
+/// Mandate `id` waiting with its first turn out, `comments` appended to its
+/// issue one tick each (`apart`) or all before one tick, then answered: the
+/// message that wakes it and its turn's details, after which a replay and a
+/// restart deliver nothing more.
+async fn Trial::comments_while_out(
+  self : Trial,
+  id : String,
+  comments : Array[(String, String)],
+  apart~ : Bool,
+) -> (String, String) {
+  let here = self.bound_waiter(id)
+  self.once("delivered") |> ignore
+  let first = self.queued("thread-a")[0]
+  for i in 1..<=comments.length() {
+    if apart || i == comments.length() {
+      self.issue(i, comments=comments[:i].to_owned())
+      self.once("idle") |> ignore
+    }
+  }
+  assert_eq(self.messages(), 1)
+  self.reply_to(here, id, first, {
+    "fact": "f",
+    "next": "n",
+    "status": "waiting",
+  })
+  |> ignore
+  self.once("waiting") |> ignore
+  self.once("delivered") |> ignore
+  for _ in 0..<2 {
+    self.once("idle") |> ignore
+  }
+  assert_eq(self.messages(), 2)
+  let woke = self.queued("thread-a")[1]
+  let details = self
+    .from(here, ["runner", "turn", id, "--turn", named(woke)])
+    .stringify()
+  (woke, details)
+}
+
+///|
+async test "every comment a turn missed reaches the next one in order, by its author, once" {
+  let said = [
+    ("owner", "Please measure cold start"),
+    ("owner", "and read peak memory"),
+  ]
+  for apart in [true, false] {
+    trial(t => {
+      let (woke, details) = t.comments_while_out("both", said, apart~)
+      let cold = woke.find("Please measure cold start")
+      let peak = woke.find("and read peak memory")
+      assert_true(
+        cold is Some(c) && peak is Some(p) && c < p,
+        msg="apart=\{apart}: \{woke}",
+      )
+      assert_eq(woke.split("the owner wrote").count() - 1, 1, msg=woke)
+      assert_true(details.contains("Please measure cold start"), msg=details)
+      assert_true(details.contains("and read peak memory"), msg=details)
+    })
+  }
+}
+
+///|
+async test "one comment alone is told once, routine notes wake no one, and comments past the bound are counted with how to read them" {
+  trial(t => {
+    let (woke, _) = t.comments_while_out(
+      "one",
+      [("owner", "Please measure cold start")],
+      apart=true,
+    )
+    assert_true(
+      woke.contains("the owner wrote on app#1: “Please measure cold start”"),
+      msg=woke,
+    )
+    assert_false(woke.contains("earlier"), msg=woke)
+  })
+  trial(t => {
+    let here = t.bound_waiter("routine")
+    t.once("delivered") |> ignore
+    t.reply_to(here, "routine", t.queued("thread-a")[0], {
+      "fact": "f",
+      "next": "n",
+      "status": "waiting",
+    })
+    |> ignore
+    t.once("waiting") |> ignore
+    t.issue(1, comments=[
+      ("factorium", "review-growth: 16.2 lines over the allowance"),
+      ("worker w1", "Reproduced; working on it"),
+    ])
+    for _ in 0..<3 {
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.messages(), 1)
+  })
+  trial(t => {
+    let said = (1)
+      .until(6, inclusive=true)
+      .map(n => ("owner", "request \{n}"))
+      .collect()
+    let (woke, details) = t.comments_while_out("many", said, apart=false)
+    for n in 4..<=6 {
+      assert_true(woke.contains("request \{n}"), msg=woke)
+    }
+    assert_false(woke.contains("request 1”"), msg=woke)
+    assert_true(
+      woke.contains(
+        "3 earlier comments there not shown here (`factorium issue show app 1`)",
+      ),
+      msg=woke,
+    )
+    assert_true(details.contains("#4 owner: request 4"), msg=details)
+  })
+}

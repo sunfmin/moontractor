@@ -4,7 +4,7 @@ The owner reads the bound conversation to follow the work after time away. Updat
 
 ## Decision
 
-Code composes each update from what the runner and the store already hold; no model, call or session writes or classifies text. It leads with what the conversation has not heard: a correction and what to put right; a review's doubt, its alternative and the test that tells them apart; the owner's words; each followed topic that moved past churn since the last update, and each new comment by its author; an awaited build the runner saw installed.
+Code composes each update from what the runner and the store already hold; no model, call or session writes or classifies text. It leads with what the conversation has not heard: a correction and what to put right; a review's doubt, its alternative and the test that tells them apart; the owner's words; each followed topic that moved past churn since the last update, and each new comment by its author, in order, the newest three that fit its line and a count of the rest with the command that reads them; an awaited build the runner saw installed.
 
 Then what it enables: the step, or a pointer to the step already planned. With no news it names the timer that came, the failure to recover from or the result that moved nothing.
 

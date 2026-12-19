@@ -36,15 +36,21 @@ test "a linked change is each topic that moved past churn, and each new comment 
       {
         link: "app#1",
         state: None,
-        comment: Some(("owner", "The fix is in R18.")),
+        comments: [("owner", "The fix is in R18.")],
+        unshown: 0,
       },
-      { link: "app#2", state: Some("closed landed as abc"), comment: None, },
+      {
+        link: "app#2",
+        state: Some("closed landed as abc"),
+        comments: [],
+        unshown: 0,
+      },
     ],
   )
   assert_true(moved("m", before, Some(before)).is_empty())
   assert_true(
     moved("m", "m app#2 ready", None)
-    is [{ link: "app#2", state: Some("ready"), comment: None, }],
+    is [{ link: "app#2", state: Some("ready"), comments: [], unshown: 0, }],
   )
   assert_eq(spoken(true, 900L), "15 分钟")
   assert_eq(spoken(false, 3600L), "1 hour")
@@ -62,4 +68,53 @@ test "the runner invoked by a bare name is the one on the PATH, a path is made a
   assert_eq(invoked("/opt/bin/moontractor"), "/opt/bin/moontractor")
   assert_true(invoked("./moontractor").has_suffix("/moontractor"))
   assert_true(invoked("./moontractor").has_prefix("/"))
+}
+
+///|
+test "every comment a topic gained since the conversation's last update is told, in order, and those not shown are counted" {
+  let said = [
+    ("owner", "one"),
+    ("owner", "two — and more"),
+    ("felix", "three\nlines"),
+    ("owner", "four"),
+  ]
+  let line = (n : Int32) => "m app#1 working" + noted(said[:n].to_owned(), 600)
+  assert_eq(
+    line(4),
+    "m app#1 working — #2 owner: two — and more — #3 felix: three lines — #4 owner: four",
+  )
+  // Two comments in one wake: both, in order.
+  assert_true(
+    moved("m", line(3), Some(line(1)))
+    is [
+      {
+        comments: [("owner", "two — and more"), ("felix", "three lines")],
+        unshown: 0,
+        ..
+      },
+    ],
+  )
+  // Four since the last update, three shown: the first is counted.
+  assert_true(
+    moved("m", line(4), Some("m app#1 working"))
+    is [{ comments: [_, _, ("owner", "four")], unshown: 1, .. }],
+  )
+  // A line kept before places were: what follows its comment is new.
+  assert_true(
+    moved("m", line(4), Some("m app#1 working — felix: three lines"))
+    is [{ comments: [("owner", "four")], unshown: 0, .. }],
+  )
+  // Bounded: the newest kept, cut, when nothing else fits.
+  let tight = noted(said, 12)
+  assert_eq(tight.iter().count(), 12)
+  assert_true(tight.has_prefix(" — #4 owner"), msg=tight)
+  let told = wrote(false, {
+    link: "app#1",
+    state: None,
+    comments: [("owner", "a"), ("owner", "b"), ("felix", "c")],
+    unshown: 2,
+  })
+  assert_eq(
+    told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`factorium issue show app 1`)",
+  )
 }

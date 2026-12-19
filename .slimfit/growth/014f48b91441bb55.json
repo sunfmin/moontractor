@@ -1,0 +1,10 @@
+{
+  "tree": "bd1f1ff442e187608cb145715c4c3a14da1a5d24+d1fba762150c532c",
+  "lines": 94,
+  "serves": "moontractor#45",
+  "considered": "Reusing the material JSON's comment list in update.mbt instead of a numbered line: the update reads only the evidence text the turn stored, so the places must travel in it; dropping the place-0 reader for lines from before the upgrade would retell up to three comments once after it.",
+  "reviewer": "codex:01a28ba0-7e74-7700-bacc-2af24263f804:default",
+  "author": "claude-code:dd3d08d3-e403-5a11-bec6-5cc7de28d09b:opus",
+  "cut": "service/factorium.mbt: simplify comments_in by chaining strip_prefix and split_once with option binds instead of nested matches. service/update.mbt: have wrote append quoted words or author-prefixed words directly in one pass, comparing each author with the previous one, eliminating runs and its second traversal; store only the last prior comment in shown and pass that option to unheard, which never uses the rest.",
+  "answer": "Made all three cuts (commit after aca69af): comments_in chains bind/map, wrote is one pass comparing each author with the previous, shown keeps only the last comment and unheard takes it as an option; 144 tests of service and cmd/main green after. The rest is the writer, the reader, the overflow sentence and their tests."
+}
