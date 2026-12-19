@@ -343,14 +343,6 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       .map(w => label(w, "on") + " " + label(w, "met"))
       .join(" ")
     let said = comments.filter(material_comment)
-    // The last word of a person, the watch or a worker's decision, on one
-    // line, by its author: what someone said, never what the runner saw.
-    let note = said
-      .last()
-      .map_or("", c => {
-        " — \{label(c, "by")}: " +
-        label(c, "text").replace_all(old="\n", new=" ")
-      })
     let card = if ask {
       Some("ask:" + link_id + "@" + label(row, "since"))
     } else if stuck.contains(link_id) && source.split_once(":") is Some((_, n)) {
@@ -382,16 +374,92 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
         said.map(c => Json::array([property(c, "by"), property(c, "text")])),
       ),
     }
+    let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
     p.add(
       id,
       link_id,
       rank,
-      "\{link_id} \{stage} \{why} \{releases}".trim().to_owned() + note,
+      head +
+      noted(
+        said.map(c => (label(c, "by"), label(c, "text"))),
+        line_room - head.iter().count(),
+      ),
       detail,
       material~,
       card?,
     )
   }
+}
+
+///|
+/// The characters a topic's line of linked evidence keeps (`observe`).
+let line_room = 600
+
+///|
+/// The last words of people, the watch or a worker's decision on a topic,
+/// as its line of linked evidence ends: the newest three that fit in
+/// `room` characters, oldest first, each ` — #N by: text` on one line,
+/// N its place among all of them. What someone said, never what the
+/// runner saw; by N a reader tells which it has heard and how many it
+/// was not shown (`comments_in`).
+fn noted(said : Array[(String, String)], room : Int32) -> String {
+  let kept = []
+  let mut left = room
+  for i = said.length() - 1; i >= 0 && kept.length() < 3; i = i - 1 {
+    let (by, text) = said[i]
+    let note = " — #\{i + 1} \{by}: " + text.replace_all(old="\n", new=" ")
+    let size = note.iter().count()
+    if size <= left {
+      kept.push(note)
+      left -= size
+    } else {
+      // The newest is kept cut rather than dropped.
+      if kept.is_empty() && left > 1 {
+        kept.push(String::from_iter(note.iter().take(left - 1)) + "…")
+      }
+      break
+    }
+  }
+  kept.rev_in_place()
+  kept.join("")
+}
+
+///|
+/// The comments a line of linked evidence ends with (`noted`), each with
+/// its place, `by` and `text`, in order: from `tail`, what follows the
+/// line's first ` — `. A line written before places were kept holds the
+/// last comment alone, at place 0.
+fn comments_in(tail : String) -> Array[(Int32, String, String)] {
+  let out : Array[(Int32, String, String)] = []
+  for part in tail.split(" — ") {
+    let numbered = match part.strip_prefix("#") {
+      Some(rest) =>
+        match rest.split_once(" ") {
+          Some((n, said)) =>
+            match
+              (@string.parse_int(n) catch { _ => -1 }, said.split_once(": ")) {
+              (place, Some((by, text))) if place > 0 =>
+                Some((place, by.to_owned(), text.trim().to_owned()))
+              _ => None
+            }
+          None => None
+        }
+      None => None
+    }
+    match (numbered, out.last()) {
+      (Some(c), _) => out.push(c)
+      // A text that itself holds ` — `.
+      (None, Some((place, by, text))) =>
+        out[out.length() - 1] = (place, by, text + " — " + part.to_owned())
+      (None, None) =>
+        match part.split_once(": ") {
+          Some((by, text)) =>
+            out.push((0, by.to_owned(), text.trim().to_owned()))
+          None => ()
+        }
+    }
+  }
+  out
 }
 
 ///|
@@ -452,7 +520,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       }
       stamps[m.topic] = m.stamp
       materials[m.topic] = item.material
-      let line = String::from_iter(item.text.iter().take(600))
+      let line = String::from_iter(item.text.iter().take(line_room))
       // Only what can end or change a wait is a change; a store from
       // before kept no material baseline, and its whole read stands in
       // once (docs/adr/0014).

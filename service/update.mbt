@@ -181,6 +181,45 @@ fn author(zh : Bool, by : String) -> String {
 }
 
 ///|
+/// The comments topic `t` gained, in order, each run by one author named
+/// once, and how to read those it was not shown.
+fn wrote(zh : Bool, t : Moved) -> String {
+  let say = (en : String, cn : String) => if zh { cn } else { en }
+  let runs : Array[(String, Array[String])] = []
+  for c in t.comments {
+    match runs.last() {
+      Some((by, words)) if by == c.0 => words.push(quote(zh, c.1))
+      _ => runs.push((c.0, [quote(zh, c.1)]))
+    }
+  }
+  let parts = runs.mapi((i, r) => {
+    let words = r.1.join(say(", ", "，"))
+    let who = author(zh, r.0)
+    if i == 0 {
+      say(
+        "\{who} wrote on \{t.link}: \{words}",
+        "\{who}在 \{t.link} 上写道：\{words}",
+      )
+    } else {
+      say("then \{who}: \{words}", "随后\{who}写道：\{words}")
+    }
+  })
+  if t.unshown > 0 {
+    let read = match t.link.split_once("#") {
+      Some((repo, n)) => "`factorium issue show \{repo} \{n}`"
+      None => t.link
+    }
+    parts.push(
+      say(
+        "\{t.unshown} earlier \{if t.unshown == 1 { "comment" } else { "comments" }} there not shown here (\{read})",
+        "那里还有 \{t.unshown} 条更早的留言没列出（\{read}）",
+      ),
+    )
+  }
+  parts.join(say(", ", "，"))
+}
+
+///|
 /// The stages `observe` writes a topic in, longest first, by their
 /// meaning: in English and in Chinese.
 let stages : Array[(String, String, String)] = [
@@ -268,32 +307,33 @@ fn refusal_meant(why : String) -> String? {
 
 ///|
 /// A followed topic that moved since the conversation's last update: its
-/// state, when it moved past churn, and the last comment, when it is new,
-/// by its author. Someone's word, never what the runner saw.
+/// state, when it moved past churn, the comments it has not heard, in
+/// order, by their authors, and how many more it was not shown. Someone's
+/// word, never what the runner saw.
 priv struct Moved {
   link : String
   state : String?
-  comment : (String, String)?
+  comments : Array[(String, String)]
+  unshown : Int32
 }
 
 ///|
 /// A line of linked evidence of mandate `id`: the topic, its state and
-/// its last comment, `by` and `text` (`observe`).
-fn topic(id : String, text : String) -> (String, String, (String, String)?) {
+/// the comments it ends with (`comments_in`).
+fn topic(
+  id : String,
+  text : String,
+) -> (String, String, Array[(Int32, String, String)]) {
   let l = text.trim()
   let l = l.strip_prefix(id + " ").unwrap_or(l)
-  let (head, comment) = match l.split_once(" — ") {
-    Some((h, c)) =>
-      (
-        h,
-        c.split_once(": ").map(bc => (bc.0.to_owned(), bc.1.trim().to_owned())),
-      )
-    None => (l, None)
+  let (head, comments) = match l.split_once(" — ") {
+    Some((h, c)) => (h, comments_in(c.to_owned()))
+    None => (l, [])
   }
   match head.split_once(" ") {
     Some((link, state)) =>
-      (link.to_owned(), line(state.to_owned(), 200), comment)
-    None => (head.to_owned(), "", comment)
+      (link.to_owned(), line(state.to_owned(), 200), comments)
+    None => (head.to_owned(), "", comments)
   }
 }
 
@@ -317,7 +357,7 @@ fn churn(before : String, after : String) -> Bool {
 /// evidence the conversation was last shown, did not, topic by topic,
 /// wherever it is in the text. Every topic when nothing was shown before.
 fn moved(id : String, now : String, before : String?) -> Array[Moved] {
-  let shown : Map[String, (String, (String, String)?)] = Map([])
+  let shown : Map[String, (String, Array[(Int32, String, String)])] = Map([])
   for l in before.map_or([], b => b.split("\n").collect()) {
     let (link, state, comment) = topic(id, l.to_owned())
     shown[link] = (state, comment)
@@ -327,21 +367,46 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
     if l.trim() == "" {
       continue
     }
-    let (link, state, comment) = topic(id, l.to_owned())
+    let (link, state, comments) = topic(id, l.to_owned())
     let (was, said) = match shown.get(link) {
       Some((w, c)) => (Some(w), c)
-      None => (None, None)
+      None => (None, [])
     }
     let state = match was {
       Some(w) if w == state || churn(w, state) => None
       _ => if state == "" { None } else { Some(state) }
     }
-    let comment = if comment != said { comment } else { None }
-    if state is Some(_) || comment is Some(_) {
-      out.push({ link, state, comment, })
+    let (heard, unshown) = unheard(comments, said)
+    let comments = heard.map(c => (c.1, c.2))
+    if state is Some(_) || !comments.is_empty() {
+      out.push({ link, state, comments, unshown, })
     }
   }
   out
+}
+
+///|
+/// Of the comments a topic's line shows `now`, those after the ones the
+/// conversation was shown, `said`, in order, and how many new ones came
+/// between those and the first shown now. A line kept before places were
+/// (place 0) is matched by its words: what follows it is new, and when it
+/// is gone, the last comment alone, as such a line held.
+fn unheard(
+  now : Array[(Int32, String, String)],
+  said : Array[(Int32, String, String)],
+) -> (Array[(Int32, String, String)], Int32) {
+  match said.last() {
+    None => (now, now.get(0).map_or(0, c => if c.0 > 1 { c.0 - 1 } else { 0 }))
+    Some((0, by, text)) =>
+      match now.search_by(c => c.1 == by && c.2 == text) {
+        Some(i) => (now[i + 1:].to_owned(), 0)
+        None => (now.last().map_or([], c => [c]), 0)
+      }
+    Some((last, _, _)) => {
+      let after = now.filter(c => c.0 > last)
+      (after, after.get(0).map_or(0, c => c.0 - last - 1))
+    }
+  }
 }
 
 ///|
@@ -661,13 +726,9 @@ fn Turn::message(
                   )
               }
             })
-            let comment = t.comment.map_or("", c => {
-              say(
-                "\{author(zh, c.0)} wrote on \{t.link}: \{quoted_(c.1)}",
-                "\{author(zh, c.0)}在 \{t.link} 上写道：\{quoted_(c.1)}",
-              )
-            })
-            [state, comment].filter(x => x != "").join(say(", and ", "，"))
+            [state, wrote(zh, t)]
+            .filter(x => x != "")
+            .join(say(", and ", "，"))
           })
           .collect()
           .join(say("; ", "；"))
@@ -681,7 +742,7 @@ fn Turn::message(
             version != "" &&
             topics
             .iter()
-            .any(t => t.comment is Some((_, c)) && c.contains(version))
+            .any(t => t.comments.iter().any(c => c.1.contains(version)))
           if unseen {
             parts.push(
               say(
