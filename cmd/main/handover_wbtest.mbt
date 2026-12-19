@@ -67,8 +67,9 @@ async fn Trial::outcome(self : Trial, turn : Int32) -> String {
 
 ///|
 /// The answer to turn `turn`, given while an older build's runner drives
-/// the job: kept, unapplied, the owner's restart named, until this build
-/// drives it; then applied once by the first pass.
+/// the job: kept, unapplied, received once; then, with no stop or start,
+/// the installed build takes up the same job and applies it once
+/// (docs/adr/0035).
 async fn Trial::held_then_applied(
   self : Trial,
   id : String,
@@ -76,28 +77,38 @@ async fn Trial::held_then_applied(
   report : Json,
 ) -> Unit {
   let t = self
+  guard t.runner(["status"])
+    is { "build": String(build), "jobs": [{ "job": String(job), .. }], .. } else {
+    fail("no runner job")
+  }
   let said = t.answer_with(id, turn, report)
   assert_true(
     said is { "runner": "held", "next": String(next), .. } &&
     next.contains("0.1.19") &&
-    next.contains("runner stop, then moontractor runner start"),
+    next.contains("takes up this job on its own"),
     msg=said.stringify(),
-  )
-  // The older build's runner never applies it.
-  @async.sleep(300)
-  assert_eq(t.outcome(turn), "held")
-  let state = t.runner(["status"])
-  assert_true(
-    state is { "upgrade": { "why": String(why), .. }, .. } &&
-    why.contains("the answer to turn \{turn} of `\{id}` waits for it"),
-    msg=state.stringify(),
   )
   // Received once.
   t.answer_with(id, turn, report, exit=20) |> ignore
-  // The owner's restart: this build drives it, and applies it once.
+  // No one restarts it: the installed build drives the same job, and
+  // applies the answer.
+  until(
+    "the held answer applied by the installed build",
+    () => {
+      !["held", "answered"].contains(t.outcome(turn)) &&
+      t.runner(["status"])
+      is {
+        "jobs": [{ "job": String(j), "build": String(b), .. }],
+        "upgrade": Null,
+        ..
+      } &&
+      j == job &&
+      b == build
+    },
+    () => @async.sleep(50),
+  )
+  // The passes that follow are this test's own.
   t.runner(["stop"]) |> ignore
-  t.once("unchanged") |> ignore
-  assert_true(t.outcome(turn) != "held")
   let history = invoke(t.exe, t.db, ["history", id]).stringify()
   assert_eq(history.split(nothing_fact).count(), 2, msg=history)
 }
@@ -106,7 +117,7 @@ async fn Trial::held_then_applied(
 let nothing_fact : String = "disk I/O of a status read: nothing wasted"
 
 ///|
-async test "an answer naming a lead, taken while an older build drives the runner, is applied once after the restart: the lead waits for a busy block, then is named once, and the installation wakes once" {
+async test "an answer naming a lead, taken while an older build drives the runner, is applied once when the installed build takes up the runner: the lead waits for a busy block, then is named once, and the installation wakes once" {
   trial(t => {
     let t = t.with_tool()
     let lead = "whether a cold start is as slow, since only a warm one was timed"
@@ -148,7 +159,7 @@ async test "an answer naming a lead, taken while an older build drives the runne
 }
 
 ///|
-async test "an answer naming no lead, taken while an older build drives the runner, is applied once after the restart and types nothing until the installation, once" {
+async test "an answer naming no lead, taken while an older build drives the runner, is applied once when the installed build takes up the runner and types nothing until the installation, once" {
   for state in ["working", "idle"] {
     trial(t => {
       let t = t.with_tool()

@@ -11,6 +11,9 @@ pub(all) suberror JobError {
   Canceled
   /// `unrepeatable`: the job was lost in the step that cannot be repeated.
   Unrepeatable(String)
+  /// The job was handed to another runner (`Job::hand_over`): its run
+  /// here ends, unfinished.
+  Handed
 }
 
 ///|
@@ -311,6 +314,31 @@ fn Job::checkpoint(self : Job, name : String) -> Unit raise {
 }
 
 ///|
+/// Hands the job its runner `pid` runs to another runner: queued again,
+/// then `take` starts the runner that takes it, and `Handed` ends its run
+/// here, which leaves it unfinished and takes no other job. A job no
+/// longer this runner's (canceled, taken over) is left as it is, and its
+/// run ends all the same.
+pub async fn Job::hand_over(
+  self : Job,
+  pid : Int32,
+  take : async () -> Unit,
+) -> Unit {
+  let (queued, _) = self.store.write(dry_run=false, tx => {
+    tx.execute(
+      "UPDATE jobs SET status = 'queued', runner = NULL, lease_until = NULL " +
+      "WHERE id = ? AND runner = ? AND status = 'running'",
+      [Int64(key(self.id)), Int(pid)],
+    )
+    tx.query("SELECT changes()", [])[0].int(0) > 0
+  })
+  if queued {
+    take()
+  }
+  raise Handed
+}
+
+///|
 /// Runs the step `name` of the job, once: a step done is skipped, so the
 /// runner that takes a lost job on continues after the last step done. A
 /// step is repeated when it was lost before it was checkpointed, unless it
@@ -457,7 +485,9 @@ fn finish(
 /// is left or as many run as may. `perform` runs a job's command, given its
 /// JSON, and answers its answer's; the lease is beaten meanwhile. A job
 /// canceled ends `canceled`; one lost in a step that cannot be repeated, or
-/// whose `perform` raised, `failed`, saying why. Answers the ids of the jobs it ran.
+/// whose `perform` raised, `failed`, saying why; one handed over
+/// (`Job::hand_over`) is left to its taker, and this runner stops. Answers
+/// the ids of the jobs it ran.
 pub async fn run(
   store : @db.Store,
   id : String?,
@@ -480,6 +510,7 @@ pub async fn run(
       })
       ended = ("done", Some(perform({ store, id, }, command)), None) catch {
         Canceled => ("canceled", None, None)
+        Handed => ("handed", None, None)
         Unrepeatable(step) =>
           (
             "failed",
@@ -490,6 +521,9 @@ pub async fn run(
       }
     })
     let (status, answer, why) = ended
+    if status == "handed" {
+      break
+    }
     finish(store, id, pid, status, answer, why)
   }
   ran

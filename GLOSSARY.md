@@ -65,7 +65,7 @@ A concrete problem a **mandate**'s turns name in their reports, kept with its la
 The version of the process driving a runner job, which it records as it starts; status sets it beside the answering binary's and names the **upgrade** when they differ.
 
 **Upgrade**:
-The restart, `runner stop` then `runner start`, that puts a newer installed build in place of the one still driving the runner.
+What puts a newer installed build in place of the one still driving the runner: on its own when an answer is held, the binary the runner was started as taking up the same job; otherwise `runner stop` then `runner start`.
 
 **Held answer**:
 A report `runner answer` took while an older **runner build** drove the runner: applied by none until the **upgrade**, then once by the new build.

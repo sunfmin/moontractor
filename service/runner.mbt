@@ -255,8 +255,8 @@ let restart : String = "\{@core.binary} runner stop, then \{@core.binary} runner
 /// The active runner jobs, each with the build driving it (`build`, null
 /// for a job a build from before drives, which recorded none), and the
 /// `upgrade` to take when a running one is not `build`, the binary
-/// answering: why, each answer held for it, and how (docs/adr/0019).
-/// Nothing is canceled for it.
+/// answering: why, each answer held for it, and how (docs/adr/0019,
+/// 0035). Nothing is canceled for it.
 fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
   let jobs = active(tx).map(job => {
     let json = ToJson::to_json(job)
@@ -277,7 +277,7 @@ fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
       "\{behind.join("; ")}, not this binary's \{build}: its deliveries and await checks are that build's until it restarts\{held.join("")}",
     ),
     "fix": Json::string(
-      "\{restart}: a delivered turn stays delivered, and its answer is applied once by the new runner",
+      "with an answer held, a runner that restarts itself (docs/adr/0035) takes up the installed build on its own; otherwise \{restart}: a delivered turn stays delivered, and its answer is applied once by the new runner",
     ),
   }
   (Json::array(jobs), upgrade)
@@ -406,6 +406,7 @@ async fn drive(
     guard snapshot is Some((cursor, due)) else {
       return handoff({ "runner": "stopped" })
     }
+    take_up(job, db)
     if job.store.read(@jobs.clock) >= check_at {
       check_at = job.store.read(@jobs.clock) + 60000L
       with_stage(job.store, meter => follow_links(job, meter))
@@ -434,6 +435,24 @@ async fn drive(
       watch_blocks(job)
     }
   }
+}
+
+///|
+/// While an answer is held for a newer build (docs/adr/0024), the build
+/// installed, the binary this runner was started as, takes up this job
+/// when it is not the build driving it: the job handed over to the runner
+/// it starts, which records itself and applies each held answer once, and
+/// this one ends (docs/adr/0035). A held answer the installed build
+/// drives already, as when another runner's build holds it, is left.
+async fn take_up(job : @jobs.Job, db : String) -> Unit {
+  let held = "SELECT build FROM runner_builds WHERE job=? AND EXISTS (SELECT 1 FROM attempts WHERE outcome='held')"
+  guard job.store.read(tx => tx.query(held, [Text(job.id)]).get(0)) is Some(row) &&
+    exec(@env.args()[0], ["--version"], timeout_ms=5000) is Some(ran) &&
+    ran.stdout_text().trim().strip_prefix("\{@core.binary} ") is Some(installed) &&
+    installed.trim() != row.text(0) else {
+    return
+  }
+  job.hand_over(@jobs.pid(), () => spawn(job.id, db))
 }
 
 ///|
