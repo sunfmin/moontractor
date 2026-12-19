@@ -118,3 +118,21 @@ test "every comment a topic gained since the conversation's last update is told,
     told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`factorium issue show app 1`)",
   )
 }
+
+///|
+test "a line of linked evidence keeps its comments within its room, the head's characters taken from it" {
+  // A newer comment that fits ends the line; an older one too long for
+  // what is left is dropped, not cut.
+  let said = [
+    ("owner", "an older comment far too long to fit"),
+    ("felix", "ok"),
+  ]
+  assert_eq(noted(said, 20), " — #2 felix: ok")
+  // No room for a cut: nothing.
+  assert_eq(noted(said, 1), "")
+  // The head counts against the line's room: the comment is cut to fit.
+  let head = String::make(590, 'x')
+  let line = linked_line(head, [("owner", "hello there")])
+  assert_eq(line.iter().count(), line_room)
+  assert_true(line.has_suffix("…"), msg=line)
+}

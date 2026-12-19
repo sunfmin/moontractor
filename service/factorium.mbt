@@ -379,11 +379,7 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       id,
       link_id,
       rank,
-      head +
-      noted(
-        said.map(c => (label(c, "by"), label(c, "text"))),
-        line_room - head.iter().count(),
-      ),
+      linked_line(head, said.map(c => (label(c, "by"), label(c, "text")))),
       detail,
       material~,
       card?,
@@ -394,6 +390,13 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
 ///|
 /// The characters a topic's line of linked evidence keeps (`observe`).
 let line_room = 600
+
+///|
+/// A topic's line of linked evidence: its `head`, then the last words on
+/// it (`noted`) in the room `line_room` leaves after the head.
+fn linked_line(head : String, said : Array[(String, String)]) -> String {
+  head + noted(said, line_room - head.iter().count())
+}
 
 ///|
 /// The last words of people, the watch or a worker's decision on a topic,
