@@ -112,5 +112,28 @@ fn reported(obj : Map[String, Json]) -> Json {
       fields[k] = v
     }
   }
+  // The one list a report may hold: problems resolved together, each entry
+  // kept to its flat problem and fact (docs/adr/0022).
+  if obj.get(resolved_problems) is Some(v) {
+    fields[resolved_problems] = match v {
+      Array(entries) =>
+        Json::array(
+          entries.map(e => {
+            if e is Object(entry) {
+              let flat : Map[String, Json] = Map([])
+              for k in ["problem", "fact"] {
+                if entry.get(k) is Some(String(s)) {
+                  flat[k] = Json::string(s)
+                }
+              }
+              Json::object(flat)
+            } else {
+              Json::null()
+            }
+          }),
+        )
+      _ => v
+    }
+  }
   Json::object(fields)
 }

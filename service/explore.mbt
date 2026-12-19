@@ -12,7 +12,7 @@ let repair_review : String = "two failed attempts in a row at problem "
 /// What an exploring conversation is told, beside the rules every turn
 /// gets: no checklist, only how to choose and report (docs/adr/0020).
 let exploration_instructions : String =
-  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Keep the waiting check's await: it comes back to you when its evidence does.
+  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Keep the waiting check's await: it comes back to you when its evidence does.
 
 ///|
 /// The delay before the next exploration after `quiet` explorations in a
@@ -116,6 +116,7 @@ fn Turn::pursue(
   current : @core.Brief,
   finished~ : Bool,
   failed~ : Bool,
+  resolutions~ : Array[(String, String)],
 ) -> (String?, Int32) raise {
   let plan = self.plan
   let id = plan.brief.id
@@ -160,10 +161,19 @@ fn Turn::pursue(
       ],
     )
   }
+  // Problems one verification run resolved together, each with its own
+  // evidence (docs/adr/0022).
+  for r in resolutions {
+    tx.execute(
+      "UPDATE problems SET status='resolved',fact=?,failed=NULL,failures=0,turn=? WHERE id=? AND problem=?",
+      [Text(r.1), Int(self.number), Text(id), Text(r.0)],
+    )
+  }
   let progress = finished ||
     ToJson::to_json(current.evidence) != ToJson::to_json(plan.brief.evidence) ||
     (problem != "" && known is None) ||
-    resolved
+    resolved ||
+    !resolutions.is_empty()
   let quiet = if progress {
     0
   } else if plan.due_reason.has_prefix(exploration_why) {
@@ -173,4 +183,72 @@ fn Turn::pursue(
   }
   tx.execute("UPDATE enrollment SET quiet=? WHERE id=?", [Int(quiet), Text(id)])
   (if repeat { Some(problem) } else { None }, quiet)
+}
+
+///|
+/// The report field that names the problems one verification run resolved
+/// together, each with its own evidence (docs/adr/0022).
+let resolved_problems : String = "resolved_problems"
+
+///|
+/// The problems a report resolves by its `resolved_problems` list, as
+/// (problem, fact): none without it. Err says why it could resolve
+/// something falsely: a list that is empty or not one; an entry without a
+/// problem an earlier turn of `id` named or without nonblank evidence of
+/// its own; a name twice; one fact for two; a failed attempt beside it; or
+/// the report's own problem listed and not resolved. Only an exploring
+/// turn's report may carry one (`exploring`).
+fn resolutions(
+  tx : @db.Tx,
+  id : String,
+  json : Json,
+  exploring~ : Bool,
+) -> Result[Array[(String, String)], String] raise {
+  guard json is Object(obj) && obj.get(resolved_problems) is Some(given) else {
+    return Ok([])
+  }
+  let refuse = (why : String) => {
+    Err(
+      "resolved_problems is a list of {\"problem\",\"fact\"}, one for each problem an earlier turn named and this run verified resolved, each with evidence of its own: \{why}",
+    )
+  }
+  guard exploring else {
+    return refuse("only an exploring turn resolves problems")
+  }
+  guard given is Array(entries) && !entries.is_empty() else {
+    return refuse("it is not a nonempty list")
+  }
+  if field(json, "failed") != "" {
+    return refuse("failed says this step failed")
+  }
+  let out : Array[(String, String)] = []
+  for e in entries {
+    let problem = line(field(e, "problem"), 80)
+    let fact = field(e, "fact")
+    if problem == "" || fact == "" {
+      return refuse("an entry has no problem or no fact")
+    }
+    if out.iter().any(r => r.0 == problem) {
+      return refuse("\{problem} is listed twice")
+    }
+    if out.iter().any(r => r.1 == fact) {
+      return refuse("two problems share one fact")
+    }
+    if tx
+      .query("SELECT 1 FROM problems WHERE id=? AND problem=?", [
+        Text(id),
+        Text(problem),
+      ])
+      .is_empty() {
+      return refuse("no earlier turn named \{problem}")
+    }
+    out.push((problem, fact))
+  }
+  let own = line(field(json, "problem"), 80)
+  if own != "" &&
+    !(json is { "resolved": true, .. }) &&
+    out.iter().any(r => r.0 == own) {
+    return refuse("problem \{own} is reported open beside it")
+  }
+  Ok(out)
 }
