@@ -20,10 +20,7 @@ priv struct Trial {
 ///|
 async fn trial(body : async (Trial) -> Unit) -> Unit {
   with_store(db => {
-    let here = @process.run("pwd", [], stdout=Collect)
-      .stdout_text()
-      .trim()
-      .to_owned()
+    let here = @env.current_dir().unwrap()
     let t : Trial = {
       db,
       exe: binary(),

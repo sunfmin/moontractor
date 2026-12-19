@@ -542,29 +542,29 @@ fn keep_conclusion(
   )
   if decision == "experiment" && record is { "experiment": plan, .. } {
     let question = line("Test locally: " + field(plan, "hypothesis"), 200)
-    tx.execute(
-      "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,renewed,research) VALUES(?,'research',?,?,?,?,?,2,0,'open',?,1,?)",
-      [
-        Text(id),
-        Text(question),
-        Text(clipped(record, "transfers", 300)),
-        if a.problem == "" {
-          Null
-        } else {
-          Text(a.problem)
-        },
-        Text(a.evidence),
-        Text(terms(question).join(" ")),
-        Int64(at),
-        Text(
-          Json::object({
-            "thread": Json::string(a.thread),
-            "decides": Json::string(a.decides),
-            "experiment": plan,
-          }).stringify(),
-        ),
-      ],
-    )
+    // Route through take() so research experiments share deduplication,
+    // EARLIER_KEPT, and OPEN_KEPT caps (ADRs 0027, 0029, 0030).
+    take(tx, id, {
+      source: "research",
+      question,
+      why: clipped(record, "transfers", 300),
+      said: None,
+      problem: a.problem,
+      evidence: a.evidence,
+      value: 2,
+      cost: 0,
+      seen: at,
+      serial: 0L,
+      renewed: true,
+      novel: true,
+      research: Some(
+        Json::object({
+          "thread": Json::string(a.thread),
+          "decides": Json::string(a.decides),
+          "experiment": plan,
+        }),
+      ),
+    })
   }
   if field(record, "access") == "denied" {
     tx.execute("UPDATE enrollment SET research=2 WHERE id=? AND research=1", [

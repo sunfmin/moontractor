@@ -208,6 +208,26 @@ async test "tracker grantable, follows, context and revoke manage SQLite state" 
         0,
       )
       assert_eq(st, "revoked")
+      tx.execute(
+        "INSERT INTO actions(key,id,turn,checkout,kind,issue,marker,status,prepared,grant_serial,detail) VALUES('runner-3','m',3,'app','comment',2,'mk3','uncertain',0,1,'lost reply')",
+        [],
+      )
+      assert_eq(resolve_actions(tx, "3"), 1)
+      let resolved = tx.query(
+          "SELECT status,detail FROM actions WHERE key='runner-3'",
+          [],
+        )[0]
+      assert_eq(
+        (resolved.text(0), resolved.text(1)),
+        ("resolved", "lost reply"),
+      )
+      assert_eq(
+        tx.query(
+          "SELECT COUNT(*) FROM changes WHERE kind='tracker' AND id='runner-3'",
+          [],
+        )[0].int(0),
+        1,
+      )
     })
     |> ignore
   })

@@ -263,6 +263,10 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // Waiting with no timer of its own, a mandate needs no call until a
   // signal: time passing is none.
   let untimed = waiting && timer is None
+  // A conclusion is kept with its thread; a transfer worth testing, or
+  // one a local test supported, is a finding handed to pursue (docs/adr/0029).
+  let research_found = research is Ok(Some((a, record))) &&
+    keep_conclusion(tx, b.id, self.number, a, record)
   // The problem to review, if any.
   let repair = if exploring {
     self.pursue(
@@ -271,6 +275,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       current,
       finished~,
       failed~,
+      found=research_found,
       resolutions=resolutions.unwrap_or(Map([])),
     )
   } else {
@@ -280,16 +285,6 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // next, and when, is selected once the turn has ended (docs/adr/0027).
   if exploring {
     intake(tx, b.id, json)
-  }
-  // A conclusion is kept with its thread; a transfer worth testing, or
-  // one a local test supported, is a finding (docs/adr/0029).
-  if research is Ok(Some((a, record))) &&
-    keep_conclusion(tx, b.id, self.number, a, record) {
-    tx.execute("UPDATE enrollment SET quiet=0 WHERE id=?", [Text(b.id)])
-    tx.execute("UPDATE backlog SET found=1 WHERE id=? AND turn=?", [
-      Text(b.id),
-      Int(self.number),
-    ])
   }
   let phase = if review {
     "experiment"

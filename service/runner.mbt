@@ -137,12 +137,8 @@ async fn control(
         )
         let attempt = changes(tx)
         // An uncertain tracker write of that turn is released with it,
-        // never sent again.
-        tx.execute(
-          "UPDATE actions SET status='resolved', ended=? WHERE turn=? AND status='uncertain'",
-          [Int64(@jobs.clock(tx)), Text(id)],
-        )
-        if attempt + changes(tx) == 0 {
+        // never sent again, recording its `tracker` change event.
+        if attempt + resolve_actions(tx, id) == 0 {
           return @core.Answer::usage(
             "resolve an uncertain attempt or write by the turn number runner status shows",
           )

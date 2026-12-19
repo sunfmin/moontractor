@@ -241,16 +241,20 @@ fn intake(tx : @db.Tx, id : String, json : Json) -> Unit raise {
 }
 
 ///|
-/// Queue `c` for mandate `id`.
+/// Queue `c` for mandate `id`. Research experiments skip `concluded()` so they
+/// are not dropped against the conclusion just recorded, and dedup only among
+/// `source='research'` rows while sharing `EARLIER_KEPT` and `OPEN_KEPT`.
 fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let at = @jobs.clock(tx)
   let mine = terms(c.question)
+  let is_exp = c.source == "research"
   // A question research already concluded, by its problem or reworded, is
   // answered: dropped on the evidence it was concluded on, with no lookup
   // again; on new evidence it reopens that thread once, as research
   // (docs/adr/0029). Evidence a conclusion it superseded was reached on is
   // as old as the current one's (docs/adr/0030).
-  let reopened = match concluded(tx, id, c.problem, mine) {
+  let reopened = match
+    (if is_exp { None } else { concluded(tx, id, c.problem, mine) }) {
     Some((_, before)) if c.evidence == "" || before.contains(c.evidence) =>
       return
     Some((thread, _)) => {
@@ -266,8 +270,8 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   }
   let c = if reopened is Some(_) { { ..c, research: reopened, } } else { c }
   let rows = tx.query(
-    "SELECT serial,state,terms,COALESCE(problem,''),evidence,earlier FROM backlog WHERE id=? ORDER BY state='open' DESC,serial DESC",
-    [Text(id)],
+    "SELECT serial,state,terms,COALESCE(problem,''),evidence,earlier FROM backlog WHERE id=? AND (? OR source='research') ORDER BY state='open' DESC,serial DESC",
+    [Text(id), Int(if is_exp { 0 } else { 1 })],
   )
   // What every retained row of the question rested on, the open one first:
   // its evidence, then what it took in while queued, the newest last.
@@ -352,7 +356,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       Int(c.value),
       Int(c.cost),
       Int64(at),
-      Int(if renewed || reopened is Some(_) { 1 } else { 0 }),
+      Int(if c.renewed || renewed || reopened is Some(_) { 1 } else { 0 }),
       c.research.map_or(Null, r => Text(r.stringify())),
     ],
   )

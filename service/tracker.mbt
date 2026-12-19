@@ -565,6 +565,20 @@ fn conclude(
 }
 
 ///|
+/// Releases every uncertain tracker write of `turn` as `resolved`, emitting
+/// one `tracker` change event per write via `conclude`.
+fn resolve_actions(tx : @db.Tx, turn : String) -> Int32 raise {
+  let rows = tx.query(
+    "SELECT key,COALESCE(detail,'') FROM actions WHERE turn=? AND status='uncertain'",
+    [Text(turn)],
+  )
+  for r in rows {
+    conclude(tx, r.text(0), "uncertain", "resolved", None, r.text(1))
+  }
+  rows.length()
+}
+
+///|
 /// Sends prepared write `key` once: marked sending, under this job's lease
 /// and a grant still live, before factorium is called. A reply that does
 /// not say what happened leaves it uncertain, never sent again.

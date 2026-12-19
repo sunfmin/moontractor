@@ -109,6 +109,7 @@ fn Turn::pursue(
   current : @core.Brief,
   finished~ : Bool,
   failed~ : Bool,
+  found~ : Bool = false,
   resolutions~ : Map[String, String],
 ) -> String? raise {
   let plan = self.plan
@@ -169,17 +170,19 @@ fn Turn::pursue(
     !resolutions.is_empty()
   // Only an investigation moves the streak: one that found something ends
   // it, one that found nothing adds to it; a turn for another purpose, a
-  // deferral, a repeat or a rewording leaves it (docs/adr/0027).
+  // deferral, a repeat or a rewording leaves it (docs/adr/0027). A research
+  // conclusion that produced an experiment or acceptance is always a finding.
   let investigated = is_exploration(plan.due_reason)
-  let quiet = if !investigated {
-    plan.quiet
-  } else if progress {
+  let hit = found || (investigated && progress)
+  let quiet = if hit {
     0
-  } else {
+  } else if investigated {
     plan.quiet + 1
+  } else {
+    plan.quiet
   }
   tx.execute("UPDATE enrollment SET quiet=? WHERE id=?", [Int(quiet), Text(id)])
-  if investigated && progress {
+  if hit {
     tx.execute("UPDATE backlog SET found=1 WHERE id=? AND turn=?", [
       Text(id),
       Int(self.number),

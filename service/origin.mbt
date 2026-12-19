@@ -441,8 +441,18 @@ priv enum Liveness {
 async fn liveness(
   o : Origin,
   asked? : Map[String, (Int32, String)],
+  shared_server~ : Bool = false,
 ) -> Liveness {
-  let (code, out) = rex(Some(o.server), ["whoami", "--json"], asked?)
+  // A whoami shared across multiple live origins on the same server is
+  // never billed to the first mandate alone (docs/adr/0026).
+  let (code, out) = with_serving(
+    if shared_server {
+      None
+    } else {
+      serving.val
+    },
+    () => rex(Some(o.server), ["whoami", "--json"], asked?),
+  )
   let who = parse_json(out)
   guard code == 0 && who is { "host_id": String(host), .. } else {
     return Unknown("its Rex server did not answer (exit \{code})")
@@ -609,8 +619,10 @@ async fn watch_origins(store : @db.Store) -> Array[Json] {
   let closed = []
   let asked = Map([])
   for o in live {
+    let shared_server = live.iter().filter(x => x.server == o.server).count() >
+      1
     with_serving(Some(o.id), () => {
-      match liveness(o, asked~) {
+      match liveness(o, asked~, shared_server~) {
         Closed =>
           if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
             is Some(c) {

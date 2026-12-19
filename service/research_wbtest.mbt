@@ -325,3 +325,79 @@ async test "conclusion, research_set, research_details, concluded and research_r
     |> ignore
   })
 }
+
+///|
+async test "keep_conclusion routes research experiments through take() without self-dropping or exceeding OPEN_KEPT" {
+  @scratch.with_dir("research-take", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    let ask : Asked = {
+      question: "How do others cut startup latency?",
+      problem: "startup",
+      thread: "startup",
+      decides: "lazy init",
+      decides_zh: "惰性初始化",
+      evidence: "e1",
+      experiment: None,
+    }
+    let rec : Json = {
+      "decision": "experiment",
+      "reason": "worth trying",
+      "transfers": "lazy load",
+      "experiment": {
+        "hypothesis": "defer index load",
+        "counterexample": "first query correct",
+        "guard": "steady latency equal",
+      },
+    }
+    let topics = [
+      "parser allocates per line", "encoder flushes too often", "sqlite wal grows unbounded",
+      "rex socket stalls briefly", "lsof scans idle descriptors", "journal keeps stale cursors",
+      "digest drops long titles", "review terminal leaks focus", "timer wakes before deadline",
+      "queue retries duplicate keys", "grant counter drifts low", "worker misses cut marker",
+    ]
+    store.write(dry_run=false, tx => {
+      // Seed the tried research turn sharing problem+evidence plus OPEN_KEPT filler questions.
+      tx.execute(
+        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,turn) VALUES('m','agent','startup research','w','startup','e1','startup research',1,1,'tried',0,1)",
+        [],
+      )
+      for i in 0..<topics.length() {
+        take(tx, "m", {
+          source: "agent",
+          question: topics[i],
+          why: "w",
+          said: None,
+          problem: "fill-\{i}",
+          evidence: "f-\{i}",
+          value: 0,
+          cost: 2,
+          renewed: false,
+          novel: true,
+          seen: i.to_int64(),
+          serial: 0L,
+          research: None,
+        })
+      }
+      assert_eq(open_questions(tx, "m").length(), OPEN_KEPT)
+      assert_true(keep_conclusion(tx, "m", 1, ask, rec))
+      let open = open_questions(tx, "m")
+      assert_eq(open.length(), OPEN_KEPT)
+      assert_true(open.iter().any(c => c.source == "research"))
+      // Repeating the same experiment on the same evidence does not add a duplicate row.
+      assert_true(keep_conclusion(tx, "m", 2, ask, rec))
+      assert_eq(
+        tx.query(
+          "SELECT COUNT(*) FROM backlog WHERE id='m' AND source='research'",
+          [],
+        )[0].int(0),
+        1,
+      )
+    })
+    |> ignore
+  })
+}
