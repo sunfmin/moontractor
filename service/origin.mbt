@@ -864,7 +864,7 @@ fn answer(
         if behind.is_empty() {
           "the runner applies it on its next pass; runner status shows its outcome"
         } else {
-          "kept, not applied: \{behind.join("; ")}, which would apply it as that build does. Ask the owner for \{restart}: the new runner applies it once"
+          "kept, not applied: \{behind.join("; ")}, which would apply it as that build does. A runner that restarts itself (docs/adr/0035) takes up this job on its own as installed, within seconds, and applies it once; if runner status still names that build after, ask the owner for \{restart}"
         },
       )
     }

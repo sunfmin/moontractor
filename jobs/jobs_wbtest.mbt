@@ -168,3 +168,24 @@ async test "at most the configured number of jobs run at once; the rest stay que
     assert_true(capacity(store) >= 1)
   })
 }
+
+///|
+async test "a job handed over is queued again for the runner its taker starts, and its runner takes no other job" {
+  with_jobs(store => {
+    let id = queue(store, { "command": "watch" })
+    let other = queue(store, { "command": "tick" })
+    let taken = []
+    let ran = run(store, Some(id), pid=1, (job, _) => {
+      job.hand_over(1, () => taken.push(state(store, id).status))
+      {}
+    })
+    // Queued before its taker starts, never finished by the runner that
+    // handed it over, and the next queued job left for another runner.
+    assert_eq((ran, taken), ([id], ["queued"]))
+    assert_eq(state(store, id).status, "queued")
+    assert_eq(state(store, other).status, "queued")
+    // The taker runs it from there.
+    assert_eq(run(store, Some(id), pid=2, (_, _) => {}), [id, other])
+    assert_eq(state(store, id).status, "done")
+  })
+}
