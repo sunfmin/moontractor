@@ -34,3 +34,31 @@ test "an installed await is met at its version, and a --version with no dotted v
   assert_true(reaches([1, 10], [1, 9, 9], true))
   assert_false(reaches([1, 1, 9], [1, 2], false))
 }
+
+///|
+test "only the owner's filing notes before anyone wrote are the filing; a word in their shape is kept" {
+  let c = (by : String, text : String) => {
+    Json::object({ "by": Json::string(by), "text": Json::string(text) })
+  }
+  let texts = (cs : Array[Json]) => cs.map(x => label(x, "text"))
+  let note = c("owner", "distinct from app#7: different subject")
+  assert_eq(
+    texts(after_filing([note, c("owner", "apart from what it waits for, x")])),
+    [],
+  )
+  // A person's word first ends the filing notes at once.
+  assert_eq(texts(after_filing([c("owner", "please look"), note])), [
+    "please look", "distinct from app#7: different subject",
+  ])
+  // Filing words from anyone else are their word.
+  assert_eq(texts(after_filing([c("watch", "distinct from app#7: no")])), [
+    "distinct from app#7: no",
+  ])
+  // Only both markers of --distinct-from make a filing note.
+  assert_eq(texts(after_filing([c("owner", "distinct from before: redo")])), [
+    "distinct from before: redo",
+  ])
+  assert_eq(texts(after_filing([c("owner", "see app#7 first")])), [
+    "see app#7 first",
+  ])
+}
