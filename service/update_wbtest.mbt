@@ -38,19 +38,29 @@ test "a linked change is each topic that moved past churn, and each new comment 
         state: None,
         comments: [("owner", "The fix is in R18.")],
         unshown: 0,
+        cut: false,
       },
       {
         link: "app#2",
         state: Some("closed landed as abc"),
         comments: [],
         unshown: 0,
+        cut: false,
       },
     ],
   )
   assert_true(moved("m", before, Some(before)).is_empty())
   assert_true(
     moved("m", "m app#2 ready", None)
-    is [{ link: "app#2", state: Some("ready"), comments: [], unshown: 0, }],
+    is [
+      {
+        link: "app#2",
+        state: Some("ready"),
+        comments: [],
+        unshown: 0,
+        cut: false,
+      },
+    ],
   )
   assert_eq(spoken(true, 900L), "15 分钟")
   assert_eq(spoken(false, 3600L), "1 hour")
@@ -104,15 +114,39 @@ test "every comment a topic gained since the conversation's last update is told,
     moved("m", line(4), Some("m app#1 working — felix: three lines"))
     is [{ comments: [("owner", "four")], unshown: 0, .. }],
   )
-  // Bounded: the newest kept, cut, when nothing else fits.
-  let tight = noted(said, 12)
-  assert_eq(tight.iter().count(), 12)
-  assert_true(tight.has_prefix(" — #4 owner"), msg=tight)
+  // Bounded: the newest kept, cut and marked so, when nothing else fits;
+  // told with the rest's place, in the conversation's language.
+  let tight = noted(said, 15)
+  assert_eq(tight, " — #4 own…[cut]")
+  let cut = noted([("owner", "measure P95 latency")], 24)
+  assert_true(moved("m", "m app#1 working" + cut, None) is [{ cut: true, .. }])
+  assert_true(
+    moved("m", "m app#1 working" + noted([("owner", "wait…")], 24), None)
+    is [{ comments: [("owner", "wait…")], cut: false, .. }],
+  )
+  let short = (zh : Bool) => {
+    wrote(zh, {
+      link: "app#1",
+      state: None,
+      comments: [("owner", "measure P95")],
+      unshown: 0,
+      cut: true,
+    })
+  }
+  assert_eq(
+    short(false),
+    "the owner wrote on app#1: “measure P95…”, the end of the last cut off here (`factorium issue show app 1`)",
+  )
+  assert_eq(
+    short(true),
+    "对方在 app#1 上写道：「measure P95…」，最后一条的结尾在这里被截掉了（`factorium issue show app 1`）",
+  )
   let told = wrote(false, {
     link: "app#1",
     state: None,
     comments: [("owner", "a"), ("owner", "b"), ("felix", "c")],
     unshown: 2,
+    cut: false,
   })
   assert_eq(
     told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`factorium issue show app 1`)",
