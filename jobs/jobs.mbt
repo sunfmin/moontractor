@@ -404,8 +404,10 @@ fn lease(store : @db.Store) -> Int32 raise {
 }
 
 ///|
-/// Beats the lease of the job `id`, while its runner `pid` holds it.
-fn beat(store : @db.Store, id : String, pid : Int32) -> Unit raise {
+/// Beats the lease of the job `id`, while its runner `pid` holds it: one
+/// that expired unseen, as over a host's sleep, is that runner's again;
+/// one canceled or taken over by another runner stays so.
+pub fn beat(store : @db.Store, id : String, pid : Int32) -> Unit raise {
   store.write(dry_run=false, tx => {
     tx.execute(
       "UPDATE jobs SET lease_until = \{now} + (SELECT value FROM store_config WHERE key = 'job_lease_ms') " +

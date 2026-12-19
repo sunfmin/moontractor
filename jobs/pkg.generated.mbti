@@ -10,6 +10,8 @@ import {
 // Values
 pub fn active(@db.Tx, @json.Json) -> Array[State] raise
 
+pub fn beat(@db.Store, String, Int32) -> Unit raise
+
 pub fn cancel(@db.Store, String) -> State raise
 
 pub fn clock(@db.Tx) -> Int64 raise
