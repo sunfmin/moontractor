@@ -1,0 +1,40 @@
+{
+  "tree": "2eb00c91c350fda4edc9dd1f4c2016976293b83b+40cdace991735108",
+  "picker": "codex:01a28cd8-ae4a-74d2-aba1-82e875f07d7f:default",
+  "author": "claude-code:1f08de67-4756-5753-95b2-3ca1c379303d:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:274:25: replace && with || in take [m-4ca3bb939cd00e8d]",
+        "why": "An open duplicate without new evidence would gain renewed priority even though the queue still contains just one copy.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/backlog.mbt:449:17: replace && with || in grounded_questions [m-709347b8e4df4f51]",
+        "why": "A short burst of ten history rows or a sparse hour of history could trigger an unsupported annual growth projection.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/explore.mbt:84:12: replace policy == \"on\" with false in explore [m-06d5d72b36467e61]",
+        "why": "Bare exploration on an already proactive mandate would silently downgrade it to evidence-only.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/explore.mbt:217:6: replace investigated && progress with false in Turn::pursue [m-f7fb9cfde6d1faf9]",
+        "why": "A finding would still reset the slowdown streak while disappearing from the backlog's reported finding count.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/factorium.mbt:521:25: replace || with && in Picture::recall [m-1db374d220770642]",
+        "why": "An upgraded store could wake again for an unchanged ask, stuck state or trouble even when its previous evidence begins identically.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 952
+}

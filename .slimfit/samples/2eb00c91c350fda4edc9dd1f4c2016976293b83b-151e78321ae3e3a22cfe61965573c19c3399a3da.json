@@ -1,0 +1,34 @@
+{
+  "tip": "2eb00c91c350fda4edc9dd1f4c2016976293b83b",
+  "from": "151e78321ae3e3a22cfe61965573c19c3399a3da",
+  "pool": 290,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:449:24: replace >= with < in grounded_questions [m-f20022a971577ebe]",
+        "outcome": "survived",
+        "at": "449:24"
+      },
+      {
+        "name": "service/backlog.mbt:271:20: replace open with true in take [m-20a0eb265e81f159]",
+        "outcome": "survived",
+        "at": "271:20"
+      },
+      {
+        "name": "service/backlog.mbt:594:11: replace == with != in select [m-fce9aea48bb79a05]",
+        "outcome": "survived",
+        "at": "594:11"
+      },
+      {
+        "name": "service/backlog.mbt:95:8: replace c >= '\\u{4E00}' && c <= '\\u{9FFF}' with false in terms [m-61d8584624c98361]",
+        "outcome": "killed",
+        "at": "95:8"
+      },
+      {
+        "name": "service/backlog.mbt:700:7: replace c.novel with true in reason [m-5281468d377046b7]",
+        "outcome": "survived",
+        "at": "700:7"
+      }
+    ]
+  }
+}
