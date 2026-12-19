@@ -244,7 +244,7 @@ async test "an installation and the landing in the same pass, or the landing bef
 ///|
 async test "a store from before keeps no action: its routine change wakes nothing, a person's word still does" {
   trial(t => {
-    let (t, _) = t.installing()
+    let (t, here) = t.installing()
     let forget = () => {
       @process.run("sqlite3", [t.db, "UPDATE following SET action=NULL"])
       |> ignore
@@ -263,6 +263,21 @@ async test "a store from before keeps no action: its routine change wakes nothin
       said("owner", "please also check the log"),
     ])
     t.once("delivered") |> ignore
+    assert_eq(t.messages(), 2)
+    t.reply_to(here, "ship", t.queued("thread-a")[1], {
+      "fact": "the log is checked",
+      "next": "verify once 1.2 is installed",
+      "status": "waiting",
+      "await": "installed:tool>=1.2",
+    })
+    |> ignore
+    t.once("unchanged") |> ignore
+    // The same word read again, with no action kept, is no new word.
+    forget()
+    t.app(4, "closed", reason="landed as abc", comments=[
+      said("owner", "please also check the log"),
+    ])
+    t.once("idle") |> ignore
     assert_eq(t.messages(), 2)
   })
 }
