@@ -181,14 +181,26 @@ check = ["test without a live grant every tracker request stays local", "test st
 [[promise]]
 name = "tracker-once"
 says = "A write is never sent again, and one kept under an earlier grant is never sent."
-source = "docs/adr/0007-tracker-grant.md:13"
+source = "docs/adr/0007-tracker-grant.md:15"
 check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send", "test a write kept under one grant is never sent under a later one"]
 
 [[promise]]
 name = "tracker-refusal"
-says = "A refusal is recorded and never retried."
+says = "A refusal is recorded and never retried, but `maybe_duplicate` on issues it did not answer"
 source = "docs/adr/0007-tracker-grant.md:13"
 check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
+
+[[promise]]
+name = "tracker-distinct"
+says = "An open may name issues it differs from, and why: each a `--distinct-from`."
+source = "docs/adr/0007-tracker-grant.md:11"
+check = ["test an open with tracker_distinct passes --distinct-from for each and is filed"]
+
+[[promise]]
+name = "tracker-held"
+says = "held, shown to later turns, sent once more when one answers them."
+source = "docs/adr/0007-tracker-grant.md:13"
+check = ["test an open held as a possible duplicate comes back with its issues and is sent once after the answer"]
 
 [[promise]]
 name = "tracker-none"
@@ -217,13 +229,13 @@ check = ["test a granted mandate opens one evidence-backed issue and follows it"
 [[promise]]
 name = "tracker-marker"
 says = "Later passes only read the tracker for the marker line the write carried."
-source = "docs/adr/0007-tracker-grant.md:13"
+source = "docs/adr/0007-tracker-grant.md:15"
 check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send"]
 
 [[promise]]
 name = "tracker-text-limit"
 says = "Text fields may hold at most 1200 characters."
-source = "docs/adr/0007-tracker-grant.md:17"
+source = "docs/adr/0007-tracker-grant.md:19"
 check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
 
 [[promise]]

@@ -8,9 +8,11 @@ Only the owner's `runner grant ID --checkout C --revision N` gives an enrolled v
 
 A granted turn reads the checkout's open and closed issues before the call and passes its last 30 to the agent as untrusted evidence. A turn delivered to an origin reads them on demand, and a requested write reads them again (ADR 0014). After a successful turn whose report was applied, the runner checks the grant again and validates at most one requested write. A reply is judged under the grant its turn was shown, never under one made while the agent ran.
 
-The write either opens an issue with what was seen, what to do, its check and why, or adds evidence to an open issue the mandate follows. The runner chooses the checkout, the command and its fixed flags. The agent never runs the write: it asks, and the runner sends it. Filing or closing validates no criterion.
+The write either opens an issue with what was seen, what to do, its check and why, or adds evidence to an open issue the mandate follows. An open may name issues it differs from, and why: each a `--distinct-from`. The runner chooses the checkout, the command and its fixed flags. The agent never runs the write: it asks, and the runner sends it. Filing or closing validates no criterion.
 
-A write is kept, its grant's serial with it, before it is sent. It goes from prepared to sending in one transaction under the runner's lease and a fresh grant check, then calls factorium once. A refusal is recorded and never retried. A lost reply, or a runner that died mid-call, leaves it uncertain. Later passes only read the tracker for the marker line the write carried. A write is never sent again, and one kept under an earlier grant is never sent. An unsettled write holds the mandate's other writes until the owner resolves its turn.
+A write is kept, its grant's serial with it, before it is sent. It goes from prepared to sending in one transaction under the runner's lease and a fresh grant check, then calls factorium once. A refusal is recorded and never retried, but `maybe_duplicate` on issues it did not answer: held, shown to later turns, sent once more when one answers them.
+
+A lost reply, or a runner that died mid-call, leaves it uncertain. Later passes only read the tracker for the marker line the write carried. A write is never sent again, and one kept under an earlier grant is never sent. An unsettled write holds the mandate's other writes until the owner resolves its turn.
 
 ## Limits
 
@@ -22,4 +24,4 @@ An editable scratch workspace would hand the agent a shell. Continued manual han
 
 ## Reproducer
 
-`moon test --target native cmd/main/tracker_wbtest.mbt` covers the no-grant, revocation, lost-reply, killed-runner and duplicate cases. It also covers cross-checkout requests, earlier grants and a regrant while the agent ran, on both engines, against `tests/standins/factorium`. The eight tests took 10 s at host load 97 percent.
+`moon test --target native cmd/main/tracker_wbtest.mbt` covers the no-grant, revocation, lost-reply, killed-runner and duplicate cases, cross-checkout requests, earlier grants and a regrant while the agent ran, against `tests/standins/factorium`.

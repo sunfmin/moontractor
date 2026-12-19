@@ -248,4 +248,14 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE enrollment ADD COLUMN wake_kind TEXT;
     #|ALTER TABLE enrollment ADD COLUMN wake_ref TEXT;
   ),
+  // What a tracker open answers factorium's duplicate check with: each
+  // issue it is not the same as, and why (`distinct_from`, a JSON array of
+  // {issue, why}); and, while a write is held for an answer (status
+  // `held`), the issues factorium listed that it does not answer yet
+  // (`to_answer`, a JSON array of numbers) (docs/adr/0007). Rows from
+  // before hold neither.
+  (
+    #|ALTER TABLE actions ADD COLUMN distinct_from TEXT;
+    #|ALTER TABLE actions ADD COLUMN to_answer TEXT;
+  ),
 ]
