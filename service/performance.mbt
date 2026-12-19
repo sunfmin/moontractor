@@ -81,9 +81,10 @@ fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
 
 ///|
 fn totals(tx : @db.Tx) -> Json raise {
+  let at = @jobs.clock(tx)
   Json::array(
     tx
-    .query(tallies, [Int64(@jobs.clock(tx)), Int64(@jobs.clock(tx))])
+    .query(tallies, [Int64(at), Int64(at)])
     .map(r => {
       let metrics : Map[String, Json] = { "id": Json::string(r.text(0)) }
       for
