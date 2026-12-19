@@ -1,0 +1,10 @@
+{
+  "tree": "9f44d220ec129819d85627f6d57e759ac108bc45+b0b287649f5c601a",
+  "lines": 50,
+  "serves": "moontractor#54",
+  "considered": "Reusing the cadence path (cadence, quiet, pursue) for leads instead of a new store column: the lead lives in the turn's wake string, so untried_lead reads attempts.wake and no migration is added. Reusing check_awaits' wake text through came_why/came_of instead of a second store of the awaited name. Deleted the timer-only exploration reminders (heard_how and the quiet wording) that only the removed timer reached.",
+  "reviewer": "codex:01a28c18-98f1-72c2-ae12-3249101dc9bf:default",
+  "author": "claude-code:17c91266-ef20-52bd-984a-1902c5bb2d4c:opus",
+  "cut": "service/update.mbt: keep Installed(seen), derive awaited once from the last report or came_of(self.plan.due_reason), and reuse it for news and message construction, removing the extra enum field and scan. service/pass.mbt: filter the installation wake directly against awaits and retain only the wake instead of constructing and unpacking a pair. cmd/main/explore_wbtest.mbt: put lead directly in literal replies and existing merged objects. cmd/main/lead_wbtest.mbt: extract the repeated installation reply, replay passes and quiet-period assertions into one Trial helper.",
+  "answer": "All four done: Installed(seen) is back to one field, awaited is derived once by Turn::awaited (from the last report, else came_of of the stored wake rather than plan.due_reason, because a not-before or new evidence rewrites the plan's reason and would lose the installation); the wake is filtered directly; leads are inline in explore_wbtest; lead_wbtest shares Trial::told_once."
+}

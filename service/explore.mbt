@@ -12,7 +12,42 @@ let repair_review : String = "two failed attempts in a row at problem "
 /// What an exploring conversation is told, beside the rules every turn
 /// gets: no checklist, only how to choose and report (docs/adr/0020).
 let exploration_instructions : String =
-  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Keep the waiting check's await: it comes back to you when its evidence does.
+  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Time passing starts no exploration: to have one, name lead, one specific question within the scope not yet tried, what and why in a sentence; with no lead you are not called until a check's evidence, an appointment or the owner. Keep the waiting check's await: it comes back to you when its evidence does, even when it comes while you answer another turn.
+
+///|
+/// The report field that names a specific investigation not yet tried:
+/// the one thing that makes an exploration due (docs/adr/0020).
+let lead_field : String = "lead"
+
+///|
+/// Why an exploration of `lead` is due: the wake its turn keeps, by which
+/// a lead once explored is known as tried.
+fn lead_why(lead : String) -> String {
+  "\{exploration_why}, the lead the agent named: \{lead}"
+}
+
+///|
+/// The lead an exploration's wake `why` names, or None.
+fn lead_of(why : String) -> String? {
+  why.strip_prefix(lead_why("")).map(l => l.to_owned())
+}
+
+///|
+/// The lead `json` names, when mandate `id` has explored it in no turn
+/// before: one line, at most 200 characters.
+fn untried_lead(tx : @db.Tx, id : String, json : Json) -> String? raise {
+  let lead = line(field(json, lead_field), 200)
+  guard lead != "" &&
+    tx
+    .query("SELECT 1 FROM attempts WHERE id=? AND wake=? LIMIT 1", [
+      Text(id),
+      Text(lead_why(lead)),
+    ])
+    .is_empty() else {
+    return None
+  }
+  Some(lead)
+}
 
 ///|
 /// The delay before the next exploration after `quiet` explorations in a
@@ -32,7 +67,7 @@ fn cadence(quiet : Int32) -> Int64 {
 /// evidence, an awaited build or the owner's word.
 fn renewed(why : String) -> Bool {
   why.has_prefix("new linked evidence") ||
-  why.has_prefix("its await came") ||
+  why.has_prefix(await_came) ||
   why.has_prefix("an owner update")
 }
 

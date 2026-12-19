@@ -528,8 +528,7 @@ fn Turn::news(
   }
   // An `installed:` await met since the last report: the runner cleared it
   // and kept what it saw (`check_awaits`).
-  if last is Some(report) &&
-    label(report, "await").has_prefix("installed:") &&
+  if self.awaited(tx, last).has_prefix("installed:") &&
     tx
     .query(
       "SELECT awaited FROM enrollment WHERE id=? AND awaits IS NULL AND awaited IS NOT NULL",
@@ -540,6 +539,24 @@ fn Turn::news(
     news.push(Installed(r.text(0)))
   }
   news
+}
+
+///|
+/// What the last report awaited; or, when it named nothing, the
+/// installation that came while its turn awaited its answer, its wake kept
+/// (`Turn::apply`).
+fn Turn::awaited(self : Turn, tx : @db.Tx, last : Json?) -> String raise {
+  let reported = last.map_or("", r => label(r, "await"))
+  if reported != "" {
+    return reported
+  }
+  tx
+  .query("SELECT COALESCE(why,'') FROM enrollment WHERE id=?", [
+    Text(self.plan.brief.id),
+  ])
+  .get(0)
+  .bind(r => came_of(r.text(0)))
+  .unwrap_or("")
 }
 
 ///|
@@ -649,7 +666,7 @@ fn Turn::message(
   // What the last report waited for. A step written while waiting that
   // names the version it waits for, said again once that came, would tell
   // the conversation to keep waiting for it (docs/adr/0017).
-  let awaited = last.map_or("", r => label(r, "await"))
+  let awaited = self.awaited(tx, last)
   let waiting = last is Some(r) && label(r, "status") != "ready"
   let version = awaited
     .rev_find(">")
@@ -848,45 +865,16 @@ fn Turn::message(
       }
     }
   }
-  // No news, an exploration: where to look while the check waits, said
-  // shorter once the conversation has heard it (docs/adr/0020).
+  // No news, an exploration: the lead the agent named, or, turned on by
+  // the owner, where to look while the check waits (docs/adr/0020).
   if news.is_empty() && exploring {
-    let quiet = self.plan.quiet
-    // Told how once in this conversation, it is only reminded.
-    let heard_how = intro is Continue &&
-      !tx
-      .query(
-        "SELECT 1 FROM attempts WHERE id=? AND origin=? AND turn<? AND wake LIKE ? LIMIT 1",
-        [
-          Text(b.id),
-          Int(origin.serial),
-          Int(self.number),
-          Text(exploration_why + "%"),
-        ],
-      )
-      .is_empty()
-    // The reminder, after what the last explorations found.
-    let remind = say(
-      "take a direction within the scope not yet tried, and say in a sentence which question and why.",
-      "在任务范围内换一个还没试过的方向，用一句话说明在查什么、为什么。",
-    )
     parts.push(
-      if quiet > 0 && heard_how {
+      // The specific investigation the agent named, said as it named it.
+      if lead_of(self.plan.due_reason) is Some(lead) {
         say(
-          if quiet == 1 {
-            "The last exploration found nothing: "
-          } else {
-            "The last \{quiet} explorations found nothing: "
-          },
-          if quiet == 1 {
-            "上次探索没有发现："
-          } else {
-            "前 \{quiet} 次探索都没有发现："
-          },
-        ) +
-        remind
-      } else if heard_how {
-        say("Time for another exploration: ", "再探索一次：") + remind
+          "Time to follow the lead you named, while nothing else is ready: \{said(lead)} If nothing turns up, say so in one sentence.",
+          "眼下没有别的现成工作，去查你提到的线索：\{said(lead)} 没有发现就用一句话说明。",
+        )
       } else {
         let waits = match self.plan.await_named {
           Some(a) =>

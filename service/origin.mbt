@@ -583,6 +583,14 @@ async fn displays(
 }
 
 ///|
+/// Whether the program in `o`'s block is busy with a turn now, as Rex's
+/// program status says; not known is not busy.
+async fn busy(o : Origin) -> Bool {
+  block_call(o, "program_status")
+  is { "records": [{ "state": "working", .. }, ..], .. }
+}
+
+///|
 /// The Claude Code or agy check of `displays`: the processes of the block's
 /// foreground process group, as Rex names its leader and `lsof` its
 /// members and their open files, read on this machine, so only for a

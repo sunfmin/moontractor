@@ -244,9 +244,13 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else {
     (None, plan.quiet)
   }
-  // With nothing ready, an exploration comes after its delay.
+  // With nothing ready, an exploration of the specific lead the report
+  // names, not yet tried, comes after its delay; time alone starts none
+  // (docs/adr/0020).
+  let lead = if exploring { untried_lead(tx, b.id, json) } else { None }
   let explores = exploring &&
     !finished &&
+    lead is Some(_) &&
     (untimed || (timer is None && stalled && !failed))
   let phase = if review {
     "experiment"
@@ -290,12 +294,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       },
     )
   } else if explores {
-    let delay = cadence(quiet)
-    (
-      Some(at + delay),
-      exploration_why +
-      ": no ready work, \{delay / 1000L} s after the last turn",
-    )
+    (Some(at + cadence(quiet)), lead_why(lead.unwrap()))
   } else if untimed {
     (
       None,
@@ -316,6 +315,32 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     _ if plan.explore && !renewed(plan.due_reason) => plan.await_named
     _ => None
   }
+  // An installation that came while this turn awaited its answer: its wake
+  // is kept, due once the origin is free (now, or at the agent's
+  // not-before), and the agent need not name its wait again. A report that
+  // finished, or that awaits something else, ends it.
+  let came = if review || finished || renewed(plan.due_reason) {
+    None
+  } else {
+    tx
+    .query(
+      "SELECT why FROM enrollment WHERE id=? AND awaits IS NULL AND phase='unblock' AND why IS NOT NULL",
+      [Text(b.id)],
+    )
+    .get(0)
+    .map(r => r.text(0))
+    .filter(w => came_of(w) is Some(a) && awaits.map_or(true, x => x == a))
+  }
+  let (phase, due, why, awaits) = match came {
+    Some(wake) =>
+      (
+        "unblock",
+        Some(if not_before { due.unwrap_or(at) } else { at }),
+        wake,
+        None,
+      )
+    None => (phase, due, why, awaits)
+  }
   tx.execute(
     "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",
     [
@@ -328,8 +353,9 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       },
       Int(if not_before { 1 } else { 0 }),
       Text(why),
-      // An exploring mandate's kept await keeps what was last seen of it.
-      Int(if plan.explore { 1 } else { 0 }),
+      // An exploring mandate's kept await keeps what was last seen of it,
+      // and a kept installation wake what came.
+      Int(if plan.explore || came is Some(_) { 1 } else { 0 }),
       awaits.map_or(Null, a => Text(a)),
       awaits.map_or(Null, a => Text(a)),
       Text(b.id),
@@ -530,6 +556,10 @@ fn Turn::postpone(
 }
 
 ///|
+/// How long a lead waits for a busy block before it looks again.
+const BUSY_WAIT_MS : Int64 = 300000L
+
+///|
 /// Deliver this turn to origin `o`, the conversation that created the
 /// mandate or was bound to it (docs/adr/0013), once, by the one Rex
 /// delivery every engine shares (docs/adr/0018): typed into its block,
@@ -544,6 +574,18 @@ async fn Turn::deliver(self : Turn, o : Origin, db : String) -> Json {
   let store = self.job.store
   if self.reach(o) is Some(result) {
     return result
+  }
+  // A lead is speculative: it never interrupts a block busy with other
+  // work, and waits for it, its wake kept (docs/adr/0020).
+  if lead_of(self.plan.due_reason) is Some(_) && busy(o) {
+    return store.write(dry_run=false, tx => {
+        self.postpone(tx, BUSY_WAIT_MS, self.plan.due_reason)
+        let result = self.end(tx, "deferred")
+        if result is Object(fields) {
+          fields["deferred"] = Json::string("its block is busy")
+        }
+        result
+      }).0
   }
   let secret = token()
   let binary = invoked(@env.args()[0])

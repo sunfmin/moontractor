@@ -14,6 +14,7 @@ async fn Trial::three_open(self : Trial, id : String) -> Unit {
     "next": "run the cross-client check once client B is here",
     "status": "waiting",
     "await": "linked",
+    "lead": "where status spends its time",
   })
   self.once("waiting") |> ignore
   for problem in three_problems {
@@ -23,6 +24,7 @@ async fn Trial::three_open(self : Trial, id : String) -> Unit {
       "problem": problem,
       "next": "run the cross-client check once client B is here",
       "status": "waiting",
+      "lead": "what else \{problem} costs",
     })
     self.once("unchanged") |> ignore
   }

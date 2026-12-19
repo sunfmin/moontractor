@@ -107,6 +107,7 @@ fn reported(obj : Map[String, Json]) -> Json {
     k in [
       ..report_fields, ..tracker_fields, "review", "experiment", "falsifier", "observation",
       "unchanged", "finish", "wake_seconds", "not_before", "await", "problem", "resolved",
+      lead_field,
     ] {
     if obj.get(k) is Some(v) && !(v is (Object(_) | Array(_))) {
       fields[k] = v
