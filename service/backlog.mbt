@@ -448,24 +448,29 @@ fn grounded(
 /// (docs/adr/0033): a planned interval, a simulated clock step, pickup lag
 /// or a pair of unstated kind is evidence, never execution time, and a
 /// later one of them hides no earlier work.
+/// Read backwards to the latest steer or measured work, whichever came
+/// last, and no further: rows before it decide nothing, and a year of them
+/// is the cost of reading them.
 fn measured_work(tx : @db.Tx, id : String) -> (Double, Double, String)? raise {
   for
     r in tx.query(
       (
-        #|SELECT json_extract(request,'$.before'),json_extract(request,'$.after'),
-        #| COALESCE(json_extract(request,'$.quality'),'')
+        #|SELECT json_extract(request,'$.verb'),json_extract(request,'$.before'),
+        #| json_extract(request,'$.after'),COALESCE(json_extract(request,'$.quality'),'')
         #|FROM history WHERE id=?1 AND brief IS NOT NULL
-        #| AND json_extract(request,'$.verb')='report'
-        #| AND json_extract(request,'$.timing')='work'
-        #| AND seq>COALESCE((SELECT MAX(seq) FROM history WHERE id=?1
-        #|  AND brief IS NOT NULL AND json_extract(request,'$.verb')='steer'),0)
+        #| AND (json_extract(request,'$.verb')='steer'
+        #|  OR (json_extract(request,'$.verb')='report'
+        #|   AND json_extract(request,'$.timing')='work'))
         #|ORDER BY seq DESC LIMIT 1
       ),
       [Text(id)],
     ) {
-    let after = @string.parse_double(r.text(1))
+    if r.text(0) == "steer" {
+      return None
+    }
+    let after = @string.parse_double(r.text(2))
     if after >= 1.0 {
-      return Some((@string.parse_double(r.text(0)), after, r.text(2)))
+      return Some((@string.parse_double(r.text(1)), after, r.text(3)))
     }
   }
   None

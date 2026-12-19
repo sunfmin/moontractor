@@ -524,3 +524,125 @@ async test "a mandate that waits on its await, with no reason kept, is given its
     assert_eq(why.text(0), lead_why("whether status reads the whole history"))
   })
 }
+
+///|
+/// A history row of mandate `id`: a request of verb `verb` with the JSON
+/// fields `rest`, with a brief kept unless `brief` is false.
+fn said(
+  verb : String,
+  rest : String,
+  id~ : String = "m",
+  brief~ : Bool = true,
+) -> (String, String, Bool) {
+  (id, "{\"verb\":\"\{verb}\"\{rest}}", brief)
+}
+
+///|
+/// A report of `before` to `after` seconds of the kind `timing`, none if empty.
+fn timed(
+  before : String,
+  after : String,
+  timing : String,
+  id~ : String = "m",
+  brief~ : Bool = true,
+) -> (String, String, Bool) {
+  let kind = if timing == "" { "" } else { ",\"timing\":\"\{timing}\"" }
+  said(
+    "report",
+    ",\"before\":\"\{before}\",\"after\":\"\{after}\"\{kind},\"quality\":\"equal\"",
+    id~,
+    brief~,
+  )
+}
+
+///|
+async test "measured work is the latest work since the latest steer, a second or more, whatever other kinds, mandates or briefless rows follow, and rows before what decides it are never read" {
+  let long = timed("7200", "900", "work")
+  let steer = said("steer", "")
+  let unrelated = Array::make(55, said("turn", ""))
+  let found = Some((7200.0, 900.0, "equal"))
+  for
+    case in [
+      ("no history", [], None),
+      ("no match", unrelated, None),
+      ("work alone", [long], found),
+      ("55 unrelated rows after work", [long, ..unrelated], found),
+      ("a trailing steer invalidates earlier work", [long, steer], None),
+      ("work after a steer", [steer, long], found),
+      (
+        "0.021 s supersedes long work",
+        [long, timed("0.022", "0.021", "work")],
+        None,
+      ),
+      ("exactly 1 s", [timed("2", "1", "work")], Some((2.0, 1.0, "equal"))),
+      ("just under 1 s", [timed("2", "0.999", "work")], None),
+      (
+        "later planned, simulated, lag and untyped hide no work",
+        [
+          long,
+          timed("1", "5", "planned"),
+          timed("1", "5", "simulated"),
+          timed("62", "1.5", "lag"),
+          timed("1", "5", ""),
+        ],
+        found,
+      ),
+      (
+        "no brief, no steer nor work",
+        [
+          long,
+          said("steer", "", brief=false),
+          timed("1", "0.5", "work", brief=false),
+        ],
+        found,
+      ),
+      (
+        "another mandate's steer and work",
+        [
+          long,
+          said("steer", "", id="other"),
+          timed("1", "0.5", "work", id="other"),
+        ],
+        found,
+      ),
+      (
+        "another mandate's work only",
+        [timed("7200", "900", "work", id="other")],
+        None,
+      ),
+    ] {
+    let (name, rows, expected) = case
+    // Where a steer or work of `m` decides, a row before it that nothing
+    // can parse is never read: read, it would raise.
+    let decided = rows
+      .iter()
+      .any(r => {
+        r.0 == "m" &&
+        r.2 &&
+        (r.1.contains("\"steer\"") || r.1.contains("\"timing\":\"work\""))
+      })
+    let olds = if decided { [[], [("m", "not json", true)]] } else { [[]] }
+    for old in olds {
+      with_store("measured", tx => {
+        let all = [..old, ..rows]
+        for i, row in all {
+          tx.execute(
+            "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)",
+            [
+              Text(row.0),
+              Text("k\{i}"),
+              Int64(i.to_int64()),
+              Text(row.1),
+              if row.2 {
+                Text("{}")
+              } else {
+                Null
+              },
+            ],
+          )
+        }
+        assert_eq(measured_work(tx, "m"), expected, msg=name)
+      })
+    }
+  }
+}
