@@ -196,3 +196,53 @@ async test "an incomplete or conflicting list of resolutions resolves nothing an
     })
   }
 }
+
+///|
+async test "a list resolves beside the report's own problem left open, or its own problem resolved and listed" {
+  let entry = (n : String) => {
+    Json::object({
+      "problem": Json::string(n),
+      "fact": Json::string("verified gone after install: \{n}"),
+    })
+  }
+  // Another problem still open beside the list.
+  trial(t => {
+    t.three_open("beside")
+    t.clock(t.due_at("beside"))
+    t.reply(
+      merged(nothing, {
+        "unchanged": false,
+        "problem": "lost cursor",
+        "resolved_problems": [entry("slow status")],
+      }),
+    )
+    t.once("unchanged") |> ignore
+    let rows = t.problem_rows("beside")
+    assert_true(
+      rows.get("slow status") is Some(("resolved", _)) &&
+      rows.get("lost cursor") is Some(("open", _)),
+      msg=t.plan("beside").stringify(),
+    )
+  })
+  // Its own problem resolved, and listed with the others.
+  trial(t => {
+    t.three_open("own")
+    t.clock(t.due_at("own"))
+    t.reply(
+      merged(nothing, {
+        "unchanged": false,
+        "problem": "lost cursor",
+        "resolved": true,
+        "resolved_problems": [entry("slow status"), entry("lost cursor")],
+      }),
+    )
+    t.once("unchanged") |> ignore
+    let rows = t.problem_rows("own")
+    assert_true(
+      rows.get("slow status") is Some(("resolved", _)) &&
+      rows.get("lost cursor") is Some(("resolved", _)) &&
+      rows.get("config rereads") is Some(("open", _)),
+      msg=t.plan("own").stringify(),
+    )
+  })
+}
