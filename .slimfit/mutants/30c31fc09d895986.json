@@ -1,0 +1,34 @@
+{
+  "tree": "af1e070a6ecf27c83679da92638fc22ae407ce72+d1fba762150c532c",
+  "picker": "codex:01a28bda-3d53-7b22-b4d6-36159e421141:default",
+  "author": "claude-code:f9309cdb-83ae-5f27-b0b8-94d3822e62f9:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:153:32: replace && with || in Turn::apply [m-3568975d0d37ffdb]",
+        "why": "The new tests exercise exploring turns only, so ordinary turns and reviews may incorrectly gain permission to resolve problems.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/explore.mbt:175:14: replace || with && in Turn::pursue [m-83e9ccdd68fe577f]",
+        "why": "Other evidence changes may mask whether a resolution alone resets the quiet counter.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/explore.mbt:248:55: replace && with || in resolutions [m-2c04c83b963604d1]",
+        "why": "No test accepts a list alongside a different open problem or the same explicitly resolved problem, so excessive rejection may survive.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/explore.mbt:221:6: replace field(json, \"failed\") != \"\" with false in resolutions [m-58c4f496b7fb94f1]",
+        "why": "The failed-attempt fixture omits the top-level problem, so another report validation rule may independently reject it and mask this missing guard.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 90
+}
