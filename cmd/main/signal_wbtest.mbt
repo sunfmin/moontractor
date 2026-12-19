@@ -24,6 +24,29 @@ async fn Trial::rex_lines(self : Trial) -> Array[String] {
 }
 
 ///|
+/// Passes of mandate `id`, Rex already slow, until one delivers, at most
+/// `most`: the turn it delivered.
+async fn Trial::slowed_until_delivered(
+  self : Trial,
+  id : String,
+  most : Int32,
+) -> Double {
+  let mut passes = 1
+  let mut out = self.pass()
+  while out is { "runner": "idle", .. } {
+    passes += 1
+    if passes > most {
+      fail(self.plan(id).stringify())
+    }
+    out = self.pass()
+  }
+  guard out is { "runner": "delivered", "turn": Number(turn, ..), .. } else {
+    fail(out.stringify())
+  }
+  turn
+}
+
+///|
 /// `n` idle passes at clock `at` ms, Rex's `block inspect` taking `slow`
 /// seconds (none when empty).
 async fn Trial::inspecting(
@@ -68,22 +91,16 @@ async test "a sustained Rex slowdown against its baseline gives one measured lea
       msg=t.plan("slow").stringify(),
     )
     assert_false(t.plan("slow").stringify().contains("due_ms"))
-    // Five slow in a row: one lead, at the exploration cadence, its await
-    // kept armed.
-    t.inspecting(5, 1000000L, slow="0.6")
+    // Five slow in a row: one lead, delivered by the first pass that sees
+    // it, ahead of any cadence, its await kept armed (docs/adr/0027).
+    @fs.write_text(t.db + ".rex-slow", "0.6")
+    t.reply(merged(nothing, { "fact": "Rex was swapping: no tool fault" }))
+    let turn = t.slowed_until_delivered("slow", 5)
     assert_true(
-      t.plan("slow")
-      is {
-        "due_ms": "1900000",
-        "await_named": "installed:tool>1.0.0",
-        "due_reason": String(why),
-        ..
-      } &&
-      why.contains("a lead the runner measured: latency"),
+      t.plan("slow") is { "await_named": "installed:tool>1.0.0", .. },
       msg=t.plan("slow").stringify(),
     )
-    t.clock(1900000L)
-    t.reply(merged(nothing, { "fact": "Rex was swapping: no tool fault" }))
+    t.answer_turn("slow", turn.to_int())
     t.once("unchanged") |> ignore
     let told = t.queued("thread-a")[1]
     assert_true(
@@ -159,17 +176,15 @@ async test "turns woken by evidence three times in a row with no progress give o
     t.woken_in_vain(2)
     assert_eq(t.messages(), before + 2)
     assert_false(t.plan("stuck").stringify().contains("a lead the runner"))
-    // A third: a lead, after the cadence, said once.
+    // A third: a lead, due on the next pass, said once (docs/adr/0027).
     t.woken_in_vain(1, from=3)
-    t.once("idle") |> ignore
     assert_true(
       t.plan("stuck")
       is { "due_reason": String(why), "due_ms": String(due), .. } &&
       why.contains("a lead the runner measured: stalled") &&
-      due == "1900000",
+      due == "1000000",
       msg=t.plan("stuck").stringify(),
     )
-    t.clock(1900000L)
     t.reply(merged(nothing, { "await": "linked" }))
     t.once("unchanged") |> ignore
     assert_eq(t.naming("moved nothing"), 1)

@@ -672,7 +672,7 @@ why = "the restart is the owner's stop then start, in that order: stop cancels t
 name = "explore-opt-in"
 says = "Enable turns exploring on for an ongoing mandate enrolled for the first time."
 source = "docs/adr/0020-explore-while-a-check-waits.md:7"
-check = ["test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once", "test leads are explored 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, a lead runs once, and a timer holds"]
+check = ["test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once", "test queued leads are explored 15 or 30 minutes after a turn, 6 hours after three found nothing, a finding ends the streak, a lead runs once, and a timer holds"]
 
 [[promise]]
 name = "explore-others-unchanged"
@@ -694,15 +694,15 @@ check = ["test an existing mandate opted in explores while its check waits, keep
 
 [[promise]]
 name = "explore-only-a-lead"
-says = "Time alone starts no exploration: a report names `lead`, a question not yet tried, what and why, explored 900 s later, then 1800 and 3600 s after explorations that found nothing, hourly after."
+says = "Time alone starts no exploration: a report names `lead`, a question not yet tried, what and why."
 source = "docs/adr/0020-explore-while-a-check-waits.md:9"
-check = ["test four hours with no lead deliver nothing and call no model, in a working block and in an idle one", "test leads are explored 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, a lead runs once, and a timer holds"]
+check = ["test four hours with no lead deliver nothing and call no model, in a working block and in an idle one", "test queued leads are explored 15 or 30 minutes after a turn, 6 hours after three found nothing, a finding ends the streak, a lead runs once, and a timer holds"]
 
 [[promise]]
 name = "explore-lead-once-not-busy"
 says = "A lead runs once, and waits while its block is busy."
 source = "docs/adr/0020-explore-while-a-check-waits.md:11"
-check = ["test a lead the agent names runs once, waits while its block is busy, and says what and why", "test leads are explored 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, a lead runs once, and a timer holds"]
+check = ["test a lead the agent names runs once, waits while its block is busy, and says what and why", "test queued leads are explored 15 or 30 minutes after a turn, 6 hours after three found nothing, a finding ends the streak, a lead runs once, and a timer holds"]
 
 [[promise]]
 name = "explore-installation-kept"
@@ -720,7 +720,7 @@ check = ["test a 0.1.19 store's exploration on time alone is retired at upgrade,
 name = "explore-progress"
 says = "Progress resets it to 900: criterion evidence changed, a round finished, a problem new or verified resolved."
 source = "docs/adr/0020-explore-while-a-check-waits.md:13"
-check = ["test leads are explored 900, 1800 and 3600 seconds apart and hourly after, progress brings back 900, a lead runs once, and a timer holds", "test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]
+check = ["test queued leads are explored 15 or 30 minutes after a turn, 6 hours after three found nothing, a finding ends the streak, a lead runs once, and a timer holds", "test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]
 
 [[promise]]
 name = "explore-no-review-unrelated"
@@ -855,6 +855,18 @@ name = "measured-lead-once"
 says = "Each episode is one measured lead, an exploration (ADR 0020) told once, only while the mandate waits untimed with nothing due or out, at its cadence."
 source = "docs/adr/0026-measured-leads.md:17"
 check = ["test a sustained Rex slowdown against its baseline gives one measured lead an episode, none for one slow call, and again after recovery", "test turns woken by evidence three times in a row with no progress give one measured lead; two do not, and progress ends it"]
+
+[[promise]]
+name = "backlog-policy"
+says = "An ongoing validation mandate explores proactive, evidence-only or off."
+source = "docs/adr/0027-investigation-backlog.md:7"
+check = ["test a healthy proactive mandate with no lead is asked four distinct grounded questions at 2, 4 and 6 hours, then 12 after three found nothing, then none; evidence-only and off are asked none", "test an existing mandate is set proactive in place and back, its origin, evidence and await kept"]
+
+[[promise]]
+name = "backlog-merge"
+says = "A repeat by problem, or a rewording sharing three quarters of its terms, merges; one told, or about a resolved problem, returns only on new evidence."
+source = "docs/adr/0027-investigation-backlog.md:9"
+check = ["test one answer's leads are ranked by benefit, cost and novelty, a rewording merged, the winner explained; the queue keeps 12, a better one replacing the lowest, and another mandate's stays its own", "test a question told before or about a resolved problem comes back only with new evidence, renewed and first"]
 
 [[promise]]
 name = "recall-without-action"

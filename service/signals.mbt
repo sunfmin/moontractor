@@ -260,7 +260,7 @@ fn sample(
       // Recovered before it was told: its lead is withdrawn, not typed.
       if row is Some(r) && r.is_null(3) {
         tx.execute(
-          "UPDATE enrollment SET due=NULL,hold=0,why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END WHERE id=? AND why=?",
+          "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END WHERE id=? AND why=?",
           [Text(id), Text(measured_why(kind, key, r.int(4)))],
         )
       }
@@ -293,78 +293,21 @@ fn measured_of(why : String) -> (String, String)? {
 }
 
 ///|
-/// Whether a wake `why` is a lead, the agent's or a measured one: either is
-/// speculative, and waits while its block is busy.
+/// Whether a wake `why` is a question from the backlog, the agent's, a
+/// measured one or one the runner chose: each is speculative, and waits
+/// while its block is busy.
 fn speculative(why : String) -> Bool {
-  lead_of(why) is Some(_) || measured_of(why) is Some(_)
+  lead_of(why) is Some(_) ||
+  measured_of(why) is Some(_) ||
+  chosen_of(why) is Some(_)
 }
 
 ///|
-/// Offer mandate `id` the oldest episode not yet told, as an exploration
-/// at its cadence, when nothing else is due or out: an exploring mandate
-/// that waits, untimed, unparked, with no turn, review or lead pending
-/// (docs/adr/0026). Its await and source stay armed and come first.
-fn offer(tx : @db.Tx, id : String) -> Unit raise {
-  guard tx
-    .query(
-      "SELECT kind,key,episodes FROM signals WHERE id=? AND opened IS NOT NULL AND offered IS NULL ORDER BY opened LIMIT 1",
-      [Text(id)],
-    )
-    .get(0)
-    is Some(r) else {
-    return
-  }
-  let why = measured_why(r.text(0), r.text(1), r.int(2))
-  guard tx
-    .query(
-      "SELECT quiet FROM enrollment WHERE id=? AND explore=1 AND due IS NULL AND phase<>'review' AND pending IS NULL",
-      [Text(id)],
-    )
-    .get(0)
-    is Some(e) &&
-    schedule(tx)
-    .iter()
-    .any(p => {
-      p.brief.id == id &&
-      p.explore &&
-      p.due_ms is None &&
-      p.awaits is Some(_) &&
-      !p.held
-    }) else {
-    return
-  }
-  let at = @jobs.clock(tx)
-  let after = tx
-    .query("SELECT ended FROM attempts WHERE id=? ORDER BY turn DESC LIMIT 1", [
-      Text(id),
-    ])
-    .get(0)
-    .bind(r => if r.is_null(0) { None } else { Some(r.int64(0)) })
-    .unwrap_or(at)
-  tx.execute(
-    "UPDATE enrollment SET due=?,hold=0,phase='explore',why=? WHERE id=? AND due IS NULL",
-    [Int64(at.max(after + cadence(e.int(0)))), Text(why), Text(id)],
-  )
-}
-
-///|
-/// Offer each exploring mandate with an episode not yet told its lead, if
-/// it is free for one: as a pass begins, so that a lead a check's evidence
-/// went before comes after it.
-fn offer_all(tx : @db.Tx) -> Unit raise {
-  for
-    r in tx.query(
-      "SELECT DISTINCT id FROM signals WHERE opened IS NOT NULL AND offered IS NULL",
-      [],
-    ) {
-    offer(tx, r.text(0))
-  }
-}
-
-///|
-/// The measured lead turn `why` names has been typed (or may have been):
-/// its episode is told, never again.
-fn told(tx : @db.Tx, id : String, why : String) -> Unit raise {
+/// The question turn `number`, due for `why`, has been typed (or may have
+/// been): a measured episode is told, never again, and a question of the
+/// backlog kept as told.
+fn told(tx : @db.Tx, id : String, why : String, number : Int32) -> Unit raise {
+  told_question(tx, id, why, number)
   guard measured_of(why) is Some((kind, key)) else { return }
   tx.execute(
     "UPDATE signals SET offered=? WHERE id=? AND kind=? AND key=? AND opened IS NOT NULL",
@@ -375,7 +318,8 @@ fn told(tx : @db.Tx, id : String, why : String) -> Unit raise {
 ///|
 /// A turn of exploring mandate `id` ended: one woken by new evidence (a
 /// followed source, an awaited installation) that moved nothing counts
-/// against the work it waits for, one that moved it ends the count.
+/// against the work it waits for, one that moved it ends the count. The
+/// turn's own selection follows it.
 fn turn_sampled(
   tx : @db.Tx,
   id : String,
@@ -389,10 +333,7 @@ fn turn_sampled(
     sample(tx, id, stalled, key, 0L)
   } else if evidence {
     sample(tx, id, stalled, key, 1L)
-  } else {
-    return
   }
-  offer(tx, id)
 }
 
 ///|
@@ -419,7 +360,7 @@ fn flush(store : @db.Store) -> Unit {
     }
     for id, mine in by_mandate {
       if tx
-        .query("SELECT 1 FROM enrollment WHERE id=? AND explore=1", [Text(id)])
+        .query("SELECT 1 FROM enrollment WHERE id=? AND explore>0", [Text(id)])
         .is_empty() {
         continue
       }

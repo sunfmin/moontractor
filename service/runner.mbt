@@ -75,8 +75,8 @@ async fn control(
           None => (Unlimited, Unlimited)
         }
         // An ongoing mandate enrolled for the first time explores while a
-        // check waits; enabling again changes no enrollment's choice
-        // (docs/adr/0020).
+        // check waits, proactive; enabling again changes no enrollment's
+        // choice (docs/adr/0020, 0027).
         let ongoing = latest(tx, id, now(tx)) is Some({ mode: "ongoing", .. })
         tx.execute(
           (
@@ -88,13 +88,20 @@ async fn control(
             budget.value(),
             seconds.value(),
             Int64(@jobs.clock(tx)),
-            Int(if ongoing { 1 } else { 0 }),
+            Int(if ongoing { 2 } else { 0 }),
           ],
         )
         id
       }
-      Explore(id~, off~) => {
-        if explore(tx, id, !off) is Some(refused) {
+      Explore(id~, off~, policy~) => {
+        let policy = match (off, policy) {
+          (true, None | Some("off")) => "off"
+          (true, Some(_)) =>
+            return @core.Answer::usage("give --off or --policy, not both")
+          (false, Some(p)) => p
+          (false, None) => "on"
+        }
+        if explore(tx, id, policy) is Some(refused) {
           return refused
         }
         id

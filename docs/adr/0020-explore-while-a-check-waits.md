@@ -6,7 +6,7 @@ On installed 0.1.14 an ongoing validation mandate waited over four hours on one 
 
 Enable turns exploring on for an ongoing mandate enrolled for the first time. Every enrollment from before, finite, time-boxed and notify-only work stay as they were. `runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin, grant and limits.
 
-Code decides, with no model (ADR 0010). A wait keeps its source and await across other turns, until a turn woken for that check names its wait again; new evidence comes first, once. Ready work runs now. Time alone starts no exploration: a report names `lead`, a question not yet tried, what and why, explored 900 s later, then 1800 and 3600 s after explorations that found nothing, hourly after.
+Code decides, with no model (ADR 0010). A wait keeps its source and await across other turns, until a turn woken for that check names its wait again; new evidence comes first, once. Ready work runs now. Time alone starts no exploration: a report names `lead`, a question not yet tried, what and why. ADR 0027 extends this: a backlog of such questions, chosen and paced by one selection.
 
 A lead runs once, and waits while its block is busy. An installation seen while a turn awaits its answer keeps its wake; the next turn tells it once.
 

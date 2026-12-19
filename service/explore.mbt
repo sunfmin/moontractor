@@ -12,7 +12,7 @@ let repair_review : String = "two failed attempts in a row at problem "
 /// What an exploring conversation is told, beside the rules every turn
 /// gets: no checklist, only how to choose and report (docs/adr/0020).
 let exploration_instructions : String =
-  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Time passing starts no exploration: to have one, name lead, one specific question within the scope not yet tried, what and why in a sentence; with no lead you are not called until a check's evidence, an appointment or the owner. Keep the waiting check's await: it comes back to you when its evidence does, even when it comes while you answer another turn.
+  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Time passing alone starts no exploration. With any answer you may propose follow-up questions in leads, a list: [{"question":"one specific question within the scope not yet tried","why":"why it matters, in a sentence","value":"high or ordinary","cost":"low, medium or high to verify","problem":"its stable name, if it is about one","evidence":"the new evidence it rests on, if any"}]; lead, one such question as a string, still works. They are queued and the runner, with no model, picks one at a time by benefit, cost and novelty; a repeat or a rewording is merged, and one already explored comes back only with new evidence. With none queued, a mandate set proactive may be asked a question its own evidence grounds; choose how to investigate it. Keep the waiting check's await: it comes back to you when its evidence does, even when it comes while you answer another turn.
 
 ///|
 /// The report field that names a specific investigation not yet tried:
@@ -33,36 +33,6 @@ fn lead_of(why : String) -> String? {
 }
 
 ///|
-/// The lead `json` names, when mandate `id` has explored it in no turn
-/// before: one line, at most 200 characters.
-fn untried_lead(tx : @db.Tx, id : String, json : Json) -> String? raise {
-  let lead = line(field(json, lead_field), 200)
-  guard lead != "" &&
-    tx
-    .query("SELECT 1 FROM attempts WHERE id=? AND wake=? LIMIT 1", [
-      Text(id),
-      Text(lead_why(lead)),
-    ])
-    .is_empty() else {
-    return None
-  }
-  Some(lead)
-}
-
-///|
-/// The delay before the next exploration after `quiet` explorations in a
-/// row that found nothing: 900, 1800, then 3600 seconds, hourly after.
-fn cadence(quiet : Int32) -> Int64 {
-  if quiet <= 0 {
-    900000L
-  } else if quiet == 1 {
-    1800000L
-  } else {
-    3600000L
-  }
-}
-
-///|
 /// Whether a turn due for `why` was woken by something new: linked
 /// evidence, an awaited build or the owner's word.
 fn renewed(why : String) -> Bool {
@@ -72,11 +42,14 @@ fn renewed(why : String) -> Bool {
 }
 
 ///|
-/// `runner explore ID` (`on`) or `--off`: Some refusal, or None when done.
-/// On, for an enrolled ongoing validation mandate, its first exploration is
-/// due now unless something else is; off withdraws a due exploration and
-/// keeps the rest: evidence, waits, problems, origin, grant and limits.
-fn explore(tx : @db.Tx, id : String, on : Bool) -> @core.Answer? raise {
+/// `runner explore ID`, with `policy` "on" (bare), "proactive", "evidence"
+/// or "off": Some refusal, or None when done (docs/adr/0020, 0027). Bare,
+/// for an enrolled ongoing validation mandate, turns it on as evidence-only
+/// if it was off, its first exploration due now unless something else is.
+/// A policy given sets that policy in place and selects again, with no
+/// exploration on time alone; off withdraws a due exploration. Evidence,
+/// waits, problems, the backlog, origin, grant and limits are kept.
+fn explore(tx : @db.Tx, id : String, policy : String) -> @core.Answer? raise {
   if tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(id)]).is_empty() {
     return Some(
       @core.Answer::usage(
@@ -84,9 +57,13 @@ fn explore(tx : @db.Tx, id : String, on : Bool) -> @core.Answer? raise {
       ),
     )
   }
-  if !on {
+  let set = if policy == "on" { Some(1) } else { policy_of(policy) }
+  guard set is Some(level) else {
+    return Some(@core.Answer::usage("--policy is proactive, evidence or off"))
+  }
+  if level == 0 {
     tx.execute(
-      "UPDATE enrollment SET explore=0,due=CASE WHEN why LIKE ? THEN NULL ELSE due END,why=CASE WHEN why LIKE ? THEN NULL ELSE why END WHERE id=?",
+      "UPDATE enrollment SET explore=0,chosen=NULL,due=CASE WHEN why LIKE ? THEN NULL ELSE due END,why=CASE WHEN why LIKE ? THEN NULL ELSE why END WHERE id=?",
       [Text(exploration_why + "%"), Text(exploration_why + "%"), Text(id)],
     )
     return None
@@ -100,7 +77,23 @@ fn explore(tx : @db.Tx, id : String, on : Bool) -> @core.Answer? raise {
       ),
     )
   }
-  tx.execute("UPDATE enrollment SET explore=1 WHERE id=?", [Text(id)])
+  let was = tx.query("SELECT explore FROM enrollment WHERE id=?", [Text(id)])[0].int(
+    0,
+  )
+  tx.execute("UPDATE enrollment SET explore=? WHERE id=?", [
+    Int(if policy == "on" { was.max(1) } else { level }),
+    Text(id),
+  ])
+  if policy != "on" {
+    // A question the runner chose is withdrawn under evidence-only, and
+    // the selection runs again under the policy now in force.
+    tx.execute(
+      "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END WHERE id=? AND why LIKE ?",
+      [Text(id), Text(chosen_why("") + "%")],
+    )
+    offer(tx, id)
+    return None
+  }
   if b.status is ("waiting" | "blocked") {
     tx.execute(
       "UPDATE enrollment SET revision=?,due=?,hold=0,phase='explore',why=? WHERE id=? AND due IS NULL AND phase<>'review'",
@@ -143,7 +136,7 @@ fn problems_of(tx : @db.Tx, id : String) -> Array[Json] raise {
 /// problem it named, with its last fact and its failed attempts in a row,
 /// and the explorations in a row that found nothing. Answers the problem to
 /// review, when this was the second failed attempt in a row at it and no
-/// review of it waits for new evidence, and that count.
+/// review of it waits for new evidence.
 fn Turn::pursue(
   self : Turn,
   tx : @db.Tx,
@@ -152,7 +145,7 @@ fn Turn::pursue(
   finished~ : Bool,
   failed~ : Bool,
   resolutions~ : Map[String, String],
-) -> (String?, Int32) raise {
+) -> String? raise {
   let plan = self.plan
   let id = plan.brief.id
   // New evidence or the owner's word: a review held for it may run again.
@@ -209,15 +202,29 @@ fn Turn::pursue(
     (problem != "" && known is None) ||
     resolved ||
     !resolutions.is_empty()
-  let quiet = if progress {
-    0
-  } else if plan.due_reason.has_prefix(exploration_why) {
-    plan.quiet + 1
-  } else {
+  // Only an investigation moves the streak: one that found something ends
+  // it, one that found nothing adds to it; a turn for another purpose, a
+  // deferral, a repeat or a rewording leaves it (docs/adr/0027).
+  let investigated = plan.due_reason.has_prefix(exploration_why)
+  let quiet = if !investigated {
     plan.quiet
+  } else if progress {
+    0
+  } else {
+    plan.quiet + 1
   }
   tx.execute("UPDATE enrollment SET quiet=? WHERE id=?", [Int(quiet), Text(id)])
-  (if repeat { Some(problem) } else { None }, quiet)
+  if investigated && progress {
+    tx.execute("UPDATE backlog SET found=1 WHERE id=? AND turn=?", [
+      Text(id),
+      Int(self.number),
+    ])
+  }
+  if repeat {
+    Some(problem)
+  } else {
+    None
+  }
 }
 
 ///|
