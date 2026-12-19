@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 13000,
-      "test_lines": 14302,
-      "tests": 277,
+      "prod_lines": 13061,
+      "test_lines": 14461,
+      "tests": 279,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 2905,
+      "covered_lines": 2924,
       "uncovered_lines": 421
     }
   },
@@ -24,6 +24,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "block_call's code == 0 → true survives because Rex, real and stand-in alike, writes a failed call's error to stderr and nothing to stdout: the empty output fails to parse and answers null either way, so no input tells the mutant apart; the check stays as a guard should Rex ever print a partial answer"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "pass.mbt:61 superseded branch runs only when another process unbinds the origin between claim and the bound read (two transactions, nothing between them in one pass); no fast test can reach it without a race, and the branch moved unchanged from with_serving in df16963"
     }
   ],
   "kept": [],
@@ -85,8 +92,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2177,
-      "test_seconds": 97.806
+      "uncovered_lines": 2160,
+      "test_seconds": 72.391
     }
   }
 }

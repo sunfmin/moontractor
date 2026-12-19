@@ -1,0 +1,34 @@
+{
+  "tip": "d193edb4f72bfae418b2f703079627fbc156c297",
+  "from": "3eef8ffeb6a19f6f457cacbd8d24900c7c4228ea",
+  "pool": 16,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:64:6: replace turn.plan.phase == \"review\" with true in pass [m-40945465a83dd053]",
+        "outcome": "killed",
+        "at": "64:6"
+      },
+      {
+        "name": "service/origin.mbt:643:12: replace store.write(dry_run=false, tx => close_origin(tx, o.serial)).0 is Some(c) with false in watch_origins [m-7d5556d5663db228]",
+        "outcome": "unviable",
+        "at": "643:12"
+      },
+      {
+        "name": "service/pass.mbt:630:6: replace self.reach(o, asked~, meter?) is Some(result) with true in Turn::deliver [m-c3d21e81ba1f52f7]",
+        "outcome": "unviable",
+        "at": "630:6"
+      },
+      {
+        "name": "service/origin.mbt:134:63: replace - with + in rex [m-58c4c4487c322a79]",
+        "outcome": "killed",
+        "at": "134:63"
+      },
+      {
+        "name": "service/pass.mbt:635:6: replace speculative(self.plan.due_reason) && busy(o, asked~, meter?) with true in Turn::deliver [m-1cd52304cda7e86a]",
+        "outcome": "killed",
+        "at": "635:6"
+      }
+    ]
+  }
+}

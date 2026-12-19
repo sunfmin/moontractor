@@ -211,3 +211,59 @@ async test "turns woken by evidence three times in a row with no progress give o
     )
   })
 }
+
+///|
+/// Whether mandate `id` keeps a latency sample of the operation `op`, and
+/// the baselines of those it keeps.
+async fn Trial::latencies(
+  self : Trial,
+  id : String,
+  op : String,
+) -> Array[Json] {
+  self
+  .signals(id, "latency")
+  .filter(s => s is { "key": String(k), .. } && k.has_prefix(op))
+}
+
+///|
+async test "a lone origin's Rex whoami and its version probe are measured for its mandate at the time they took; origins sharing a server bill whoami to none" {
+  trial(t => {
+    let t = t.with_tool()
+    t.installed_waiter("solo")
+    t.inspecting(5, 1000000L)
+    assert_true(
+      t.latencies("solo", "rex whoami").length() == 1,
+      msg=t.plan("solo").stringify(),
+    )
+    // The probe took milliseconds, not the clock's worth of them.
+    assert_true(
+      t
+      .latencies("solo", "tool ~")
+      .iter()
+      .any(s => s is { "baseline_ms": Number(ms, ..), .. } && ms < 60000.0),
+      msg=t.plan("solo").stringify(),
+    )
+  })
+  trial(t => {
+    let t = t.with_tool()
+    t.installed_waiter("first")
+    t.conversation("block:b", "thread-b")
+    // A second live origin on the same Rex server: whoami is asked once
+    // for both, so it adds no sample to the first mandate's.
+    let alone = t.latencies("first", "rex whoami")
+    t.create_in(t.in_rex("block:b", "thread-b"), "second") |> ignore
+    t.clock(1000000L)
+    for _ in 0..<5 {
+      t.pass() |> ignore
+    }
+    assert_true(
+      t.latencies("first", "rex block inspect").length() == 1,
+      msg=t.plan("first").stringify(),
+    )
+    assert_eq(
+      t.latencies("first", "rex whoami"),
+      alone,
+      msg=t.plan("first").stringify(),
+    )
+  })
+}
