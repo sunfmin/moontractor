@@ -1,0 +1,22 @@
+{
+  "tree": "c2d07e99668671a39e62b557303b516570eedccb+9348c75e74578dd1",
+  "picker": "codex:01a2900c-ed5c-7be1-ac0e-8b1d7d173292:default",
+  "author": "claude-code:75c9a22f-c02b-5bf7-ae37-0d504b9bc007:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/evidence.mbt:136:31: replace && with || in after_filing [m-4325e31ee4cf22ed]",
+        "why": "The new test never starts with an ordinary owner comment or a non-owner using filing words, either of which this mutation would wrongly suppress.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/evidence.mbt:138:42: replace && with || in after_filing [m-4eeb9a49de4f0cef]",
+        "why": "The test supplies both the distinct-from prefix and a hash, so it may miss ordinary owner comments containing only one of those markers.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 16
+}
