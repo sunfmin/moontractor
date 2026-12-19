@@ -840,7 +840,7 @@ check = ["test an ask that wakes stays told when the issue lands before its turn
 
 [[promise]]
 name = "action-upgrade"
-says = "A store from before keeps no action baseline: its first material change is measured from nothing, so a person's comment already there wakes once."
+says = "Where no action was kept, one is recalled (ADR 0028)."
 source = "docs/adr/0025-wake-on-action.md:38"
 check = ["test a store from before keeps no action: its routine change wakes nothing, a person's word still does"]
 
@@ -867,3 +867,21 @@ name = "backlog-merge"
 says = "A repeat by problem, or a rewording sharing three quarters of its terms, merges; one told, or about a resolved problem, returns only on new evidence."
 source = "docs/adr/0027-investigation-backlog.md:9"
 check = ["test one answer's leads are ranked by benefit, cost and novelty, a rewording merged, the winner explained; the queue keeps 12, a better one replacing the lowest, and another mandate's stays its own", "test a question told before or about a resolved problem comes back only with new evidence, renewed and first"]
+
+[[promise]]
+name = "recall-without-action"
+says = "Where the store kept no action of a topic, the runner recalls one from what it did keep, by code, never by judging what anyone wrote, and the topic wakes only for what the recall does not hold:"
+source = "docs/adr/0028-recall-what-was-known.md:7"
+check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work", "test a store from before keeps no action: a worker's decision beside a wait it named, or a wait met beside a note it heard, wakes nothing; a new wait or word does", "test after a new member's quiet first read, a later wait on it and the owner's request each wake once"]
+
+[[promise]]
+name = "recall-keeps-evidence"
+says = "Every read keeps its evidence as before."
+source = "docs/adr/0028-recall-what-was-known.md:12"
+check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work"]
+
+[[promise]]
+name = "recall-unheard-word"
+says = "A person's comment first seen on a new topic, such as a split note written only there, wakes once: no tracker fact says it came with the filing."
+source = "docs/adr/0028-recall-what-was-known.md:32"
+check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work"]

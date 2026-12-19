@@ -35,4 +35,4 @@ Both told the requirement and the installation once and completed in one round.
 
 ## Limits and rollback
 
-A store from before keeps no action baseline: its first material change is measured from nothing, so a person's comment already there wakes once. Comments are told apart by author (`worker…`, `watch`). An older binary refuses the newer store: roll back by a revert that keeps the migration (ADR 0014).
+Where no action was kept, one is recalled (ADR 0028). Comments are told apart by author (`worker…`, `watch`). An older binary refuses the newer store: roll back by a revert that keeps the migration (ADR 0014).

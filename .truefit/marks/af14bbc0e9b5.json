@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Where the store kept no action of a topic, the runner recalls one from what it did keep, by code, never by judging what anyone wrote, and the topic wakes only for what the recall does not hold:",
+  "source": "docs/adr/0028-recall-what-was-known.md:7",
+  "why": "ADR 0028's decision and its limit"
+}

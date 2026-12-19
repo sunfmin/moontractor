@@ -40,6 +40,13 @@ priv struct Picture {
   /// Each linked topic's action (`action_of`), as last read: none on a
   /// store from before docs/adr/0025.
   action : Map[String, Map[String, Json]]
+  /// Each mandate's linked evidence as last kept, a line a topic
+  /// (`linked_line`).
+  evidence : Map[String, String]
+  /// What a topic showed that permits action at its last read, recalled
+  /// where the store kept no action of it (`Picture::recall`), by mandate
+  /// and topic.
+  recalled : Map[(String, String), Json]
   fetch : @set.Set[String]
   partial : Array[String]
   cache : Map[String, Json]
@@ -71,9 +78,10 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
   let observed : Map[String, Map[String, String]] = Map([])
   let material : Map[String, Map[String, String]] = Map([])
   let action : Map[String, Map[String, Json]] = Map([])
+  let evidence = Map([])
   for
     row in tx.query(
-      "SELECT id,source,digest,observed,retry,material,action FROM following",
+      "SELECT id,source,digest,observed,retry,material,action,evidence FROM following",
       [],
     ) {
     if id is None || id == Some(row.text(0)) {
@@ -92,6 +100,9 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       }
       if !row.is_null(6) {
         action[row.text(0)] = @json.from_json(@json.parse(row.text(6)))
+      }
+      if !row.is_null(7) {
+        evidence[row.text(0)] = row.text(7)
       }
     }
   }
@@ -137,6 +148,8 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     observed,
     material,
     action,
+    evidence,
+    recalled: Map([]),
     fetch,
     partial: [],
     cache: Map([]),

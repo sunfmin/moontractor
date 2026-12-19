@@ -321,9 +321,7 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       continue
     }
     for wait in waits {
-      let on = label(wait, "on")
-      let target = on.strip_suffix("@cut").unwrap_or(on[:]).to_owned()
-      let link = if target.has_prefix("#") { repo + target } else { target }
+      let link = wait_link(repo, label(wait, "on"))
       if issue_ref(link) is Some(_) {
         work.push(link)
       }
@@ -404,27 +402,51 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
     // What permits action, apart from progress a check cannot use yet
     // (docs/adr/0025): a worker's decision and the watch's notes are no
     // part of it, nor a wait met or a stage of a release.
+    let asked = if ask {
+      Some(fingerprint(label(row, "since") + " " + label(row, "why")))
+    } else {
+      None
+    }
+    let stuck_on = stuck.get(link_id).map(fingerprint)
+    let trouble = if stage is ("unfinished" | "closed without landing") {
+      Some(stage)
+    } else {
+      None
+    }
+    let done = stage is ("closed" | "finished in tracker")
+    let unmet = waits
+      .filter(w => property(w, "met") is Null)
+      .map(w => (label(w, "on"), wait_link(repo, label(w, "on"))))
+    let people = said
+      .mapi((i, c) => (i + 1, label(c, "by"), label(c, "text")))
+      .filter(c => !routine_author(c.1))
     let action = action_of(
-      ask?=if ask {
-        Some(fingerprint(label(row, "since") + " " + label(row, "why")))
-      } else {
-        None
-      },
-      stuck?=stuck.get(link_id).map(fingerprint),
-      trouble?=if stage is ("unfinished" | "closed without landing") {
-        Some(stage)
-      } else {
-        None
-      },
-      blocked=waits
-        .filter(w => property(w, "met") is Null)
-        .map(w => label(w, "on")),
-      people=said
-        .filter(c => !routine_author(label(c, "by")))
-        .map(c => label(c, "text")),
-      done=stage is ("closed" | "finished in tracker"),
+      ask?=asked,
+      stuck?=stuck_on,
+      trouble?,
+      blocked=unmet.map(w => w.0),
+      people=people.map(c => c.2),
+      done~,
     )
     let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
+    if p.recall(
+        id,
+        link_id,
+        "\{link_id} \{stage} \{why}".trim().to_owned(),
+        unmet,
+        people,
+        l => stages.contains(l),
+      )
+      is Some((same, known, heard)) {
+      p.recalled[(id, link_id)] = action_of(
+        ask?=asked.filter(_ => same),
+        stuck?=stuck_on.filter(_ => same),
+        trouble?=trouble.filter(_ => same),
+        blocked=known.map(w => w.0),
+        people=heard.map(c => c.2),
+        done=same && done,
+      )
+    }
     p.add(
       id,
       link_id,
@@ -436,6 +458,89 @@ async fn resolve(p : Picture, id : String, source : String) -> Unit {
       card?,
     )
   }
+}
+
+///|
+/// The issue a wait `on` of an issue of checkout `repo` names: `#N` is
+/// of `repo`, and a wait for its cut is for the issue.
+fn wait_link(repo : String, on : String) -> String {
+  let target = on.strip_suffix("@cut").unwrap_or(on[:]).to_owned()
+  if target.has_prefix("#") {
+    repo + target
+  } else {
+    target
+  }
+}
+
+///|
+/// Recalls what topic `link_id` of mandate `id` showed that permits action
+/// at its last read, where the store kept no action of it, from what it
+/// did keep, by code, never by judging what anyone wrote (docs/adr/0028):
+/// whether its ask, stuck, trouble and done stand, which of `unmet` (its
+/// waits not met now, each as declared and the issue it names) and of
+/// `people` (the comments of people, each with its place among those its
+/// line counts) were known. Its line of evidence begins `told` now.
+///
+/// - Read before, by a build that kept no action (a store from 0.1.20):
+///   its last line of evidence says which waits it named and up to which
+///   place it had heard; an ask, stuck or trouble stands if the line began
+///   alike.
+/// - Not read before, though the mandate was (a goal's new member, or work
+///   a wait reaches): a wait on work the mandate followed or on a member of
+///   its goal (`goal_member`) is the order the work was filed in, and a
+///   person's comment its evidence already holds, by the same author in
+///   the same words, is heard. Any other wait, comment, ask, stuck or
+///   trouble is new: nothing proves it came with the filing.
+///
+/// Nothing is recalled where an action was kept, or where nothing was:
+/// then the topic's first read is its baseline.
+fn Picture::recall(
+  self : Picture,
+  id : String,
+  link_id : String,
+  told : String,
+  unmet : Array[(String, String)],
+  people : Array[(Int32, String, String)],
+  goal_member : (String) -> Bool,
+) -> (Bool, Array[(String, String)], Array[(Int32, String, String)])? {
+  guard !(self.action.get(id).bind(a => a.get(link_id)) is Some(_)) &&
+    self.material.get(id) is Some(kept) else {
+    return None
+  }
+  let lines = self.evidence
+    .get(id)
+    .map_or([], e => e.split("\n").map(l => l.to_owned()).collect())
+  let prefix = id + " " + link_id + " "
+  let mut same = false
+  let (known_waits, heard) = if kept.contains(link_id) {
+    guard lines.search_by(l => l.has_prefix(prefix)) is Some(i) else {
+      return None
+    }
+    let line = lines[i][id.length() + 1:].to_owned()
+    let (head, tail) = line.split_once(" — ").map_or((line[:], ""[:]), h => h)
+    same = head == told || head.has_prefix(told + " ")
+    let named = head.split(" ").drop(1).map(w => w.to_owned()).collect()
+    let upto = comments_in(tail.to_owned()).fold(init=0, (m, c) => m.max(c.0))
+    (unmet.filter(w => named.contains(w.0)), people.filter(c => c.0 <= upto))
+  } else {
+    let held = lines
+      .filter(l => l.has_prefix(id + " "))
+      .map(l => {
+        l
+        .split_once(" — ")
+        .map_or([], h => comments_in(h.1.to_owned()).map(c => (c.1, c.2)))
+      })
+      .flatten()
+    (
+      unmet.filter(w => kept.contains(w.1) || goal_member(w.1)),
+      people.filter(c => {
+        held.contains(
+          (c.1, c.2.replace_all(old="\n", new=" ").trim().to_owned()),
+        )
+      }),
+    )
+  }
+  Some((same, known_waits, heard))
 }
 
 ///|
@@ -667,7 +772,11 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       // an installation is awaited (docs/adr/0025).
       let progress = !installing &&
         (!source.has_prefix("goal:") || m.topic == source)
-      let was = acted.bind(a => a.get(m.topic)).unwrap_or(Json::null())
+      let kept_action = acted.bind(a => a.get(m.topic))
+      let was = match kept_action {
+        Some(a) => a
+        None => p.recalled.get((b.id, m.topic)).unwrap_or(Json::null())
+      }
       // Only what permits action is a change; a store from before kept no
       // material baseline, and its whole read stands in once (docs/adr/0014).
       let moved = match (before, previous) {
@@ -679,7 +788,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         (Some(kept), _) =>
           (
             kept.get(m.topic) != Some(item.material) ||
-            (!(was is Null) && was != item.action)
+            (kept_action is Some(a) && a != item.action)
           ) &&
           gained(was, item.action, progress~)
         (None, Some(old)) => old.get(m.topic) != Some(m.stamp)

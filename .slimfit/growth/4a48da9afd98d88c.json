@@ -1,0 +1,10 @@
+{
+  "tree": "03f1437a780581bd941da891394d4e90087d493f+652381677d57c475",
+  "lines": 90,
+  "serves": "moontractor#66",
+  "considered": "Keeping the raw material JSON in place of its fingerprint so a baseline could be rebuilt (grows every store row and still leaves 0.1.20 stores with nothing); a new store column for first-seen provenance (a migration, and no tracker fact to fill it); reusing gained() and action_of() as they are, which the change does: recall only feeds action_of the part already known; the existing action_wbtest helpers (Trial::goal fixes two members, so a goal gaining one needs goal_of).",
+  "reviewer": "codex:01a28cbf-3af9-71d2-a207-e33966ee4f3c:default",
+  "author": "claude-code:4c5c58ac-ba0d-501b-a385-aa4396ababf5:opus",
+  "cut": "In service/factorium.mbt, reuse the unmet waits and human comments computed for action_of when calling recall, pass the existing ask, stuck, trouble and done values directly instead of extracting them back from Json with kept_text, and replace the six-line maximum fold body with Int32::max. In cmd/main/first_sight_wbtest.mbt, extract the repeated waiting reply and unchanged pass into one Trial helper. In scripts/first-sight-bench.sh, share the goal setup between goal_case and the sequence and reuse one installation report.",
+  "answer": "Made every cut: resolve computes the unmet waits and people once for action_of and recall; recall returns whether the line began alike with the known waits and heard comments, and resolve builds the recalled action from its own ask, stuck, trouble and done; the fold uses max; Trial::still_waiting replaces the four waiting replies; goal_store is shared by goal_case and the sequence; one installation report. Tests 222/222 and the bench unchanged after."
+}
