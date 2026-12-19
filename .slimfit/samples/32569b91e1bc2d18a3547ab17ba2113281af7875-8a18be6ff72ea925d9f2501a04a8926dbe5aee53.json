@@ -1,0 +1,19 @@
+{
+  "tip": "32569b91e1bc2d18a3547ab17ba2113281af7875",
+  "from": "8a18be6ff72ea925d9f2501a04a8926dbe5aee53",
+  "pool": 2,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:468:8: replace r.text(0) == \"steer\" with true in measured_work [m-502cf954382ce071]",
+        "outcome": "killed",
+        "at": "468:8"
+      },
+      {
+        "name": "service/backlog.mbt:468:18: replace == with != in measured_work [m-cb5918aafe5607be]",
+        "outcome": "killed",
+        "at": "468:18"
+      }
+    ]
+  }
+}

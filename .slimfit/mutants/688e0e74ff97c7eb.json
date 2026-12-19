@@ -1,0 +1,16 @@
+{
+  "tree": "32569b91e1bc2d18a3547ab17ba2113281af7875+d1fba762150c532c",
+  "picker": "codex:01a29032-8310-77a3-85d2-029a9de037e0:default",
+  "author": "claude-code:776622b3-f508-5e33-af2d-1a422a4939f5:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:468:8: replace r.text(0) == \"steer\" with false in measured_work [m-88e90fe0948342c6]",
+        "why": "The trailing steer has no timing fields, so parsing its missing after value might still yield None and conceal the missing guard.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 10
+}
