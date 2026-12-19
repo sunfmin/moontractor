@@ -496,7 +496,10 @@ async test "an exploration is told in the owner's language, briefly, and a lead 
     assert_true(second.contains("去查你提到的线索"), msg=second)
     assert_true(second.contains("冷启动是否同样慢"), msg=second)
     assert_false(second.contains("最近的结果"), msg=second)
-    assert_true(@utf8.encode(second).length() < 400, msg=second)
+    // Brief: the update before the command that reads its details, whose
+    // paths depend on where it runs.
+    let update = second.split("\n\n↳").next().unwrap()
+    assert_true(@utf8.encode(update).length() < 200, msg=second)
     // Its lead explored and none named: nothing is due.
     assert_false(
       t.plan("zh").stringify().contains("due_ms"),
