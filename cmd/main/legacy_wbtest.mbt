@@ -28,6 +28,8 @@ async fn Trial::from_before(
       )
     }
     if pending {
+      // What later steps added is undone, so they run again as on 0.1.19.
+      tx.execute("ALTER TABLE following DROP COLUMN action", [])
       tx.execute("PRAGMA user_version = \{step}", [])
     }
   })

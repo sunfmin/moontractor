@@ -227,6 +227,14 @@ fn wrote(zh : Bool, t : Moved) -> String {
         ),
       )
   }
+  if t.routine > 0 {
+    missed.push(
+      say(
+        "\{t.routine} routine \{if t.routine == 1 { "note" } else { "notes" }} of workers or the watch not shown here",
+        "工作者或 watch 的 \{t.routine} 条例行留言没列出",
+      ),
+    )
+  }
   if t.cut {
     missed.push(
       say(
@@ -345,6 +353,9 @@ priv struct Moved {
   comments : Array[(String, String)]
   unshown : Int32?
   cut : Bool
+  /// How many routine notes, of workers and the watch, it gained and is
+  /// not told (docs/adr/0025).
+  routine : Int32
 }
 
 ///|
@@ -407,7 +418,10 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
       _ => if state == "" { None } else { Some(state) }
     }
     let (heard, unshown) = unheard(comments, said)
-    let comments = heard.map(c => (c.1, c.2))
+    // Routine notes woke no one: they are counted, never told after
+    // (docs/adr/0025).
+    let comments = heard.filter(c => !routine_author(c.1)).map(c => (c.1, c.2))
+    let routine = heard.length() - comments.length()
     let mut cut = false
     if comments.last() is Some((by, text)) &&
       text.strip_suffix(cut_mark) is Some(kept) {
@@ -415,7 +429,7 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
       cut = true
     }
     if state is Some(_) || !comments.is_empty() {
-      out.push({ link, state, comments, unshown, cut, })
+      out.push({ link, state, comments, unshown, cut, routine, })
     }
   }
   out
@@ -520,23 +534,38 @@ fn Turn::news(
       _ => ()
     }
   }
-  if fresh && linked_text(Json::object(details)) is Some(evidence) {
-    let topics = moved(b.id, evidence, shown)
-    if !topics.is_empty() {
-      news.push(Linked(topics))
-    }
-  }
   // An `installed:` await met since the last report: the runner cleared it
   // and kept what it saw (`check_awaits`).
-  if self.awaited(tx, last).has_prefix("installed:") &&
+  let installed = if self.awaited(tx, last).has_prefix("installed:") {
     tx
     .query(
       "SELECT awaited FROM enrollment WHERE id=? AND awaits IS NULL AND awaited IS NOT NULL",
       [Text(b.id)],
     )
     .get(0)
-    is Some(r) {
-    news.push(Installed(r.text(0)))
+    .map(r => r.text(0))
+  } else {
+    None
+  }
+  if (fresh || installed is Some(_)) &&
+    linked_text(Json::object(details)) is Some(evidence) {
+    let topics = moved(b.id, evidence, shown)
+    // What woke nothing while the installation was awaited is told by
+    // where each topic stands now, never by the comments made meanwhile,
+    // which stay on demand (docs/adr/0025).
+    let topics = if fresh {
+      topics
+    } else {
+      topics
+      .filter(t => t.state is Some(_))
+      .map(t => { ..t, comments: [], unshown: Some(0), cut: false, routine: 0, })
+    }
+    if !topics.is_empty() {
+      news.push(Linked(topics))
+    }
+  }
+  if installed is Some(seen) {
+    news.push(Installed(seen))
   }
   news
 }

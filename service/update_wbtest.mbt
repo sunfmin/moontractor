@@ -39,6 +39,7 @@ test "a linked change is each topic that moved past churn, and each new comment 
         comments: [("owner", "The fix is in R18.")],
         unshown: Some(0),
         cut: false,
+        routine: 0,
       },
       {
         link: "app#2",
@@ -46,6 +47,7 @@ test "a linked change is each topic that moved past churn, and each new comment 
         comments: [],
         unshown: Some(0),
         cut: false,
+        routine: 0,
       },
     ],
   )
@@ -59,6 +61,7 @@ test "a linked change is each topic that moved past churn, and each new comment 
         comments: [],
         unshown: Some(0),
         cut: false,
+        routine: 0,
       },
     ],
   )
@@ -131,6 +134,7 @@ test "every comment a topic gained since the conversation's last update is told,
       comments: [("owner", "measure P95")],
       unshown: Some(0),
       cut: true,
+      routine: 0,
     })
   }
   assert_eq(
@@ -147,6 +151,7 @@ test "every comment a topic gained since the conversation's last update is told,
     comments: [("owner", "a"), ("owner", "b"), ("felix", "c")],
     unshown: Some(2),
     cut: false,
+    routine: 0,
   })
   assert_eq(
     told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`factorium issue show app 1`)",
@@ -247,4 +252,23 @@ test "a comment on a line kept before places were, the first the conversation he
     unheard([(3, "felix", "hi")], None),
     ([(3, "felix", "hi")], Some(2)),
   )
+}
+
+///|
+test "a worker's or the watch's note among new comments is counted, never told, and a person's word is" {
+  let before = "m app#1 working — #1 owner: First look."
+  let now = "m app#1 working — #1 owner: First look. — #2 worker w1: Decided: x — #3 watch: on track — #4 owner: also Windows"
+  let topics = moved("m", now, Some(before))
+  assert_true(
+    topics is [{ comments: [("owner", "also Windows")], routine: 2, .. }],
+  )
+  let told = wrote(false, topics[0])
+  assert_true(
+    told.contains("2 routine notes of workers or the watch not shown here"),
+    msg=told,
+  )
+  assert_false(told.contains("on track"), msg=told)
+  // Routine notes alone, and no new state: nothing to tell.
+  let quiet = "m app#1 working — #1 owner: First look. — #2 watch: on track"
+  assert_true(moved("m", quiet, Some(before)).is_empty())
 }

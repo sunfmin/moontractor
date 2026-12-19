@@ -317,7 +317,7 @@ async test "one unavailable mandate cannot block a healthy waiter or consume a l
     @fs.write_text(
       t.db + ".api",
       (
-        #|{"checkout":"api","number":2,"status":"closed","reason":"landed as def","comments":[],"waits":[]}
+        #|{"checkout":"api","number":2,"status":"closed","reason":"landed as def","comments":[{"by":"owner","text":"def is the one to check"}],"waits":[]}
       ),
     )
     @fs.write_text(

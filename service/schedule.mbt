@@ -192,7 +192,7 @@ fn schedule(tx : @db.Tx) -> Array[Plan] raise {
           (Some("owner"), _) | (None, None) =>
             "the owner: nothing it follows can end this wait"
           (_, Some(s)) =>
-            "a material change of \{s}: a status past work under way, a wait met or added, a person's comment"
+            "a material change of \{s}: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
           (Some(a), None) => "\{a}, which no followed source can show"
         },
       )

@@ -799,3 +799,53 @@ name = "held-answer-applied-once-after-restart"
 says = "While a running job's build is not the answering binary's, `runner answer` keeps the report as `held`: received once, applied by no runner."
 source = "docs/adr/0024-hold-answers-for-the-new-build.md:7"
 check = ["test an answer naming a lead, taken while an older build drives the runner, is applied once after the restart: the lead waits for a busy block, then is named once, and the installation wakes once", "test an answer naming no lead, taken while an older build drives the runner, is applied once after the restart and types nothing until the installation, once"]
+
+[[promise]]
+name = "action-routine-quiet"
+says = "Nothing else: a worker's comments, its decisions among them, the watch's notes, a wait met, stages of work under way or of a release."
+source = "docs/adr/0025-wake-on-action.md:11"
+check = ["test a release's routine life wakes nothing while its installation is awaited, and the installation wakes once, without the stale commentary", "test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not"]
+
+[[promise]]
+name = "action-wakes-at-once"
+says = "These wake at once, during an installation wait too."
+source = "docs/adr/0025-wake-on-action.md:9"
+check = ["test while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too"]
+why = "Each change is read by fresh processes on a fixed clock, the burst and its replay as separate ticks and a restart as a new pass; wakes are counted at the stand-in Rex queue."
+
+[[promise]]
+name = "action-done-where-awaited"
+says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for a goal's member."
+source = "docs/adr/0025-wake-on-action.md:10"
+check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once"]
+why = "The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
+
+[[promise]]
+name = "action-plain-landing-once"
+says = "A plain issue or repair awaited with no installation still wakes once when it lands."
+source = "docs/adr/0025-wake-on-action.md:13"
+check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes"]
+
+[[promise]]
+name = "action-never-told-after"
+says = "What woke nothing is kept, in order, in the evidence each turn records (`runner turn`), never told after."
+source = "docs/adr/0025-wake-on-action.md:15"
+check = ["test a release's routine life wakes nothing while its installation is awaited, and the installation wakes once, without the stale commentary", "test a worker's or the watch's note among new comments is counted, never told, and a person's word is"]
+
+[[promise]]
+name = "action-risk-stays"
+says = "While a wake waits for its turn, the state that woke it stays told though the topic moved on."
+source = "docs/adr/0025-wake-on-action.md:15"
+check = ["test an ask that wakes stays told when the issue lands before its turn, and is told once"]
+
+[[promise]]
+name = "action-upgrade"
+says = "A store from before keeps no action baseline: its first material change is measured from nothing, so a person's comment already there wakes once."
+source = "docs/adr/0025-wake-on-action.md:38"
+check = ["test a store from before keeps no action: its routine change wakes nothing, a person's word still does"]
+
+[[promise]]
+name = "action-every-source"
+says = "This holds for a source, a repair beside it (ADR 0021) and a goal's members, and for every await, `linked` among them."
+source = "docs/adr/0025-wake-on-action.md:13"
+check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once"]

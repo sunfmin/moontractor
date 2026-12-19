@@ -16,6 +16,9 @@ priv struct Item {
   /// The fingerprint of what can end or change a wait: only its change
   /// wakes a mandate (docs/adr/0014).
   material : String
+  /// What it shows that permits action (`action_of`): only a gain in it
+  /// wakes a mandate (docs/adr/0025). Null for a mandate's own topic.
+  action : Json
   mut card : String?
 }
 
@@ -34,6 +37,9 @@ priv struct Picture {
   /// Each linked topic's material fingerprint, as last read: none on a
   /// store from before docs/adr/0014.
   material : Map[String, Map[String, String]]
+  /// Each linked topic's action (`action_of`), as last read: none on a
+  /// store from before docs/adr/0025.
+  action : Map[String, Map[String, Json]]
   fetch : @set.Set[String]
   partial : Array[String]
   cache : Map[String, Json]
@@ -64,9 +70,10 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
   let fetch = @set.Set([])
   let observed : Map[String, Map[String, String]] = Map([])
   let material : Map[String, Map[String, String]] = Map([])
+  let action : Map[String, Map[String, Json]] = Map([])
   for
     row in tx.query(
-      "SELECT id,source,digest,observed,retry,material FROM following",
+      "SELECT id,source,digest,observed,retry,material,action FROM following",
       [],
     ) {
     if id is None || id == Some(row.text(0)) {
@@ -82,6 +89,9 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       }
       if !row.is_null(5) {
         material[row.text(0)] = @json.from_json(@json.parse(row.text(5)))
+      }
+      if !row.is_null(6) {
+        action[row.text(0)] = @json.from_json(@json.parse(row.text(6)))
       }
     }
   }
@@ -126,6 +136,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     digest,
     observed,
     material,
+    action,
     fetch,
     partial: [],
     cache: Map([]),
@@ -167,6 +178,7 @@ fn Picture::add(
   text : String,
   detail : Json,
   material? : Json,
+  action~ : Json = Json::null(),
   card? : String,
 ) -> Unit {
   // Keep a fingerprint, never a second copy of issues or comments.
@@ -177,6 +189,7 @@ fn Picture::add(
     text: id + " " + text,
     detail,
     material: material.map_or(stamp, m => fingerprint(m.stringify())),
+    action,
     card,
   })
 }
