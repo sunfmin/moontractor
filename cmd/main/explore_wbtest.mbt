@@ -1,7 +1,7 @@
 ///|
-/// Ongoing mandate `id`, made in block:a's conversation with two criteria,
-/// enrolled, and with `follow` following the stand-in tracker's one issue
-/// from a read baseline.
+/// Ongoing mandate `id`, made in block:a's conversation with `criteria`,
+/// enrolled under `policy`, and with `follow` following the stand-in
+/// tracker's one issue from a read baseline.
 async fn Trial::explorer(
   self : Trial,
   id : String,
@@ -9,14 +9,22 @@ async fn Trial::explorer(
   next~ : String = "Start",
   follow~ : Bool = true,
   policy~ : String = "evidence",
+  criteria~ : Array[String] = ["Cross-client check", "Performance"],
 ) -> Unit {
   self.issue(0)
   self.conversation("block:a", "thread-a")
-  self.from(self.in_rex("block:a", "thread-a"), [
+  let args = [
     "mandate", "create", id, "--key", "open", "--words", words, "--outcome", words,
-    "--scope", "Samples", "--criterion", "Cross-client check", "--criterion", "Performance",
-    "--next", next, "--mode", "ongoing",
-  ])
+    "--scope", "Samples",
+  ]
+  for c in criteria {
+    args.push("--criterion")
+    args.push(c)
+  }
+  self.from(
+    self.in_rex("block:a", "thread-a"),
+    [..args, "--next", next, "--mode", "ongoing"],
+  )
   |> ignore
   self.runner(["enable", id]) |> ignore
   // Enrolled proactive; these trials of what ADR 0020 decided run

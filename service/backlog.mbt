@@ -73,12 +73,11 @@ let filler : Array[String] = [
 
 ///|
 /// What a question is about, as a sorted set of terms: its numbers, its
-/// words of three letters or more, filler and a plural's s dropped, and each pair of
-/// Chinese characters in a row. Two wordings of one question share most.
+/// words of three letters or more, filler and a plural's s dropped, and
+/// its Chinese characters. Two wordings of one question share most.
 fn terms(text : String) -> Array[String] {
   let out : Array[String] = []
   let word = StringBuilder()
-  let mut han : Char? = None
   let flush_word = () => {
     let w = word.to_string()
     word.reset()
@@ -95,13 +94,9 @@ fn terms(text : String) -> Array[String] {
   for c in text {
     if c >= '\u{4E00}' && c <= '\u{9FFF}' {
       flush_word()
-      if han is Some(p) {
-        out.push([p, c].iter() |> String::from_iter)
-      }
-      han = Some(c)
+      out.push(c.to_string())
       continue
     }
-    han = None
     if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
       word.write_char(c)
     } else if c >= 'A' && c <= 'Z' {
@@ -118,14 +113,14 @@ fn terms(text : String) -> Array[String] {
 
 ///|
 /// Whether two questions' terms are one question reworded: they share at
-/// least three fifths of the terms either has.
+/// least three quarters of the terms either has.
 fn alike(a : Array[String], b : Array[String]) -> Bool {
   if a.is_empty() || b.is_empty() {
     return false
   }
   let shared = a.iter().filter(t => b.binary_search(t) is Ok(_)).count()
   let either = a.length() + b.length() - shared
-  shared * 5 >= either * 3
+  shared * 4 >= either * 3
 }
 
 ///|
@@ -441,7 +436,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     _ => []
   }
   for i, criterion in b.criteria {
-    if checked.contains(i + 1) || turns < 2 {
+    if checked.contains(i + 1) {
       continue
     }
     let c = line(criterion, 120)
