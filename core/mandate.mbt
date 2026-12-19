@@ -16,6 +16,7 @@ struct Findings {
   hypothesis : String?
   before_seconds : Double?
   after_seconds : Double?
+  timing : String?
   resources : String?
   quality : String?
   unknowns : String?
@@ -116,6 +117,25 @@ fn retain(given : String?, previous : String?) -> String? {
 ///|
 fn blank(value : String) -> Bool {
   value.trim().is_empty()
+}
+
+///|
+/// The kinds of time a report's before and after can be, each with what it
+/// is (docs/adr/0033). Only `work` is elapsed work to compare and cut; the
+/// others stay evidence, never execution time.
+pub let timings : Array[(String, String)] = [
+  ("work", "each a complete, measured execution of the same workload"),
+  ("planned", "a scheduled interval or wait the mandate chose"),
+  ("simulated", "a step of a virtual or simulated clock"),
+  ("lag", "the delay before a due step was picked up"),
+]
+
+///|
+/// The kinds of time a report's before and after can be, in one sentence
+/// naming every kind, for what tells a reporter.
+pub fn timing_guide() -> String {
+  let kinds = timings.map(k => "\{k.0} (\{k.1})").join(", ")
+  "One of \{kinds}: only work is compared as elapsed work; a pair of another kind or none is kept as evidence only."
 }
 
 ///|
@@ -301,6 +321,7 @@ fn update(
       hypothesis~,
       before~,
       after~,
+      timing=kind,
       resources~,
       quality~,
       unknowns~,
@@ -327,6 +348,14 @@ fn update(
           return Err(
             Answer::usage("give both timings in nonnegative finite seconds"),
           )
+      }
+      if kind is Some(k) &&
+        (measured is None || !timings.iter().any(t => t.0 == k)) {
+        return Err(
+          Answer::usage(
+            "give timing beside both timings, as one of \{timings.map(t => t.0).join(", ")}",
+          ),
+        )
       }
       if b.status == "paused" {
         return Err(conflict("resume before reporting"))
@@ -374,6 +403,7 @@ fn update(
         hypothesis: retain(hypothesis, b.findings.bind(f => f.hypothesis)),
         before_seconds: baseline,
         after_seconds: measured,
+        timing: kind,
         resources,
         quality,
         unknowns,

@@ -161,6 +161,11 @@ fn mandates() -> @help.CommandHelp {
       detail("hypothesis", "Open hypothesis."),
       detail("before", "Baseline seconds for the same workload as after."),
       detail("after", "New seconds. Give both timings or neither."),
+      detail(
+        "timing",
+        "What kind of time before and after are, given with both. " +
+        @core.timing_guide(),
+      ),
       detail("resources", "Resource use with units."),
       detail("quality", "Quality comparison."),
       detail("unknowns", "What is still unknown."),

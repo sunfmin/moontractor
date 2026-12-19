@@ -940,3 +940,21 @@ name = "research-old-evidence-stays-old"
 says = "Research compares with every kept conclusion of the thread, superseded ones included."
 source = "docs/adr/0030-old-evidence-stays-old.md:7"
 check = ["test a rejection superseded by a later one keeps its evidence old: replays of A and B reopen nothing, a new C reopens its thread once"]
+
+[[promise]]
+name = "timing-origin-told"
+says = "The turn's rules list the kinds, say a report with several pairs gives the work's, and never to guess one from a value; `mandate report --timing` is the same."
+source = "docs/adr/0033-measured-work-grounds-elapsed-questions.md:7"
+check = ["test a report names its pair's kind of time beside both timings, one of those the manual lists, and the turn's rules tell the origin how"]
+
+[[promise]]
+name = "timing-work-grounds"
+says = "A later pair of another kind hides none; with none they are not asked."
+source = "docs/adr/0033-measured-work-grounds-elapsed-questions.md:9"
+check = ["test measured work, alone or after a planned interval, asks each elapsed-work question once, of the work's time only", "test a planned interval, a simulated clock step, pickup lag or a pair of unstated kind is kept as evidence and asks neither elapsed-work question nor its research"]
+
+[[promise]]
+name = "timing-kept-as-evidence"
+says = "Planned, simulated, lag and a pair of no kind, every report from before among them, stay in findings with their kind, readable, never execution time."
+source = "docs/adr/0033-measured-work-grounds-elapsed-questions.md:9"
+check = ["test a planned interval, a simulated clock step, pickup lag or a pair of unstated kind is kept as evidence and asks neither elapsed-work question nor its research", "test beside a planned interval a sustained Rex slowdown is still one measured lead, and the interval asks no elapsed-work question"]
