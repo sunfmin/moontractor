@@ -711,6 +711,12 @@ source = "docs/adr/0020-explore-while-a-check-waits.md:11"
 check = ["test an installation seen while an exploration awaits its answer is told once when the origin is free, whether or not the answer names the await again", "test an installation before an exploration, at its very instant, or after its answer is told once, ahead of it"]
 
 [[promise]]
+name = "explore-legacy-wake-retired"
+says = "On upgrade a migration step retires every wake that reason names, due or not, as this build would have written it: a waiting mandate waits for its signal, its await armed; a ready one keeps its time as a backoff."
+source = "docs/adr/0023-retire-legacy-exploration-wakes.md:7"
+check = ["test a 0.1.19 store's exploration on time alone is retired at upgrade, before or after its deadline, in a working block and in an idle one, its await kept for the installation", "test at upgrade a legacy exploration of a ready mandate keeps its time as a backoff, a waiting one waits, and the owner's is kept", "test an exploration 0.1.19 delivered is answered after the upgrade once, and not delivered again", "test at upgrade an installation at the deadline, a lead and a timer keep their wakes"]
+
+[[promise]]
 name = "explore-progress"
 says = "Progress resets it to 900: criterion evidence changed, a round finished, a problem new or verified resolved."
 source = "docs/adr/0020-explore-while-a-check-waits.md:13"
