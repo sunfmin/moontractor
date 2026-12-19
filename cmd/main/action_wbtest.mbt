@@ -46,7 +46,7 @@ fn said(by : String, text : String, decided? : String) -> Json {
 }
 
 ///|
-/// The routine life of app#1 while a release is awaited: ready, working, a
+/// The routine life of the stand-in issue while a release is awaited: ready, working, a
 /// worker's decision with the watch's note (one claiming the version),
 /// landing, landed and waiting for its cut. Each step a tick of its own.
 let routine_steps : Array[(String, String?, Array[Json])] = [
@@ -90,7 +90,7 @@ async fn Trial::routine(
 }
 
 ///|
-/// Mandate `ship`, bound to block:a's conversation and following app#1,
+/// Mandate `ship`, bound to block:a's conversation and following the stand-in issue,
 /// whose first turn answered that it awaits `awaited`.
 async fn Trial::release_waiter(
   self : Trial,
@@ -268,8 +268,8 @@ async test "a store from before keeps no action: its routine change wakes nothin
 }
 
 ///|
-/// Goal 7 as the tracker shows it, changed at event `n`: app#1 in `first`
-/// and api#2 in `second` (`asks`, `waiting`, `under_way` or `done`),
+/// Goal 7 as the tracker shows it, changed at event `n`: its first member in `first`
+/// and its second in `second` (`asks`, `waiting`, `under_way` or `done`),
 /// `state` and what is `stuck`.
 async fn Trial::goal(
   self : Trial,

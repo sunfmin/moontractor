@@ -1,6 +1,6 @@
 # Wake a waiting mandate only when what changed permits action
 
-The owner reads the origin and wants routine work handled by code. Of 36 consecutive delivered turns on one ongoing mandate, 18 were linked evidence. On a real repair a worker's decision during landing woke the origin, the closure woke it again, and only the installation after them allowed the retest. Installed 0.1.20 still counted workers' decisions, the watch's notes, landed reasons and release stages as material (ADR 0014).
+The owner wants routine work handled by code. Of 36 consecutive delivered turns on one ongoing mandate, 18 were linked evidence. On a real repair a worker's decision woke the origin, the closure again, and only the installation after them allowed the retest. Installed 0.1.20 still counted workers' decisions, the watch's notes, landed reasons and release stages as material (ADR 0014).
 
 ## Decision
 
@@ -27,7 +27,7 @@ What woke nothing is kept, in order, in the evidence each turn records (`runner 
 | `tool --version` calls | 11 | 8 |
 | wall seconds | 1.83 to 3.10 | 1.52 to 1.86 |
 
-Both told the requirement and the installation once and completed in one round; neither started an engine.
+Both told the requirement and the installation once and completed in one round.
 
 ## Reproducer
 
