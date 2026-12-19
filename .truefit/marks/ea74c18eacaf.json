@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Once the owner restarted on c946ea3, it typed that exploration into a working block, and the lead was never named.",
+  "source": "docs/adr/0024-hold-answers-for-the-new-build.md:3",
+  "why": "a record of what was measured, not a promise of the system"
+}

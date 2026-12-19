@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "With every runner on this build, or none running, an answer is applied as before.",
+  "source": "docs/adr/0024-hold-answers-for-the-new-build.md:7"
+}

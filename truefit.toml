@@ -787,3 +787,15 @@ name = "resolutions-never-inferred"
 says = "Code never infers a resolution from prose, a closed ticket or a shared release."
 source = "docs/adr/0022-resolve-problems-verified-together.md:9"
 check = ["test an incomplete or conflicting list of resolutions resolves nothing and is corrected", "test the one-problem resolution still works beside the list"]
+
+[[promise]]
+name = "answer-applied-as-before-on-one-build"
+says = "With every runner on this build, or none running, an answer is applied as before."
+source = "docs/adr/0024-hold-answers-for-the-new-build.md:7"
+check = ["test status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once", "test a lead the agent names runs once, waits while its block is busy, and says what and why"]
+
+[[promise]]
+name = "held-answer-applied-once-after-restart"
+says = "While a running job's build is not the answering binary's, `runner answer` keeps the report as `held`: received once, applied by no runner."
+source = "docs/adr/0024-hold-answers-for-the-new-build.md:7"
+check = ["test an answer naming a lead, taken while an older build drives the runner, is applied once after the restart: the lead waits for a busy block, then is named once, and the installation wakes once", "test an answer naming no lead, taken while an older build drives the runner, is applied once after the restart and types nothing until the installation, once"]
