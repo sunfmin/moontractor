@@ -35,7 +35,7 @@ priv struct Picture {
   /// How each mandate is tied to an issue read for it, where it is only
   /// named or waited for.
   ties : Map[(String, String), Tie]
-  /// The named issues the tracker's stream says changed since the last pass.
+  /// The issues the tracker's stream says changed since the last pass.
   stirred : @set.Set[String]
   /// The issues read closed in this picture.
   closed : @set.Set[String]

@@ -5,7 +5,7 @@ Changes ADR 0025, which kept a goal member's landing quiet. On mandate tide-xcod
 ## Decision
 
 1. A goal member's landing is the work done. It wakes once, as it lands, its cut adding nothing. Members under way, and work only a wait reaches, stay quiet.
-2. An issue the mandate's next step names, `checkout#N` or `#N`, is followed beside the source while it is named. `#N` is of the source's own checkout, else of the checkout the mandate may write to, else of the one checkout everything it follows is in. The next step itself is the only record: no copy is kept.
+2. An issue the mandate's next step names, `checkout#N` or `#N`, is followed beside the source while it is named. `#N` is of the source's own checkout, else of the checkout the mandate may write to; with neither it names nothing. The next step itself is the only record: no copy is kept.
 3. A named issue's first read is a baseline, so one closed long before is no news. One whose change is in the stream since the last pass is read as it closed, and wakes.
 4. A name the tracker does not know is left out and holds nothing up.
 

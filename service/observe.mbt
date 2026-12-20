@@ -23,16 +23,12 @@ async fn checkpoint(p : Picture) -> Bool {
         if cursor is None {
           return true
         }
+        for event in events {
+          p.stirred.insert(reference(event))
+        }
         for id, source in p.sources {
           if source == "local" && !p.repairs.contains(id) {
             continue
-          }
-          for event in events {
-            if label(event, "kind") == "issue" &&
-              p.named.get(id).unwrap_or([]).contains(reference(event)) {
-              p.stirred.insert(reference(event))
-              p.fetch.insert(id)
-            }
           }
           guard p.observed.get(id) is Some(known) else { continue }
           if p.morning &&
