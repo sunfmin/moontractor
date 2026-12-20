@@ -84,6 +84,14 @@
       "end": 241,
       "hash": "70b51c943708027c",
       "reason": "run through the built program by cmd/main/briefing_wbtest.mbt against the factorium stand-in, which assert the digest sent, its receipts and the pages read: \"one morning digest survives a lost reply and only delivery advances its marks\", \"digest prioritizes a deadline and carries overflow to another local day\", \"notice catch-up is bounded and resumes after a stuck or failed page without a repeat\" and \"a notice cursor the log refuses drops the keys kept with it\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 827,
+      "end": 1038,
+      "hash": "97af1e6c132ef14b",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt against the factorium stand-in, which assert each write sent once and how it ends: \"a granted mandate opens one evidence-backed issue and follows it\", \"a lost reply is found by its marker and never sent again\", \"a runner killed mid-write is reconciled after restart without a second send\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\" and \"a write kept under one grant is never sent under a later one\""
     }
   ],
   "kept_mutants": [
