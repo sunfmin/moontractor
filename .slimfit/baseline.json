@@ -37,14 +37,6 @@
   "kept_files": [
     {
       "suite": "moonbit",
-      "file": "service/pass.mbt",
-      "prod_lines": 670,
-      "commits_90d": 23,
-      "commits_total": 23,
-      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; pass.mbt is its one home for a turn's life (deliver, apply, correct, refuse, end), so its churn is that feature's work landing in one place, with no pass-through or leaked interface to deepen"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/origin.mbt",
       "prod_lines": 668,
       "commits_90d": 10,
@@ -58,6 +50,14 @@
       "commits_90d": 8,
       "commits_total": 8,
       "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; update.mbt is its one home for the text of an update sent to the origin (news, message, in Chinese or English), mostly pure helpers behind Turn::message, with no pass-through to deepen"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "prod_lines": 867,
+      "commits_90d": 48,
+      "commits_total": 48,
+      "reason": "service is one deep module behind three pub fns (handle, limit, run), tested through the built program; pass.mbt is its one home for a turn's life (delivered, answered, applied, corrected, refused, ended). Its growth since it was last kept is new behaviour, with resolutions, research and the backlog in files of their own; the next-state decision is already the pure decide_turn and the pre-flight prepare_turn, so a further split would only spread the one transaction of Turn::apply"
     }
   ],
   "kept_spans": [
