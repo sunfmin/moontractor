@@ -1,0 +1,10 @@
+{
+  "tree": "e166ab0cd6240380205350b541bb7e5278069c4d+89eca4fd817bd628",
+  "lines": 98,
+  "serves": "moontractor#89",
+  "considered": "Reused the repairs' first-read baseline, the retry flag and the waits walk; deleted the repair-only landing rule and a third way to place a bare issue number. Weighed waking for goal members alone, which the issue does not allow.",
+  "reviewer": "codex:01a2936d-e969-73e0-ba30-3cc43d15cd93:default",
+  "author": "claude-code:076be194-2c12-5ed1-9658-ab2247398ca4:opus",
+  "cut": "service/briefing.mbt and service/named.mbt: derive named issues from the source and observed data already loaded by snapshot, avoiding a second following query, JSON decode and read/unread split immediately recombined there. service/schedule.mbt: deduplicate named issues against the source and repair identifiers before formatting instead of splitting the rendered source back into words. tests/standins/factorium: share one no_issue response helper between PR and missing fixes issues.",
+  "answer": "Stand-in helper: done. The query: kept, as the report path (append) and status (plan_row) hold neither the source nor the observed map and need the same query and the read/unread split; a second entry for snapshot would add code. Schedule: kept, as the source and its repairs reach it as one SQL column; their identifiers apart would take another query or column."
+}
