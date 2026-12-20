@@ -68,6 +68,14 @@
       "end": 405,
       "hash": "b90a5dce6c84607a",
       "reason": "run through the built program by cmd/main tests against the factorium stand-in, which assert the fence, the reads made and what wakes: \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\", \"a missed cut is found on refresh and a full change page takes a fresh fence\", \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\" and \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/review.mbt",
+      "start": 185,
+      "end": 471,
+      "hash": "847b7d6606b11eb5",
+      "reason": "run through the built program by cmd/main/bound_wbtest.mbt against the rex and codex stand-ins, which assert each way a review ends: \"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\", \"a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice\", \"a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal\" and \"a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started\""
     }
   ],
   "kept_mutants": [
