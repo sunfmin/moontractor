@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The next step itself is the only record: no copy is kept.",
+  "source": "docs/adr/0036-wake-as-named-work-lands.md:8",
+  "why": "It says where the record lives, a choice of design with no table or column for it, not what the runner does; following while named is the promise named-issue-followed."
+}

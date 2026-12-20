@@ -219,7 +219,15 @@ fn plan_row(
   } else {
     None
   }
-  let waits_for = match source {
+  // What can wake it: the source, the repairs beside it and the issues its
+  // next step names (docs/adr/0036).
+  let watched = source.map(s => {
+    let others = named_issues(tx, b.id, b.next).0.filter(n => {
+      !s.split(" ").any(w => w.trim_end(chars=",") == n)
+    })
+    [s, ..others].join(" and ")
+  })
+  let waits_for = match watched {
     Some(s) => "new evidence from \{s} or an owner update"
     None => "an owner update: no source is followed, so no evidence can wake it"
   }
@@ -231,7 +239,7 @@ fn plan_row(
   let awaits = if (off is None && due is None && b.status != "ready") ||
     open_check {
     Some(
-      match (named, source) {
+      match (named, watched) {
         (Some(a), _) if a.has_prefix(installed_prefix) =>
           "the installed \{a[installed_prefix.length():]}, which the runner checks itself each minute; last seen: " +
           (if r.is_null(18) { "not yet checked" } else { r.text(18) })
@@ -272,7 +280,7 @@ fn plan_row(
     awaits,
     wakes_on: if (off is None && due is None) || open_check {
       Some(
-        match source {
+        match watched {
           Some(s) => "a material change of \{s} wakes it; or report or steer it"
           None =>
             "follow a source with briefing follow \{b.id} --revision \{b.revision} --source S, or report or steer it"

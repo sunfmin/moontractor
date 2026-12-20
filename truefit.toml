@@ -61,12 +61,17 @@ name = "factorium"
 run = ["tests/standins/factorium"]
 real = ["factorium"]
 version = ["factorium", "--version"]
-faults = ["bad_cursor"]
+faults = ["bad_cursor", "no_issue"]
 normalise = [{ pattern = '"cursor":\s*"[^"]+"', replace = '"cursor":"opaque"' }]
 
 [[standin.case]]
 name = "take a fence"
 args = ["changes", "--limit", "0"]
+
+[[standin.case]]
+name = "an issue that does not exist"
+args = ["issue", "show", "PR", "4"]
+fault = "no_issue"
 
 [[standin.case]]
 name = "rejected cursor"
@@ -778,9 +783,9 @@ check = ["test a repair opened while a followed source waits wakes its mandate o
 
 [[promise]]
 name = "repair-beside-goal"
-says = "Beside a goal, open or done, a repair's landing wakes too, though a member's does not; a repair that is also a member is read once a pass and told as it lands, its cut adding nothing."
+says = "Beside a goal, open or done, a repair's landing wakes too; a repair that is also a member is read once a pass and told as it lands, its cut adding nothing."
 source = "docs/adr/0021-follow-a-repair-beside-the-source.md:11"
-check = ["test a repair beside a goal, open or done, or beside an issue wakes once when it closes, landed or not, and is then followed no more", "test a repair that is a goal's member too is read once a pass and wakes once as it lands, its cut adds nothing, and the goal done with it is one wake", "test beside a followed repair a goal's member landing, and work only a wait reaches, wake nothing"]
+check = ["test a repair beside a goal, open or done, or beside an issue wakes once when it closes, landed or not, and is then followed no more", "test a repair that is a goal's member too is read once a pass and wakes once as it lands, its cut adds nothing, and the goal done with it is one wake", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
 
 [[promise]]
 name = "story-cut-comment"
@@ -833,9 +838,9 @@ why = "Each change is read by fresh processes on a fixed clock, the burst and it
 
 [[promise]]
 name = "action-done-where-awaited"
-says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for a goal's member, unless it is a repair (ADR 0021)."
+says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for work only a wait of a goal's member reaches (ADR 0036)."
 source = "docs/adr/0025-wake-on-action.md:10"
-check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once"]
+check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once"]
 why = "The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
 
 [[promise]]
@@ -866,7 +871,7 @@ check = ["test a store from before keeps no action: its routine change wakes not
 name = "action-every-source"
 says = "This holds for a source, a repair beside it (ADR 0021) and a goal's members, and for every await, `linked` among them."
 source = "docs/adr/0025-wake-on-action.md:13"
-check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once"]
+check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once"]
 
 [[promise]]
 name = "measured-lead-once"
@@ -988,3 +993,39 @@ name = "held-answer-takes-up-installed-build"
 says = "The new process records its build (ADR 0019), and with no other build running applies each held answer once (ADR 0024)."
 source = "docs/adr/0035-take-up-the-installed-build.md:7"
 check = ["test an answer naming a lead, taken while an older build drives the runner, is applied once when the installed build takes up the runner: the lead waits for a busy block, then is named once, and the installation wakes once", "test a job handed over is queued again for the runner its taker starts, and its runner takes no other job"]
+
+[[promise]]
+name = "member-landing-wakes"
+says = "It wakes once, as it lands, its cut adding nothing."
+source = "docs/adr/0036-wake-as-named-work-lands.md:7"
+check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing"]
+
+[[promise]]
+name = "named-issue-followed"
+says = "An issue the mandate's next step names, `checkout#N` or `#N`, is followed beside the source while it is named."
+source = "docs/adr/0036-wake-as-named-work-lands.md:8"
+check = ["test an issue outside the goal that the last report's next step names wakes once within a pass after it closes, landed or not"]
+
+[[promise]]
+name = "named-issue-first-read"
+says = "One whose change is in the stream since the last pass is read as it closed, and wakes."
+source = "docs/adr/0036-wake-as-named-work-lands.md:9"
+check = ["test a named issue that closes before its first read wakes once; one closed before it was named, and one that does not exist, wake nothing and hold nothing up"]
+
+[[promise]]
+name = "named-unknown-left-out"
+says = "A name the tracker does not know is left out and holds nothing up."
+source = "docs/adr/0036-wake-as-named-work-lands.md:10"
+check = ["test a named issue that closes before its first read wakes once; one closed before it was named, and one that does not exist, wake nothing and hold nothing up"]
+
+[[promise]]
+name = "awaited-installation-quiets-landings"
+says = "An `installed:` await still keeps every landing quiet."
+source = "docs/adr/0036-wake-as-named-work-lands.md:12"
+check = ["test while an installation is awaited, a named issue's landing and a goal member's wake nothing"]
+
+[[promise]]
+name = "members-under-way-quiet"
+says = "Members under way, and work only a wait reaches, stay quiet."
+source = "docs/adr/0036-wake-as-named-work-lands.md:7"
+check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]

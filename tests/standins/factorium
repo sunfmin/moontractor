@@ -15,6 +15,11 @@ if [ "${1:-} ${2:-} ${3:-}" = 'changes --since invalid' ]; then
 EOF
   exit 1
 fi
+no_issue() {
+  printf '{\n  "error": {\n    "code": "no_issue",\n    "message": "%s#%s does not exist"\n  }\n}\n' "$1" "$2"
+  exit 1
+}
+if [ "${1:-} ${2:-} ${3:-}" = 'issue show PR' ]; then no_issue "$3" "$4"; fi
 : "${TRIAL:?}"
 echo "$*" >> "$TRIAL.tracker"
 # The checkout `fixes`: a tracker kept as files, issue N in $TRIAL.fixes.N.*
@@ -34,7 +39,9 @@ case "$*" in
     printf '['; i=1; n=$(last)
     while [ "$i" -le "$n" ]; do [ "$i" -gt 1 ] && printf ','; fix "$i"; i=$((i + 1)); done
     echo ']'; exit ;;
-  'issue show fixes '*) fix "$4"; echo; exit ;;
+  'issue show fixes '*)
+    [ -e "$TRIAL.fixes.$4.status" ] || no_issue "$3" "$4"
+    fix "$4"; echo; exit ;;
   'issue add fixes '*' --body-file -')
     if [ -e "$TRIAL.dup" ]; then
       case "$*" in *' --distinct-from 1: '*) ;; *)

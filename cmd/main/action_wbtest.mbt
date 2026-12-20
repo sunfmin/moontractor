@@ -321,7 +321,7 @@ async fn Trial::goal(
 }
 
 ///|
-async test "a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once" {
+async test "a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once" {
   for stuck_case in [false, true] {
     trial(t => {
       t.goal(0, "waiting", "waiting")
@@ -346,30 +346,31 @@ async test "a goal's members moving wake nothing; the goal done wakes once, and 
       t.app(2, "closed", reason="landed as abc", comments=[
         said("worker w1", "Decided: x", decided="D1"),
       ])
-      t.goal(2, "done", "under_way")
-      t.once("idle") |> ignore
-      assert_eq(t.messages(), 1)
+      t.api()
+      t.goal(2, "done", "waiting")
+      t.told_of(here, 2, "app#1")
       if stuck_case {
-        t.goal(3, "done", "under_way", stuck=[
+        t.goal(3, "done", "waiting", stuck=[
           { "issue": "api#2", "why": "waits for a cut api does not make" },
         ])
         t.once("delivered") |> ignore
-        assert_eq(t.messages(), 2)
+        assert_eq(t.messages(), 3)
         assert_true(
-          t.queued("thread-a")[1].contains("api#2"),
-          msg=t.queued("thread-a")[1],
+          t.queued("thread-a")[2].contains("api#2"),
+          msg=t.queued("thread-a")[2],
         )
       } else {
+        @fs.remove(t.db + ".api")
         t.goal(3, "done", "done", state="done")
         t.once("delivered") |> ignore
-        assert_eq(t.messages(), 2)
+        assert_eq(t.messages(), 3)
         assert_true(
-          t.queued("thread-a")[1].contains("goal:7"),
-          msg=t.queued("thread-a")[1],
+          t.queued("thread-a")[2].contains("goal:7"),
+          msg=t.queued("thread-a")[2],
         )
       }
       t.once("idle") |> ignore
-      assert_eq(t.messages(), 2)
+      assert_eq(t.messages(), 3)
     })
   }
 }
