@@ -1,7 +1,7 @@
 ///|
 /// Mandate `ship`, bound to block:a's conversation and following `source`,
 /// goal 7 of the app issue (`done` or open) set beside it, whose first turn
-/// opened fixes#1 and awaits `awaited`; the open app issue waits on `waits`.
+/// opened issue 1 of `fixes` and awaits `awaited`; the open app issue waits on `waits`.
 async fn Trial::repair_beside(
   self : Trial,
   source : String,
@@ -51,7 +51,7 @@ async fn Trial::following(self : Trial) -> Array[String] {
 }
 
 ///|
-/// How often one briefing tick, a process of its own, reads fixes#1.
+/// How often one briefing tick, a process of its own, reads issue 1 of `fixes`.
 async fn Trial::tick_reads(self : Trial) -> Int32 {
   let path = self.db + ".tracker"
   @fs.write_text(path, "")
