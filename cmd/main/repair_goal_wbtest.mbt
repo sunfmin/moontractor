@@ -126,6 +126,11 @@ async test "a repair that is a goal's member too is read once a pass and wakes o
     assert_eq(t.tick_reads(), 1)
     t.once("idle") |> ignore
     t.goal_of(2, [("app#1", "under_way"), ("fixes#1", "cut")])
+    // The goal read ahead of the issue, still open: not landed yet.
+    t.repair_moves(1, "working", "r1b")
+    assert_eq(t.tick_reads(), 1)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
     t.repair_moves(1, "closed", "r2", reason="landed as abc")
     assert_eq(t.tick_reads(), 1)
     t.told_of(here, 2, "fixes#1")

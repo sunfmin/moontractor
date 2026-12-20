@@ -1,0 +1,28 @@
+{
+  "tree": "922dbb7327b4551ecb2e16e54fa0a5be4f001572+e60217ae0ec28f29",
+  "picker": "codex:01a2935a-87a9-7f12-84ff-91927296dfc4:default",
+  "author": "claude-code:714aa54f-f9e9-5ce2-87a5-36e038da5718:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/observe.mbt:310:33: replace && with || in resolve [m-83cfbec73b6c4cc2]",
+        "why": "An ordinary member awaiting cut could be marked done prematurely while the goal's progress filter masks the mistake.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/observe.mbt:311:28: replace && with || in resolve [m-637ff143d10539ec]",
+        "why": "A repair could count as done before tracker closure, and the fixtures pair awaiting cut with an already closed issue.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/observe.mbt:544:39: replace || with && in observe [m-a3a62328fc92b88a]",
+        "why": "The repair exception could preserve repair wakes while suppressing completion of the goal itself, testing whether the independent source wake is observed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 11
+}
