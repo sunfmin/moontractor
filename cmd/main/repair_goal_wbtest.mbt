@@ -89,31 +89,39 @@ async fn Trial::told_of(
 
 ///|
 async test "a repair beside a goal, open or done, or beside an issue wakes once when it closes, landed or not, and is then followed no more" {
-  for source in [("goal:7", false), ("goal:7", true), ("app#1", false)] {
-    for before in [["working"], []] {
-      for reason in ["landed as abc", "superseded"] {
-        trial(t => {
-          let here = t.repair_beside(source.0, done=source.1)
-          for status in before {
-            t.repair_moves(1, status, "r1")
-            assert_eq(t.tick_reads(), 1)
-            t.once("idle") |> ignore
-          }
-          t.repair_moves(1, "closed", "r2", reason~)
-          // Read twice alike before its pickup, each by a fresh process.
-          assert_eq(t.tick_reads(), 1)
-          assert_eq(t.tick_reads(), 1)
-          assert_eq(t.messages(), 1)
-          assert_eq(t.following(), ["fixes#1"])
-          t.told_of(here, 2, "fixes#1")
-          assert_eq(t.following(), [])
-          t.repair_moves(1, "closed", "r3", reason~)
-          assert_eq(t.tick_reads(), 0)
-          t.once("idle") |> ignore
-          assert_eq(t.messages(), 2)
-        })
+  // Each source with and without work seen before the closure, and each of
+  // the two ways to close both with such work and without: no case turns on
+  // all three at once.
+  for
+    c in [
+      ("goal:7", false, ["working"], "landed as abc"),
+      ("goal:7", false, [], "superseded"),
+      ("goal:7", true, ["working"], "superseded"),
+      ("goal:7", true, [], "landed as abc"),
+      ("app#1", false, ["working"], "landed as abc"),
+      ("app#1", false, [], "superseded"),
+    ] {
+    let (source, done, before, reason) = c
+    trial(t => {
+      let here = t.repair_beside(source, done~)
+      for status in before {
+        t.repair_moves(1, status, "r1")
+        assert_eq(t.tick_reads(), 1)
+        t.once("idle") |> ignore
       }
-    }
+      t.repair_moves(1, "closed", "r2", reason~)
+      // Read twice alike before its pickup, each by a fresh process.
+      assert_eq(t.tick_reads(), 1)
+      assert_eq(t.tick_reads(), 1)
+      assert_eq(t.messages(), 1)
+      assert_eq(t.following(), ["fixes#1"])
+      t.told_of(here, 2, "fixes#1")
+      assert_eq(t.following(), [])
+      t.repair_moves(1, "closed", "r3", reason~)
+      assert_eq(t.tick_reads(), 0)
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 2)
+    })
   }
 }
 

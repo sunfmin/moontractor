@@ -128,8 +128,8 @@
     {
       "suite": "moonbit",
       "metric": "test_seconds",
-      "level": 34.078,
-      "reason": "the rise is cmd/main's trials of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33): each runs the built program against the rex, codex and factorium stand-ins, real processes being what those features are; the run records no time per test (every test is given the suite's average, 0.29 s), so no one test stands out to make cheaper"
+      "level": 92.918,
+      "reason": "the rise is cmd/main's trials of what the runner learnt since: exploration, measured leads, the backlog and research with their pace, resolutions, named work and repairs beside a goal. 101 tests of the built program became 210, each driving real processes against the stand-ins, which is what those features are. The run records no time per test; timed file by file the CPU is spread, the largest of 32 files 8% of it, and one start of the program takes 5 to 50 ms, so what costs is the number of trials. The costliest test, a 12-trial matrix, was cut to 6 trials (its file 8.0 to 5.5 CPU s)"
     }
   ],
   "measured": {
