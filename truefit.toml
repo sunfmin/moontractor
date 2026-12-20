@@ -777,6 +777,12 @@ source = "docs/adr/0021-follow-a-repair-beside-the-source.md:9"
 check = ["test a repair opened while a followed source waits wakes its mandate once when it closes"]
 
 [[promise]]
+name = "repair-beside-goal"
+says = "Beside a goal, open or done, a repair's landing wakes too, though a member's does not; a repair that is also a member is read once a pass and told as it lands, its cut adding nothing."
+source = "docs/adr/0021-follow-a-repair-beside-the-source.md:11"
+check = ["test a repair beside a goal, open or done, or beside an issue wakes once when it closes, landed or not, and is then followed no more", "test a repair that is a goal's member too is read once a pass and wakes once as it lands, its cut adds nothing, and the goal done with it is one wake", "test beside a followed repair a goal's member landing, and work only a wait reaches, wake nothing"]
+
+[[promise]]
 name = "story-cut-comment"
 says = "The rest are counted, and a newest one cut in that line is said to be cut (marked so, never by an ellipsis of its own), with the command that reads them whole."
 source = "docs/adr/0016-told-as-a-story.md:9"
@@ -827,9 +833,9 @@ why = "Each change is read by fresh processes on a fixed clock, the burst and it
 
 [[promise]]
 name = "action-done-where-awaited"
-says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for a goal's member."
+says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for a goal's member, unless it is a repair (ADR 0021)."
 source = "docs/adr/0025-wake-on-action.md:10"
-check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once"]
+check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members moving wake nothing; the goal done wakes once, and a stuck member at once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once"]
 why = "The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
 
 [[promise]]

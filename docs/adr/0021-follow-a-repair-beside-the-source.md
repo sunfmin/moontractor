@@ -8,6 +8,8 @@ An issue a mandate's own write opens while it follows another source is a repair
 
 The next pass reads the repair whole, as a baseline. Filing it and work under way wake nothing. A first read that finds it closed already wakes it. After that a material change wakes a waiting validation mandate once, by the same rules as its source (ADR 0010, 0014). Echoes of our own writes and progress notes are not material. A disabled mandate is not woken. A burst coalesces; a restart or a replayed tick repeats nothing.
 
+Beside a goal, open or done, a repair's landing wakes too, though a member's does not; a repair that is also a member is read once a pass and told as it lands, its cut adding nothing.
+
 A repair read closed stays followed until the turn it woke has read it. It then drops out at the next unchanged read. A steer, a new source or a forget drops it with the source. Closing it validates no criterion.
 
 Status says what can wake the mandate (`awaits`, `wakes_on`, `due_reason`): the source and each repair it opened, by checkout and number. `briefing show` lists `repairs` beside `sources`.
