@@ -254,3 +254,70 @@ async test "a store from before keeps no action: a worker's decision beside a wa
     })
   }
 }
+
+///|
+async test "an owner's request that only starts like a filing note wakes once, told once, before the installation; a note in full, of any kind, wakes nothing" {
+  let notes = [
+    "distinct from app#7: the cursor", "distinct from app#7: the cursor\ndistinct from app#8: the export",
+    "apart from what it waits for, parallel: its own file", "apart from what it waits for, sooner: of use alone",
+    "apart from what it waits for, must: another checkout",
+  ]
+  let requests = [
+    "distinct from yesterday, please check build #12", "apart from what it waits for, please verify the export",
+  ]
+  for text in [..notes, ..requests] {
+    let woken = if requests.contains(text) { 1 } else { 0 }
+    trial(t => {
+      let (t, here) = t.goal_waiter()
+      let members = [("api#2", "under_way"), ("app#1", "waiting")]
+      t.clock(1060000L)
+      t.app(1, "ready", comments=[said("owner", text)], waits=["api#2"])
+      t.goal_of(1, members)
+      t.pass() |> ignore
+      assert_eq(t.messages(), 1 + woken, msg=text)
+      if woken == 1 {
+        t.still_waiting(here, 1, "heard", "unchanged")
+      }
+      t.clock(1120000L)
+      t.briefing(["tick"]) |> ignore
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 1 + woken, msg=text)
+      @fs.write_text(t.db + ".tool-version", "1.2.0")
+      t.clock(1180000L)
+      t.once("delivered") |> ignore
+      let messages = t.queued("thread-a")
+      assert_eq(messages.length(), 2 + woken, msg=text)
+      assert_eq(messages.join("\n").split(text).count(), 1 + woken, msg=text)
+    })
+  }
+}
+
+///|
+async test "a request an earlier build took for a filing note is told once, and the one it did deliver is not told again" {
+  trial(t => {
+    let (t, here) = t.goal_waiter()
+    let members = [("api#2", "under_way"), ("app#1", "waiting")]
+    let delivered = said("owner", "also check Windows")
+    // What the earlier build kept: the request after the dropped one alone.
+    t.clock(1060000L)
+    t.app(1, "ready", comments=[delivered], waits=["api#2"])
+    t.goal_of(1, members)
+    t.once("delivered") |> ignore
+    t.still_waiting(here, 1, "heard", "unchanged")
+    let dropped = "distinct from yesterday, please check build #12"
+    t.clock(1120000L)
+    t.app(2, "ready", comments=[said("owner", dropped), delivered], waits=[
+      "api#2",
+    ])
+    t.goal_of(2, members)
+    t.once("delivered") |> ignore
+    let woke = t.queued("thread-a")[2]
+    assert_true(woke.contains(dropped), msg=woke)
+    assert_false(woke.contains("also check Windows"), msg=woke)
+    t.still_waiting(here, 2, "heard both", "unchanged")
+    t.clock(1180000L)
+    t.briefing(["tick"]) |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 3)
+  })
+}
