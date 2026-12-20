@@ -37,14 +37,6 @@
   "kept_files": [
     {
       "suite": "moonbit",
-      "file": "service/origin.mbt",
-      "prod_lines": 668,
-      "commits_90d": 10,
-      "commits_total": 10,
-      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; origin.mbt is its one home for the Rex origin (bind, liveness, showing, queue, close) behind the private Origin type, and nothing outside it reaches Rex for an origin"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/pass.mbt",
       "prod_lines": 867,
       "commits_90d": 48,
@@ -58,6 +50,14 @@
       "commits_90d": 25,
       "commits_total": 25,
       "reason": "one home for the text of an update sent to the origin, behind Turn::message: load_story reads the store into a StoryFrame and render_message, pure, says it in Chinese or English; 18 lines larger than when last kept, and nothing outside it words an update"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/origin.mbt",
+      "prod_lines": 692,
+      "commits_90d": 25,
+      "commits_total": 25,
+      "reason": "one home for the Rex origin (bind, liveness, showing, close, watch, typing) behind the private Origin type: no other file asks Rex for an origin's state; 24 lines larger than when last kept"
     }
   ],
   "kept_spans": [
