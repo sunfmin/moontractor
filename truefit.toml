@@ -1023,3 +1023,9 @@ name = "awaited-installation-quiets-landings"
 says = "An `installed:` await still keeps every landing quiet."
 source = "docs/adr/0036-wake-as-named-work-lands.md:12"
 check = ["test while an installation is awaited, a named issue's landing and a goal member's wake nothing"]
+
+[[promise]]
+name = "members-under-way-quiet"
+says = "Members under way, and work only a wait reaches, stay quiet."
+source = "docs/adr/0036-wake-as-named-work-lands.md:7"
+check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
