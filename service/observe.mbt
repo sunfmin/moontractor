@@ -27,6 +27,13 @@ async fn checkpoint(p : Picture) -> Bool {
           if source == "local" && !p.repairs.contains(id) {
             continue
           }
+          for event in events {
+            if label(event, "kind") == "issue" &&
+              p.named.get(id).unwrap_or([]).contains(reference(event)) {
+              p.stirred.insert(reference(event))
+              p.fetch.insert(id)
+            }
+          }
           guard p.observed.get(id) is Some(known) else { continue }
           if p.morning &&
             p.digest.contains(id) &&
@@ -116,8 +123,8 @@ async fn Picture::lookup(
 }
 
 ///|
-/// Reads mandate `id`'s source and the repairs followed beside it, and
-/// what each waits on, into `p`.
+/// Reads mandate `id`'s source, the repairs followed beside it and the
+/// issues its next step names, and what each waits on, into `p`.
 async fn resolve(
   p : Picture,
   id : String,
@@ -188,6 +195,13 @@ async fn resolve(
     work.push(source)
   }
   work.push_iter(p.repairs.get(id).unwrap_or([]).iter())
+  for link in p.named.get(id).unwrap_or([]) {
+    if !work.contains(link) {
+      work.push(link)
+      p.ties[(id, link)] = Named
+    }
+  }
+  let direct = work.length()
   let visited = @set.Set([])
   for i = 0; i < work.length(); i = i + 1 {
     let link_id = work[i]
@@ -195,11 +209,19 @@ async fn resolve(
       continue
     }
     visited.insert(link_id)
+    if i >= direct {
+      p.ties[(id, link_id)] = Waited
+    }
     guard issue_ref(link_id) is Some((repo, num)) else {
       p.unavailable.push(link_id)
       continue
     }
     let issue = p.lookup(link_id, ["issue", "show", repo, num], meter?)
+    // Words that only look like an issue's name hold nothing up.
+    if p.ties.get((id, link_id)) is Some(Named) &&
+      label(property(issue, "error"), "code") == "no_issue" {
+      continue
+    }
     guard issue
       is {
         "status": String(status),
@@ -304,13 +326,9 @@ async fn resolve(
     } else {
       None
     }
-    // A repair is done as it lands, its cut still to come (docs/adr/0021).
+    // Work is done as it lands, its cut still to come (docs/adr/0036).
     let done = stage is ("closed" | "finished in tracker") ||
-      (
-        stage == "awaiting cut" &&
-        status == "closed" &&
-        p.repairs.get(id).unwrap_or([]).contains(link_id)
-      )
+      (stage == "awaiting cut" && status == "closed")
     let unmet = waits
       .filter(w => property(w, "met") is Null)
       .map(w => (label(w, "on"), wait_link(repo, label(w, "on"))))
@@ -535,16 +553,12 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       materials[m.topic] = item.material
       actions[m.topic] = item.action
       let line = clip(item.text, line_room)
-      // Progress wakes only where it is what the check waits for: a goal's
-      // members are quiet, but the goal done and a repair, a member too or
-      // not, are told; a landing is quiet while an installation is awaited
-      // (docs/adr/0021, 0025).
+      // Progress wakes only where it is what the check waits for: beside a
+      // goal, work only a wait reaches is quiet; a landing is quiet while
+      // an installation is awaited (docs/adr/0025, 0036).
+      let tie = p.ties.get((b.id, m.topic))
       let progress = !installing &&
-        (
-          !source.has_prefix("goal:") ||
-          m.topic == source ||
-          repairs.contains(m.topic)
-        )
+        !(source.has_prefix("goal:") && tie is Some(Waited))
       let kept_action = acted.bind(a => a.get(m.topic))
       let was = match kept_action {
         Some(a) => a
@@ -555,8 +569,12 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       let moved = match (before, previous) {
         // A repair's first read is its baseline: filing it, or work on it
         // under way, wakes nothing; only its closure does (docs/adr/0021).
-        (Some(kept), _) if repairs.contains(m.topic) && !kept.contains(m.topic) =>
+        // So is a named issue's, whose closure is news only if it came
+        // since the last pass (docs/adr/0036).
+        (Some(kept), _) if (repairs.contains(m.topic) || tie is Some(Named)) &&
+          !kept.contains(m.topic) =>
           p.closed.contains(m.topic) &&
+          (repairs.contains(m.topic) || p.stirred.contains(m.topic)) &&
           gained(Json::null(), item.action, progress~)
         (Some(kept), _) =>
           (

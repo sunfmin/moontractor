@@ -160,6 +160,12 @@ fn append(
           [Text(id)],
         )
       }
+      // An issue newly named is read at the next pass, for its baseline
+      // (docs/adr/0036).
+      if before.map(old => old.next) != Some(b.next) &&
+        !named_issues(tx, id, b.next).1.is_empty() {
+        tx.execute("UPDATE following SET retry=1 WHERE id=?", [Text(id)])
+      }
       if manual {
         tx.execute(
           "UPDATE enrollment SET interventions=interventions+1,changed=? WHERE id=?",

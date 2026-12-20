@@ -148,7 +148,7 @@ async test "a repair that is a goal's member too is read once a pass and wakes o
 }
 
 ///|
-async test "beside a followed repair a goal's member landing, and work only a wait reaches, wake nothing" {
+async test "beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once" {
   trial(t => {
     t.api()
     let here = t.repair_beside("goal:7", waits=["api#2"])
@@ -161,10 +161,9 @@ async test "beside a followed repair a goal's member landing, and work only a wa
     assert_eq(t.messages(), 1)
     t.app(2, "closed", reason="landed as abc", waits=["api#2"])
     t.goal_of(2, [("app#1", "finished")])
-    t.once("idle") |> ignore
-    assert_eq(t.messages(), 1)
+    t.told_of(here, 2, "app#1")
     t.repair_moves(1, "closed", "r2", reason="landed as abc")
-    t.told_of(here, 2, "fixes#1")
+    t.told_of(here, 3, "fixes#1")
   })
 }
 
