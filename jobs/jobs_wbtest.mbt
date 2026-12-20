@@ -1,5 +1,3 @@
-// tide-cli skeleton 36, 4cd81a7cb3b15f9a: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 /// A store with the tables of jobs, in a directory of its own, which `body`
 /// uses and the test then removes.
@@ -202,5 +200,27 @@ async test "a job no longer its runner's, canceled meanwhile, is not handed over
     })
     assert_eq((ran, taken), ([id], []))
     assert_eq(state(store, id).status, "canceled")
+  })
+}
+
+///|
+/// Waits, 20 ms at a time and 5 s at most, until `ready` holds, failing
+/// naming `what` if it never does.
+async fn until(what : String, ready : async () -> Bool) -> Unit {
+  for tries = 0; tries < 250; tries = tries + 1 {
+    if ready() {
+      return
+    }
+    @async.sleep(20)
+  }
+  fail("never: \{what}")
+}
+
+///|
+async test "spawn returns once its runner is started, and the runner runs" {
+  @scratch.with_dir("jobs", async fn(root) {
+    let ran = "\{root}/ran"
+    spawn("/bin/sh", ["-c", "touch \"$1\"", "runner", ran])
+    until("the runner ran", async fn() { @fs.exists(ran) })
   })
 }

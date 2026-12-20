@@ -38,26 +38,68 @@
     {
       "suite": "moonbit",
       "file": "service/pass.mbt",
-      "prod_lines": 670,
-      "commits_90d": 23,
-      "commits_total": 23,
-      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; pass.mbt is its one home for a turn's life (deliver, apply, correct, refuse, end), so its churn is that feature's work landing in one place, with no pass-through or leaked interface to deepen"
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/origin.mbt",
-      "prod_lines": 668,
-      "commits_90d": 10,
-      "commits_total": 10,
-      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; origin.mbt is its one home for the Rex origin (bind, liveness, showing, queue, close) behind the private Origin type, and nothing outside it reaches Rex for an origin"
+      "prod_lines": 867,
+      "commits_90d": 48,
+      "commits_total": 48,
+      "reason": "service is one deep module behind three pub fns (handle, limit, run), tested through the built program; pass.mbt is its one home for a turn's life (delivered, answered, applied, corrected, refused, ended). Its growth since it was last kept is new behaviour, with resolutions, research and the backlog in files of their own; the next-state decision is already the pure decide_turn and the pre-flight prepare_turn, so a further split would only spread the one transaction of Turn::apply"
     },
     {
       "suite": "moonbit",
       "file": "service/update.mbt",
-      "prod_lines": 713,
-      "commits_90d": 8,
-      "commits_total": 8,
-      "reason": "service is one deep module: 6830 lines behind three pub fns (handle, limit, run), tested through the built program; update.mbt is its one home for the text of an update sent to the origin (news, message, in Chinese or English), mostly pure helpers behind Turn::message, with no pass-through to deepen"
+      "prod_lines": 731,
+      "commits_90d": 25,
+      "commits_total": 25,
+      "reason": "one home for the text of an update sent to the origin, behind Turn::message: load_story reads the store into a StoryFrame and render_message, pure, says it in Chinese or English; 18 lines larger than when last kept, and nothing outside it words an update"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/origin.mbt",
+      "prod_lines": 692,
+      "commits_90d": 25,
+      "commits_total": 25,
+      "reason": "one home for the Rex origin (bind, liveness, showing, close, watch, typing) behind the private Origin type: no other file asks Rex for an origin's state; 24 lines larger than when last kept"
+    }
+  ],
+  "kept_spans": [
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "start": 10,
+      "end": 405,
+      "hash": "b90a5dce6c84607a",
+      "reason": "run through the built program by cmd/main tests against the factorium stand-in, which assert the fence, the reads made and what wakes: \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\", \"a missed cut is found on refresh and a full change page takes a fresh fence\", \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\" and \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/review.mbt",
+      "start": 185,
+      "end": 471,
+      "hash": "847b7d6606b11eb5",
+      "reason": "run through the built program by cmd/main/bound_wbtest.mbt against the rex and codex stand-ins, which assert each way a review ends: \"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\", \"a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice\", \"a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal\" and \"a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/notices.mbt",
+      "start": 82,
+      "end": 241,
+      "hash": "70b51c943708027c",
+      "reason": "run through the built program by cmd/main/briefing_wbtest.mbt against the factorium stand-in, which assert the digest sent, its receipts and the pages read: \"one morning digest survives a lost reply and only delivery advances its marks\", \"digest prioritizes a deadline and carries overflow to another local day\", \"notice catch-up is bounded and resumes after a stuck or failed page without a repeat\" and \"a notice cursor the log refuses drops the keys kept with it\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 827,
+      "end": 1038,
+      "hash": "97af1e6c132ef14b",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt against the factorium stand-in, which assert each write sent once and how it ends: \"a granted mandate opens one evidence-backed issue and follows it\", \"a lost reply is found by its marker and never sent again\", \"a runner killed mid-write is reconciled after restart without a second send\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\" and \"a write kept under one grant is never sent under a later one\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 225,
+      "end": 431,
+      "hash": "58850d2b0b6c198f",
+      "reason": "main itself, argv to answer and exit code, run only as the built program by cmd/main/main_wbtest.mbt: \"a command there is not is refused: usage, exit 2\", \"--help answers the manual's index\", \"a job is answered at once, its runner finishes it, and job wait answers its answer\" and \"job follow prints each step's event as its runner keeps it, then the job's answer\"; no test gives it a malformed --jobs, --timeout, --steps or --interval-ms, whose refusals print and exit the process, so no in-process test can assert them"
     }
   ],
   "kept_mutants": [
@@ -86,8 +128,8 @@
     {
       "suite": "moonbit",
       "metric": "test_seconds",
-      "level": 34.078,
-      "reason": "the rise is cmd/main's trials of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33): each runs the built program against the rex, codex and factorium stand-ins, real processes being what those features are; the run records no time per test (every test is given the suite's average, 0.29 s), so no one test stands out to make cheaper"
+      "level": 92.918,
+      "reason": "the rise is cmd/main's trials of what the runner learnt since: exploration, measured leads, the backlog and research with their pace, resolutions, named work and repairs beside a goal. 101 tests of the built program became 210, each driving real processes against the stand-ins, which is what those features are. The run records no time per test; timed file by file the CPU is spread, the largest of 32 files 8% of it, and one start of the program takes 5 to 50 ms, so what costs is the number of trials. The costliest test, a 12-trial matrix, was cut to 6 trials (its file 8.0 to 5.5 CPU s)"
     }
   ],
   "measured": {

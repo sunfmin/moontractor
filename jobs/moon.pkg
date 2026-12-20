@@ -1,4 +1,4 @@
-// tide-cli skeleton 36, 72b80c40876269d4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 38, 762703ec053c106d: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 // The runtime of the capability `jobs`: a long command as a job, a row of
 // the store run by a process of its own, every rule of `tide-cli help jobs`
 // but the tool's commands held here. `tide-cli add jobs` copies this package
@@ -19,4 +19,5 @@ import {
 import {
   "moontractor/scratch",
   "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
 } for "wbtest"

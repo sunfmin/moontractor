@@ -1,4 +1,4 @@
-# tide-cli skeleton 36, 58d5267627544951: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 38, 58d5267627544951: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The tool this repository builds, for Linux and Windows, published as the
 # repository's GitHub release (tide-cli's ADR 0019). Its name is the last
 # part of moon.mod's `name`, as packaging/release.sh reads it, so tide-cli

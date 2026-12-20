@@ -62,6 +62,7 @@ pub struct Help[C] {
   // private fields
 }
 pub fn[C] Help::command_help(Self[C], String) -> String raise Faults
+pub fn[C] Help::command_named(Self[C], Array[String]) -> String?
 pub fn[C, V : Show] Help::constant(Self[C], String, V) -> Self[C]
 pub fn[C] Help::index(Self[C]) -> String raise Faults
 pub fn[C] Help::manual(Self[C]) -> String raise Faults
