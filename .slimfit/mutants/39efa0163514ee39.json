@@ -1,0 +1,16 @@
+{
+  "tree": "186c5fb0b7ca1f382ef38818079b055ee81a1505+d1fba762150c532c",
+  "picker": "codex:01a29421-bdca-7c73-8634-a37a386d3489:default",
+  "author": "claude-code:2fe8f2bb-9a2b-5b09-97d2-c74bf062c660:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "help/parse.mbt:166:62: replace == with != in Help::command_named [m-a0333c12c93fdc62]",
+        "why": "An unknown command could become the suggested help target while tests checking only the refusal and exit code still pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 19
+}
