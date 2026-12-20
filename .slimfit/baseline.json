@@ -76,6 +76,14 @@
       "end": 471,
       "hash": "847b7d6606b11eb5",
       "reason": "run through the built program by cmd/main/bound_wbtest.mbt against the rex and codex stand-ins, which assert each way a review ends: \"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\", \"a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice\", \"a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal\" and \"a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/notices.mbt",
+      "start": 82,
+      "end": 241,
+      "hash": "70b51c943708027c",
+      "reason": "run through the built program by cmd/main/briefing_wbtest.mbt against the factorium stand-in, which assert the digest sent, its receipts and the pages read: \"one morning digest survives a lost reply and only delivery advances its marks\", \"digest prioritizes a deadline and carries overflow to another local day\", \"notice catch-up is bounded and resumes after a stuck or failed page without a repeat\" and \"a notice cursor the log refuses drops the keys kept with it\""
     }
   ],
   "kept_mutants": [
