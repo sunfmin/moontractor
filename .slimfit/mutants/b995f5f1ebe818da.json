@@ -1,0 +1,22 @@
+{
+  "tree": "0310e53de689ce1c14decd755a2b0f020bb6c7d5+402b339d74055b1d",
+  "picker": "codex:01a29386-b40d-7f21-b55e-b6536c64cfa4:default",
+  "author": "claude-code:b0ac4945-9c8a-54b9-ad0c-12760f791bd6:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/evidence.mbt:381:24: replace back > 0 with true in unheard [m-dfc73356b2846ef8]",
+        "why": "The new tests never exercise an unshifted continuation with a positive gap, where always using the shifted count loses unseen comments.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/evidence.mbt:384:48: replace - with + in unheard [m-53a0c0aa47153ba4]",
+        "why": "An ordinary continuation with fresh comments must exclude the first visible comment from the unseen count, a boundary the migration examples largely bypass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 40
+}

@@ -89,6 +89,14 @@ test "a comment read again before one already told is told alone, whatever place
     unheard([(1, "owner", x), moved_on, (3, "owner", "more")], Some(told)),
     ([(1, "owner", x), (3, "owner", "more")], Some(0)),
   )
+  // Two requests left out: both are new, wherever the told one is found.
+  assert_eq(
+    unheard(
+      [(1, "owner", x), (2, "owner", "y"), (3, "owner", "and the export")],
+      Some(told),
+    ),
+    ([(1, "owner", x), (2, "owner", "y")], Some(0)),
+  )
   // Out of the line's room, it is counted.
   assert_eq(
     unheard([(3, "owner", "b"), (4, "owner", "c")], Some((3, "owner", "c"))),

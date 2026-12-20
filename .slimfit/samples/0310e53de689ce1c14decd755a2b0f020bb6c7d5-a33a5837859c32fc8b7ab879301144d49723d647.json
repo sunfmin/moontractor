@@ -1,0 +1,34 @@
+{
+  "tip": "0310e53de689ce1c14decd755a2b0f020bb6c7d5",
+  "from": "a33a5837859c32fc8b7ab879301144d49723d647",
+  "pool": 23,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/evidence.mbt:376:39: replace && with || in unheard [m-34974dea86911f4e]",
+        "outcome": "survived",
+        "at": "376:39"
+      },
+      {
+        "name": "service/evidence.mbt:135:31: replace && with || in after_filing [m-1655df3285f65e4f]",
+        "outcome": "killed",
+        "at": "135:31"
+      },
+      {
+        "name": "service/evidence.mbt:369:13: replace == with != in unheard [m-b03fc943815e59c6]",
+        "outcome": "killed",
+        "at": "369:13"
+      },
+      {
+        "name": "service/evidence.mbt:381:24: replace back > 0 with false in unheard [m-4e0ca8f994aec91d]",
+        "outcome": "killed",
+        "at": "381:24"
+      },
+      {
+        "name": "service/evidence.mbt:380:39: replace <= with > in unheard [m-06c2771378fd6597]",
+        "outcome": "killed",
+        "at": "380:39"
+      }
+    ]
+  }
+}
