@@ -92,6 +92,14 @@
       "end": 1038,
       "hash": "97af1e6c132ef14b",
       "reason": "run through the built program by cmd/main/tracker_wbtest.mbt against the factorium stand-in, which assert each write sent once and how it ends: \"a granted mandate opens one evidence-backed issue and follows it\", \"a lost reply is found by its marker and never sent again\", \"a runner killed mid-write is reconciled after restart without a second send\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\" and \"a write kept under one grant is never sent under a later one\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 225,
+      "end": 431,
+      "hash": "58850d2b0b6c198f",
+      "reason": "main itself, argv to answer and exit code, run only as the built program by cmd/main/main_wbtest.mbt: \"a command there is not is refused: usage, exit 2\", \"--help answers the manual's index\", \"a job is answered at once, its runner finishes it, and job wait answers its answer\" and \"job follow prints each step's event as its runner keeps it, then the job's answer\"; no test gives it a malformed --jobs, --timeout, --steps or --interval-ms, whose refusals print and exit the process, so no in-process test can assert them"
     }
   ],
   "kept_mutants": [
