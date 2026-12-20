@@ -1,13 +1,17 @@
 ///|
-/// Repair `n` of the stand-in's checkout `fixes` moves to `status`, and the
+/// Repair `n` of the stand-in's checkout `fixes` moves to `status`, closed for `reason`, and the
 /// tracker's change stream says so at cursor `cursor`.
 async fn Trial::repair_moves(
   self : Trial,
   n : Int32,
   status : String,
   cursor : String,
+  reason? : String,
 ) -> Unit {
   @fs.write_text("\{self.db}.fixes.\{n}.status", status)
+  if reason is Some(why) {
+    @fs.write_text("\{self.db}.fixes.\{n}.reason", why)
+  }
   @fs.write_text(
     self.db + ".events",
     "{\"changes\":[{\"kind\":\"issue\",\"checkout\":\"fixes\",\"number\":\{n}}],\"cursor\":\"\{cursor}\"}",

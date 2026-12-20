@@ -1,27 +1,31 @@
 ///|
 /// Goal 7 as the tracker shows it at event `n`: each member's issue and its
-/// group (`asks`, `waiting`, `under_way`, `done`), what is `stuck`; the app
-/// and api issues changed with it.
+/// group (`asks`, `waiting`, `under_way`, `done`, or `cut` for one under way
+/// that waits for its cut and `finished` for one done with its work), its
+/// `state` and what is `stuck`; the app and api issues changed with it.
 async fn Trial::goal_of(
   self : Trial,
   n : Int32,
   members : Array[(String, String)],
+  state~ : String = "open",
   stuck~ : Array[Json] = [],
 ) -> Unit {
   let goal : Map[String, Json] = {
     "goal": 7,
     "of": Json::number(members.length().to_double()),
     "name": "migration",
-    "state": "open",
+    "state": Json::string(state),
     "stuck": Json::array(stuck),
   }
   let groups : Map[String, Array[Json]] = Map([])
   for m in members {
     let (issue, group) = m
-    let row : Json = match group {
-      "under_way" => { "issue": Json::string(issue), "at": "working" }
-      "done" => { "issue": Json::string(issue), "finished": false }
-      _ => { "issue": Json::string(issue), "why": "declared" }
+    let (group, row) : (String, Json) = match group {
+      "under_way" => (group, { "issue": Json::string(issue), "at": "working" })
+      "cut" => ("under_way", { "issue": Json::string(issue), "at": "cut" })
+      "done" => (group, { "issue": Json::string(issue), "finished": false })
+      "finished" => ("done", { "issue": Json::string(issue), "finished": true })
+      _ => (group, { "issue": Json::string(issue), "why": "declared" })
     }
     groups[group] = [..groups.get(group).unwrap_or([]), row]
   }

@@ -304,7 +304,13 @@ async fn resolve(
     } else {
       None
     }
-    let done = stage is ("closed" | "finished in tracker")
+    // A repair is done as it lands, its cut still to come (docs/adr/0021).
+    let done = stage is ("closed" | "finished in tracker") ||
+      (
+        stage == "awaiting cut" &&
+        status == "closed" &&
+        p.repairs.get(id).unwrap_or([]).contains(link_id)
+      )
     let unmet = waits
       .filter(w => property(w, "met") is Null)
       .map(w => (label(w, "on"), wait_link(repo, label(w, "on"))))
@@ -530,10 +536,15 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       actions[m.topic] = item.action
       let line = clip(item.text, line_room)
       // Progress wakes only where it is what the check waits for: a goal's
-      // members are quiet, the goal done is not; a landing is quiet while
-      // an installation is awaited (docs/adr/0025).
+      // members are quiet, but the goal done and a repair, a member too or
+      // not, are told; a landing is quiet while an installation is awaited
+      // (docs/adr/0021, 0025).
       let progress = !installing &&
-        (!source.has_prefix("goal:") || m.topic == source)
+        (
+          !source.has_prefix("goal:") ||
+          m.topic == source ||
+          repairs.contains(m.topic)
+        )
       let kept_action = acted.bind(a => a.get(m.topic))
       let was = match kept_action {
         Some(a) => a
