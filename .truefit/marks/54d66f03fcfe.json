@@ -1,0 +1,6 @@
+{
+  "kind": "model-owed",
+  "mark": "not",
+  "summary": "7 promises of what runs at once or out of order are held by cheaper checks, and the repo has no model: action-done-where-awaited, action-wakes-at-once, chosen-pace-upgrade, manual-withdrawal-retry, one-rex-delivery, origin-no-engine, restart-keeps-delivered-turn",
+  "why": "no order of steps reaches one. Every decision is one BEGIN IMMEDIATE transaction that takes SQLite's write lock before it reads (db/db.mbt:156): the claim of a turn, a wake's observation and delivery, an upgrade's migration, a report's key and revision check, the path a turn takes. The one step outside the lock, typing a turn into its block, cannot repeat: claim gives each turn a fresh number to one runner, that runner commits it 'external' before its single type_in call (service/pass.mbt), nothing takes 'external' back to typing, and a runner that dies or loses its lease there leaves it 'uncertain', never sent again (reconcile, service/runner.mbt). No path starts an engine for a turn but a reviewer's exec, which the promise allows"
+}
