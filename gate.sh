@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 36, 1abbca9faf85071e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 38, 1abbca9faf85071e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The definition of "may land": the same wherever it runs
 # (`tide-cli help gate`).
 set -eu

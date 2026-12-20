@@ -1,4 +1,4 @@
-// tide-cli skeleton 36, 866746f8b9161da4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 38, 917dd69a023b9ed2: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The argparse spelling of `args`: flags, options and positionals.
@@ -109,18 +109,20 @@ pub fn[C] Help::parse(
     Some(end) => argv[:end].to_owned()
     None => argv
   }
+  let command = self.command_named(given)
   if given.contains("--help") || given.contains("-h") {
-    let named = given.search_by(word => {
-      self.commands.iter().any(c => c.1.name == word)
-    })
     return try {
-      match named {
-        Some(i) => Answer(self.command_help(given[i]))
+      match command {
+        Some(command) => Answer(self.command_help(command))
         None => Answer(self.index())
       }
     } catch {
       Faults(faults) => Refused(faults.join("; "))
     }
+  }
+  let hint = match command {
+    Some(command) => "run `\{self.name} \{command} --help`"
+    None => "run `\{self.name} --help`"
   }
   match @argparse.parse_outcome(self.parser(), argv~, env~) {
     Parsed(matches) => {
@@ -135,7 +137,7 @@ pub fn[C] Help::parse(
       if refused.is_empty() {
         Run(command, sub)
       } else {
-        Refused(refused.join("; "))
+        Refused("\{refused.join("; ")}; \{hint}")
       }
     }
     Failed(error) => {
@@ -145,10 +147,23 @@ pub fn[C] Help::parse(
       } else {
         first
       }
-      Refused("\{why}; run `\{self.name} --help`")
+      Refused("\{why}; \{hint}")
     }
-    Help(_) | Version(_) => Refused("run `\{self.name} --help`")
+    Help(_) | Version(_) => Refused(hint)
   }
+}
+
+///|
+/// The command `argv` names: its first word before `--` that is a command's
+/// name, `None` when none is. A refusal of `argv` points at its help.
+pub fn[C] Help::command_named(self : Help[C], argv : Array[String]) -> String? {
+  let given = match argv.search("--") {
+    Some(end) => argv[:end]
+    None => argv[:]
+  }
+  given
+  .iter()
+  .find_first(word => self.commands.iter().any(c => c.1.name == word))
 }
 
 ///|

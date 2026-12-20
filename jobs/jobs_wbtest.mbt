@@ -202,3 +202,25 @@ async test "a job no longer its runner's, canceled meanwhile, is not handed over
     assert_eq(state(store, id).status, "canceled")
   })
 }
+
+///|
+/// Waits, 20 ms at a time and 5 s at most, until `ready` holds, failing
+/// naming `what` if it never does.
+async fn until(what : String, ready : async () -> Bool) -> Unit {
+  for tries = 0; tries < 250; tries = tries + 1 {
+    if ready() {
+      return
+    }
+    @async.sleep(20)
+  }
+  fail("never: \{what}")
+}
+
+///|
+async test "spawn returns once its runner is started, and the runner runs" {
+  @scratch.with_dir("jobs", async fn(root) {
+    let ran = "\{root}/ran"
+    spawn("/bin/sh", ["-c", "touch \"$1\"", "runner", ran])
+    until("the runner ran", async fn() { @fs.exists(ran) })
+  })
+}
