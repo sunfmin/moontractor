@@ -989,6 +989,18 @@ source = "docs/adr/0034-filing-notes-are-no-word.md:7"
 check = ["test the notes factorium writes as the origin files an issue wake nothing; a person's word after them still does"]
 
 [[promise]]
+name = "filing-note-whole"
+says = "A note counts only whole, in the forms `factorium issue add --help` gives: each line `distinct from <checkout>#N: <why>`, or `apart from what it waits for, <parallel|sooner|must>: <sentence>`, no reason empty."
+source = "docs/adr/0034-filing-notes-are-no-word.md:9"
+check = ["test an owner's request that only starts like a filing note wakes once, told once, before the installation; a note in full, of any kind, wakes nothing"]
+
+[[promise]]
+name = "left-out-request-told-once"
+says = "One whose evidence left a request out wakes once with it; the comments after it, told before, are not told again though their places moved (`unheard`)."
+source = "docs/adr/0034-filing-notes-are-no-word.md:21"
+check = ["test a request an earlier build took for a filing note is told once, and the one it did deliver is not told again"]
+
+[[promise]]
 name = "held-answer-takes-up-installed-build"
 says = "The new process records its build (ADR 0019), and with no other build running applies each held answer once (ADR 0024)."
 source = "docs/adr/0035-take-up-the-installed-build.md:7"

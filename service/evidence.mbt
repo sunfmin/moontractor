@@ -132,18 +132,37 @@ fn material_comment(c : Json) -> Bool {
 /// (docs/adr/0034).
 fn after_filing(comments : Array[Json]) -> Array[Json] {
   let filing = (c : Json) => {
-    let text = label(c, "text")
-    label(c, "by") == "owner" &&
-    (
-      (text.has_prefix("distinct from ") && text.contains("#")) ||
-      text.has_prefix("apart from what it waits for, ")
-    )
+    label(c, "by") == "owner" && filing_note(label(c, "text"))
   }
   let mut i = 0
   while i < comments.length() && filing(comments[i]) {
     i += 1
   }
   comments[i:].to_owned()
+}
+
+///|
+/// Whether `text` is whole in a form `factorium issue add --help` gives the
+/// notes it keeps: a line `distinct from <checkout>#N: <why>` for each issue
+/// named, or `apart from what it waits for, <reason>: <sentence>`. A request
+/// that only starts like one is none.
+fn filing_note(text : String) -> Bool {
+  let reason_after = (s : StringView, named : (String) -> Bool) => {
+    s.split_once(": ") is Some((what, why)) &&
+    named(what.to_owned()) &&
+    !why.trim().is_empty()
+  }
+  match text.strip_prefix("apart from what it waits for, ") {
+    Some(rest) =>
+      reason_after(rest, what => what is ("parallel" | "sooner" | "must"))
+    None =>
+      text
+      .split("\n")
+      .all(l => {
+        l.strip_prefix("distinct from ") is Some(rest) &&
+        reason_after(rest, what => issue_ref(what) is Some(_))
+      })
+  }
 }
 
 ///|
@@ -318,7 +337,10 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
 /// new. When it is gone and `now` begins past place 1, it was before them,
 /// so all are new, and between it and them up to the first's place less
 /// two; when `now` begins at place 1, which is new is not known, and the
-/// last comment alone is, as such a line held.
+/// last comment alone is, as such a line held. When the place of `said`
+/// holds other words and a later one its own, comments an earlier build
+/// left out are read before it: they are new, and it is not
+/// (docs/adr/0034).
 fn unheard(
   now : Array[(Int32, String, String)],
   said : (Int32, String, String)?,
@@ -341,9 +363,27 @@ fn unheard(
         (None, _) => (now.last().map_or([], c => [c]), Some(0))
       }
     }
-    Some((last, _, _)) => {
-      let after = now.filter(c => c.0 > last)
-      (after, Some(after.get(0).map_or(0, c => c.0 - last - 1)))
+    Some((last, by, text)) => {
+      let bare = text.strip_suffix(cut_mark).unwrap_or(text)
+      let same = (c : (Int32, String, String)) => {
+        c.1 == by &&
+        (c.2 == text || (bare.length() < text.length() && c.2.has_prefix(bare)))
+      }
+      let back = match now.iter().find_first(c => c.0 == last) {
+        Some(c) if !same(c) =>
+          now
+          .iter()
+          .find_first(c => c.0 > last && same(c))
+          .map_or(0, c => c.0 - last)
+        _ => 0
+      }
+      let fresh = now.filter(c => c.0 <= back || c.0 > last + back)
+      let unshown = if back > 0 {
+        back.min(now[0].0 - 1)
+      } else {
+        fresh.get(0).map_or(0, c => c.0 - last - 1)
+      }
+      (fresh, Some(unshown))
     }
   }
 }

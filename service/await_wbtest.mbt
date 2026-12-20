@@ -43,7 +43,9 @@ test "only the owner's filing notes before anyone wrote are the filing; a word i
   let texts = (cs : Array[Json]) => cs.map(x => label(x, "text"))
   let note = c("owner", "distinct from app#7: different subject")
   assert_eq(
-    texts(after_filing([note, c("owner", "apart from what it waits for, x")])),
+    texts(
+      after_filing([note, c("owner", "apart from what it waits for, must: x")]),
+    ),
     [],
   )
   // A person's word first ends the filing notes at once.
@@ -54,11 +56,52 @@ test "only the owner's filing notes before anyone wrote are the filing; a word i
   assert_eq(texts(after_filing([c("watch", "distinct from app#7: no")])), [
     "distinct from app#7: no",
   ])
-  // Only both markers of --distinct-from make a filing note.
-  assert_eq(texts(after_filing([c("owner", "distinct from before: redo")])), [
-    "distinct from before: redo",
-  ])
-  assert_eq(texts(after_filing([c("owner", "see app#7 first")])), [
-    "see app#7 first",
-  ])
+  // Every line of a note is whole, as factorium writes it.
+  for
+    text in [
+      "distinct from app#7: other\ndistinct from my-app.x#12: a build: not it", "apart from what it waits for, parallel: its own file",
+      "apart from what it waits for, sooner: of use alone", "apart from what it waits for, must: another checkout\nand a release",
+    ] {
+    assert_eq(texts(after_filing([c("owner", text)])), [], msg=text)
+  }
+  for
+    text in [
+      "see app#7 first", "distinct from before: redo", "distinct from yesterday, please check build #12",
+      "distinct from build #12: redo", "distinct from app#x: redo", "distinct from app#7, redo",
+      "distinct from app#7: ", "distinct from app#7: other\nplease look", "apart from what it waits for, please verify the export",
+      "apart from what it waits for, later: redo", "apart from what it waits for, must: ",
+      "apart from what it waits for, must be checked",
+    ] {
+    assert_eq(texts(after_filing([c("owner", text)])), [text])
+  }
+}
+
+///|
+test "a comment read again before one already told is told alone, whatever place the told one then has" {
+  let x = "distinct from yesterday, check #12"
+  let told = (1, "owner", "and the export")
+  let moved_on = (2, "owner", "and the export")
+  assert_eq(
+    unheard([(1, "owner", x), moved_on], Some(told)),
+    ([(1, "owner", x)], Some(0)),
+  )
+  assert_eq(
+    unheard([(1, "owner", x), moved_on, (3, "owner", "more")], Some(told)),
+    ([(1, "owner", x), (3, "owner", "more")], Some(0)),
+  )
+  // Out of the line's room, it is counted.
+  assert_eq(
+    unheard([(3, "owner", "b"), (4, "owner", "c")], Some((3, "owner", "c"))),
+    ([], Some(1)),
+  )
+  // Told cut, it is the same comment.
+  assert_eq(
+    unheard(
+      [(1, "owner", x), moved_on],
+      Some((1, "owner", "and the" + cut_mark)),
+    ),
+    ([(1, "owner", x)], Some(0)),
+  )
+  // The same words said once more are a new comment.
+  assert_eq(unheard([told, moved_on], Some(told)), ([moved_on], Some(0)))
 }
