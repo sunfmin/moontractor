@@ -1,0 +1,34 @@
+{
+  "tip": "10166cbfea4020af49b22368570d8c62880a0952",
+  "from": "8c38287561fc98cc9f839107edd5fe8c57d11715",
+  "pool": 73,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:937:6: replace measured_work(tx, b.id) is Some({ after, .. }) with true in research_questions [m-6b4fadac5565ff51]",
+        "outcome": "unviable",
+        "at": "937:6"
+      },
+      {
+        "name": "service/backlog.mbt:562:8: replace at <= w.at with true in reconsideration [m-b878a5ea8266ebb5]",
+        "outcome": "killed",
+        "at": "562:8"
+      },
+      {
+        "name": "jobs/jobs.mbt:426:18: replace configured > 0 with true in claim [m-0261505f503ec152]",
+        "outcome": "killed",
+        "at": "426:18"
+      },
+      {
+        "name": "service/backlog.mbt:542:23: replace && with || in reconsideration [m-44eb61c818d8dacd]",
+        "outcome": "unviable",
+        "at": "542:23"
+      },
+      {
+        "name": "service/backlog.mbt:621:20: replace < with > in names_word [m-91a014be7970d898]",
+        "outcome": "killed",
+        "at": "621:20"
+      }
+    ]
+  }
+}

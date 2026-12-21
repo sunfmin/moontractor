@@ -1,7 +1,7 @@
 ///|
 /// Mandate `id`'s report at `at` s, as `runner answer` keeps it: `fact`,
 /// and the measured work `before` and `after` on the case `reference`
-/// when given, with what it left `unknowns`.
+/// when given, with what it left `unknowns` and the `quality` it kept.
 fn kept_report(
   tx : @db.Tx,
   id : String,
@@ -12,6 +12,7 @@ fn kept_report(
   before? : String,
   after? : String,
   unknowns? : String,
+  quality? : String,
 ) -> Unit raise {
   let r : Map[String, Json] = { "verb": "report", "fact": Json::string(fact) }
   if reference is Some(x) {
@@ -26,6 +27,9 @@ fn kept_report(
   }
   if unknowns is Some(x) {
     r["unknowns"] = Json::string(x)
+  }
+  if quality is Some(x) {
+    r["quality"] = Json::string(x)
   }
   tx.execute("INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)", [
     Text(id),
@@ -200,5 +204,36 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
     )
     tell_grounded(tx, "m")
     assert_eq(reconsiderations(tx).length(), 0)
+  })
+}
+
+///|
+async test "every distinct commit landed since is named once, newest first, beside the quality the optimization kept" {
+  with_store("reconsider-several", tx => {
+    tx.execute("INSERT INTO grants VALUES('m','app',1,NULL,0,NULL,NULL,1)", [])
+    kept_report(
+      tx,
+      "m",
+      "runner-1",
+      1000L,
+      "batched the reads",
+      reference="bench healthy",
+      before="2.0",
+      after="1.4",
+      quality="equal",
+    )
+    seen_landed(tx, "m", "app#8", "abcdef012345", 3000L)
+    seen_landed(tx, "m", "app#7", "96ed321c7cc8", 2000L)
+    // The same commit landed under another topic: named once, by the first.
+    seen_landed(tx, "m", "app#6", "96ed321c7cc8", 1500L)
+    tell_grounded(tx, "m")
+    let got = reconsiderations(tx)
+    assert_eq(got.length(), 1)
+    assert_true(
+      got[0].question.contains("app#8 (abcdef0), app#7 (96ed321) landed") &&
+      got[0].question.contains("1.4 s, quality “equal”;") &&
+      got[0].evidence == "1000: abcdef0 96ed321",
+      msg=got[0].question + "\n" + got[0].evidence,
+    )
   })
 }

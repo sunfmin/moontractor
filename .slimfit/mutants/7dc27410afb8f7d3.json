@@ -1,0 +1,40 @@
+{
+  "tree": "10166cbfea4020af49b22368570d8c62880a0952+2d7e5dd230687942",
+  "picker": "codex:01a2989b-89e3-7d32-8496-72376d3a4549:default",
+  "author": "claude-code:dc2cb6c2-62c4-55e6-a66e-247275f9eb11:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:575:33: replace == with != in reconsideration [m-06a21d94d1bf5072]",
+        "why": "The renewal test checks only the newest commit, so dropping older distinct commits or admitting duplicate commits may go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:584:20: replace w.quality == \"\" with true in reconsideration [m-5241a0e5f7e4198d]",
+        "why": "The CLI supplies quality but never checks that the reconsideration preserves it.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:621:6: replace word.length() < 2 with false in names_word [m-1d17a234a8781755]",
+        "why": "No fixture exercises a one-character checkout that would accidentally qualify through a word match.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:633:38: replace && with || in names_word [m-1668ea71111fa319]",
+        "why": "The tests use distinct checkout names and may miss false matches inside longer names or issue numbers.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:1238:6: replace c.source == \"runner\" && c.why != \"\" with false in asking [m-c96329c5e1303430]",
+        "why": "The service test checks the candidate's reason directly, leaving its propagation into the selected status unverified.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 207
+}
