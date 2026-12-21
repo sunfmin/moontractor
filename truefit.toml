@@ -1352,3 +1352,15 @@ name = "cores-asked"
 says = "Unchanged: the claim asks for them only when a job waits, another runs and the config holds 0; half of them, at least one; 2 when the host answers none; a fixed limit decides alone; the claim is one transaction."
 source = "docs/adr/0050-read-the-online-cores-in-process.md:9"
 check = ["test the cores are probed only when they decide: a job waits, another runs and the config holds 0", "test a drain behind a running job reads the cores afresh for each claim, and alone, fixed or empty reads none"]
+
+[[promise]]
+name = "live-index-on-every-open"
+says = "It runs on every open, so a store made before it has it from its next open."
+source = "docs/adr/0052-reach-live-jobs-by-a-partial-index.md:7"
+check = ["test a store made before the index has it from its next open, its jobs, leases and history as they were, nothing run again"]
+
+[[promise]]
+name = "live-reads-by-index"
+says = "The claim's two reads and `active` add `live` to their terms, the same string, as SQLite uses a partial index only for a query whose terms include the index's own."
+source = "docs/adr/0052-reach-live-jobs-by-a-partial-index.md:8"
+check = ["test a claim and the active runner reach the live jobs by index, never the ended"]
