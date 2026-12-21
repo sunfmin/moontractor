@@ -116,9 +116,34 @@ test "the manual is whole" {
 
 ///|
 /// A directory of its own for one test, which `body` uses and the test then
-/// removes, given the path of a store in it.
+/// removes, given the path of a store in it. Every runner the test spawned
+/// on that store is ended with it, whether the test passes, fails or times
+/// out: a runner is detached, its own session, so a runner that never ends
+/// would otherwise outlive the test and spin on.
 async fn with_store(body : async (String) -> Unit) -> Unit {
-  @scratch.with_dir("db", async fn(root) { body("\{root}/moontractor.db") })
+  @scratch.with_dir("db", async fn(root) {
+    defer @async.protect_from_cancel(() => end_runners(root))
+    body("\{root}/moontractor.db")
+  })
+}
+
+///|
+/// Kills each process whose command line names `root`, a test's own scratch
+/// directory: the runners spawned on its store, `job run <id> --db
+/// <root>/moontractor.db`. Where there is no `pgrep` (Windows) there is no
+/// detached runner either.
+async fn end_runners(root : String) -> Unit {
+  guard @fs.exists("/usr/bin/pgrep") else { return }
+  let found = @process.run("/usr/bin/pgrep", ["-f", root], stdout=Collect, accepted_exit_code=_ => {
+    true
+  })
+  for pid in found.stdout_text().split("\n") {
+    guard pid.trim() is pid && pid != "" else { continue }
+    @process.run("/bin/kill", ["-KILL", pid.to_owned()], stderr=Discard, accepted_exit_code=_ => {
+      true
+    })
+    |> ignore
+  }
 }
 
 ///|

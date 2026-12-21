@@ -1,0 +1,34 @@
+{
+  "tip": "63f784860fc211416acdb1500e01b25d6aa1493e",
+  "from": "4479a82635a7ab5f2d7d7e16028c49e6e0086a38",
+  "pool": 8,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:882:19: replace w.is_null(0) with false in friction_questions [m-d018fe4405504a51]",
+        "outcome": "killed",
+        "at": "882:19"
+      },
+      {
+        "name": "service/mandate.mbt:221:8: replace tx .query(\"SELECT 1 FROM history WHERE id=? AND key=?\", [Text(id), Text(key)]) .is_empty() with true in internal_key [m-8e4aba244d2f3ca5]",
+        "outcome": "killed",
+        "at": "221:8"
+      },
+      {
+        "name": "service/pass.mbt:219:51: replace + with - in Turn::apply [m-95b012ba18c8cc36]",
+        "outcome": "killed",
+        "at": "219:51"
+      },
+      {
+        "name": "service/pass.mbt:215:42: replace + with - in Turn::apply [m-b650968449cf5874]",
+        "outcome": "unviable",
+        "at": "215:42"
+      },
+      {
+        "name": "service/backlog.mbt:882:19: replace w.is_null(0) with true in friction_questions [m-2f5de4662cc2db54]",
+        "outcome": "killed",
+        "at": "882:19"
+      }
+    ]
+  }
+}

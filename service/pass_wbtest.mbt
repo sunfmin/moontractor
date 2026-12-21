@@ -434,6 +434,15 @@ async test "a turn's answer and finish apply once beside the owner's writes unde
           assert_eq(turns.map(r => if r.is_null(2) { 0 } else { r.int(2) }), [
             1, 2, 0,
           ])
+          // A turn takes the next free key after the owner's, and its own
+          // base key when the owner left it free.
+          let keys = tx.query(
+            "SELECT key FROM history WHERE turn IS NOT NULL ORDER BY seq",
+            [],
+          )
+          assert_eq(keys.map(r => r.text(0)), [
+            "runner-1.2", "runner-2.2", "runner-2.2-finish",
+          ])
           let b = latest(tx, "m", now(tx)).unwrap()
           assert_eq(b.rounds, 1, msg=b.show().stringify())
           // The owner's rows are as written, still the owner's.
@@ -478,51 +487,220 @@ async test "a turn's answer and finish apply once beside the owner's writes unde
 }
 
 ///|
-async test "a store from before names the turn of each row its turn wrote, and none of the owner's under a turn's key whose turn was rejected" {
+/// A store's history and turns as a release before `history.turn` left
+/// them: each turn (number, mandate, started and ended clock ms, outcome,
+/// answer), each row (mandate, key, seconds, request). The owner's rows sit
+/// under turns' keys before a turn was delivered, after it ended, while it
+/// ran, under a rejected one's and another mandate's.
+fn upgrade_fixture(tx : @db.Tx) -> Unit raise {
+  let report = fn(fact : String, check : Int32?) -> String {
+    let o : Map[String, Json] = {
+      "command": "mandate",
+      "verb": "report",
+      "fact": Json::string(fact),
+      "next": "proceed",
+      "status": "ready",
+    }
+    if check is Some(c) {
+      o["check"] = Json::number(c.to_double())
+    }
+    Json::object(o).stringify()
+  }
+  let finish = Json::object({ "command": "mandate", "verb": "finish" }).stringify()
+  let answer = fn(fact : String, check : Int32?, finish : Bool) -> String {
+    let o : Map[String, Json] = {
+      "fact": Json::string(fact),
+      "next": "proceed",
+      "status": "ready",
+    }
+    if check is Some(c) {
+      o["check"] = Json::number(c.to_double())
+    }
+    if finish {
+      o["finish"] = Json::boolean(true)
+    }
+    Json::object(o).stringify()
+  }
+  for
+    a in [
+      (
+        1,
+        "m",
+        1000000L,
+        Some(1060000L),
+        "waiting",
+        Some(answer("check 1 passes", Some(1), false)),
+      ),
+      // Answered, not yet applied, as the upgrade comes.
+      (2, "m", 1600000L, None, "answered", None),
+      (
+        3,
+        "m",
+        1700000L,
+        Some(1760000L),
+        "verified",
+        Some(answer("check 2 passes", Some(2), true)),
+      ),
+      (
+        4,
+        "m",
+        1800000L,
+        Some(1860000L),
+        "rejected",
+        Some(answer("manual", None, false)),
+      ),
+      (
+        5,
+        "n",
+        1000000L,
+        Some(1060000L),
+        "progress",
+        Some(answer("n moves", None, false)),
+      ),
+      // Delivered, not yet answered.
+      (6, "m", 1900000L, None, "delivered", None),
+      (
+        8,
+        "w",
+        3000000L,
+        Some(3060000L),
+        "waiting",
+        Some(answer("waits", None, false)),
+      ),
+    ] {
+    tx.execute(
+      "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome,detail) VALUES(?,?,1,'1',1,'act',0,?,?,?,?)",
+      [
+        Int(a.0),
+        Text(a.1),
+        Int64(a.2),
+        a.3.map_or(Null, e => Int64(e)),
+        Text(a.4),
+        a.5.map_or(Null, d => Text(d)),
+      ],
+    )
+  }
+  for
+    row in [
+      ("m", "runner-1", 1030L, report("check 1 passes", Some(1))),
+      ("m", "runner-2", 1500L, report("manual", Some(2))),
+      ("m", "runner-1-finish", 2000L, report("manual", None)),
+      ("m", "runner-3", 1730L, report("check 2 passes", Some(2))),
+      ("m", "runner-3-finish", 1730L, finish),
+      ("m", "runner-4", 1790L, report("manual", None)),
+      ("m", "runner-5", 1030L, report("n moves", None)),
+      ("n", "runner-5", 1030L, report("n moves", None)),
+      ("m", "runner-6", 1950L, report("manual", None)),
+      ("m", "runner-7", 1030L, report("manual", None)),
+      ("w", "runner-8-finish", 3010L, report("manual", None)),
+      ("m", "fix-3", 1730L, report("check 2 passes", Some(2))),
+    ] {
+    tx.execute(
+      "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,NULL)",
+      [Text(row.0), Text(row.1), Int64(row.2), Text(row.3)],
+    )
+  }
+}
+
+///|
+async test "an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42" {
+  let before = @core.migrations
+    .search_by(m => m.contains("ADD COLUMN turn"))
+    .unwrap()
+  let owners = [
+    "m runner-2 0", "m runner-1-finish 0", "m runner-4 0", "m runner-5 0", "m runner-6 0",
+    "m runner-7 0", "w runner-8-finish 0", "m fix-3 0",
+  ]
+  let turns = fn(store : @db.Store) raise {
+    store.read(tx => {
+      tx
+      .query(
+        "SELECT id||' '||key||' '||COALESCE(turn,0) FROM history ORDER BY turn IS NULL,seq",
+        [],
+      )
+      .map(r => r.text(0))
+    })
+  }
   @scratch.with_dir("pass-keys-upgrade", async fn(root) {
-    let db = "\{root}/moontractor.db"
-    let before = @core.migrations
-      .search_by(m => m.contains("ADD COLUMN turn"))
-      .unwrap()
+    // Directly from before history.turn.
+    let db = "\{root}/direct.db"
     let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
-    old.write(dry_run=false, tx => {
-      // Turn 3 kept its answer and finish, turn 4 was rejected, turn 5 was
-      // another mandate's, turn 8 never ran.
+    old.write(dry_run=false, upgrade_fixture) |> ignore
+    old.close()
+    let store = @db.open(db, migrations=@core.migrations, tables~)
+    assert_eq(
+      turns(store),
+      [
+        "m runner-1 1", "m runner-3 3", "m runner-3-finish 3", "n runner-5 5", ..owners,
+      ],
+    )
+    store.close()
+    // Through 0.1.42, which applied turn 2's answer under `runner-2.2` and
+    // kept a turn of its own beside the rows it misnamed.
+    let db = "\{root}/released.db"
+    let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
+    old.write(dry_run=false, upgrade_fixture) |> ignore
+    old.close()
+    let released = @db.open(
+      db,
+      migrations=@core.migrations[:before + 1].to_owned(),
+    )
+    released.write(dry_run=false, tx => {
+      tx.execute(
+        "UPDATE attempts SET ended=1660000,outcome='waiting',detail='{\"fact\":\"waits\",\"next\":\"ask\",\"status\":\"waiting\"}' WHERE turn=2",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO history(id,key,at,request,brief,turn) VALUES('m','runner-2.2',1630,'{\"command\":\"mandate\",\"verb\":\"report\",\"fact\":\"waits\",\"next\":\"ask\",\"status\":\"waiting\"}',NULL,2)",
+        [],
+      )
+      // A correction question chosen, not delivered, on w, whose turns are
+      // all ended, and on m, whose turn 6 runs; another question on n.
       for
-        a in [(3, "m", "progress"), (4, "m", "rejected"), (5, "m", "progress")] {
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(?,?,1,'1',1,'act',0,0,?)",
-          [Int(a.0), Text(a.1), Text(a.2)],
-        )
-      }
-      for
-        row in [
-          ("m", "runner-3"),
-          ("m", "runner-3-finish"),
-          ("m", "runner-4"),
-          ("n", "runner-5"),
-          ("m", "runner-3x"),
-          ("m", "fix-3"),
-          ("m", "runner-8"),
+        e in [
+          ("w", "runner:friction:corrected", "owner"),
+          ("m", "runner:friction:corrected", "owner"),
+          ("n", "runner:research:measured-time", "owner"),
         ] {
         tx.execute(
-          "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,0,'{}',NULL)",
-          [Text(row.0), Text(row.1)],
+          "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore,why,wake_kind,chosen,looked,awaits) VALUES(?,NULL,NULL,1,5000000,'explore',0,2,'chosen','chosen',?,4000000,?)",
+          [
+            Text(e.0),
+            Text(
+              Json::object({
+                "source": "runner",
+                "key": Json::string(e.1),
+                "eligible_ms": "5000000",
+              }).stringify(),
+            ),
+            Text(e.2),
+          ],
         )
       }
     })
     |> ignore
-    old.close()
+    released.close()
     let store = @db.open(db, migrations=@core.migrations, tables~)
     defer store.close()
-    let turns = store.read(tx => {
+    assert_eq(
+      turns(store),
+      [
+        "m runner-1 1", "m runner-3 3", "m runner-3-finish 3", "n runner-5 5", "m runner-2.2 2",
+        ..owners,
+      ],
+    )
+    // The correction question is withdrawn where no turn runs, to be chosen
+    // again only if it holds; the rest are as chosen.
+    let chosen = store.read(tx => {
       tx
-      .query("SELECT key,COALESCE(turn,0),request FROM history ORDER BY seq", [])
-      .map(r => "\{r.text(0)} \{r.int(1)} \{r.text(2)}")
+      .query(
+        "SELECT id||' '||COALESCE(due,0)||' '||COALESCE(wake_kind,'-')||' '||COALESCE(looked,0)||' '||why FROM enrollment ORDER BY id",
+        [],
+      )
+      .map(r => r.text(0))
     })
-    assert_eq(turns, [
-      "runner-3 3 {}", "runner-3-finish 3 {}", "runner-4 0 {}", "runner-5 0 {}",
-      "runner-3x 0 {}", "fix-3 0 {}", "runner-8 0 {}",
+    assert_eq(chosen, [
+      "m 5000000 chosen 4000000 chosen", "n 5000000 chosen 4000000 chosen", "w 0 - 0 the agent awaits owner",
     ])
   })
 }

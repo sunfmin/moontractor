@@ -13,7 +13,7 @@
 # it), irrelevant (it lands at 1:00, the optimization names another
 # checkout and none is granted), filled (covered, then at 3:00 the owner
 # reports FILLERS waits naming nothing, default 50, and the issue lands
-# again as abcdef012345, the answer naming nothing: docs/adr/0047). SIZE is small (default) or year: 105120
+# again as abcdef012345, the answer naming nothing: docs/adr/0048). SIZE is small (default) or year: 105120
 # kept reports of this mandate before its own (a year of 5-minute turns), and 50 other
 # mandates' 20000 rows, in the store first. SAYS is what covered's answer
 # says after the landing (default "checked app#1 with the batch: 1.4 s
@@ -149,7 +149,7 @@ count() { cat "$db.$1" 2>/dev/null | wc -l | tr -d ' '; }
 steps() {
   printf '.stats on\n%s;\n' "$1" | sqlite3 "$db" 2>/dev/null | awk '/Virtual Machine Steps/{s+=$NF} END{print s+0}'
 }
-# The reconsideration's reads: before docs/adr/0047 the landings, the last
+# The reconsideration's reads: before docs/adr/0048 the landings, the last
 # work and the newest 50 reports; since, the landings with their coverage
 # and the last work.
 work_read="SELECT json_extract(request,'\$.verb') FROM history WHERE id='self' AND brief IS NOT NULL AND (json_extract(request,'\$.verb')='steer' OR (json_extract(request,'\$.verb')='report' AND json_extract(request,'\$.timing')='work')) ORDER BY seq DESC LIMIT 1"

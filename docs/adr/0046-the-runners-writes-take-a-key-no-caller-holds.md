@@ -8,7 +8,7 @@ The friction question (ADR 0045) read an owner's report under `runner-N` as turn
 
 1. A write moontractor makes itself, a turn's answer and finish and an origin's closing stop, takes its usual key when no row of the mandate holds it, else the first of `KEY.2`, `KEY.3`… none holds. A caller's key, retry and conflict are unchanged: the same request answers unchanged, another is refused `key already used`.
 2. `history.turn` names the turn that wrote a row; it is NULL for the owner's and every other write. Provenance is read from it, never from a key.
-3. On upgrade, a row under `runner-N` or `runner-N-finish` is turn N's when that turn of the mandate was not rejected; an owner's write under such a key, which rejected the turn's own, stays the owner's. Nothing else of a row changes.
+3. On upgrade, a row is a turn's only when that turn's own application wrote it (ADR 0047); every other row is the owner's. Nothing else of a row changes.
 
 ## Considered options
 

@@ -513,7 +513,7 @@ const LANDINGS_KEPT : Int32 = 20
 
 ///|
 /// Keep landing `topic` of mandate `id`, seen landed as `sha` at `at` ms:
-/// no report has named it yet (docs/adr/0047).
+/// no report has named it yet (docs/adr/0048).
 fn keep_landing(
   tx : @db.Tx,
   id : String,
@@ -544,7 +544,7 @@ fn names_landing(text : String, topic : String, sha : String) -> Bool {
 ///|
 /// Mandate `id`'s report `request`, kept at `at` s: each landing seen by
 /// then that it names is covered from then on, however many reports follow
-/// (docs/adr/0047).
+/// (docs/adr/0048).
 fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
   for
     r in tx.query(
@@ -563,7 +563,7 @@ fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
 ///|
 /// Whether landing `rowid` of mandate `id`, seen at `at` ms and kept before
 /// its coverage was (NULL), is covered: judged once, from every report kept
-/// since it landed, and kept (docs/adr/0047).
+/// since it landed, and kept (docs/adr/0048).
 fn covered_since(
   tx : @db.Tx,
   id : String,
@@ -598,7 +598,7 @@ let reconsider_key : String = "runner:reconsider"
 /// against the changes that landed since in a checkout it may act on (the
 /// granted one, or one the optimization names), none named by a report
 /// since it landed, by issue or commit: as kept with the landing, never
-/// from a window of recent reports (docs/adr/0047). A later measurement had the change
+/// from a window of recent reports (docs/adr/0048). A later measurement had the change
 /// in place; a source the last pass could not read whole is no evidence.
 /// One question naming the newest three, its evidence the optimization and
 /// the commits; with no model, from the store alone.
@@ -681,7 +681,7 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 
 ///|
 /// Whether reconsideration evidence `told`, as a build before
-/// docs/adr/0047 kept it (each commit by its first seven digits), is
+/// docs/adr/0048 kept it (each commit by its first seven digits), is
 /// `now`'s: the same optimization and, in order, each commit's first
 /// digits, held by only one landing mandate `id` keeps.
 fn told_short(
