@@ -679,7 +679,7 @@ async fn glance(
 
 ///|
 /// What a pass does with a server's fast-check record (docs/adr/0037,
-/// docs/adr/0041).
+/// docs/adr/0042).
 priv enum FastCheck {
   /// Its skip spent: probed, and a failure is learned.
   Due
@@ -775,7 +775,7 @@ async fn fast_checks_now(
 /// Keep what a probe of `o`'s server taught: answered, its record goes;
 /// failed while whoami named the bound host, another failure in a row,
 /// skipped for 2^(n-1) passes after the n-th, at most 16 (docs/adr/0037),
-/// with the local `rex` that was refused, if known (docs/adr/0041).
+/// with the local `rex` that was refused, if known (docs/adr/0042).
 fn fast_check_learned(
   store : @db.Store,
   o : Origin,
