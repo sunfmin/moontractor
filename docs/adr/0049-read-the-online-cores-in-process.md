@@ -1,6 +1,6 @@
 # Read the online cores in process, afresh for each claim they decide
 
-Extends moontractor#104. A runner draining a queue beside a job another runner runs, with `jobs_max` 0, decides each claim by half the online cores. On 0.1.43 it learned them by starting `getconf _NPROCESSORS_ONLN` for each: 37 launches for 37 queued jobs, in one process.
+A runner draining a queue beside a job another runner runs, with `jobs_max` 0, decides each claim by half the online cores. On 0.1.43 it learned them by starting `getconf _NPROCESSORS_ONLN` for each: 37 launches for 37 queued jobs, in one process.
 
 ## Decision
 
