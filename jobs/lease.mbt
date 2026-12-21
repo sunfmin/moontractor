@@ -17,11 +17,10 @@ pub fn clock(tx : @db.Tx) -> Int64 raise {
 }
 
 ///|
+/// The jobs of one command, its JSON given, stored queued or running.
+let live_of : String = "SELECT \{columns} FROM jobs WHERE \{live} AND command=? ORDER BY id"
+
+///|
 pub fn active(tx : @db.Tx, command : Json) -> Array[State] raise {
-  tx
-  .query(
-    "SELECT \{columns} FROM jobs WHERE command=? AND status IN ('running','queued') ORDER BY id",
-    [Text(command.stringify())],
-  )
-  .map(state_of)
+  tx.query(live_of, [Text(command.stringify())]).map(state_of)
 }

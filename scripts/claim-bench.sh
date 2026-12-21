@@ -1,18 +1,21 @@
 #!/bin/sh
-# Contended job claims (docs/adr/0050), on one fixed workload, against the
-# stand-ins: a disposable store and Rex block, never a real engine,
+# Contended job claims (docs/adr/0050, 0052), on one fixed workload, against
+# the stand-ins: a disposable store and Rex block, never a real engine,
 # tracker, owner mandate or setting.
 #
-#   scripts/claim-bench.sh BINARY STANDINS [COMPETITORS [JOBS [LIMIT]]]
+#   [MAKER=BINARY] scripts/claim-bench.sh BINARY STANDINS [COMPETITORS [JOBS [LIMIT [ENDED]]]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
 # factorium-rex, codex and factorium stand-ins of this revision. The
 # workload: an enabled mandate made in the block's conversation; then
 # COMPETITORS jobs (default 1) another runner runs under a lease not yet
 # past, and JOBS `runner once` jobs (default 37) queued behind them, with
-# `jobs_max` LIMIT (default 0, half the cores). Then one `job run`, timed
-# through its exit. Prints one JSON object: the jobs it ran, each done with an
-# answer, those left queued, and the runners that ran them; getconf launches (a
+# `jobs_max` LIMIT (default 0, half the cores), after ENDED `runner once`
+# jobs done (default 0), the history a busy runner keeps. MAKER, when set, is
+# the executable that makes the store, so the timed run is BINARY's first
+# open of it, as an upgrade's is. Then one `job run`, timed through its exit.
+# Prints one JSON object: the jobs it ran, each done with an answer, those
+# left queued, and the runners that ran them; getconf launches (a
 # getconf on PATH that counts each, then runs the host's); Rex calls;
 # messages typed to the origin; the wall, user and system seconds of the
 # run, its children's included.
@@ -22,6 +25,8 @@ standins=$(cd "$2" && pwd)
 competitors=${3:-1}
 jobs=${4:-37}
 limit=${5:-0}
+ended=${6:-0}
+maker=${MAKER:-$binary}
 work=$(mktemp -d "${TMPDIR:-/tmp}/claim-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
@@ -34,7 +39,7 @@ EOF
 chmod +x "$work/bin/getconf"
 export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
-mt() { "$binary" --db "$db" "$@"; }
+mt() { "$maker" --db "$db" "$@"; }
 sql() { sqlite3 -cmd ".timeout 10000" "$db" "$@"; }
 echo block:a > "$db.rex-blocks"
 echo thread-a > "$db.rex-thread.block:a"
@@ -44,6 +49,7 @@ REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" \
 mt runner enable ship > /dev/null
 mt job list > /dev/null
 sql "UPDATE store_config SET value = $limit WHERE key = 'jobs_max'"
+sql "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $ended) INSERT INTO jobs (command, status, answer) SELECT '{\"command\":\"runner\",\"verb\":\"once\"}', 'done', '{}' FROM n WHERE $ended > 0"
 i=0
 while [ "$i" -lt "$competitors" ]; do
   sql "INSERT INTO jobs (command, status, runner, lease_until) VALUES ('{\"command\":\"monitor\"}', 'running', $((999990 + i)), 9999999999999)"
