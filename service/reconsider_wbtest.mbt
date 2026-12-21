@@ -583,3 +583,103 @@ async test "a commit a report names covers the landings of only one whole commit
     }
   }
 }
+
+///|
+/// The step that takes a store from before docs/adr/0051 past it.
+fn repair_coverage(tx : @db.Tx) -> Unit raise {
+  guard @core.migrations.search_by(m => m.contains("lower(substr(o.sha,1,7))"))
+    is Some(step) else {
+    fail("no step repairs the coverage of shared digits")
+  }
+  tx.execute(@core.migrations[step], [])
+}
+
+///|
+async test "coverage 0.1.44 and 0.1.45 kept for digits two distinct commits share is judged again at upgrade, by the whole commit; what a report justified stays, its time kept" {
+  let (a, b) = (
+    "abcdef1233333333333333333333333333333333", "abcdef1433333333333333333333333333333333",
+  )
+  // (second commit, what the old build covered, later reports, landings
+  // listed beside app#3, what stays covered)
+  for
+    case in [
+      (
+        b,
+        ["app#1", "app#2"],
+        ["Verified app#1 (abcdef1)"],
+        ["app#2"],
+        ["app#1"],
+      ),
+      (
+        b,
+        ["app#1", "app#2"],
+        ["checked app#1 and app#2"],
+        [],
+        ["app#1", "app#2"],
+      ),
+      (
+        b,
+        ["app#1", "app#2"],
+        ["Verified app#1 (abcdef1)", "Verified app#2 (abcdef14)"],
+        [],
+        ["app#1", "app#2"],
+      ),
+      (b, ["app#1"], ["Verified app#1"], ["app#2"], ["app#1"]),
+      // One whole commit under two issues: its digits covered both.
+      (
+        a,
+        ["app#1", "app#2"],
+        ["reran on abcdef1: 1.4 s"],
+        [],
+        ["app#1", "app#2"],
+      ),
+    ] {
+    let (second, old, said, listed, kept) = case
+    for fillers in [0, 50] {
+      let msg = "\{said.join(" / ")} on \{second}, \{fillers} later"
+      with_store("reconsider-repair", tx => {
+        optimized(tx)
+        seen_landed(tx, "m", "app#1", a, 2000L)
+        seen_landed(tx, "m", "app#2", second, 2500L)
+        for i, s in said {
+          kept_report(tx, "m", "said-\{i}", 2600L + i.to_int64() * 100L, s)
+        }
+        fill(tx, fillers, 3000L)
+        // As the build from before kept it: each covered at the first report.
+        tx.execute("UPDATE landings SET covered=0", [])
+        for t in old {
+          tx.execute("UPDATE landings SET covered=2600 WHERE topic=?", [Text(t)])
+        }
+        repair_coverage(tx)
+        seen_landed(tx, "m", "app#3", "96ed321c7cc8", 4000L)
+        tell_grounded(tx, "m")
+        let got = reconsiderations(tx)
+        assert_eq(got.length(), 1, msg~)
+        for t in ["app#1", "app#2", "app#3"] {
+          assert_eq(
+            got[0].question.contains("\{t} ("),
+            t == "app#3" || listed.contains(t),
+            msg="\{msg}: \{got[0].question}",
+          )
+        }
+        let covered = tx
+          .query(
+            "SELECT topic,covered FROM landings WHERE covered>0 ORDER BY topic",
+            [],
+          )
+          .map(r => (r.text(0), r.int64(1)))
+        assert_eq(covered.map(c => c.0), kept, msg~)
+        // Justified from the first report that did: app#1's time kept.
+        assert_true(
+          covered
+          .iter()
+          .all(c => c.1 == (if c.0 == "app#1" { 2600L } else { c.1 })),
+          msg="\{msg}: \{covered.map(c => "\{c.0}=\{c.1}").join(",")}",
+        )
+        tell(tx, "m", got[0])
+        // A restart reads the coverage kept: nothing more is asked.
+        assert_eq(reconsiderations(tx).length(), 0, msg~)
+      })
+    }
+  }
+}

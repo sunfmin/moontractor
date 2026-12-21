@@ -1335,6 +1335,13 @@ check = ["test a commit a report names covers the landings of only one whole com
 why = "The judgment and its write are one transaction of the selection; nothing runs at once."
 
 [[promise]]
+name = "repair-coverage-of-shared-digits"
+says = "Coverage a build from before kept for a landing whose seven digits begin another whole commit kept is judged by rule 3 once more, at upgrade (moontractor#116); the rest is kept."
+source = "docs/adr/0051-seven-digits-name-one-whole-commit.md:10"
+check = ["test coverage 0.1.44 and 0.1.45 kept for digits two distinct commits share is judged again at upgrade, by the whole commit; what a report justified stays, its time kept"]
+why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the selection."
+
+[[promise]]
 name = "cores-afresh"
 says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
 source = "docs/adr/0050-read-the-online-cores-in-process.md:8"
