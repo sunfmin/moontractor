@@ -401,6 +401,9 @@ priv struct StoryFrame {
   retold : Bool
   locator : String
   exploration_text : String?
+  /// Whether the mandate explores: a turn not itself an exploration then
+  /// ends by pointing to the follow-up its result may leave (docs/adr/0039).
+  explores : Bool
 }
 
 ///|
@@ -530,6 +533,7 @@ fn Turn::load_story(
     retold,
     locator,
     exploration_text,
+    explores: self.plan.explore,
   }
 }
 
@@ -799,6 +803,15 @@ fn render_message(f : StoryFrame) -> String {
   }
   if then is Some(t) {
     parts.push(t)
+  }
+  // Not on an exploration: it says only its question (docs/adr/0020).
+  if f.explores && !exploring {
+    parts.push(
+      say(
+        "If your result leaves one specific question open, leave it as a lead; the details say how.",
+        "结果若留下一个具体的未解问题，就把它记成 lead，做法见细节。",
+      ),
+    )
   }
   if f.grant_moved {
     parts.push(
