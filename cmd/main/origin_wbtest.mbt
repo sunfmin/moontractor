@@ -1411,6 +1411,113 @@ async fn Trial::idle_calls(self : Trial) -> Map[String, Int32] {
 }
 
 ///|
+/// The one Rex call a watch makes of a healthy Codex origin in `block`, as
+/// the stand-in keeps it.
+fn glanced(block : String) -> String {
+  "do -s session:trial --json -e LUA --args {\"host\":\"host-trial\",\"session\":\"session:trial\",\"block\":\"\{block}\"}"
+}
+
+///|
+async test "a healthy Codex block costs one Rex call a watch; any other answer is asked as before, nothing unknown stops it, and only its confirmed closure does" {
+  trial(t => {
+    t.reply({ "fact": "f", "next": "await", "status": "waiting" })
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "a") |> ignore
+    t.settle()
+    let one : Map[String, Int32] = Map::from_array([(glanced("block:a"), 1)])
+    let before : Map[String, Int32] = Map::from_array([
+      (glanced("block:a"), 1),
+      ("whoami --json", 1),
+      ("block inspect block:a --json", 1),
+      ("block call -s session:trial -b block:a title {}", 1),
+    ])
+    let shown = () => t.origins_by_id()["a"].0
+    assert_eq(t.idle_calls(), one)
+    assert_eq(shown(), Json::boolean(true))
+    // Its title changed, then gone: seen in the same one call.
+    t.shows("block:a", "thread-b")
+    assert_eq(t.idle_calls(), one)
+    assert_eq(shown(), Json::boolean(false))
+    @fs.remove(t.db + ".rex-thread.block:a")
+    assert_eq(t.idle_calls(), one)
+    assert_eq(shown(), Json::boolean(false))
+    t.shows("block:a", "thread-a")
+    assert_eq(t.idle_calls(), one)
+    assert_eq(shown(), Json::boolean(true))
+    // Refused, as by a Rex without `do`, or garbled: asked as before.
+    for fault in ["fail", "garbage"] {
+      @fs.write_text(t.db + ".rex-do", fault)
+      assert_eq(t.idle_calls(), before, msg=fault)
+      assert_eq(shown(), Json::boolean(true), msg=fault)
+    }
+    @fs.remove(t.db + ".rex-do")
+    // Moved to another session: found unscoped, its title not, never closed.
+    @fs.write_text(t.db + ".rex-session.block:a", "session:other")
+    assert_eq(t.idle_calls(), before)
+    assert_eq(shown(), Json::boolean(false))
+    assert_eq(t.origins_by_id()["a"].1, Json::string("live"))
+    @fs.remove(t.db + ".rex-session.block:a")
+    assert_eq(t.idle_calls(), one)
+    assert_eq(shown(), Json::boolean(true))
+    // Closed, but another host answers, or none: nothing stops.
+    t.close_block("block:a")
+    @fs.write_text(t.db + ".rex-host", "host-other")
+    assert_eq(
+      t.idle_calls(),
+      Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
+    )
+    @fs.remove(t.db + ".rex-host")
+    @fs.write_text(t.db + ".rex-down", "")
+    assert_eq(
+      t.idle_calls(),
+      Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
+    )
+    assert_true(t.shown("a") != "stopped")
+    // The verified host's "not found", unscoped, stops it; then it is quiet.
+    @fs.remove(t.db + ".rex-down")
+    assert_eq(
+      t.idle_calls(),
+      Map::from_array([
+        (glanced("block:a"), 1),
+        ("whoami --json", 1),
+        ("block inspect block:a --json", 1),
+      ]),
+    )
+    assert_eq(t.shown("a"), "stopped")
+    assert_eq(t.idle_calls(), {})
+  })
+}
+
+///|
+async test "beside a Codex origin's one call, a Claude Code origin on the same server is asked as before" {
+  trial(t => {
+    t.reply({ "fact": "f", "next": "await", "status": "waiting" })
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "a") |> ignore
+    @fs.write_text(t.db + ".rex-pid.block:c", "300")
+    t.conversation("block:c", "conversation-c", engine="claude-code")
+    t.create_in(
+      t.in_rex("block:c", "conversation-c", engine="claude-code"),
+      "c",
+    )
+    |> ignore
+    t.settle()
+    assert_eq(
+      t.idle_calls(),
+      Map::from_array([
+        (glanced("block:a"), 1),
+        ("whoami --json", 1),
+        ("block inspect block:c --json", 1),
+        ("block call -s session:trial -b block:c process {}", 1),
+      ]),
+    )
+    let by = t.origins_by_id()
+    assert_eq(by["a"].0, Json::boolean(true))
+    assert_eq(by["c"].0, Json::boolean(true))
+  })
+}
+
+///|
 /// What `runner status` says of each bound origin, by mandate: whether it
 /// shows its conversation, and what its last check found.
 async fn Trial::origins_by_id(self : Trial) -> Map[String, (Json, Json)] {
@@ -1434,7 +1541,7 @@ async fn Trial::origins_by_id(self : Trial) -> Map[String, (Json, Json)] {
 }
 
 ///|
-async test "waiting mandates sharing a block cost one whoami, inspect and title a watch, each conversation judged by its own id, and one closure stops all and only its own" {
+async test "waiting mandates sharing a block cost one Rex call a watch, each conversation judged by its own id, and one closure stops all and only its own" {
   trial(t => {
     t.reply({ "fact": "f", "next": "await", "status": "waiting" })
     t.conversation("block:a", "thread-a")
@@ -1450,13 +1557,10 @@ async test "waiting mandates sharing a block cost one whoami, inspect and title 
     t.settle()
     t.shows("block:a", "thread-a")
     let delivered = @fs.read_text(t.db + ".deliver-calls")
-    let shared : Map[String, Int32] = {
-      "whoami --json": 1,
-      "block inspect block:a --json": 1,
-      "block inspect block:b --json": 1,
-      "block call -s session:trial -b block:a title {}": 1,
-      "block call -s session:trial -b block:b title {}": 1,
-    }
+    let shared : Map[String, Int32] = Map::from_array([
+      (glanced("block:a"), 1),
+      (glanced("block:b"), 1),
+    ])
     let calls = t.idle_calls()
     assert_eq(calls, shared)
     let by = t.origins_by_id()
@@ -1476,7 +1580,14 @@ async test "waiting mandates sharing a block cost one whoami, inspect and title 
     // Another host at the endpoint, or no server: nothing stops.
     t.close_block("block:a")
     @fs.write_text(t.db + ".rex-host", "host-other")
-    assert_eq(t.idle_calls(), { "whoami --json": 1 })
+    assert_eq(
+      t.idle_calls(),
+      Map::from_array([
+        (glanced("block:a"), 1),
+        (glanced("block:b"), 1),
+        ("whoami --json", 1),
+      ]),
+    )
     @fs.remove(t.db + ".rex-host")
     @fs.write_text(t.db + ".rex-down", "")
     t.idle_calls() |> ignore
@@ -1516,11 +1627,7 @@ async test "origins of stopped and expired mandates on blocks of their own cost 
       }
     }
     t.settle()
-    let alone : Map[String, Int32] = {
-      "whoami --json": 1,
-      "block inspect block:a --json": 1,
-      "block call -s session:trial -b block:a title {}": 1,
-    }
+    let alone : Map[String, Int32] = Map::from_array([(glanced("block:a"), 1)])
     for id in ["s1", "s2"] {
       invoke(t.exe, t.db, [
         "stop",

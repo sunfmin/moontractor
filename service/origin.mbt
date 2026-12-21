@@ -612,6 +612,55 @@ fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
 }
 
 ///|
+/// What `glance` runs in Rex, constant: its server's host id, and only
+/// when that is the bound one, the block's title by its exact session and
+/// id. What it is given comes apart, in `rex.args`, never in the code.
+let glance_lua : String = "local s, e = rex.call(\"server.status\"); if not s then return {error = e} end; if s.host_id ~= rex.args.host then return {host_id = s.host_id} end; local t, f = rex.call(\"block.method\", {session_id = rex.args.session, block_id = rex.args.block, method = \"title\", args = {}}); if not t then return {host_id = s.host_id, error = f} end; return {host_id = s.host_id, title = t}"
+
+///|
+/// A Codex origin's block checked by one `rex do`, as a watch reads it
+/// (`liveness`, then `displays`), when the answer is plain: its verified
+/// server holds the block in its session, so it is live, and what its
+/// title says (`titled`). Anything else (another engine, another or no
+/// server, a block not there or moved, a call refused, an answer it does
+/// not know) is None: the caller asks as before, and only that confirms a
+/// closure. Shared in a pass like any call.
+async fn glance(
+  o : Origin,
+  asked : Map[String, (Int32, String)],
+  meter : Meter,
+) -> String?? {
+  guard o.engine == "codex" else { return None }
+  let given : Json = {
+    "host": Json::string(o.host),
+    "session": Json::string(o.rex_session),
+    "block": Json::string(o.block),
+  }
+  let (code, out) = rex(
+    Some(o.server),
+    [
+      "do",
+      "-s",
+      o.rex_session,
+      "--json",
+      "-e",
+      glance_lua,
+      "--args",
+      given.stringify(),
+    ],
+    asked~,
+    meter~,
+  )
+  guard code == 0 &&
+    parse_json(out)
+    is { "host_id": String(host), "title": Object(_) as title, .. } &&
+    host == o.host else {
+    return None
+  }
+  Some(titled(o, title))
+}
+
+///|
 /// Check every bound origin's block once, without a model: a confirmed
 /// closure stops its mandate; an unknown answer is only shown. Answers what
 /// closed. An origin whose mandate has ended (completed, stopped, expired)
@@ -638,6 +687,12 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
     let shared_server = live.iter().filter(x => x.server == o.server).count() >
       1
     let m = meter.for_mandate(Some(o.id))
+    // A healthy Codex block, in one call; anything else as before.
+    if glance(o, asked, m) is Some(why) {
+      seen(store, o, "live")
+      seen(store, o, why.unwrap_or("shown"), column="shown")
+      continue
+    }
     match liveness(o, asked~, shared_server~, meter=m) {
       Closed =>
         if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0

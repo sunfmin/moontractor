@@ -12,6 +12,14 @@
 # the thread in $TRIAL.rex-thread.<block>, as Codex's `thread-id` title item
 # does (cut to 29 characters and "..." past 32), else none. Every call is
 # kept, a line each, in $TRIAL.rex-calls.
+# A block is in session:trial unless $TRIAL.rex-session.<block> names
+# another (moved there): its title, asked in session:trial, is not found.
+# `do -s SESSION --json -e LUA --args JSON` answers as the runner's one
+# Lua script does, kept as `do ... -e LUA ...`: the server's host_id, and
+# only on the bound host (JSON's "host") the title of JSON's "block" in
+# JSON's "session", or the error that it is not there. $TRIAL.rex-do
+# holding "fail" refuses it as a Rex without it would, "garbage" answers
+# what is no JSON.
 # `run` makes a reviewer's block, block:review-N, labelled as asked, each
 # launch kept in $TRIAL.reviewers; it runs its command at once, with
 # REX_BLOCK and each --env set, and the block closes as it exits, unless
@@ -19,7 +27,8 @@
 # Rex refuses an unknown session; $TRIAL.rex-run-lost makes the block and
 # answers nothing. `block ls` lists the live blocks and their labels;
 # `block close` closes one, kept in $TRIAL.rex-closed. While
-# $TRIAL.rex-slow holds a number of seconds, `block inspect` takes that long.
+# $TRIAL.rex-slow holds a number of seconds, `block inspect` and `do`
+# take that long.
 set -eu
 server=
 while [ $# -gt 0 ]; do
@@ -43,14 +52,19 @@ if [ -z "${TRIAL:-}" ]; then
     'block call -s '*' -b '*' process {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
     'block call -s '*' -b '*' title {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
     'run --session '*) echo "Error: session target \"$3\" not found" >&2; exit 3 ;;
+    'do -s '*) echo "Error: session target \"$3\" not found" >&2; exit 3 ;;
     'block close '*) echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
   esac
   exit 2
 fi
-echo "$*" >> "$TRIAL.rex-calls"
+if [ "${1:-}" = do ] && [ "${5:-}" = -e ]; then
+  echo "do $2 $3 $4 -e LUA $7 $8" >> "$TRIAL.rex-calls"
+else
+  echo "$*" >> "$TRIAL.rex-calls"
+fi
 [ -e "$TRIAL.rex-down" ] && down
 case "$*" in
-  'block inspect '*) [ -e "$TRIAL.rex-slow" ] && sleep "$(cat "$TRIAL.rex-slow")" ;;
+  'block inspect '* | 'do '*) [ -e "$TRIAL.rex-slow" ] && sleep "$(cat "$TRIAL.rex-slow")" ;;
 esac
 # Block $1 is live: a whole line of $TRIAL.rex-blocks, the last one even
 # unterminated. An id of letters, digits, ":", "_" and "-" is matched by
@@ -73,13 +87,32 @@ front() {
   live "$1" || { echo "Error: block target \"$1\" not found" >&2; exit 3; }
   if [ -e "$TRIAL.rex-app.$1" ]; then cat "$TRIAL.rex-app.$1"; else echo codex; fi
 }
+# Whether live block $2 is in session $1.
+inside() {
+  live "$2" || return 1
+  in=session:trial
+  [ -e "$TRIAL.rex-session.$2" ] && in=$(cat "$TRIAL.rex-session.$2")
+  [ "$in" = "$1" ]
+}
+# The title answer of block $1.
+title() {
+  titled=$(pid "$1")
+  [ -e "$TRIAL.rex-titled.$1" ] && titled=$(cat "$TRIAL.rex-titled.$1")
+  title=trial
+  if [ -e "$TRIAL.rex-thread.$1" ]; then
+    thread=$(cat "$TRIAL.rex-thread.$1")
+    [ ${#thread} -gt 32 ] && thread="$(printf '%s' "$thread" | cut -c1-29)..."
+    title="$thread | trial"
+  fi
+  printf '{"title":"%s","owner":{"pid":%s,"name":"codex"}}' "$title" "$titled"
+}
+host() { if [ -e "$TRIAL.rex-host" ]; then cat "$TRIAL.rex-host"; else echo host-trial; fi; }
 pid() { if [ -e "$TRIAL.rex-pid.$1" ]; then cat "$TRIAL.rex-pid.$1"; else echo 100; fi; }
 case "$*" in
   'whoami --json')
-    host=host-trial
+    host=$(host)
     endpoint=unix:///trial/rex.sock
     [ -e "$TRIAL.rex-endpoint" ] && endpoint=$(cat "$TRIAL.rex-endpoint")
-    [ -e "$TRIAL.rex-host" ] && host=$(cat "$TRIAL.rex-host")
     printf '{"endpoint":"%s","host_id":"%s","session_id":"session:trial","block_id":"%s"}\n' \
       "$endpoint" "$host" "${REX_WHOAMI_BLOCK:-${REX_BLOCK:-}}" ;;
   'block inspect '*' --json')
@@ -97,16 +130,22 @@ case "$*" in
     [ "$app" = none ] && { app=zsh; fg=1; }
     printf '{"last_exit":null,"foreground":{"pid":%s,"name":"%s"}}\n' "$fg" "$app" ;;
   'block call -s '*' -b '*' title {}')
-    live "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
-    titled=$(pid "$6")
-    [ -e "$TRIAL.rex-titled.$6" ] && titled=$(cat "$TRIAL.rex-titled.$6")
-    title=trial
-    if [ -e "$TRIAL.rex-thread.$6" ]; then
-      thread=$(cat "$TRIAL.rex-thread.$6")
-      [ ${#thread} -gt 32 ] && thread="$(printf '%s' "$thread" | cut -c1-29)..."
-      title="$thread | trial"
-    fi
-    printf '{"title":"%s","owner":{"pid":%s,"name":"codex"}}\n' "$title" "$titled" ;;
+    inside "$4" "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
+    title "$6"; echo ;;
+  'do -s '*' --json -e '*' --args '*)
+    case "$(cat "$TRIAL.rex-do" 2>/dev/null || true)" in
+      fail) echo 'Error: unknown command "do" for "rex"' >&2; exit 1 ;;
+      garbage) echo 'not json'; exit 0 ;;
+    esac
+    given=$8
+    field() { printf '%s' "$given" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
+    if [ "$(field host)" != "$(host)" ]; then
+      printf '{"host_id":"%s"}\n' "$(host)"
+    elif inside "$(field session)" "$(field block)"; then
+      printf '{"host_id":"%s","title":%s}\n' "$(host)" "$(title "$(field block)")"
+    else
+      printf '{"host_id":"%s","error":"block not found: %s (status=404 code=not_found)"}\n' "$(host)" "$(field block)"
+    fi ;;
   'block ls -s '*' --json')
     printf '{"blocks":['
     sep=

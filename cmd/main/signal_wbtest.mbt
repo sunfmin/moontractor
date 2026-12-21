@@ -47,7 +47,7 @@ async fn Trial::slowed_until_delivered(
 }
 
 ///|
-/// `n` idle passes at clock `at` ms, Rex's `block inspect` taking `slow`
+/// `n` idle passes at clock `at` ms, the watch's Rex call taking `slow`
 /// seconds (none when empty).
 async fn Trial::inspecting(
   self : Trial,
@@ -86,7 +86,7 @@ async test "a sustained Rex slowdown against its baseline gives one measured lea
       .iter()
       .any(s => {
         s is { "key": String(k), "baseline_ms": Number(_, ..), .. } &&
-        k.has_prefix("rex block inspect")
+        k.has_prefix("rex do")
       }),
       msg=t.plan("slow").stringify(),
     )
@@ -105,7 +105,7 @@ async test "a sustained Rex slowdown against its baseline gives one measured lea
     let told = t.queued("thread-a")[1]
     assert_true(
       told.contains("a lead the runner measured") &&
-      told.contains("`rex block inspect`") &&
+      told.contains("`rex do`") &&
       told.contains("5 times in a row"),
       msg=told,
     )
@@ -229,6 +229,8 @@ async fn Trial::latencies(
 async test "a lone origin's Rex whoami and its version probe are measured for its mandate at the time they took; origins sharing a server bill whoami to none" {
   trial(t => {
     let t = t.with_tool()
+    // A Rex with no `do`: the watch asks whoami as before.
+    @fs.write_text(t.db + ".rex-do", "fail")
     t.installed_waiter("solo")
     t.inspecting(5, 1000000L)
     assert_true(
@@ -246,6 +248,7 @@ async test "a lone origin's Rex whoami and its version probe are measured for it
   })
   trial(t => {
     let t = t.with_tool()
+    @fs.write_text(t.db + ".rex-do", "fail")
     t.installed_waiter("first")
     t.conversation("block:b", "thread-b")
     // A second live origin on the same Rex server: whoami is asked once
