@@ -1,0 +1,10 @@
+{
+  "tree": "b277002d9858c61be5532243d85c82bc50e49ab3+d1fba762150c532c",
+  "lines": 68,
+  "serves": "moontractor#110",
+  "considered": "Widening the 50-report window (moves the edge); rereading every report since the oldest kept landing each reconsideration (grows with the history); marking old landings covered at upgrade (hides uncovered changes); dropping the old 7-digit evidence reading (re-asks every told reconsideration once after upgrade)",
+  "reviewer": "codex:01a29962-7a57-7e63-8ba6-292bafed2cc0:default",
+  "author": "claude-code:89c5d42e-6c80-5766-b78e-c43feed7574b:opus",
+  "cut": "service/backlog.mbt: derive the oldest NULL-covered landing from the rows reconsideration already reads and run the legacy backfill only when needed, eliminating the separate MIN query on every pass. In told_short, compare split views directly instead of allocating owned strings for both evidence lists. service/reconsider_wbtest.mbt: extract the repeated filler-report loops into one helper parameterized by count and start time.",
+  "answer": "Made all three: judge_landings runs only when a read landing is NULL, from its at, then the landings are read again; told_short compares StringViews; one fill helper replaces four loops. The rest is the coverage column, its write at report time, the one-time judgment of old rows, whole-commit grouping and the bench's filled case the issue's acceptance asks for."
+}

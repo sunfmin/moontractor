@@ -315,4 +315,9 @@ pub let migrations : Array[String] = [
     #| WHERE wake_kind='chosen' AND json_extract(chosen,'$.key')='runner:friction:corrected'
     #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
   ),
+  // Whether a report kept since a landing named it (docs/adr/0048): the
+  // s of the first that did, 0 while none has. NULL on a row from before,
+  // judged once, from every report kept since it landed, at its next
+  // reconsideration.
+  "ALTER TABLE landings ADD COLUMN covered INTEGER;",
 ]

@@ -31,13 +31,15 @@ fn kept_report(
   if quality is Some(x) {
     r["quality"] = Json::string(x)
   }
+  let request = Json::object(r).stringify()
   tx.execute("INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)", [
     Text(id),
     Text(key),
     Int64(at),
-    Text(Json::object(r).stringify()),
+    Text(request),
     Text("{\"revision\":1}"),
   ])
+  cover(tx, id, at, request)
 }
 
 ///|
@@ -49,12 +51,7 @@ fn seen_landed(
   sha : String,
   at : Int64,
 ) -> Unit raise {
-  tx.execute("INSERT INTO landings(id,topic,sha,at) VALUES(?,?,?,?)", [
-    Text(id),
-    Text(topic),
-    Text(sha),
-    Int64(at * 1000L),
-  ])
+  keep_landing(tx, id, topic, sha, at * 1000L)
 }
 
 ///|
@@ -232,7 +229,7 @@ async test "every distinct commit landed since is named once, newest first, besi
     assert_true(
       got[0].question.contains("app#8 (abcdef0), app#7 (96ed321) landed") &&
       got[0].question.contains("1.4 s, quality “equal”;") &&
-      got[0].evidence == "1000: abcdef0 96ed321",
+      got[0].evidence == "1000: abcdef012345 96ed321c7cc8",
       msg=got[0].question + "\n" + got[0].evidence,
     )
   })
@@ -276,5 +273,174 @@ async test "only a report naming the landing itself covers it: its checkout and 
         }
       })
     }
+  }
+}
+
+///|
+/// `n` reports of mandate `m` naming nothing, a second apart from `from` s.
+fn fill(tx : @db.Tx, n : Int32, from : Int64) -> Unit raise {
+  for i in 0..<n {
+    kept_report(
+      tx,
+      "m",
+      "filler-\{from}-\{i}",
+      from + i.to_int64(),
+      "nothing new",
+    )
+  }
+}
+
+///|
+/// Mandate `m` optimized, its first issue landed as 96ed321 and covered by
+/// a report naming it as `named`, then `fillers` reports naming nothing,
+/// then its second issue landed as abcdef0: what it is asked once every ordinary question is told.
+fn covered_then_filled(
+  tx : @db.Tx,
+  fillers : Int32,
+  named~ : String = "verified app#1: 1.4 s still",
+) -> Array[Candidate] raise {
+  optimized(tx)
+  seen_landed(tx, "m", "app#1", "96ed321c7cc8", 2000L)
+  kept_report(tx, "m", "runner-2", 2100L, named)
+  fill(tx, fillers, 2200L)
+  seen_landed(tx, "m", "app#2", "abcdef012345", 5000L)
+  kept_report(tx, "m", "runner-3", 5100L, "nothing new on the batch")
+  tell_grounded(tx, "m")
+  reconsiderations(tx)
+}
+
+///|
+async test "a landing a report covered stays covered however many reports follow, by name or full commit; only the new landing is asked, once" {
+  let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
+  for named in ["verified app#1: 1.4 s still", "reran on \{full}: 1.4 s"] {
+    for fillers in [48, 49, 50, 51, 200] {
+      with_store("reconsider-filled", tx => {
+        let got = covered_then_filled(tx, fillers, named~)
+        assert_eq(got.length(), 1, msg="\{fillers} after “\{named}”")
+        assert_true(
+          got[0].question.contains("since then app#2 (abcdef0) landed") &&
+          !got[0].question.contains("app#1"),
+          msg="\{fillers}: \{got[0].question}",
+        )
+        // Told, and answered without naming either: never asked again.
+        tell(tx, "m", got[0])
+        fill(tx, 60, 6000L)
+        assert_eq(reconsiderations(tx).length(), 0, msg="\{fillers} later")
+      })
+    }
+  }
+}
+
+///|
+async test "controls: no cover, a pre-landing mention, another commit or a similar number leave the landing asked; a cover after many reports does not" {
+  for
+    case in [
+      ("checked app#1 with the batch", 2100L, 0),
+      ("checked app#1 with the batch", 1500L, 1),
+      ("checked app#10 and #12", 2100L, 1),
+      ("reran on 96ed321feed0", 2100L, 1),
+      ("nothing new", 2100L, 1),
+    ] {
+    with_store("reconsider-controls", tx => {
+      optimized(tx)
+      if case.1 < 2000L {
+        kept_report(tx, "m", "early", case.1, case.0)
+      }
+      seen_landed(tx, "m", "app#1", "96ed321c7cc8", 2000L)
+      if case.1 >= 2000L {
+        kept_report(tx, "m", "named", case.1, case.0)
+      }
+      fill(tx, 60, 3000L)
+      tell_grounded(tx, "m")
+      assert_eq(
+        reconsiderations(tx).length(),
+        case.2,
+        msg="\{case.0} at \{case.1}",
+      )
+    })
+  }
+}
+
+///|
+async test "a landing kept before coverage was is judged once from every report since it landed, and kept" {
+  for case in [("verified app#1: 1.4 s still", 0L, 0), ("nothing new", 0L, 1)] {
+    with_store("reconsider-legacy", tx => {
+      optimized(tx)
+      tx.execute(
+        "INSERT INTO landings(id,topic,sha,at) VALUES('m','app#1','96ed321c7cc8',2000000)",
+        [],
+      )
+      kept_report(tx, "m", "named", 2100L, case.0)
+      // Written as a store from before would have: none of these marked it.
+      tx.execute("UPDATE landings SET covered=NULL", [])
+      fill(tx, 60, 3000L)
+      tell_grounded(tx, "m")
+      assert_eq(reconsiderations(tx).length(), case.2, msg=case.0)
+      let kept = tx.query("SELECT covered FROM landings", [])[0].int64(0)
+      assert_eq(kept > case.1, case.2 == 0, msg="\{kept}")
+    })
+  }
+}
+
+///|
+async test "distinct commits that share their first seven digits are each asked about, once; the same commit again is not" {
+  let first = "abcdef12aaaa"
+  let second = "abcdef14bbbb"
+  // One after the other: the first covered by its full commit.
+  for again in [second, first] {
+    with_store("reconsider-prefix", tx => {
+      optimized(tx)
+      seen_landed(tx, "m", "app#1", first, 2000L)
+      tell_grounded(tx, "m")
+      let got = reconsiderations(tx)
+      assert_eq(got.length(), 1)
+      tell(tx, "m", got[0])
+      kept_report(tx, "m", "runner-2", 2100L, "reran on \{first}: 1.4 s")
+      seen_landed(tx, "m", "app#2", again, 3000L)
+      let later = reconsiderations(tx)
+      if again == second {
+        assert_eq(later.length(), 1, msg=again)
+        assert_true(
+          later[0].question.contains("since then app#2 (abcdef1) landed"),
+        )
+        tell(tx, "m", later[0])
+        assert_eq(reconsiderations(tx).length(), 0)
+      } else {
+        // The same commit under another issue: told on the same evidence.
+        assert_eq(later.length(), 0, msg=again)
+      }
+    })
+  }
+  // Both open at once: both named.
+  with_store("reconsider-prefix-both", tx => {
+    optimized(tx)
+    seen_landed(tx, "m", "app#1", first, 2000L)
+    seen_landed(tx, "m", "app#2", second, 3000L)
+    tell_grounded(tx, "m")
+    let got = reconsiderations(tx)
+    assert_eq(got.length(), 1)
+    assert_true(
+      got[0].question.contains("app#2 (abcdef1), app#1 (abcdef1)"),
+      msg=got[0].question,
+    )
+  })
+}
+
+///|
+async test "a reconsideration told on seven digits before stays told while one kept landing has them, and not when two do" {
+  for case in [(false, 0), (true, 1)] {
+    with_store("reconsider-short-evidence", tx => {
+      optimized(tx)
+      seen_landed(tx, "m", "app#1", "abcdef12aaaa", 2000L)
+      tell_grounded(tx, "m")
+      let c = reconsiderations(tx)[0]
+      // As a build from before kept it.
+      tell(tx, "m", { ..c, evidence: "1000: abcdef1", })
+      if case.0 {
+        kept_report(tx, "m", "runner-2", 2100L, "reran on abcdef12aaaa")
+        seen_landed(tx, "m", "app#2", "abcdef14bbbb", 3000L)
+      }
+      assert_eq(reconsiderations(tx).length(), case.1, msg="\{case.0}")
+    })
   }
 }
