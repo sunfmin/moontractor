@@ -374,7 +374,7 @@ fn half(cores : Int32) -> Int32 {
 ///|
 /// The host's online cores, read afresh in this process: sysconf(3), what
 /// `getconf _NPROCESSORS_ONLN` answers, with no helper started
-/// (docs/adr/0049); 2 when it answers none.
+/// (docs/adr/0050); 2 when it answers none.
 fn online_cores() -> Int32 {
   let cores = native_online_cores()
   if cores < 1 {

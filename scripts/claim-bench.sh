@@ -1,5 +1,5 @@
 #!/bin/sh
-# Contended job claims (docs/adr/0049), on one fixed workload, against the
+# Contended job claims (docs/adr/0050), on one fixed workload, against the
 # stand-ins: a disposable store and Rex block, never a real engine,
 # tracker, owner mandate or setting.
 #
