@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/friction-bench.sh BINARY tests/standins CASE [SIZE]`: 24 simulated hours, a pass every 5 minutes, each a process of its own; large holds 50 unrelated mandates' 20000 rows and 5000 turns, and 2000 stale retries.",
+  "source": "docs/adr/0039-ask-about-recurring-handoff-friction.md:17"
+}

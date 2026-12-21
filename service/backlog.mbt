@@ -480,7 +480,8 @@ fn measured_work(tx : @db.Tx, id : String) -> (Double, Double, String)? raise {
 /// The questions mandate `b`'s own evidence grounds, each with the numbers
 /// it rests on, and none without them (docs/adr/0027): a criterion with no
 /// evidence, the time its last measured work took, its history's growth over
-/// a year in UTF-8 bytes, a call the runner repeated or the slowest one, reports refused.
+/// a year in UTF-8 bytes, a call the runner repeated or the slowest one, reports refused,
+/// an extra step the owner took by hand, repeated.
 /// No model, no baseline the store does not hold, no stock text.
 fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let id = b.id
@@ -609,7 +610,128 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
+  out.append(friction_questions(tx, b))
   out.append(research_questions(tx, b))
+  out
+}
+
+///|
+/// How many of a mandate's latest turns, and of its latest kept writes,
+/// its friction questions read: a bounded read, whatever its history holds.
+const FRICTION_TURNS : Int32 = 20
+
+///|
+const FRICTION_WRITES : Int32 = 50
+
+///|
+/// How many times an extra step by hand recurs before it is asked about:
+/// one is a mistake, not friction.
+const FRICTION_AT : Int32 = 2
+
+///|
+/// "turns 3 and 5", "turns 3, 5 and 7".
+fn turns_named(turns : Array[Int32]) -> String {
+  let shown = turns.map(t => t.to_string())
+  match shown {
+    [one] => "turn \{one}"
+    [.. most, last] => "turns " + most.to_owned().join(", ") + " and " + last
+    [] => ""
+  }
+}
+
+///|
+/// "第 3、5 轮".
+fn zh_turns_named(turns : Array[Int32]) -> String {
+  "第 " + turns.map(t => t.to_string()).join("、") + " 轮"
+}
+
+///|
+/// The questions recurring handoff friction grounds (docs/adr/0039): an
+/// extra step the owner took by hand, attributable to the handoff and
+/// repeated since the last steer, each with the step, its count, its cost
+/// and the comparison a simpler flow is tested by. A turn given up with
+/// `runner resolve` (an automatic recovery is none), and a `mandate report`
+/// written by hand right after the agent's accepted one (a steer, a pause,
+/// the owner's own follow-up or a report after a refusal is none: a
+/// refusal has its own question). Read from the store, with no model, no
+/// text of either, and no write.
+fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
+  let out = []
+  let since = tx
+    .query(
+      "SELECT COALESCE(MAX(seq),0),COALESCE(MAX(json_extract(brief,'$.revision')),0) FROM history WHERE id=? AND brief IS NOT NULL AND json_extract(request,'$.verb')='steer'",
+      [Text(b.id)],
+    )
+    .get(0)
+  let (steer_seq, steer_revision) = match since {
+    Some(r) => (r.int64(0), r.int(1))
+    None => (0L, 0)
+  }
+  let recovered = tx.query(
+    "SELECT turn,ended-started FROM (SELECT turn,outcome,started,ended FROM attempts WHERE id=? AND revision>=? ORDER BY turn DESC LIMIT \{FRICTION_TURNS}) WHERE outcome='resolved' AND ended IS NOT NULL ORDER BY turn",
+    [Text(b.id), Int(steer_revision)],
+  )
+  let n = recovered.length()
+  if n >= FRICTION_AT {
+    let numbers = recovered.map(r => r.int(0))
+    let turns = turns_named(numbers)
+    let zh_turns = zh_turns_named(numbers)
+    let waited = recovered.map(r => r.int64(1).max(0L))
+    let minutes = median(waited[:]) / 60000L
+    out.push(
+      grounded(
+        "runner:friction:recovered",
+        "2^\{magnitude(n.to_int64())} recovered",
+        "The owner recovered its handoff by hand \{n} times since the last steer: \{turns} were given up with `runner resolve` after a median \{minutes} min outstanding, 2 steps each (read `runner status`, run `runner resolve`), \{2 * n} in all. What keeps the handoff from finishing, or recovering, on its own, and would a flow with none of those steps finish as often? Compare the owner's steps per handoff before and after.",
+        "从上次转向以来，负责人手工恢复了它的交接 \{n} 次：\{zh_turns}在中位挂起 \{minutes} 分钟后用 `runner resolve` 放弃，每次 2 步（读 `runner status`、执行 `runner resolve`），共 \{2 * n} 步。是什么让交接不能自己完成或自己恢复？一个不需要这些步骤的流程能同样完成吗？比较前后每次交接负责人的步数。",
+        1,
+        0,
+      ),
+    )
+  }
+  // Kept writes since the last steer, the newest, oldest first.
+  let writes = tx.query(
+    "SELECT key,COALESCE(json_extract(request,'$.verb'),''),at FROM (SELECT seq,key,request,at FROM history WHERE id=? AND seq>? AND brief IS NOT NULL ORDER BY seq DESC LIMIT \{FRICTION_WRITES}) ORDER BY seq",
+    [Text(b.id), Int64(steer_seq)],
+  )
+  let corrected = []
+  let mut accepted : Int32? = None
+  for w in writes {
+    let key = w.text(0)
+    if key.has_prefix("runner-") {
+      accepted = Some(@string.parse_int(key["runner-".length():])) catch {
+        _ => None
+      }
+      continue
+    }
+    // Right after the agent's accepted report, with no refusal since.
+    if w.text(1) == "report" &&
+      accepted is Some(turn) &&
+      tx
+      .query(
+        "SELECT 1 FROM attempts WHERE id=? AND turn>? AND outcome='rejected' AND ended/1000<=?",
+        [Text(b.id), Int(turn), Int64(w.int64(2))],
+      )
+      .is_empty() {
+      corrected.push(turn)
+    }
+    accepted = None
+  }
+  let n = corrected.length()
+  if n >= FRICTION_AT {
+    let turns = turns_named(corrected)
+    let zh_turns = zh_turns_named(corrected)
+    out.push(
+      grounded(
+        "runner:friction:corrected",
+        "2^\{magnitude(n.to_int64())} corrected",
+        "The owner corrected its handoff by hand \{n} times since the last steer: a `mandate report` right after the agent's accepted report of \{turns}, \{n} extra steps although each turn succeeded. What did the agent's report leave for the owner to say, and would a report or instructions that carry it end the handoff with no step by hand? Compare the owner's steps per turn before and after.",
+        "从上次转向以来，负责人手工纠正了它的交接 \{n} 次：在代理已被接受的\{zh_turns}回报之后紧接着手写 `mandate report`，虽然每轮都成功，仍多了 \{n} 步。代理的回报留下了什么要负责人补充？让回报或说明带上它，交接能不能不需要手工步骤？比较前后每轮负责人的步数。",
+        1,
+        0,
+      ),
+    )
+  }
   out
 }
 

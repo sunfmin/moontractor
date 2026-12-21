@@ -53,7 +53,10 @@ An exploring **mandate**'s kept follow-up questions, each with why, benefit, cos
 How an enrolled ongoing **mandate** explores, set in place by the owner: proactive, evidence-only or off.
 
 **Grounded question**:
-A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria and measurements with their numbers; none when nothing new is grounded.
+A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria, measurements and **handoff friction** with their numbers; none when nothing new is grounded.
+
+**Handoff friction**:
+An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or a report written right after the agent's accepted one. Counted from the store with no text of either; twice grounds a **grounded question**, once is a mistake.
 
 **Measured work**:
 A report's before and after given as timing work: each a complete, measured execution of the same workload. Only it grounds an elapsed-work **grounded question** or its **research**; a planned interval, a simulated clock step or pickup lag stays evidence.

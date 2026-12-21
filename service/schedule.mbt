@@ -243,10 +243,13 @@ fn plan_row(
         (Some(a), _) if a.has_prefix(installed_prefix) =>
           "the installed \{a[installed_prefix.length():]}, which the runner checks itself each minute; last seen: " +
           (if r.is_null(18) { "not yet checked" } else { r.text(18) })
-        (Some("owner"), _) | (None, None) =>
+        (Some("owner") | None, None) =>
           "the owner: nothing it follows can end this wait"
-        (_, Some(s)) =>
-          "a material change of \{s}: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
+        // What it follows still wakes it while the agent names the owner:
+        // `wakes_on` and the pass say the same (docs/adr/0039).
+        (Some("owner"), Some(s)) =>
+          "the owner, or a material change of \{s}: \{material_kinds}"
+        (_, Some(s)) => "a material change of \{s}: \{material_kinds}"
         (Some(a), None) => "\{a}, which no followed source can show"
       },
     )
@@ -324,6 +327,11 @@ fn plan_row(
     },
   }
 }
+
+///|
+/// What of a followed source is material: what a wait on it ends with
+/// (docs/adr/0014).
+let material_kinds : String = "an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
 
 ///|
 /// Shared SELECT body for `enrolled` and `enrolled_for`.
