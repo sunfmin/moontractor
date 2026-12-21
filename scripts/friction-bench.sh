@@ -10,9 +10,10 @@
 # the owner's part: recovered (two handoffs lost, each found in runner
 # status and given up with runner resolve), corrected (two of the agent's
 # accepted waits reported by hand as ready with the next step), isolated
-# (one such correction), steered (two new directions), refused (two of the
-# agent's reports refused, then sent valid), off (corrected, with
-# exploration evidence-only). SIZE is small (default) or large: 50
+# (one such correction), steered (two new directions), refused (the agent
+# hands itself two turns, each answer refused once, then sent valid; the
+# owner does nothing), off (corrected, with exploration evidence-only).
+# SIZE is small (default) or large: 50
 # unrelated mandates' 20000 history rows and 5000 turns, and 2000 stale
 # retries of this one's, in the store first.
 #
@@ -89,11 +90,15 @@ if [ "$case" = recovered ]; then
   done
 fi
 once
-answer "$report"
+if [ "$case" = refused ]; then
+  answer "$(printf '%s' "$report" | jq -c '.status = "ready" | del(.await)')"
+else
+  answer "$report"
+fi
 once
 fixes=0
 case $case in
-  corrected|off) fixes=2 ;;
+  corrected|off|refused) fixes=2 ;;
   isolated) fixes=1 ;;
   steered)
     for i in 1 2; do
@@ -104,26 +109,30 @@ case $case in
       report=$(wait_report "release $i waits for its cut" "wait for release $i, then verify")
       pass
     done ;;
-  refused)
-    for i in 1 2; do
-      mt mandate report self --key "ready-$i" --revision "$(revision)" --fact "the cut is out" \
-        --next "verify the rollout" --status ready > /dev/null
-      steps=$((steps + 1))
-      once
-      answer '{"fact":"bad","next":"n","status":"bogus"}'
-      once
-      report=$(wait_report "cut $i is not out yet" "wait for cut $i, then verify")
-      pass
-    done ;;
 esac
+# corrected: the owner hands the work back by hand, ready, right after the
+# agent's accepted wait. refused: the agent hands itself the next turn,
+# whose first answer is refused and sent again valid; the owner does nothing.
 i=0
 while [ "$i" -lt "$fixes" ]; do
   i=$((i + 1))
-  mt mandate report self --key "fix-$i" --revision "$(revision)" --fact "the cut is out: verify it" \
-    --next "verify the rollout" --status ready > /dev/null
-  steps=$((steps + 1))
+  if [ "$case" = refused ]; then
+    once
+    answer '{"fact":"bad","next":"n","status":"bogus"}'
+    once
+  else
+    mt mandate report self --key "fix-$i" --revision "$(revision)" --fact "the cut is out: verify it" \
+      --next "verify the rollout" --status ready > /dev/null
+    steps=$((steps + 1))
+  fi
   report=$(wait_report "cut $i is not out yet" "wait for cut $i, then verify")
-  pass
+  if [ "$case" = refused ] && [ "$i" -lt "$fixes" ]; then
+    once
+    answer "$(printf '%s' "$report" | jq -c '.status = "ready" | del(.await)')"
+    once
+  else
+    pass
+  fi
 done
 rm -f "$db.rex-calls" "$db.launches"
 before=$(($(stat -f %z "$db") + $(stat -f %z "$db-wal" 2>/dev/null || echo 0)))

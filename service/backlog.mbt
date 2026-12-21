@@ -629,20 +629,15 @@ const FRICTION_WRITES : Int32 = 50
 const FRICTION_AT : Int32 = 2
 
 ///|
-/// "turns 3 and 5", "turns 3, 5 and 7".
-fn turns_named(turns : Array[Int32]) -> String {
+/// Two turns or more, named in English ("turns 3, 5 and 7") and in
+/// Chinese ("第 3、5、7 轮").
+fn turns_named(turns : Array[Int32]) -> (String, String) {
   let shown = turns.map(t => t.to_string())
-  match shown {
-    [one] => "turn \{one}"
-    [.. most, last] => "turns " + most.to_owned().join(", ") + " and " + last
-    [] => ""
-  }
-}
-
-///|
-/// "第 3、5 轮".
-fn zh_turns_named(turns : Array[Int32]) -> String {
-  "第 " + turns.map(t => t.to_string()).join("、") + " 轮"
+  let most = shown[:shown.length() - 1].to_owned().join(", ")
+  (
+    "turns \{most} and \{shown[shown.length() - 1]}",
+    "第 \{shown.join("、")} 轮",
+  )
 }
 
 ///|
@@ -657,25 +652,18 @@ fn zh_turns_named(turns : Array[Int32]) -> String {
 /// text of either, and no write.
 fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let out = []
-  let since = tx
-    .query(
+  let since = tx.query(
       "SELECT COALESCE(MAX(seq),0),COALESCE(MAX(json_extract(brief,'$.revision')),0) FROM history WHERE id=? AND brief IS NOT NULL AND json_extract(request,'$.verb')='steer'",
       [Text(b.id)],
-    )
-    .get(0)
-  let (steer_seq, steer_revision) = match since {
-    Some(r) => (r.int64(0), r.int(1))
-    None => (0L, 0)
-  }
+    )[0]
+  let (steer_seq, steer_revision) = (since.int64(0), since.int(1))
   let recovered = tx.query(
     "SELECT turn,ended-started FROM (SELECT turn,outcome,started,ended FROM attempts WHERE id=? AND revision>=? ORDER BY turn DESC LIMIT \{FRICTION_TURNS}) WHERE outcome='resolved' AND ended IS NOT NULL ORDER BY turn",
     [Text(b.id), Int(steer_revision)],
   )
   let n = recovered.length()
   if n >= FRICTION_AT {
-    let numbers = recovered.map(r => r.int(0))
-    let turns = turns_named(numbers)
-    let zh_turns = zh_turns_named(numbers)
+    let (turns, zh_turns) = turns_named(recovered.map(r => r.int(0)))
     let waited = recovered.map(r => r.int64(1).max(0L))
     let minutes = median(waited[:]) / 60000L
     out.push(
@@ -719,8 +707,7 @@ fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   }
   let n = corrected.length()
   if n >= FRICTION_AT {
-    let turns = turns_named(corrected)
-    let zh_turns = zh_turns_named(corrected)
+    let (turns, zh_turns) = turns_named(corrected)
     out.push(
       grounded(
         "runner:friction:corrected",

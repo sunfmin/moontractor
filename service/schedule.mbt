@@ -247,9 +247,9 @@ fn plan_row(
           "the owner: nothing it follows can end this wait"
         // What it follows still wakes it while the agent names the owner:
         // `wakes_on` and the pass say the same (docs/adr/0039).
-        (Some("owner"), Some(s)) =>
-          "the owner, or a material change of \{s}: \{material_kinds}"
-        (_, Some(s)) => "a material change of \{s}: \{material_kinds}"
+        (a, Some(s)) =>
+          (if a is Some("owner") { "the owner, or " } else { "" }) +
+          "a material change of \{s}: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
         (Some(a), None) => "\{a}, which no followed source can show"
       },
     )
@@ -327,11 +327,6 @@ fn plan_row(
     },
   }
 }
-
-///|
-/// What of a followed source is material: what a wait on it ends with
-/// (docs/adr/0014).
-let material_kinds : String = "an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
 
 ///|
 /// Shared SELECT body for `enrolled` and `enrolled_for`.

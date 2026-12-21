@@ -1,6 +1,6 @@
 # Ask about recurring handoff friction
 
-Extends ADR 0027. Reports refused among the last 20 turns grounded a question; `interventions` counts every manual write, ordinary ones too. Neither shows the owner repeatedly took an avoidable step, so a runner whose work succeeded asked nothing while a person helped each handoff along. Installed 0.1.37 also said, beside a followed goal, that the origin awaits "the owner: nothing it follows can end this wait" while `wakes_on` named the goal, and a member landing did wake it.
+Extends ADR 0027. Refused reports grounded a question; `interventions` counts every manual write. Neither shows the owner repeatedly took an avoidable step: work succeeded while a person helped each handoff along. Installed 0.1.37 also said the origin awaits "the owner: nothing it follows can end this wait" while `wakes_on` named its goal, which did wake it.
 
 ## Decision
 
@@ -14,24 +14,18 @@ Awaiting the owner beside a followed source, status says the owner, or a materia
 
 ## Measured
 
-`scripts/friction-bench.sh BINARY tests/standins CASE [SIZE]`: 24 simulated hours, a pass every 5 minutes, each a process of its own; large holds 50 unrelated mandates' 20000 rows and 5000 turns, and 2000 stale retries. 3c2c425 against this change, release builds:
+`scripts/friction-bench.sh BINARY tests/standins CASE [SIZE]`: 24 simulated hours, a pass every 5 minutes, each a process of its own; large holds 50 unrelated mandates' 20000 rows and 5000 turns, and 2000 stale retries. 3c2c425→this change, release builds; each cell small; large:
 
-| case, size | owner steps | messages | friction, refusal questions | Rex calls | growth, bytes | wall ms |
-|---|---|---|---|---|---|---|
-| recovered, small | 4 | 4; 5 | 0, 0; 1, 0 | 294; 300 | 49152; 69632 | 20090; 18241 |
-| corrected, small | 2 | 4; 5 | 0, 0; 1, 0 | 294; 300 | 49152; 65536 | 17845; 19550 |
-| isolated, small | 1 | 3; 3 | 0, 0; 0, 0 | 294; 294 | 57344; 61440 | 19982; 19216 |
-| steered, small | 2 | 4; 4 | 0, 0; 0, 0 | 294; 294 | 49152; 53248 | 18346; 20673 |
-| refused, small | 2 | 7; 7 | 0, 1; 0, 1 | 300; 300 | 61440; 65536 | 23977; 21751 |
-| off, small | 2 | 3; 3 | 0, 0; 0, 0 | 288; 288 | 40960; 45056 | 19859; 19754 |
-| recovered, large | 4 | 5; 6 | 0, 0; 1, 0 | 300; 306 | 77824; 90112 | 20922; 28797 |
-| corrected, large | 2 | 5; 6 | 0, 0; 1, 0 | 300; 306 | 65536; 77824 | 30104; 24986 |
-| isolated, large | 1 | 4; 4 | 0, 0; 0, 0 | 300; 300 | 65536; 69632 | 23572; 26391 |
-| steered, large | 2 | 5; 5 | 0, 0; 0, 0 | 300; 300 | 65536; 69632 | 23432; 26785 |
-| refused, large | 2 | 8; 8 | 0, 1; 0, 1 | 306; 306 | 77824; 81920 | 30094; 25756 |
-| off, large | 2 | 3; 3 | 0, 0; 0, 0 | 288; 288 | 40960; 45056 | 21195; 20631 |
+| case | owner steps | messages | friction, refusal questions | growth, KB | wall, s |
+|---|---|---|---|---|---|
+| recovered | 4 | 4→5; 5→6 | 0, 0→1, 0; 0, 0→1, 0 | 48→68; 76→88 | 19→20; 24→18 |
+| corrected | 2 | 4→5; 5→6 | 0, 0→1, 0; 0, 0→1, 0 | 48→64; 64→76 | 21→22; 18→20 |
+| isolated | 1 | 3→3; 4→4 | 0, 0→0, 0; 0, 0→0, 0 | 56→60; 64→68 | 20→19; 20→19 |
+| steered | 2 | 4→4; 5→5 | 0, 0→0, 0; 0, 0→0, 0 | 48→52; 64→68 | 22→26; 18→19 |
+| refused | 0 | 7→7; 8→8 | 0, 1→0, 1; 0, 1→0, 1 | 64→68; 72→76 | 20→19; 22→22 |
+| off | 2 | 3→3; 3→3 | 0, 0→0, 0; 0, 0→0, 0 | 40→44; 40→44 | 19→24; 19→19 |
 
-Every status read, three after each run, wrote nothing; no model was started by the runner, no report refused but the refused case's two. The extra message, Rex calls and bytes are the friction turn's own; wall time is the host's noise. No live conversation was measured.
+Every status read, three after each run, wrote nothing; no model was started by the runner, no report refused but the refused case's two. The extra message, Rex calls and bytes are the friction turn's own; wall time is the host's noise.
 
 ## Reproducer
 

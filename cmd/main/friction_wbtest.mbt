@@ -62,12 +62,7 @@ async test "an origin awaiting the owner beside a followed goal says the goal st
   // With no source followed, the owner alone ends it.
   trial(t => {
     t.explorer("alone", follow=false)
-    t.reply({
-      "fact": "rollout verification needs the owner",
-      "next": "verify the rollout",
-      "status": "waiting",
-      "await": "owner",
-    })
+    t.reply(rollout("rollout verification needs the owner"))
     t.once("waiting") |> ignore
     assert_true(
       t.plan("alone")
