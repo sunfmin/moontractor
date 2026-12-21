@@ -1045,3 +1045,21 @@ name = "members-under-way-quiet"
 says = "Members under way, and work only a wait reaches, stay quiet."
 source = "docs/adr/0036-wake-as-named-work-lands.md:7"
 check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
+
+[[promise]]
+name = "failed-call-cost-apart"
+says = "The runner keeps a failed call's operation and time apart from its successes, never its arguments or output."
+source = "docs/adr/0037-measured-waste.md:7"
+check = ["test a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it", "test a Rex without do, its watch failing once a pass before asking as before, gives one measured lead after ten passes with the failed calls apart from the useful ones; told once, quiet once do is back"]
+
+[[promise]]
+name = "waste-equal-work"
+says = "It compares the cost of equal work, never a raw rate: high throughput can be healthy."
+source = "docs/adr/0037-measured-waste.md:7"
+check = ["test a factorium read whose answer grows for the same work is a costlier episode; more works of the same size are not"]
+
+[[promise]]
+name = "fallback-condition"
+says = "an operation fails, never answers, and later calls of its program do"
+source = "docs/adr/0037-measured-waste.md:11"
+check = ["test a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it", "test a recurrence after recovery rearms once, an episode another open one names is kept as told, and nothing is kept for another mandate"]

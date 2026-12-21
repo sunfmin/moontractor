@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The runner keeps a failed call's operation and time apart from its successes, never its arguments or output.",
+  "source": "docs/adr/0037-measured-waste.md:7"
+}
