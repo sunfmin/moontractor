@@ -1,0 +1,34 @@
+{
+  "tip": "0ae962d8c877f3f9207bb75fb68ff443448f9377",
+  "from": "0f51ec44afed18495830454664afe771574c95f2",
+  "pool": 188,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:688:39: replace - with + in research_questions [m-801ddfcb12e71f2b]",
+        "outcome": "killed",
+        "at": "688:39"
+      },
+      {
+        "name": "service/signals.mbt:604:51: replace / with * in wasted [m-8ea140d9ceb9e2fd]",
+        "outcome": "killed",
+        "at": "604:51"
+      },
+      {
+        "name": "service/pass.mbt:731:13: replace self.plan.explore with true in Turn::deliver [m-0c5806df2bf50ad9]",
+        "outcome": "killed",
+        "at": "731:13"
+      },
+      {
+        "name": "service/backlog.mbt:762:14: replace != with == in open_choice [m-1c1322c5d3135faa]",
+        "outcome": "killed",
+        "at": "762:14"
+      },
+      {
+        "name": "service/signals.mbt:409:14: replace folded with false in sample [m-e2695452770cb429]",
+        "outcome": "killed",
+        "at": "409:14"
+      }
+    ]
+  }
+}
