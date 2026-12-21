@@ -1377,6 +1377,48 @@ check = ["test judging a landing from before leaves one already judged as it is,
 why = "The judgment and its write are one transaction: nothing runs at once."
 
 [[promise]]
+name = "turn-report-judged-at-its-millisecond"
+says = "A turn's report is judged again at the millisecond its turn ended, found by the turn its history row names (ADR 0049): a landing after it was not seen."
+source = "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:7"
+check = ["test a turn's report is judged again at the millisecond it was applied: digits a commit landed after it shares, in the same second, cover the first; with both there, a tie or no turn, neither", "test a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once"]
+why = "The judgment reads the landings, the reports and their turns, and writes its verdict, in one transaction: nothing runs at once."
+
+[[promise]]
+name = "order-unknown-counts-as-seen"
+says = "A report by hand, or one whose turn is not kept, has only its second, and each landing of that second counts as seen, as does a landing of the turn's very millisecond."
+source = "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:7"
+check = ["test a turn's report is judged again at the millisecond it was applied: digits a commit landed after it shares, in the same second, cover the first; with both there, a tie or no turn, neither"]
+why = "The judgment reads the landings, the reports and their turns, and writes its verdict, in one transaction: nothing runs at once."
+
+[[promise]]
+name = "unproved-order-leaves-both-open"
+says = "So digits stay ambiguous, and both landings open, where nothing kept proves the order; an issue or longer digits named still cover their own."
+source = "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:8"
+check = ["test a turn's report is judged again at the millisecond it was applied: digits a commit landed after it shares, in the same second, cover the first; with both there, a tie or no turn, neither", "test a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once"]
+why = "The judgment reads the landings, the reports and their turns, and writes its verdict, in one transaction: nothing runs at once."
+
+[[promise]]
+name = "recover-coverage-taken-back"
+says = "At upgrade, a landing 0.1.47 or 0.1.48 left open is judged again, once, where a turn's report of the second another commit sharing its seven digits landed ended before that landing."
+source = "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:9"
+check = ["test a landing 0.1.47 or 0.1.48 judged open against a commit landed after its report is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once"]
+why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
+
+[[promise]]
+name = "full-mandate-left-as-it-is"
+says = "A mandate keeping 20 landings is left as it is: one pushed out may have shared the digits."
+source = "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:9"
+check = ["test a landing 0.1.47 or 0.1.48 judged open against a commit landed after its report is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open"]
+why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
+
+[[promise]]
+name = "stale-reconsideration-withdrawn"
+says = "A reconsideration chosen and not yet delivered is withdrawn with it, and chosen again if it still holds."
+source = "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:9"
+check = ["test a landing 0.1.47 or 0.1.48 judged open against a commit landed after its report is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once"]
+why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
+
+[[promise]]
 name = "reconsider-only-unshown"
 says = "A reconsideration is asked only when it would show a change that none told before, for the same optimization, has shown."
 source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:7"

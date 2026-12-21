@@ -29,7 +29,7 @@ No run started a model itself. Wall and CPU do not differ beyond noise.
 
 ## Reproducer
 
-`moon test --target native service/reconsider_wbtest.mbt cmd/main/reconsider_wbtest.mbt` fails at fc5a826.
+The command ADR 0054 gives also runs this decision's five tests, which fail without this change.
 
 ## Rollback
 

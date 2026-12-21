@@ -237,9 +237,9 @@ let landings_of_two : Array[(String, String)] = [
 
 ///|
 /// Mandate `self`, following goal 7 of two checkouts and waiting for the
-/// tool past 1.0.0, its case naming both, optimized: every later answer
-/// says nothing new. The clock is left two hours in.
-async fn Trial::optimized_in_two(self : Trial) -> Trial {
+/// tool past 1.0.0, its case naming both, two hours after its optimization,
+/// every later answer saying nothing new.
+async fn Trial::batched(self : Trial) -> Trial {
   let t = self.with_tool()
   t.explorer(
     "self",
@@ -253,7 +253,7 @@ async fn Trial::optimized_in_two(self : Trial) -> Trial {
   |> ignore
   t.briefing(["tick"]) |> ignore
   t.reply(
-    merged(waits_tool, {
+    merged(tool_waits, {
       "fact": "batched the reads: 2.0 s to 1.4 s at equal quality",
       "check": 1,
       "validation": "measurement",
@@ -266,17 +266,17 @@ async fn Trial::optimized_in_two(self : Trial) -> Trial {
     }),
   )
   t.once("waiting") |> ignore
-  t.reply(waits_tool)
+  t.reply(tool_waits)
   t.through(1000000L + 900000L, 1000000L + 2L * HOUR)
   t
 }
 
 ///|
-/// An answer that says nothing new and waits for the tool past 1.0.0.
-let waits_tool : Json = merged(nothing, { "await": "installed:tool>1.0.0" })
+/// An answer saying nothing new, waiting for the tool past 1.0.0.
+let tool_waits : Json = merged(nothing, { "await": "installed:tool>1.0.0" })
 
 ///|
-/// `optimized_in_two`, then the first of `landings_of_two`
+/// Mandate `self` as `batched` leaves it: the first of `landings_of_two`
 /// lands at day 4, the answer saying `first`, then the second at day 6, the answer to the question that
 /// lists what is open saying `says`. The clock is left at day 6.
 async fn Trial::landed_in_two(
@@ -284,12 +284,12 @@ async fn Trial::landed_in_two(
   says : String,
   first~ : String = "nothing new",
 ) -> Trial {
-  let t = self.optimized_in_two()
-  t.reply(merged(waits_tool, { "fact": Json::string(first) }))
+  let t = self.batched()
+  t.reply(merged(tool_waits, { "fact": Json::string(first) }))
   t.lands(landings_of_two[:1].to_owned(), 1, 4L)
-  t.reply(merged(waits_tool, { "fact": Json::string(says) }))
+  t.reply(merged(tool_waits, { "fact": Json::string(says) }))
   t.lands(landings_of_two[:2].to_owned(), 2, 6L)
-  t.reply(waits_tool)
+  t.reply(tool_waits)
   t
 }
 
@@ -373,7 +373,10 @@ async test "a store a build from before covered both checkouts by a bare number 
     t.sql(
       "UPDATE landings SET covered=(SELECT MAX(at) FROM history WHERE request LIKE '%Verified #1%')",
     )
-    t.sql("PRAGMA user_version = \{@core.migrations.length() - 1}")
+    let step = @core.migrations
+      .search_by(m => m.contains("o.covered BETWEEN 1"))
+      .unwrap()
+    t.sql("PRAGMA user_version = \{step}")
     let kept = t.rows("SELECT * FROM history ORDER BY seq")
     let before = t.messages()
     for _ in 0..<3 {
@@ -388,6 +391,59 @@ async test "a store a build from before covered both checkouts by a bare number 
     assert_true(t.rows("SELECT * FROM history ORDER BY seq").has_prefix(kept))
     t.installed_once()
   })
+}
+
+///|
+async test "a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once" {
+  let landed = [
+    ("app#1", "abcdef1233333333333333333333333333333333"),
+    ("fixes#1", "abcdef1433333333333333333333333333333333"),
+    ("fixes#3", "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"),
+  ]
+  let second = 1000000L + 4L * DAY
+  // (ms of the report, of the second landing, what is asked of)
+  for
+    case in [
+      (100L, 700L, ["fixes#1"]),
+      (998L, 999L, ["fixes#1"]),
+      (700L, 100L, ["app#1", "fixes#1"]),
+    ] {
+    trial(t => {
+      let t = t.batched()
+      t.clock(second)
+      t.checkouts(1, landed[:1].to_owned())
+      t.reply(merged(tool_waits, { "fact": "Verified abcdef1" }))
+      t.answer_due("self")
+      let lands = async fn() {
+        t.clock(second + case.1)
+        t.checkouts(2, landed[:2].to_owned())
+        t.briefing(["tick"]) |> ignore
+      }
+      if case.1 < case.0 {
+        lands()
+      }
+      t.clock(second + case.0)
+      t.pass() |> ignore
+      if case.1 > case.0 {
+        lands()
+      }
+      // As 0.1.48 judged them, by whole seconds.
+      t.sql("UPDATE landings SET covered=0")
+      let step = @core.migrations.search_by(m => m.contains("a.ended<o.at"))
+      t.sql("PRAGMA user_version = \{step.unwrap()}")
+      let kept = t.rows("SELECT * FROM history ORDER BY seq")
+      t.reply(tool_waits)
+      t.through(second + DAY, second + DAY + 45L * MINUTE)
+      assert_eq(listed(t.queued("thread-a")), case.2)
+      t.checkouts(3, landed)
+      t.through(second + 2L * DAY, second + 2L * DAY + 45L * MINUTE)
+      let told = t.queued("thread-a")
+      assert_eq(listed(told), [..case.2, "fixes#3"])
+      assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
+      assert_true(t.rows("SELECT * FROM history ORDER BY seq").has_prefix(kept))
+      t.installed_once()
+    })
+  }
 }
 
 ///|
@@ -411,7 +467,7 @@ async fn narrowed(
   together~ : Bool,
   reversed~ : Bool,
 ) -> Unit {
-  let t = t.optimized_in_two()
+  let t = t.batched()
   let both = landings_of_two[:2].to_owned()
   if reversed {
     both.rev_in_place()
@@ -420,12 +476,12 @@ async fn narrowed(
     t.lands([both[0]], 1, 3L)
   }
   t.reply(
-    merged(waits_tool, {
+    merged(tool_waits, {
       "fact": Json::string("verified " + named.join(" and ")),
     }),
   )
   t.lands(both, 2, 4L)
-  t.reply(waits_tool)
+  t.reply(tool_waits)
   let asked = if together { 1 } else { 2 }
   let msg = "named \{named.join(" ")}, together \{together}, reversed \{reversed}"
   assert_eq(listed(t.queued("thread-a")), ["app#1", "fixes#1"], msg~)

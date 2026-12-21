@@ -361,4 +361,28 @@ pub let migrations : Array[String] = [
     #| AND substr(o.topic,instr(o.topic,'#'))=substr(l.topic,instr(l.topic,'#'))
     #| AND (o.at/1000<l.covered OR o.covered BETWEEN 1 AND l.covered));
   ),
+  // Coverage the step of docs/adr/0051 took back and 0.1.47 or 0.1.48 then
+  // judged open by whole seconds, where the turn whose report was kept in
+  // the second another commit sharing its seven digits landed ended before
+  // that landing (docs/adr/0054). Judged again, once, as there. Not with 20
+  // landings kept, `LANDINGS_KEPT`: one pushed out may have shared them. A
+  // reconsideration chosen and not delivered, which may list what is judged
+  // again, is withdrawn: the next pass chooses it again if it still holds.
+  (
+    #|UPDATE landings SET covered=NULL WHERE covered=0
+    #| AND (SELECT COUNT(*) FROM landings k WHERE k.id=landings.id)<20
+    #| AND EXISTS(
+    #|  SELECT 1 FROM landings o
+    #|  JOIN history h ON h.id=o.id AND h.at=o.at/1000 AND h.brief IS NOT NULL
+    #|  JOIN attempts a ON a.turn=h.turn AND a.id=h.id
+    #|  WHERE o.id=landings.id AND lower(o.sha)<>lower(landings.sha)
+    #|  AND lower(substr(o.sha,1,7))=lower(substr(landings.sha,1,7))
+    #|  AND a.ended>=landings.at AND a.ended<o.at
+    #|  AND json_extract(h.request,'$.verb')='report');
+    #|UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,wake_kind=NULL,wake_ref=NULL,
+    #| why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END
+    #| WHERE wake_kind='chosen' AND json_extract(chosen,'$.key')='runner:reconsider'
+    #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND l.covered IS NULL)
+    #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
+  ),
 ]

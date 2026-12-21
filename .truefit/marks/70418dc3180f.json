@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Editing the step of ADR 0051 to keep coverage the old build gave one of the two would keep reports by hand too; a released step is never edited.",
+  "source": "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:13"
+}

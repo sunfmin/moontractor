@@ -725,7 +725,9 @@ fn repair_coverage(
   guard @core.migrations.search_by(m => m.contains(part)) is Some(step) else {
     fail("no step repairs coverage by \{part}")
   }
-  tx.execute(@core.migrations[step], [])
+  for statement in @core.migrations[step].trim().split(";").filter(s => s != "") {
+    tx.execute(statement.to_owned(), [])
+  }
 }
 
 ///|
@@ -1139,4 +1141,116 @@ async test "what a build from before told shows its first three commits, whole o
     kept_report(tx, "m", "part", 2500L, "verified app#2 and app#3")
     told_once(tx, topics, ["app#1"])
   })
+}
+
+///|
+/// The report kept as `key` is turn 7's of mandate `m`, applied at `ended`
+/// ms.
+fn applied(tx : @db.Tx, key : String, ended : Int64) -> Unit raise {
+  tx.execute("UPDATE history SET turn=7 WHERE key=?", [Text(key)])
+  tx.execute(
+    "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome) VALUES(7,'m',1,'',1,'explore',0,0,?,'waiting')",
+    [Int64(ended)],
+  )
+}
+
+///|
+/// Two commits that share their first seven digits.
+let shared_digits : (String, String) = (
+  "abcdef1233333333333333333333333333333333", "abcdef1433333333333333333333333333333333",
+)
+
+///|
+async test "a turn's report is judged again at the millisecond it was applied: digits a commit landed after it shares, in the same second, cover the first; with both there, a tie or no turn, neither" {
+  // (what the report says, its ms, whether a turn's, the second landing's
+  // ms, the landings covered)
+  for
+    case in [
+      ("Verified abcdef1", 2000100L, true, 2000700L, ["app#1"]),
+      ("Verified abcdef1", 2000998L, true, 2000999L, ["app#1"]),
+      ("Verified abcdef1", 2000500L, true, 2001100L, ["app#1"]),
+      ("Verified abcdef1", 2000999L, true, 2001000L, ["app#1"]),
+      ("Verified abcdef1", 2000999L, false, 2001000L, ["app#1"]),
+      // Both there when the report came.
+      ("Verified abcdef1", 2000700L, true, 2000100L, []),
+      ("Verified abcdef1", 2001100L, true, 2000500L, []),
+      // Nothing kept says which came first.
+      ("Verified abcdef1", 2000700L, true, 2000700L, []),
+      ("Verified abcdef1", 2000100L, false, 2000700L, []),
+      // Named in full, whichever came first.
+      ("Verified app#1", 2000100L, false, 2000700L, ["app#1"]),
+      ("Verified abcdef12", 2000700L, true, 2000100L, ["app#1"]),
+      ("Verified app#1 and app#2", 2000700L, true, 2000700L, ["app#1", "app#2"]),
+      // A landing after the report was not checked by it.
+      ("Verified app#1 and app#2", 2000100L, true, 2000700L, ["app#1"]),
+    ] {
+    let (says, at, turn, second, covered) = case
+    with_store("reconsider-same-second", tx => {
+      seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
+      keep_landing(tx, "m", "app#2", shared_digits.1, second)
+      kept_report(tx, "m", "said", at / 1000L, says)
+      if turn {
+        applied(tx, "said", at)
+      }
+      tx.execute("UPDATE landings SET covered=NULL", [])
+      judge_landings(tx, "m")
+      assert_eq(
+        covered_landings(tx),
+        covered.map(t => (t, at / 1000L)),
+        msg="\{says} at \{at}, turn \{turn}, \{second}",
+      )
+    })
+  }
+}
+
+///|
+async test "a landing 0.1.47 or 0.1.48 judged open against a commit landed after its report is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open" {
+  // (the report's ms, whether a turn's, the second landing's ms, landings
+  // kept beside the two, the landings covered)
+  for
+    case in [
+      (2000100L, true, 2000700L, 0, ["app#1"]),
+      (2000998L, true, 2000999L, 17, ["app#1"]),
+      (2000100L, true, 2000700L, 18, []),
+      (2000700L, true, 2000100L, 0, []),
+      (2000700L, true, 2000700L, 0, []),
+      (2000100L, false, 2000700L, 0, []),
+    ] {
+    let (at, turn, second, beside, covered) = case
+    let msg = "\{at}, turn \{turn}, \{second}, \{beside} beside"
+    with_store("reconsider-erased", tx => {
+      seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
+      keep_landing(tx, "m", "app#2", shared_digits.1, second)
+      seen_landed(tx, "other", "app#1", shared_digits.0, 2000L)
+      kept_report(tx, "m", "said", at / 1000L, "Verified abcdef1")
+      if turn {
+        applied(tx, "said", at)
+      }
+      for i in 0..<beside {
+        seen_landed(tx, "m", "api#\{i + 1}", "1234567\{i + 10}", 3000L)
+      }
+      for id in ["m", "other"] {
+        tx.execute(
+          "INSERT INTO enrollment(id,revision,phase,due,awaits,wake_kind,chosen,changed) VALUES(?,1,'explore',5,'linked','chosen','{\"key\":\"runner:reconsider\"}',0)",
+          [Text(id)],
+        )
+      }
+      // As the build from before judged them.
+      tx.execute("UPDATE landings SET covered=0", [])
+      repair_coverage(tx, part="a.ended<o.at")
+      let withdrawn = tx
+        .query("SELECT id FROM enrollment WHERE due IS NULL", [])
+        .map(r => r.text(0))
+      assert_eq(withdrawn, if covered.is_empty() { [] } else { ["m"] }, msg~)
+      judge_landings(tx, "m")
+      assert_eq(covered_landings(tx), covered.map(t => (t, at / 1000L)), msg~)
+      assert_eq(
+        tx.query("SELECT COUNT(*) FROM landings WHERE covered IS NULL", [])[0].int(
+          0,
+        ),
+        0,
+        msg~,
+      )
+    })
+  }
 }
