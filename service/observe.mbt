@@ -587,7 +587,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         current.push(line)
       }
       // Its landing, against a read that showed it not done: what a
-      // reconsideration rests on (docs/adr/0042), woken or not.
+      // reconsideration rests on (docs/adr/0044), woken or not.
       if kept_action is Some(a) &&
         !(property(a, "done") is True) &&
         property(item.action, "done") is True &&

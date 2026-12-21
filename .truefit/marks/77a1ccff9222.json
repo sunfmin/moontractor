@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`--wait` and `job wait` read the job's state and its events every 20 ms, and throw the events away.",
+  "source": "docs/adr/0043-wait-reads-state-sooner.md:3",
+  "why": "a measurement or the behaviour before this change, not a promise"
+}

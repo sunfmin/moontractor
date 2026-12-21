@@ -268,9 +268,14 @@ pub let migrations : Array[String] = [
   // that answered in their place, works, processes and bytes. NULL for
   // other conditions and for rows from before.
   "ALTER TABLE signals ADD COLUMN tally TEXT;",
+  // The local `rex` a fast-check record's last failed probe ran, as
+  // `rex_on_path` names it: replaced since, a backed-off server is probed
+  // once (docs/adr/0042). NULL when unknown and on rows from before, which
+  // keep their schedule.
+  "ALTER TABLE fast_checks ADD COLUMN rex TEXT;",
   // Each linked issue a mandate's followed source showed landing, after a
   // read that showed it not done: its commit and when it was seen, clock
-  // ms (docs/adr/0042). A first read is a baseline and keeps none, so an
+  // ms (docs/adr/0044). A first read is a baseline and keeps none, so an
   // upgrade reopens nothing. The newest 20 a mandate, never by time.
   "CREATE TABLE landings(id TEXT NOT NULL, topic TEXT NOT NULL, sha TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id, topic, sha));",
 ]

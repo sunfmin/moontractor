@@ -508,7 +508,7 @@ fn last_work(tx : @db.Tx, id : String) -> Work? raise {
 let landed_as : String = "landed as "
 
 ///|
-/// How many landings a mandate keeps, the newest (docs/adr/0042), and how
+/// How many landings a mandate keeps, the newest (docs/adr/0044), and how
 /// many reports since the oldest of them a reconsideration reads.
 const LANDINGS_KEPT : Int32 = 20
 
@@ -521,7 +521,7 @@ let reconsider_key : String = "runner:reconsider"
 
 ///|
 /// The reconsideration mandate `b`'s evidence grounds once every ordinary
-/// question is told (docs/adr/0042): its last optimization (measured work
+/// question is told (docs/adr/0044): its last optimization (measured work
 /// since the last steer, faster after than before, on a case it names)
 /// against the changes that landed since in a checkout it may act on (the
 /// granted one, or one the optimization names), none named by a report
@@ -1234,7 +1234,7 @@ fn asking(c : Candidate, chosen : Map[String, Json]) -> Map[String, Json] {
   if c.research is Some(r) {
     chosen["research"] = r
   }
-  // Why now, for a reconsideration (docs/adr/0042).
+  // Why now, for a reconsideration (docs/adr/0044).
   if c.source == "runner" && c.why != "" {
     chosen["why"] = Json::string(c.why)
   }
@@ -1260,7 +1260,7 @@ fn reason(c : Candidate, n : Int32, slowed~ : Bool) -> String {
 ///|
 /// Select for each exploring mandate that has not been looked at since its
 /// last turn, that a measured anomaly waits for, or, proactive and
-/// waiting, that a change landed for since it was (docs/adr/0042): as a
+/// waiting, that a change landed for since it was (docs/adr/0044): as a
 /// pass begins, so that a check's evidence goes first. Every other pass
 /// reads two columns and an index.
 fn select_all(tx : @db.Tx) -> Unit raise {

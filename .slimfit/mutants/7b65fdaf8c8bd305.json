@@ -1,0 +1,40 @@
+{
+  "tree": "0ae962d8c877f3f9207bb75fb68ff443448f9377+d1fba762150c532c",
+  "picker": "codex:01a2982c-f0a2-7d13-b949-40c4314ee550:default",
+  "author": "claude-code:973093ae-17da-5fcd-85cb-7f988e1233f6:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:764:32: replace && with || in open_choice [m-fab41828f70a0671]",
+        "why": "A fractional criterion could pass through its truncated integer and ground research on the wrong criterion.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/origin.mbt:749:17: replace live.is_empty() with false in watch_origins [m-86ad8c9de2b1f29a]",
+        "why": "Passes with no live origins could consume a stored server backoff before another origin binds.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/signals.mbt:563:33: replace && with || in wasted [m-e05d899954086ccb]",
+        "why": "The same-program traces may miss a failure incorrectly credited with a later successful call from an unrelated program.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/signals.mbt:369:30: replace - with + in sample [m-f201a173c18b9bda]",
+        "why": "Adding the baseline inflates excess and can change lead priority while still satisfying the test's lower bound on excess.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/signals.mbt:723:8: replace !r.is_null(8) with false in signals_of [m-9f75fdadfcabae81]",
+        "why": "Tests reading stored observations directly may miss the disappearance of the current running cost from public status.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 426
+}

@@ -186,3 +186,93 @@ async test "readiness, token, close_origin and origins_json enforce origin lifec
     |> ignore
   })
 }
+
+///|
+async test "a pass looks up the local rex once, only for a skipped record that kept one, hints only a replaced one and keeps it at once" {
+  @scratch.with_dir("origin-fast-checks", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      for
+        row in [
+          ("unix:///a", "2", "'/r 1'"),
+          ("unix:///b", "4", "'/r 1'"),
+          ("unix:///c", "4", "'/r 2'"),
+          ("unix:///d", "4", "NULL"),
+          ("unix:///e", "0", "'/r 1'"),
+        ] {
+        tx.execute(
+          "INSERT INTO fast_checks(server,host,failures,skip,rex) VALUES('\{row.0}','h',3,\{row.1},\{row.2})",
+          [],
+        )
+      }
+    })
+    |> ignore
+    let mut looked = 0
+    let pass = (now : String?) => {
+      once_a_pass(() => {
+        looked += 1
+        now
+      })
+    }
+    let checks = fast_checks_now(store, pass(Some("/r 2")))
+    assert_eq(looked, 1)
+    assert_true(checks.get(("unix:///a", "h")) is Some(Hinted))
+    assert_true(checks.get(("unix:///b", "h")) is Some(Hinted))
+    assert_true(checks.get(("unix:///c", "h")) is Some(Skipped))
+    assert_true(checks.get(("unix:///d", "h")) is Some(Skipped))
+    assert_true(checks.get(("unix:///e", "h")) is Some(Due))
+    let kept = store.read(tx => {
+      tx
+      .query(
+        "SELECT server, skip, COALESCE(rex,'-'), failures FROM fast_checks ORDER BY server",
+        [],
+      )
+      .map(r => "\{r.text(0)} \{r.int64(1)} \{r.text(2)} \{r.int64(3)}")
+    })
+    assert_eq(kept, [
+      "unix:///a 1 /r 2 3", "unix:///b 3 /r 2 3", "unix:///c 3 /r 2 3", "unix:///d 3 - 3",
+      "unix:///e 0 /r 1 3",
+    ])
+    // The hint is spent, and an unknown `rex` hints nothing.
+    for now in [Some("/r 2"), None] {
+      let next = fast_checks_now(store, pass(now))
+      assert_true(next.get(("unix:///b", "h")) is Some(Skipped))
+    }
+    // With no record skipped, nothing is looked up.
+    store.write(dry_run=false, tx => {
+      tx.execute("UPDATE fast_checks SET skip=0", [])
+    })
+    |> ignore
+    fast_checks_now(store, pass(None)) |> ignore
+    assert_eq(looked, 3)
+  })
+}
+
+///|
+async test "a pass with no live origin spends no server's fast-check backoff" {
+  @scratch.with_dir("origin-fast-idle", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO fast_checks(server, host, failures, skip) VALUES('unix:///s','h',2,2)",
+        [],
+      )
+    })
+    |> ignore
+    watch_origins(store, Meter::new(target="m")) |> ignore
+    assert_eq(
+      store.read(tx => tx.query("SELECT skip FROM fast_checks", [])[0].int(0)),
+      2,
+    )
+  })
+}

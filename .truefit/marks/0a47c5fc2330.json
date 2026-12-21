@@ -1,6 +1,6 @@
 {
   "mark": "not",
   "sentence": "Waits, busy, not-before, pause, closure, evidence-only and off hold (ADR 0014); pacing is an ordinary grounded question's (ADR 0032); old evidence stays old (ADR 0030).",
-  "source": "docs/adr/0042-reconsider-a-change-after-an-optimization.md:13",
+  "source": "docs/adr/0044-reconsider-a-change-after-an-optimization.md:13",
   "why": "restates the waits, pacing and old evidence ADRs 0014, 0030 and 0032 promise, which their own registered checks keep; the reconsideration takes the one selection path they govern"
 }

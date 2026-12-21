@@ -1,6 +1,6 @@
 #!/bin/sh
 # Reconsidering a change that landed after the last optimization
-# (docs/adr/0042), on one fixed workload, against the stand-ins: a
+# (docs/adr/0044), on one fixed workload, against the stand-ins: a
 # disposable store, Rex block, Codex thread and tracker, never a real
 # engine, tracker, owner mandate or setting.
 #
