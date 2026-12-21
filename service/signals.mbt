@@ -165,8 +165,8 @@ fn runs(kind : String) -> (Int32, Int32) {
 }
 
 ///|
-/// Whether condition `kind` `key` judges its samples against a baseline,
-/// and the value from which a sample counts against it.
+/// The value from which a sample of condition `kind` `key`, judged against
+/// baseline `base`, counts against it.
 fn against_from(kind : String, key : String, base : Int64) -> Int64 {
   let by = if kind == latency {
     SLOWER_BY
