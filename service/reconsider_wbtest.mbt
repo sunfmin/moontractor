@@ -277,9 +277,9 @@ async test "only a report naming the landing itself covers it: its checkout and 
 }
 
 ///|
-/// Mandate `m` optimized, app#1 landed as 96ed321 and covered by a report
-/// naming it as `named`, then `fillers` reports naming nothing, then app#2
-/// landed as abcdef0: what it is asked once every ordinary question is told.
+/// Mandate `m` optimized, its first issue landed as 96ed321 and covered by
+/// a report naming it as `named`, then `fillers` reports naming nothing,
+/// then its second issue landed as abcdef0: what it is asked once every ordinary question is told.
 fn covered_then_filled(
   tx : @db.Tx,
   fillers : Int32,

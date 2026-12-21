@@ -1,0 +1,25 @@
+# Keep a landing's coverage with it
+
+Extends ADR 0044. A reconsideration counted a landing covered when one of the mandate's newest 50 reports since it landed named it. On 0.1.41 a landing an answer named was asked about again once 50 later reports, unrelated waits among them, pushed that answer out: two reconsiderations, the second about the change already checked.
+
+## Decision
+
+1. Each landing keeps its coverage: when a report is kept, each landing of the mandate seen by then that it names, by the rules of ADR 0044, is covered from then on, however many reports follow, across restarts and upgrades. Nothing else uncovers it; a later distinct landing is uncovered until a report names it.
+2. A reconsideration reads the kept landings and the last work, and no report: its cost does not grow with the history.
+3. A landing from before (coverage NULL) is judged once, at its next reconsideration, from every report kept since it landed, and the verdict kept: a store from before neither loses a covering report older than 50 nor gains one.
+
+## Considered options
+
+A wider window only moves the edge. Reading every report since the oldest kept landing at each reconsideration grows with the history, a year's in one pass.
+
+## Measured
+
+MEASURED
+
+## Reproducer
+
+`moon test --target native service/reconsider_wbtest.mbt cmd/main/reconsider_wbtest.mbt` fails at 8868597.
+
+## Rollback
+
+A revert keeps the `covered` column, unread; reconsideration reads the newest 50 reports again.

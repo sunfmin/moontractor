@@ -1252,3 +1252,17 @@ name = "upgrade-names-only-kept-turns"
 says = "On upgrade, a row under `runner-N` or `runner-N-finish` is turn N's when that turn of the mandate was not rejected; an owner's write under such a key, which rejected the turn's own, stays the owner's."
 source = "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:11"
 check = ["test a store from before names the turn of each row its turn wrote, and none of the owner's under a turn's key whose turn was rejected"]
+
+[[promise]]
+name = "landing-coverage-is-kept"
+says = "Each landing keeps its coverage: when a report is kept, each landing of the mandate seen by then that it names, by the rules of ADR 0044, is covered from then on, however many reports follow, across restarts and upgrades."
+source = "docs/adr/0047-keep-a-landings-coverage-with-it.md:7"
+check = ["test a landing a report covered stays covered however many reports follow, by name or full commit; only the new landing is asked, once", "test controls: no cover, a pre-landing mention, another commit or a similar number leave the landing asked; a cover after many reports does not", "test a landing its answer covered stays covered after 48 to 51 later reports, by name or full commit"]
+why = "Each pass of the tests is a runner of its own, and coverage is written in the same transaction as the report that names it: nothing runs at once."
+
+[[promise]]
+name = "landing-coverage-from-before-judged-once"
+says = "A landing from before (coverage NULL) is judged once, at its next reconsideration, from every report kept since it landed, and the verdict kept"
+source = "docs/adr/0047-keep-a-landings-coverage-with-it.md:9"
+check = ["test a landing kept before coverage was is judged once from every report since it landed, and kept"]
+why = "The judgment and its write are one transaction of the selection; nothing runs at once."
