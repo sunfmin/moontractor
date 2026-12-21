@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`moon test --target native -p cmd/main -f '*rex do*'` counts every Rex call the stand-in answers.",
+  "source": "docs/adr/0037-back-off-a-refused-fast-check.md:20",
+  "why": "context, a rejected option or how it was measured: no behaviour is promised"
+}
