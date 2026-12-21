@@ -56,7 +56,7 @@ How an enrolled ongoing **mandate** explores, set in place by the owner: proacti
 A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria, measurements and **handoff friction** with their numbers, then a **reconsideration**; none when nothing new is grounded.
 
 **Reconsideration**:
-The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells.
+The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells. It shows the newest three such changes, and is asked again only to show one not shown yet.
 
 **Handoff friction**:
 An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or the withdrawal of a check the agent's accepted report attested (`mandate report --withdraw`); a report beside the agent's, a new check or a milestone is none. Counted from the store with no text of either; twice grounds a **grounded question**, once is a mistake.

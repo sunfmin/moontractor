@@ -13,7 +13,10 @@
 # it), irrelevant (it lands at 1:00, the optimization names another
 # checkout and none is granted), filled (covered, then at 3:00 the owner
 # reports FILLERS waits naming nothing, default 50, and the issue lands
-# again as abcdef012345, the answer naming nothing: docs/adr/0048). SIZE is small (default) or year: 105120
+# again as abcdef012345, the answer naming nothing: docs/adr/0048), partial
+# (at 0:15 the issue lands as SHA, then again as abcdef012345, both open when
+# the first reconsideration is asked, whose answer says SAYS, default
+# "reran on SHA: 1.4 s still": docs/adr/0055). SIZE is small (default) or year: 105120
 # kept reports of this mandate before its own (a year of 5-minute turns), and 50 other
 # mandates' 20000 rows, in the store first. SAYS is what covered's answer
 # says after the landing (default "checked app#1 with the batch: 1.4 s
@@ -39,8 +42,10 @@ binary=$1
 standins=$(cd "$2" && pwd)
 case=$3
 size=${4:-small}
-says=${5:-"checked app#1 with the batch: 1.4 s still"}
 sha=${6:-96ed321c7cc8}
+said="checked app#1 with the batch: 1.4 s still"
+[ "$case" = partial ] && said="reran on $sha: 1.4 s still"
+says=${5:-$said}
 fillers=${7:-50}
 work=$(mktemp -d "${TMPDIR:-/tmp}/reconsider-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -75,7 +80,11 @@ reply=$nothing
 pass() {
   once
   if [ "$got" = delivered ]; then
-    answer "$reply"
+    if [ "$case" = partial ] && last | grep -q 'Its last optimization took' && [ "$(told 'Its last optimization took')" = 1 ]; then
+      answer "$(printf '%s' "$nothing" | jq -c --arg f "$says" '.fact=$f | .unchanged=false')"
+    else
+      answer "$reply"
+    fi
     once
   fi
 }
@@ -102,6 +111,7 @@ landing=
 case $case in
   changed) landing=$((1000000 + 4 * 86400000)) ;;
   covered|irrelevant|filled) landing=$((1000000 + 3600000)) ;;
+  partial) landing=$((1000000 + 900000)) ;;
 esac
 fill=
 [ "$case" = filled ] && fill=$((1000000 + 3 * 3600000))
@@ -115,8 +125,14 @@ while [ "$at" -le "$end_at" ]; do
   if [ -n "$landing" ] && [ "$at" -ge "$landing" ]; then
     issue 1 landing null
     clock "$at"
-    once
+    if [ "$case" = partial ]; then pass; else once; fi
     issue 2 closed "\"landed as $sha\""
+    if [ "$case" = partial ]; then
+      pass
+      issue 3 landing null
+      pass
+      issue 4 closed '"landed as abcdef012345"'
+    fi
     case $case in covered|filled) reply=$(jq -nc --arg f "$says" '{fact:$f,next:"run the check once it can",status:"waiting",await:"linked"}') ;; esac
     landing=
   fi

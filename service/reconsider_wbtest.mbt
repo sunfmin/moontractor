@@ -995,3 +995,148 @@ async test "judging a landing from before leaves one already judged as it is, th
     assert_eq(covered_landings(tx), [("app#2", 2600L)])
   })
 }
+
+///|
+/// Mandate `m` optimized, `topics` landed in that order, 100 s apart from
+/// 2000 s, each as the commit `commit_of` gives it, and every ordinary
+/// question told.
+fn landed_in_turn(tx : @db.Tx, topics : Array[String]) -> Unit raise {
+  optimized(tx)
+  for i, topic in topics {
+    seen_landed(tx, "m", topic, commit_of(topic), 2000L + i.to_int64() * 100L)
+  }
+  tell_grounded(tx, "m")
+}
+
+///|
+/// The commit "app#N" lands as: no two share their first seven digits.
+fn commit_of(topic : String) -> String {
+  "\{topic[4:]}abcdef012".repeat(4)[:40].to_owned()
+}
+
+///|
+/// The issues of `topics` that reconsideration `c` shows.
+fn shown_in(c : Candidate, topics : Array[String]) -> Array[String] {
+  topics.filter(t => c.question.contains("\{t} ("))
+}
+
+///|
+/// Tell mandate `m` its one reconsideration, showing `expected` of `topics`.
+fn told_once(
+  tx : @db.Tx,
+  topics : Array[String],
+  expected : Array[String],
+) -> Unit raise {
+  let got = reconsiderations(tx)
+  assert_eq(got.length(), 1, msg=expected.join(" "))
+  assert_eq(shown_in(got[0], topics), expected, msg=got[0].question)
+  tell(tx, "m", got[0])
+  assert_eq(reconsiderations(tx).length(), 0, msg="told: \{expected.join(" ")}")
+}
+
+///|
+async test "a report that only narrows the changes already shown asks nothing again; a fresh landing asks once, listing what is still open" {
+  let topics = ["app#1", "app#2", "app#3", "app#4"]
+  for
+    landed in [
+      ["app#1", "app#2"],
+      ["app#2", "app#1"],
+      ["app#1", "app#2", "app#3"],
+      ["app#3", "app#1", "app#2"],
+    ] {
+    // Every part of them named, none and all among them.
+    for part in 0..<(1 << landed.length()) {
+      let named = []
+      for i, topic in landed {
+        if ((part >> i) & 1) == 1 {
+          named.push(topic)
+        }
+      }
+      with_store("reconsider-narrowed", tx => {
+        landed_in_turn(tx, landed)
+        told_once(tx, topics, topics.filter(t => landed.contains(t)))
+        kept_report(tx, "m", "part", 2500L, "verified " + named.join(", "))
+        assert_eq(
+          reconsiderations(tx).length(),
+          0,
+          msg="\{landed.join(" ")}, named \{named.join(" ")}",
+        )
+        seen_landed(tx, "m", "app#4", commit_of("app#4"), 3000L)
+        // The newest three of what is open, the fresh one first.
+        let open = landed.rev().filter(t => !named.contains(t))
+        let expected = ["app#4", ..open][:(open.length() + 1).min(3)].to_owned()
+        told_once(tx, topics, topics.filter(t => expected.contains(t)))
+      })
+    }
+  }
+}
+
+///|
+async test "a change listed but never shown gets its first look when a report leaves it room, once; until then it asks nothing" {
+  let topics = ["app#1", "app#2", "app#3", "app#4", "app#5"]
+  with_store("reconsider-fourth", tx => {
+    landed_in_turn(tx, topics)
+    told_once(tx, topics, ["app#3", "app#4", "app#5"])
+    // No room: the same three are the newest open.
+    kept_report(tx, "m", "none", 2600L, "nothing new")
+    assert_eq(reconsiderations(tx).length(), 0)
+    kept_report(tx, "m", "one", 2700L, "verified app#5")
+    told_once(tx, topics, ["app#2", "app#3", "app#4"])
+    kept_report(tx, "m", "two", 2800L, "verified app#3")
+    told_once(tx, topics, ["app#1", "app#2", "app#4"])
+    // Each shown by now, in one question or another.
+    kept_report(tx, "m", "three", 2900L, "verified app#2")
+    assert_eq(reconsiderations(tx).length(), 0)
+  })
+}
+
+///|
+async test "what a build from before told shows its first three commits, whole or by seven digits: a shown remainder stays quiet, a fourth is asked; digits two commits share, or another optimization, tell nothing" {
+  let topics = ["app#1", "app#2", "app#3", "app#4"]
+  for short in [false, true] {
+    let kept = topic => {
+      if short {
+        commit_of(topic)[:7].to_owned()
+      } else {
+        commit_of(topic)
+      }
+    }
+    let all = "1000: " + topics.rev().map(kept).join(" ")
+    for
+      case in [
+        (all, "verified app#4 and app#3 and app#1", 0),
+        (all, "verified app#4", 1),
+        (all, "nothing new", 0),
+        ("900: " + topics.rev().map(kept).join(" "), "nothing new", 1),
+      ] {
+      with_store("reconsider-told-before", tx => {
+        landed_in_turn(tx, topics)
+        tell(tx, "m", grounded(reconsider_key, case.0, "", "", 1, 1))
+        kept_report(tx, "m", "part", 2500L, case.1)
+        assert_eq(
+          reconsiderations(tx).length(),
+          case.2,
+          msg="\{case.0}, \{case.1}",
+        )
+      })
+    }
+  }
+  with_store("reconsider-told-ambiguous", tx => {
+    landed_in_turn(tx, ["app#1", "app#2"])
+    let short = [topics[1], topics[0]].map(t => commit_of(t)[:7].to_owned())
+    let told = "1000: " + short.join(" ")
+    tell(tx, "m", grounded(reconsider_key, told, "", "", 1, 1))
+    assert_eq(reconsiderations(tx).length(), 0)
+    // Another commit with the first one's digits, itself covered: which
+    // of the two was shown is unknown.
+    seen_landed(
+      tx,
+      "m",
+      "app#3",
+      commit_of("app#1")[:7].to_owned() + "9",
+      2300L,
+    )
+    kept_report(tx, "m", "part", 2500L, "verified app#2 and app#3")
+    told_once(tx, topics, ["app#1"])
+  })
+}

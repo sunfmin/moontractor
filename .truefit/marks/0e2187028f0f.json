@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Keeping only the shown commits as evidence loses the open ones from status and makes a reverted build ask again.",
+  "source": "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:14"
+}

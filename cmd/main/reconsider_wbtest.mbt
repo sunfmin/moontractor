@@ -237,14 +237,9 @@ let landings_of_two : Array[(String, String)] = [
 
 ///|
 /// Mandate `self`, following goal 7 of two checkouts and waiting for the
-/// tool past 1.0.0, its case naming both: the first of `landings_of_two`
-/// lands at day 4, the answer saying `first`, then the second at day 6, the answer to the question that
-/// lists what is open saying `says`. The clock is left at day 6.
-async fn Trial::landed_in_two(
-  self : Trial,
-  says : String,
-  first~ : String = "nothing new",
-) -> Trial {
+/// tool past 1.0.0, its case naming both, optimized: every later answer
+/// says nothing new. The clock is left two hours in.
+async fn Trial::optimized_in_two(self : Trial) -> Trial {
   let t = self.with_tool()
   t.explorer(
     "self",
@@ -257,9 +252,8 @@ async fn Trial::landed_in_two(
   t.briefing(["follow", "self", "--source", "goal:7", "--revision", "1"])
   |> ignore
   t.briefing(["tick"]) |> ignore
-  let waits = merged(nothing, { "await": "installed:tool>1.0.0" })
   t.reply(
-    merged(waits, {
+    merged(waits_tool, {
       "fact": "batched the reads: 2.0 s to 1.4 s at equal quality",
       "check": 1,
       "validation": "measurement",
@@ -272,20 +266,43 @@ async fn Trial::landed_in_two(
     }),
   )
   t.once("waiting") |> ignore
-  t.reply(merged(waits, { "fact": Json::string(first) }))
+  t.reply(waits_tool)
   t.through(1000000L + 900000L, 1000000L + 2L * HOUR)
-  t.lands(1, 4L)
-  t.reply(merged(waits, { "fact": Json::string(says) }))
-  t.lands(2, 6L)
-  t.reply(waits)
   t
 }
 
 ///|
-/// The first `n` of `landings_of_two` landed by day `day`: passes for
+/// An answer that says nothing new and waits for the tool past 1.0.0.
+let waits_tool : Json = merged(nothing, { "await": "installed:tool>1.0.0" })
+
+///|
+/// `optimized_in_two`, then the first of `landings_of_two`
+/// lands at day 4, the answer saying `first`, then the second at day 6, the answer to the question that
+/// lists what is open saying `says`. The clock is left at day 6.
+async fn Trial::landed_in_two(
+  self : Trial,
+  says : String,
+  first~ : String = "nothing new",
+) -> Trial {
+  let t = self.optimized_in_two()
+  t.reply(merged(waits_tool, { "fact": Json::string(first) }))
+  t.lands(landings_of_two[:1].to_owned(), 1, 4L)
+  t.reply(merged(waits_tool, { "fact": Json::string(says) }))
+  t.lands(landings_of_two[:2].to_owned(), 2, 6L)
+  t.reply(waits_tool)
+  t
+}
+
+///|
+/// `landed` have landed by day `day`, as event `n` shows: passes for
 /// three quarters of an hour from then.
-async fn Trial::lands(self : Trial, n : Int32, day : Int64) -> Unit {
-  self.checkouts(n, landings_of_two[:n].to_owned())
+async fn Trial::lands(
+  self : Trial,
+  landed : Array[(String, String)],
+  n : Int32,
+  day : Int64,
+) -> Unit {
+  self.checkouts(n, landed)
   let at = 1000000L + day * DAY
   self.through(at, at + 45L * MINUTE)
 }
@@ -339,7 +356,7 @@ async test "a bare number two checkouts landed covers neither: the next landing 
         ["fixes#1"]
       }
       assert_eq(listed(told), open, msg=told.join("\n----\n"))
-      t.lands(3, 9L)
+      t.lands(landings_of_two, 3, 9L)
       let told = t.queued("thread-a")
       assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
       assert_eq(listed(told), case.2, msg=case.1)
@@ -364,7 +381,7 @@ async test "a store a build from before covered both checkouts by a bare number 
     }
     assert_eq(t.messages(), before)
     assert_eq(t.rows("SELECT * FROM history ORDER BY seq"), kept)
-    t.lands(3, 9L)
+    t.lands(landings_of_two, 3, 9L)
     let told = t.queued("thread-a")
     assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
     assert_eq(listed(told), ["app#1", "fixes#1", "fixes#3"])
@@ -381,4 +398,69 @@ async fn Trial::rows(self : Trial, query : String) -> String {
     ["-cmd", ".timeout 10000", self.db, query],
     stdout=Collect,
   ).stdout_text()
+}
+
+///|
+/// Land the first two of `landings_of_two` in `t`, `together` or each in
+/// its turn, `reversed` or not, name `named` of them in the answer to the
+/// question that shows both, then land the third: the reconsiderations each
+/// step adds, over days of passes, each a process of its own.
+async fn narrowed(
+  t : Trial,
+  named : Array[String],
+  together~ : Bool,
+  reversed~ : Bool,
+) -> Unit {
+  let t = t.optimized_in_two()
+  let both = landings_of_two[:2].to_owned()
+  if reversed {
+    both.rev_in_place()
+  }
+  if !together {
+    t.lands([both[0]], 1, 3L)
+  }
+  t.reply(
+    merged(waits_tool, {
+      "fact": Json::string("verified " + named.join(" and ")),
+    }),
+  )
+  t.lands(both, 2, 4L)
+  t.reply(waits_tool)
+  let asked = if together { 1 } else { 2 }
+  let msg = "named \{named.join(" ")}, together \{together}, reversed \{reversed}"
+  assert_eq(listed(t.queued("thread-a")), ["app#1", "fixes#1"], msg~)
+  let before = t.messages()
+  // What is left was shown: quiet, restart after restart.
+  for day in 5L..<9L {
+    let at = 1000000L + day * DAY
+    t.through(at, at + 30L * MINUTE)
+  }
+  assert_eq(t.messages(), before, msg~)
+  assert_eq(reconsidered(t.queued("thread-a")).length(), asked, msg~)
+  // A fresh commit: one question, with what is still open.
+  t.lands(landings_of_two, 3, 9L)
+  let told = t.queued("thread-a")
+  assert_eq(reconsidered(told).length(), asked + 1, msg~)
+  assert_eq(
+    listed(told),
+    landings_of_two.map(l => l.0).filter(i => !named.contains(i)),
+    msg~,
+  )
+  t.installed_once()
+}
+
+///|
+async test "two changes landed together, one, the other, both or neither named in the answer: no second question for what is left, one for the next landing, the install wait told once" {
+  for named in [["app#1"], ["fixes#1"], ["app#1", "fixes#1"], []] {
+    trial(t => narrowed(t, named, together=true, reversed=false))
+  }
+}
+
+///|
+async test "two changes landed one after the other, in either order, one named in the answer: no second question for what is left, one for the next landing, the install wait told once" {
+  for named in [["app#1"], ["fixes#1"]] {
+    for reversed in [false, true] {
+      trial(t => narrowed(t, named, together=false, reversed~))
+    }
+  }
 }

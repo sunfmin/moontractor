@@ -617,6 +617,11 @@ fn judge_landings(tx : @db.Tx, id : String) -> Unit raise {
 let reconsider_key : String = "runner:reconsider"
 
 ///|
+/// How many open changes a reconsideration shows, the newest. Evidence kept
+/// by every build so far lists those it showed first (docs/adr/0055).
+const CHANGES_SHOWN : Int32 = 3
+
+///|
 /// The reconsideration mandate `b`'s evidence grounds once every ordinary
 /// question is told (docs/adr/0044): its last optimization (measured work
 /// since the last steer, faster after than before, on a case it names)
@@ -625,8 +630,8 @@ let reconsider_key : String = "runner:reconsider"
 /// since it landed, by issue or commit: as kept with the landing, never
 /// from a window of recent reports (docs/adr/0048). A later measurement had the change
 /// in place; a source the last pass could not read whole is no evidence.
-/// One question naming the newest three, its evidence the optimization and
-/// the commits; with no model, from the store alone.
+/// One question showing the newest `CHANGES_SHOWN`, its evidence the
+/// optimization and every open commit, those shown first; with no model, from the store alone.
 fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   // The newest landings first: none, and nothing else is read; those from
   // before are judged, then read again.
@@ -673,7 +678,7 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     }
   }
   guard open.length() > 0 else { return [] }
-  let shown = open[:open.length().min(3)].map(o => {
+  let shown = open[:open.length().min(CHANGES_SHOWN)].map(o => {
     "\{o.0} (\{o.1[:o.1.length().min(7)]})"
   })
   let changes = shown.join(", ")
@@ -709,28 +714,45 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 }
 
 ///|
-/// Whether reconsideration evidence `told`, as a build before
-/// docs/adr/0048 kept it (each commit by its first seven digits), is
-/// `now`'s: the same optimization and, in order, each commit's first
-/// digits, held by only one whole commit among the landings mandate `id`
-/// keeps, under however many issues.
-fn told_short(
+/// The commits a reconsideration on `evidence` shows: the first of those it
+/// lists, whichever build kept it (docs/adr/0055).
+fn shown_commits(evidence : String) -> Array[String] {
+  evidence
+  .split(" ")
+  .drop(1)
+  .take(CHANGES_SHOWN)
+  .map(c => c.to_owned())
+  .collect()
+}
+
+///|
+/// Whether each commit the reconsideration on evidence `now` would show was
+/// shown before, by one or another of those told on `told` for the same
+/// optimization (docs/adr/0055). A build before docs/adr/0048 kept a commit
+/// by its first seven digits: they are the commit only while one whole
+/// commit among the landings mandate `id` keeps has them, under however
+/// many issues (docs/adr/0051).
+fn all_shown(
   tx : @db.Tx,
   id : String,
-  told : String,
+  told : Array[String],
   now : String,
 ) -> Bool raise {
-  let (t, n) = (told.split(" ").collect(), now.split(" ").collect())
-  guard t.length() == n.length() && t.length() > 1 && t[0] == n[0] else {
-    return false
+  let optimization = now.split(" ").next().map_or("", w => w.to_owned()) + " "
+  let before = []
+  for t in told {
+    if t.has_prefix(optimization) {
+      before.append(shown_commits(t))
+    }
   }
-  for i in 1..<t.length() {
-    guard t[i] != n[i] else { continue }
-    guard t[i].length() == 7 &&
-      n[i].has_prefix(t[i]) &&
+  for sha in shown_commits(now) {
+    if before.contains(sha) {
+      continue
+    }
+    guard before.contains(sha[:sha.length().min(7)].to_owned()) &&
       tx.query(
         "SELECT COUNT(DISTINCT lower(sha)) FROM landings WHERE id=? AND lower(substr(sha,1,7))=?",
-        [Text(id), Text(t[i].to_owned())],
+        [Text(id), Text(sha[:7].to_owned())],
       )[0].int(0) ==
       1 else {
       return false
@@ -1227,7 +1249,8 @@ fn fresh_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 }
 
 ///|
-/// Of `grounded`, those not yet told on the same evidence, best first.
+/// Of `grounded`, those not yet told on the same evidence, best first; a
+/// reconsideration, those that show a change not shown yet.
 fn untold(
   tx : @db.Tx,
   b : @core.Brief,
@@ -1235,15 +1258,14 @@ fn untold(
 ) -> Array[Candidate] raise {
   let out = []
   for c in grounded {
-    let told = tx.query(
-      "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
-      [Text(b.id), Text(c.problem)],
-    )
-    if told.iter().any(r => r.text(0) == c.evidence) ||
-      (
-        c.problem == reconsider_key &&
-        told.iter().any(r => told_short(tx, b.id, r.text(0), c.evidence))
-      ) {
+    let told = tx
+      .query(
+        "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
+        [Text(b.id), Text(c.problem)],
+      )
+      .map(r => r.text(0))
+    if told.contains(c.evidence) ||
+      (c.problem == reconsider_key && all_shown(tx, b.id, told, c.evidence)) {
       continue
     }
     out.push({ ..c, renewed: !told.is_empty(), })
