@@ -1444,13 +1444,18 @@ async test "a healthy Codex block costs one Rex call a watch; any other answer i
     t.shows("block:a", "thread-a")
     assert_eq(t.idle_calls(), one)
     assert_eq(shown(), Json::boolean(true))
-    // Refused, as by a Rex without `do`, or garbled: asked as before.
+    // Refused, as by a Rex without `do`, or garbled: asked as before, the
+    // pass after without it; then probed again, answered, one call again.
+    let without = before.copy()
+    without.remove(glanced("block:a"))
     for fault in ["fail", "garbage"] {
       @fs.write_text(t.db + ".rex-do", fault)
       assert_eq(t.idle_calls(), before, msg=fault)
       assert_eq(shown(), Json::boolean(true), msg=fault)
+      assert_eq(t.idle_calls(), without, msg=fault)
+      @fs.remove(t.db + ".rex-do")
+      assert_eq(t.idle_calls(), one, msg=fault)
     }
-    @fs.remove(t.db + ".rex-do")
     // Moved to another session: found unscoped, its title not, never closed.
     @fs.write_text(t.db + ".rex-session.block:a", "session:other")
     assert_eq(t.idle_calls(), before)
@@ -1485,6 +1490,116 @@ async test "a healthy Codex block costs one Rex call a watch; any other answer i
     )
     assert_eq(t.shown("a"), "stopped")
     assert_eq(t.idle_calls(), {})
+  })
+}
+
+///|
+/// The Rex calls of a watch that asks `blocks` as before (whoami, then
+/// each one's inspect and title), with the `rex do` of `probe` when given.
+fn as_before(blocks : Array[String], probe? : String) -> Map[String, Int32] {
+  let calls : Map[String, Int32] = Map::from_array([("whoami --json", 1)])
+  for b in blocks {
+    calls["block inspect \{b} --json"] = 1
+    calls["block call -s session:trial -b \{b} title {}"] = 1
+  }
+  if probe is Some(b) {
+    calls[glanced(b)] = 1
+  }
+  calls
+}
+
+///|
+async test "a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers" {
+  trial(t => {
+    t.reply({ "fact": "f", "next": "await", "status": "waiting" })
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "a") |> ignore
+    t.settle()
+    let one : Map[String, Int32] = Map::from_array([(glanced("block:a"), 1)])
+    // Down, or another host at its endpoint: nothing is learned of `do`,
+    // and each pass probes again.
+    @fs.write_text(t.db + ".rex-do", "fail")
+    for fault in [".rex-down", ".rex-host"] {
+      @fs.write_text(t.db + fault, "host-other")
+      for _ in 0..<2 {
+        assert_eq(
+          t.idle_calls(),
+          Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
+          msg=fault,
+        )
+      }
+      @fs.remove(t.db + fault)
+    }
+    // Sustained: ten passes an hour apart probe at 1, 3 and 6, 33 calls in
+    // all, where every pass probing made 40.
+    let mut at = 1000000L
+    for pass in 1..<=10 {
+      at += 3600000L
+      t.clock(at)
+      let want = if pass is (1 | 3 | 6) {
+        as_before(["block:a"], probe="block:a")
+      } else {
+        as_before(["block:a"])
+      }
+      assert_eq(t.idle_calls(), want, msg="pass \{pass}")
+    }
+    assert_eq(t.origins_by_id()["a"].0, Json::boolean(true))
+    // Skipped since its 16th pass: the probe after them answers, again one.
+    let mut skips = 0
+    for _ in 0..<5 {
+      while !t.idle_calls().contains(glanced("block:a")) {
+        skips += 1
+      }
+    }
+    assert_eq(skips, 8 + 16 + 16 + 16)
+    @fs.remove(t.db + ".rex-do")
+    let mut waited = 0
+    while t.idle_calls() != one {
+      waited += 1
+    }
+    assert_eq(waited, 16)
+    assert_eq(t.idle_calls(), one)
+    // Backed off, the block closed: the usual check stops it, never a
+    // record of `do`.
+    @fs.write_text(t.db + ".rex-do", "fail")
+    t.idle_calls() |> ignore
+    t.close_block("block:a")
+    assert_eq(
+      t.idle_calls(),
+      Map::from_array([
+        ("whoami --json", 1),
+        ("block inspect block:a --json", 1),
+      ]),
+    )
+    assert_eq(t.shown("a"), "stopped")
+    assert_eq(t.idle_calls(), {})
+  })
+}
+
+///|
+async test "Codex origins on one server refusing `rex do` cost one probe a pass, not one each, and each is still judged by its own block" {
+  trial(t => {
+    t.reply({ "fact": "f", "next": "await", "status": "waiting" })
+    t.conversation("block:a", "thread-a")
+    t.create_in(t.in_rex("block:a", "thread-a"), "a") |> ignore
+    t.conversation("block:b", "thread-b")
+    t.create_in(t.in_rex("block:b", "thread-b"), "b") |> ignore
+    t.settle()
+    @fs.write_text(t.db + ".rex-do", "fail")
+    let both = ["block:a", "block:b"]
+    assert_eq(t.idle_calls(), as_before(both, probe="block:a"))
+    assert_eq(t.idle_calls(), as_before(both))
+    t.shows("block:b", "thread-other")
+    t.close_block("block:a")
+    let closing = as_before(both, probe="block:a")
+    closing.remove("block call -s session:trial -b block:a title {}")
+    assert_eq(t.idle_calls(), closing)
+    assert_eq(t.shown("a"), "stopped")
+    assert_eq(t.origins_by_id()["b"].0, Json::boolean(false))
+    @fs.remove(t.db + ".rex-do")
+    t.idle_calls() |> ignore
+    t.idle_calls() |> ignore
+    assert_eq(t.idle_calls(), Map::from_array([(glanced("block:b"), 1)]))
   })
 }
 

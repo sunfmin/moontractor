@@ -1,0 +1,10 @@
+{
+  "tree": "6a1f3adc2c123f84b4e835c2c42432e30e561c10+d1fba762150c532c",
+  "lines": 58,
+  "serves": "moontractor#97",
+  "considered": "glance's existing fall-through (kept, extended to say why it fell through); the per-pass asked map (dedups within a pass only, cannot carry across once runs); keeping the verdict in the origins table (rejected: per origin, so shared origins would each probe)",
+  "reviewer": "codex:01a29809-fbea-7e52-b0df-157f4e735a5e:default",
+  "author": "claude-code:19d5e971-2adc-5873-aebe-a6ee2d92526f:opus",
+  "cut": "service/origin.mbt: inline the single-use fast_check_key and fast_check_skip_cap, use (server, host) tuples as map keys to eliminate both string constructions, and move the skip guard into glance alongside the engine guard to remove the separate Unasked branch in watch_origins. cmd/main/origin_wbtest.mbt: reuse a helper for the repeated fallback and probed call maps, and drop total and the running call count since the ten exact per-pass map assertions already establish 33 calls.",
+  "answer": "Done, all of it, in 6a1f3ad: fast_check_key and fast_check_skip_cap gone (cap 16 inlined in the SQL), (server, host) tuple keys, skip passed into glance as skipped~, one as_before helper for the call maps, total and the running count dropped."
+}
