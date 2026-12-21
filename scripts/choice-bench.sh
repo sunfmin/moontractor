@@ -1,6 +1,6 @@
 #!/bin/sh
 # A research question grounded on a product choice the work left open
-# (docs/adr/0037), on one fixed workload, against the stand-ins and a
+# (docs/adr/0038), on one fixed workload, against the stand-ins and a
 # controlled search fixture: a disposable store, Rex block and Codex
 # thread, never a real engine, tracker, network, owner mandate or setting.
 #

@@ -180,7 +180,7 @@ fn reported(obj : Map[String, Json]) -> Json {
     }
   }
   // The open product choice its work exposed, kept to its flat strings,
-  // its options and its criterion's number (docs/adr/0037).
+  // its options and its criterion's number (docs/adr/0038).
   if obj.get(choice_field) is Some(Object(entry)) {
     let kept : Map[String, Json] = Map([])
     for k in ["decide", "evidence", "chosen"] {

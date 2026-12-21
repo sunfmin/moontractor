@@ -719,12 +719,12 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 
 ///|
 /// The report field naming the product choice a turn's work left open
-/// (docs/adr/0037).
+/// (docs/adr/0038).
 let choice_field : String = "choice"
 
 ///|
 /// The product choice mandate `b`'s work left open, as the latest turn
-/// that named one since its last steer said it (docs/adr/0037): what to
+/// that named one since its last steer said it (docs/adr/0038): what to
 /// decide, its options, the number of the criterion it bears on and the
 /// evidence of the work that exposed it. None when that turn settled it
 /// (`chosen`), or named a wish rather than a decision: no two distinct
