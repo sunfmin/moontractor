@@ -1228,3 +1228,27 @@ says = "When proactive and every grounded question is told on the same evidence,
 source = "docs/adr/0044-reconsider-a-change-after-an-optimization.md:9"
 check = ["test a change landed after the last optimization, unnamed since, is reconsidered once ordinary questions are told, with its reason and check", "test a covered, earlier, irrelevant or unoptimized change, a refused source or a newer measurement asks nothing", "test a change that lands after an optimization, present at exhaustion, after a long quiet spell or waking a turn that does not name it, gets one concrete question in nine days", "test no landing, a covered one, one in a checkout neither granted nor named, nine days of the same evidence: no question"]
 why = "Each pass of the tests is a runner of its own, and the landings and reports are read whole from the store at each selection: nothing runs at once, and the order of landings and reports is the test's own."
+
+[[promise]]
+name = "runner-writes-take-a-free-key"
+says = "A write moontractor makes itself, a turn's answer and finish and an origin's closing stop, takes its usual key when no row of the mandate holds it, else the first of `KEY.2`, `KEY.3`… none holds."
+source = "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:9"
+check = ["test a turn's answer and finish apply once beside the owner's writes under the keys a turn's would take, which stay the owner's and keep their retries"]
+
+[[promise]]
+name = "history-turn-names-its-writer"
+says = "`history.turn` names the turn that wrote a row; it is NULL for the owner's and every other write."
+source = "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:10"
+check = ["test a turn's answer and finish apply once beside the owner's writes under the keys a turn's would take, which stay the owner's and keep their retries"]
+
+[[promise]]
+name = "provenance-never-from-a-key"
+says = "Provenance is read from it, never from a key."
+source = "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:10"
+check = ["test two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none"]
+
+[[promise]]
+name = "upgrade-names-only-kept-turns"
+says = "On upgrade, a row under `runner-N` or `runner-N-finish` is turn N's when that turn of the mandate was not rejected; an owner's write under such a key, which rejected the turn's own, stays the owner's."
+source = "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:11"
+check = ["test a store from before names the turn of each row its turn wrote, and none of the owner's under a turn's key whose turn was rejected"]

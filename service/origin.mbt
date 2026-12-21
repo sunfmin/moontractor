@@ -591,7 +591,7 @@ fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
   end_origin(tx, o, "its Rex terminal block was closed", "closed")
   let stopped = match latest(tx, o.id, now(tx)) {
     Some(b) if b.status is ("ready" | "waiting" | "blocked" | "paused") => {
-      let key = "origin-closed-\{o.serial}"
+      let key = internal_key(tx, o.id, "origin-closed-\{o.serial}")
       append(
         tx,
         Stop(id=o.id, key~, revision=b.revision, dry_run=false),

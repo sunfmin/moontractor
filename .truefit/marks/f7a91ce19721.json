@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "In every run the owner's rows stayed as written, each retry answered unchanged, another request under its key was refused.",
+  "source": "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:30",
+  "why": "what was seen, an option set aside, or what a run measured: no rule of the system"
+}

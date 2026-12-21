@@ -149,7 +149,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let b = plan.brief
   let json = reply.report
   let at = @jobs.clock(tx)
-  let key = "runner-\{self.number}"
+  let key = internal_key(tx, b.id, "runner-\{self.number}")
   let review = plan.phase == "review"
   let review_fields = ["review", "hypothesis", "experiment", "falsifier"]
   let previous = last_report(tx, b.id).0
@@ -202,24 +202,24 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
         Some(
           "the report does not parse: fact, next and status are strings, check a whole number, validation exactly test, measurement or observation, before and after strings of seconds",
         )
-      Some(verb) => refusal(append(tx, verb, b.id, key, agent_failed=failed))
+      Some(verb) =>
+        refusal(
+          append(tx, verb, b.id, key, agent_failed=failed, turn=self.number),
+        )
     }
   }
   if refused is Some(why) {
     return self.refuse(tx, json, why, reply)
   }
   let finish_refused = if !failed && json is { "finish": true, .. } {
+    let key = internal_key(tx, b.id, key + "-finish")
     refusal(
       append(
         tx,
-        Finish(
-          id=b.id,
-          key=key + "-finish",
-          revision=b.revision + 1,
-          dry_run=false,
-        ),
+        Finish(id=b.id, key~, revision=b.revision + 1, dry_run=false),
         b.id,
-        key + "-finish",
+        key,
+        turn=self.number,
       ),
     )
   } else {
