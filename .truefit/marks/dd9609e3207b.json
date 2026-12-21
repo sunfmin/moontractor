@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`job follow` reads both, every 20 ms, in the same order.",
+  "source": "docs/adr/0043-wait-reads-state-sooner.md:7"
+}

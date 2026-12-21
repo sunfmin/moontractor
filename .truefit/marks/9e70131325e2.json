@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Nine alternating runs under `factorium worker exclusive` compare 91bc587 (before), this change (after), and state only every 20 ms (slow). Medians:",
+  "source": "docs/adr/0043-wait-reads-state-sooner.md:11",
+  "why": "a measurement or the behaviour before this change, not a promise"
+}
