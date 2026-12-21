@@ -618,19 +618,33 @@ fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
 let glance_lua : String = "local s, e = rex.call(\"server.status\"); if not s then return {error = e} end; if s.host_id ~= rex.args.host then return {host_id = s.host_id} end; local t, f = rex.call(\"block.method\", {session_id = rex.args.session, block_id = rex.args.block, method = \"title\", args = {}}); if not t then return {host_id = s.host_id, error = f} end; return {host_id = s.host_id, title = t}"
 
 ///|
+/// What the one-call watch of an origin's block (`glance`) came to.
+priv enum Glance {
+  /// Not asked: not a Codex origin, or its server's probe is backed off.
+  Unasked
+  /// The bound host answered with the block's title, judged by `titled`.
+  Seen(String?)
+  /// `rex do` answered, but not plainly (another host, a block not there
+  /// or moved): it works there, and the block is asked as before.
+  Answered
+  /// `rex do` was refused, timed out or answered what is no JSON.
+  Failed
+}
+
+///|
 /// A Codex origin's block checked by one `rex do`, as a watch reads it
 /// (`liveness`, then `displays`), when the answer is plain: its verified
 /// server holds the block in its session, so it is live, and what its
 /// title says (`titled`). Anything else (another engine, another or no
 /// server, a block not there or moved, a call refused, an answer it does
-/// not know) is None: the caller asks as before, and only that confirms a
-/// closure. Shared in a pass like any call.
+/// not know) is no verdict: the caller asks as before, and only that
+/// confirms a closure. Shared in a pass like any call.
 async fn glance(
   o : Origin,
   asked : Map[String, (Int32, String)],
   meter : Meter,
-) -> String?? {
-  guard o.engine == "codex" else { return None }
+) -> Glance {
+  guard o.engine == "codex" else { return Unasked }
   let given : Json = {
     "host": Json::string(o.host),
     "session": Json::string(o.rex_session),
@@ -651,13 +665,71 @@ async fn glance(
     asked~,
     meter~,
   )
-  guard code == 0 &&
-    parse_json(out)
-    is { "host_id": String(host), "title": Object(_) as title, .. } &&
-    host == o.host else {
-    return None
+  let answer = parse_json(out)
+  guard code == 0 && answer is { "host_id": String(host), .. } else {
+    return Failed
   }
-  Some(titled(o, title))
+  guard host == o.host && answer is { "title": Object(_) as title, .. } else {
+    return Answered
+  }
+  Seen(titled(o, title))
+}
+
+///|
+/// The most passes a server's failing `rex do` is skipped before it is
+/// probed again (docs/adr/0037): after the n-th failure in a row,
+/// 2^(n-1) passes, at most this many.
+let fast_check_skip_cap : Int32 = 16
+
+///|
+/// The fast-check record's key of `o`'s server.
+fn fast_check_key(o : Origin) -> String {
+  "\{o.server} \{o.host}"
+}
+
+///|
+/// Each server with a fast-check record, and whether this pass skips its
+/// probe: one pass of each skip is spent here, written only when some
+/// server is skipped.
+fn fast_checks_now(store : @db.Store) -> Map[String, Bool] raise {
+  let known = store.read(tx => {
+    tx
+    .query("SELECT server, host, skip FROM fast_checks", [])
+    .map(r => ("\{r.text(0)} \{r.text(1)}", r.int64(2) > 0L))
+  })
+  if known.iter().any(k => k.1) {
+    store.write(dry_run=false, tx => {
+      tx.execute("UPDATE fast_checks SET skip=skip-1 WHERE skip>0", [])
+    })
+    |> ignore
+  }
+  Map::from_array(known)
+}
+
+///|
+/// Keep what a probe of `o`'s server taught: answered, its record goes;
+/// failed while whoami named the bound host, another failure in a row,
+/// skipped for twice the passes the last one was (at most
+/// `fast_check_skip_cap`).
+fn fast_check_learned(
+  store : @db.Store,
+  o : Origin,
+  answered : Bool,
+) -> Unit raise {
+  store.write(dry_run=false, tx => {
+    if answered {
+      tx.execute("DELETE FROM fast_checks WHERE server=? AND host=?", [
+        Text(o.server),
+        Text(o.host),
+      ])
+    } else {
+      tx.execute(
+        "INSERT INTO fast_checks(server, host, failures, skip) VALUES(?,?,1,1) ON CONFLICT(server, host) DO UPDATE SET failures=failures+1, skip=MIN(?, 1<<MIN(failures, 30))",
+        [Text(o.server), Text(o.host), Int(fast_check_skip_cap)],
+      )
+    }
+  })
+  |> ignore
 }
 
 ///|
@@ -667,7 +739,9 @@ async fn glance(
 /// is not asked: no closure could change it, and its binding stays.
 /// Origins sharing a server, block or title ask Rex each once in this pass;
 /// each judges the answer by its own host and conversation, and the next
-/// pass asks again.
+/// pass asks again. A server whose `rex do` failed while it answered
+/// whoami as the bound host is not probed for a bounded number of passes
+/// (`fast_check_learned`); only that capability is kept between passes.
 async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
   let live = store.read(tx => {
     tx
@@ -683,17 +757,38 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
   })
   let closed = []
   let asked = Map([])
+  let fast = if live.is_empty() { Map([]) } else { fast_checks_now(store) }
   for o in live {
     let shared_server = live.iter().filter(x => x.server == o.server).count() >
       1
     let m = meter.for_mandate(Some(o.id))
+    let key = fast_check_key(o)
     // A healthy Codex block, in one call; anything else as before.
-    if glance(o, asked, m) is Some(why) {
+    let glanced = if fast.get(key) is Some(true) {
+      Unasked
+    } else {
+      glance(o, asked, m)
+    }
+    match glanced {
+      Seen(_) | Answered if fast.contains(key) => {
+        fast_check_learned(store, o, true)
+        fast.remove(key)
+      }
+      _ => ()
+    }
+    if glanced is Seen(why) {
       seen(store, o, "live")
       seen(store, o, why.unwrap_or("shown"), column="shown")
       continue
     }
-    match liveness(o, asked~, shared_server~, meter=m) {
+    let alive = liveness(o, asked~, shared_server~, meter=m)
+    // Refused by the server whose whoami just named the bound host: the
+    // next passes skip it, and so does every other origin there now.
+    if glanced is Failed && alive is (Live | Closed) {
+      fast_check_learned(store, o, false)
+      fast[key] = true
+    }
+    match alive {
       Closed =>
         if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
           is Some(c) {
