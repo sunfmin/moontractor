@@ -361,19 +361,9 @@ pub async fn Job::step(
 }
 
 ///|
-/// How many jobs may run at once: the store's config, or half the cores
-/// when it holds 0.
-async fn capacity(store : @db.Store) -> Int32 {
-  let n = store.read(tx => {
-    tx.query("SELECT value FROM store_config WHERE key = 'jobs_max'", [])[0].int(
-      0,
-    )
-  })
-  if n > 0 {
-    return n
-  }
-  let cores = @process.run("getconf", ["_NPROCESSORS_ONLN"], stdout=Collect)
-  let cores = @string.parse_int(cores.stdout_text().trim()) catch { _ => 2 }
+/// How many jobs may run at once, when the store's config holds 0: half
+/// the online `cores`, at least one.
+fn half(cores : Int32) -> Int32 {
   if cores / 2 < 1 {
     1
   } else {
@@ -382,33 +372,70 @@ async fn capacity(store : @db.Store) -> Int32 {
 }
 
 ///|
+/// The host's online cores, probed (getconf); 2 when it answers none.
+async fn online_cores() -> Int32 {
+  let cores = @process.run("getconf", ["_NPROCESSORS_ONLN"], stdout=Collect)
+  @string.parse_int(cores.stdout_text().trim()) catch {
+    _ => 2
+  }
+}
+
+///|
+/// What a claim found.
+priv enum Claim {
+  /// The job taken: its id and command.
+  Taken(String, Json)
+  /// No job queued or lost, or as many run as may.
+  Nothing
+  /// A job waits, another runs and the store's config holds 0: whether it
+  /// may run too turns on the online cores, which the caller probes.
+  Probe
+}
+
+///|
 /// Takes a job to run for the runner `pid`: `id` when it is queued or lost,
-/// else the oldest job queued or lost, while fewer than `max` run; its
-/// lease set. Answers its id and command, or `None`.
+/// else the oldest job queued or lost, while fewer run than the store's
+/// config allows, or, when it holds 0, half the online `cores`; its lease
+/// set. The cores are asked for (`Probe`) only when they decide: a job
+/// waits and another runs.
 fn claim(
   store : @db.Store,
   id : String?,
   pid : Int32,
-  max : Int32,
-) -> (String, Json)? raise {
+  cores : Int32?,
+) -> Claim raise {
   let wanted = match id {
     Some(id) => key(id)
     None => -1L
   }
   let (taken, _) = store.write(dry_run=false, tx => {
-    let running = tx.query(
-      "SELECT COUNT(*) FROM jobs WHERE \{seen} = 'running'",
-      [],
-    )[0].int(0)
-    if running >= max {
-      return None
-    }
     let rows = tx.query(
       "SELECT id, command FROM jobs WHERE \{seen} IN ('queued', 'lost') " +
       "ORDER BY id = ? DESC, id LIMIT 1",
       [Int64(wanted)],
     )
-    guard rows.get(0) is Some(row) else { return None }
+    guard rows.get(0) is Some(row) else { return Nothing }
+    let running = tx.query(
+      "SELECT COUNT(*) FROM jobs WHERE \{seen} = 'running'",
+      [],
+    )[0].int(0)
+    let configured = tx.query(
+      "SELECT value FROM store_config WHERE key = 'jobs_max'",
+      [],
+    )[0].int(0)
+    let max = if configured > 0 {
+      configured
+    } else {
+      match cores {
+        Some(cores) => half(cores)
+        // At least one may run, whatever the cores.
+        None if running == 0 => 1
+        None => return Probe
+      }
+    }
+    if running >= max {
+      return Nothing
+    }
     let id = row.int64(0)
     tx.execute(
       "UPDATE jobs SET status = 'running', runner = ?, " +
@@ -416,7 +443,7 @@ fn claim(
       "WHERE id = ?",
       [Int(pid), Int64(id)],
     )
-    Some((id.to_string(), @json.parse(row.text(1))))
+    Taken(id.to_string(), @json.parse(row.text(1)))
   })
   taken
 }
@@ -496,7 +523,12 @@ pub async fn run(
 ) -> Array[String] {
   let ran = []
   let mut next = id
-  while claim(store, next, pid, capacity(store)) is Some((id, command)) {
+  for ;; {
+    let taken = match claim(store, next, pid, None) {
+      Probe => claim(store, next, pid, Some(online_cores()))
+      taken => taken
+    }
+    guard taken is Taken(id, command) else { break }
     next = None
     ran.push(id)
     let every = if lease(store) / 4 < 10 { 10 } else { lease(store) / 4 }
