@@ -749,7 +749,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
   let why = opt_text(e, 2).unwrap_or("")
   let untold = tx
     .query(
-      "SELECT kind,key,episodes FROM signals WHERE id=? AND opened IS NOT NULL AND offered IS NULL ORDER BY opened LIMIT 1",
+      "SELECT kind,key,episodes,observed FROM signals WHERE id=? AND opened IS NOT NULL AND offered IS NULL ORDER BY opened,COALESCE(json_extract(observed,'$.cost.failed'),json_extract(observed,'$.cost.excess'),0) DESC LIMIT 1",
       [Text(id)],
     )
     .get(0)
@@ -787,6 +787,10 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
         {
           "source": "measured",
           "question": Json::string("\{r.text(0)} of \{r.text(1)}"),
+          "cost": match @json.parse(r.text(3)) {
+            { "cost": cost, .. } => cost
+            _ => Json::null()
+          },
           "reason": Json::string(
             "a newly measured anomaly: investigated on the next eligible pass, ahead of \{open.length()} queued question(s) and of any slowdown",
           ),

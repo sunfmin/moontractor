@@ -207,3 +207,252 @@ async test "which finds executables on PATH and exec handles stdin, stderr and m
     exec("/moontractor-definitely-missing-bin-xyz", [], timeout_ms=500) is None,
   )
 }
+
+///|
+/// One stage of the runner for `m`: each call its words, whether it
+/// answered and what, in order, then its flush.
+fn staged(store : @db.Store, calls : Array[(String, Bool, String)]) -> Unit {
+  let meter = Meter::new(target="m")
+  for c in calls {
+    let (line, ok, answer) = c
+    let words : Array[String] = line.split(" ").map(w => w.to_owned()).collect()
+    note(words[0], words[1:].to_owned(), "", ok, answer, 10L, meter~)
+  }
+  flush(store, meter)
+}
+
+///|
+/// Mandate `m`'s rows of `kind`: key, whether open, whether told, episodes,
+/// and what the episode observed.
+fn waste(
+  store : @db.Store,
+  kind : String,
+) -> Array[(String, Bool, Bool, Int32, Json)] raise {
+  store.read(tx => {
+    tx
+    .query(
+      "SELECT key,opened IS NOT NULL,offered IS NOT NULL,episodes,COALESCE(observed,'null') FROM signals WHERE id='m' AND kind=? AND (episodes>0 OR tally IS NOT NULL OR kind<>'costlier') ORDER BY key",
+      [Text(kind)],
+    )
+    .map(r => {
+      (
+        r.text(0),
+        r.int(1) == 1,
+        r.int(2) == 1,
+        r.int(3),
+        @json.parse(r.text(4)),
+      )
+    })
+  })
+}
+
+///|
+/// The watch's calls for one origin in a pass: 0.1.36 asked Rex three
+/// times; 0.1.37 asks `rex do` first, and on a Rex without it, the same
+/// three after (moontractor#96).
+let watch_calls : Array[(String, Bool, String)] = [
+  ("rex whoami --json", true, "{\"host_id\":\"h\"}"),
+  ("rex block inspect block:a --json", true, "{\"block\":{}}"),
+  ("rex block call -s s -b block:a program_status {}", true, "{\"records\":[]}"),
+]
+
+///|
+let failed_do : (String, Bool, String) = (
+  "rex do -s s --json -e X --args {}", false, "Error: unknown command",
+)
+
+///|
+async test "a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it" {
+  with_explorer(store => {
+    // 0.1.36: 30 calls in 10 stages, nothing wasted.
+    for _ in 0..<10 {
+      staged(store, watch_calls)
+    }
+    assert_eq(waste(store, fallback), [])
+    assert_eq(waste(store, costlier), [])
+    // A transient failure, then 0.1.37 on a Rex without `do`: 9 stages are
+    // not yet sustained.
+    staged(store, [failed_do, ..watch_calls])
+    staged(store, [("rex do -s s --json -e X --args {}", true, "{}")])
+    for _ in 0..<9 {
+      staged(store, [failed_do, ..watch_calls])
+    }
+    assert_true(waste(store, fallback).iter().all(r => !r.1))
+    staged(store, [failed_do, ..watch_calls])
+    guard waste(store, fallback)
+      is [("rex do", true, false, 1, { "cost": Object(cost), .. })] else {
+      fail(Json::array(waste(store, fallback).map(r => r.4)).stringify())
+    }
+    assert_eq(count_of(cost, "stages"), 10L)
+    assert_eq(count_of(cost, "failed"), 10L)
+    assert_eq(count_of(cost, "useful"), 30L)
+    // Its question names the operation, the work, the totals, the useful
+    // baseline and what to test; nothing it was given or answered.
+    let said = store.read(tx => {
+      measured_lead(tx, "m", measured_why(fallback, "rex do", 1), false)
+    })
+    guard said is Some(text) else { fail("no lead") }
+    assert_true(
+      text.contains("`rex do` failed 10 time(s)") &&
+      text.contains("30 call(s)") &&
+      text.contains("10 rounds") &&
+      text.contains("Test whether skipping `rex do`") &&
+      !text.contains("--args") &&
+      !text.contains("unknown command"),
+      msg=text,
+    )
+    // The fix leaves `rex do` out and asks the three: three such stages end it.
+    for _ in 0..<3 {
+      staged(store, watch_calls)
+    }
+    assert_eq(waste(store, fallback).map(r => (r.0, r.1, r.3)), [
+      ("rex do", false, 1),
+    ])
+    // A failure with nothing answering after it is an outage, not waste,
+    // and so is a retry that answered.
+    for _ in 0..<12 {
+      staged(store, [failed_do])
+      staged(store, [
+        ("rex whoami --json", false, ""),
+        ("rex whoami --json", true, "{}"),
+      ])
+    }
+    assert_eq(waste(store, fallback).map(r => (r.0, r.1, r.3)), [
+      ("rex do", false, 1),
+    ])
+  })
+}
+
+///|
+async test "a recurrence after recovery rearms once, an episode another open one names is kept as told, and nothing is kept for another mandate" {
+  with_explorer(store => {
+    let episode = () => {
+      for _ in 0..<10 {
+        staged(store, [failed_do, ..watch_calls])
+      }
+    }
+    let recover = () => {
+      for _ in 0..<3 {
+        staged(store, watch_calls)
+      }
+    }
+    episode()
+    // Told, then the same episode across a restart (a new meter, the same
+    // store): still the one, told once.
+    store.write(dry_run=false, tx => {
+      told(tx, "m", measured_why(fallback, "rex do", 1), 1)
+    })
+    |> ignore
+    episode()
+    assert_eq(waste(store, fallback).map(r => (r.1, r.2, r.3)), [
+      (true, true, 1),
+    ])
+    recover()
+    episode()
+    assert_eq(waste(store, fallback).map(r => (r.1, r.2, r.3)), [
+      (true, false, 2),
+    ])
+    recover()
+    episode()
+    assert_eq(waste(store, fallback).map(r => (r.1, r.2, r.3)), [
+      (true, true, 3),
+    ])
+    // The same tool probe made twice a stage with the same answer: the
+    // repeat says it; the costlier processes opening on the same operation
+    // after it is kept as told.
+    for _ in 0..<5 {
+      staged(store, [("tool --version", true, "tool 1.0.0")])
+    }
+    for _ in 0..<5 {
+      staged(store, [
+        ("tool --version", true, "tool 1.0.0"),
+        ("tool --version", true, "tool 1.0.0"),
+      ])
+    }
+    assert_eq(kept(store, repeated), [("tool --version", true, 1)])
+    assert_eq(
+      waste(store, costlier)
+      .filter(r => r.0 == "tool processes")
+      .map(r => (r.1, r.2)),
+      [(true, true)],
+    )
+    // Another mandate, not exploring: nothing.
+    let other = Meter::new(target="other")
+    for _ in 0..<12 {
+      note("rex", ["do"], "", false, "", 10L, meter=other)
+      note("rex", ["whoami"], "", true, "{}", 10L, meter=other)
+    }
+    flush(store, other)
+    assert_eq(
+      store.read(tx => {
+        tx.query("SELECT COUNT(*) FROM signals WHERE id<>'m'", [])[0].int(0)
+      }),
+      0,
+    )
+  })
+}
+
+///|
+async test "a factorium read whose answer grows for the same work is a costlier episode; more works of the same size are not" {
+  with_explorer(store => {
+    let issue = (n : Int32, bytes : Int32) => {
+      ("factorium issue show app \{n}", true, "x".repeat(bytes))
+    }
+    // Proportionate throughput: from one issue to four of the same size,
+    // read every stage.
+    for _ in 0..<5 {
+      staged(store, [issue(1, 300)])
+    }
+    for _ in 0..<10 {
+      staged(store, [issue(1, 300), issue(2, 300), issue(3, 290), issue(4, 310)])
+    }
+    assert_eq(waste(store, costlier), [])
+    // The same issue's answer grows by 400 bytes a stage, nothing material:
+    // quiet below 2x and 1 KiB more, then 5 in a row past it open one.
+    let mut grown = 300
+    let mut opened_at = 0
+    for k in 1..<=12 {
+      grown += 400
+      staged(store, [issue(1, grown)])
+      if opened_at == 0 && waste(store, costlier).iter().any(r => r.1) {
+        opened_at = k
+      }
+    }
+    // 300 + 1024 is passed at 1500 bytes (stage 3); open at stage 7.
+    assert_eq(opened_at, 7)
+    guard waste(store, costlier)
+      is [
+        (
+          "factorium issue show app bytes",
+          true,
+          false,
+          1,
+          { "baseline": Number(base, ..), "cost": Object(cost), .. },
+        ),
+      ] else {
+      fail(Json::array(waste(store, costlier).map(r => r.4)).stringify())
+    }
+    assert_eq(base, 300.0)
+    assert_eq(count_of(cost, "stages"), 5L)
+    assert_true(
+      count_of(cost, "excess") > 5000L,
+      msg=Json::object(cost).stringify(),
+    )
+    let said = store.read(tx => {
+      measured_lead(
+        tx,
+        "m",
+        measured_why(costlier, "factorium issue show app bytes", 1),
+        false,
+      )
+    })
+    assert_true(
+      said.map_or(false, t => {
+        t.contains("`factorium issue show app` answered about") &&
+        t.contains("against 300 at first") &&
+        t.contains("Test whether reading only what changed")
+      }),
+      msg=said.unwrap_or("none"),
+    )
+  })
+}

@@ -258,4 +258,9 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE actions ADD COLUMN distinct_from TEXT;
     #|ALTER TABLE actions ADD COLUMN to_answer TEXT;
   ),
+  // What the current run of a waste condition cost, a JSON object of
+  // counts (docs/adr/0037): its stages, failed calls and time, the calls
+  // that answered in their place, works, processes and bytes. NULL for
+  // other conditions and for rows from before.
+  "ALTER TABLE signals ADD COLUMN tally TEXT;",
 ]
