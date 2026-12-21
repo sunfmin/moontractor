@@ -372,13 +372,21 @@ fn half(cores : Int32) -> Int32 {
 }
 
 ///|
-/// The host's online cores, probed (getconf); 2 when it answers none.
-async fn online_cores() -> Int32 {
-  let cores = @process.run("getconf", ["_NPROCESSORS_ONLN"], stdout=Collect)
-  @string.parse_int(cores.stdout_text().trim()) catch {
-    _ => 2
+/// The host's online cores, read afresh in this process: sysconf(3), what
+/// `getconf _NPROCESSORS_ONLN` answers, with no helper started
+/// (docs/adr/0050); 2 when it answers none.
+fn online_cores() -> Int32 {
+  let cores = native_online_cores()
+  if cores < 1 {
+    2
+  } else {
+    cores
   }
 }
+
+///|
+/// The host's online cores, 0 when it answers none (cores.c).
+extern "c" fn native_online_cores() -> Int32 = "tide_cli_online_cores"
 
 ///|
 /// What a claim found.
@@ -521,11 +529,24 @@ pub async fn run(
   pid~ : Int32,
   perform : async (Job, Json) -> Json,
 ) -> Array[String] {
+  drain(store, id, pid, perform, online_cores)
+}
+
+///|
+/// `run`, the online cores read by `cores`, afresh for each claim they
+/// decide.
+async fn drain(
+  store : @db.Store,
+  id : String?,
+  pid : Int32,
+  perform : async (Job, Json) -> Json,
+  cores : () -> Int32,
+) -> Array[String] {
   let ran = []
   let mut next = id
   for ;; {
     let taken = match claim(store, next, pid, None) {
-      Probe => claim(store, next, pid, Some(online_cores()))
+      Probe => claim(store, next, pid, Some(cores()))
       taken => taken
     }
     guard taken is Taken(id, command) else { break }

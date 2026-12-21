@@ -1333,3 +1333,15 @@ says = "A landing from before is judged by the same rule from every report since
 source = "docs/adr/0051-seven-digits-name-one-whole-commit.md:9"
 check = ["test a commit a report names covers the landings of only one whole commit: digits two distinct commits share cover neither; an issue named covers its own"]
 why = "The judgment and its write are one transaction of the selection; nothing runs at once."
+
+[[promise]]
+name = "cores-afresh"
+says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
+source = "docs/adr/0050-read-the-online-cores-in-process.md:8"
+check = ["test the next claim follows the cores as they change, and a count the host cannot give lets one run"]
+
+[[promise]]
+name = "cores-asked"
+says = "Unchanged: the claim asks for them only when a job waits, another runs and the config holds 0; half of them, at least one; 2 when the host answers none; a fixed limit decides alone; the claim is one transaction."
+source = "docs/adr/0050-read-the-online-cores-in-process.md:9"
+check = ["test the cores are probed only when they decide: a job waits, another runs and the config holds 0", "test a drain behind a running job reads the cores afresh for each claim, and alone, fixed or empty reads none"]
