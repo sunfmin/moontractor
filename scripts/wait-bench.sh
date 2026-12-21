@@ -1,5 +1,5 @@
 #!/bin/sh
-# How long `--wait` keeps its caller after the job is done (docs/adr/0042),
+# How long `--wait` keeps its caller after the job is done (docs/adr/0043),
 # on one fixed workload, against the stand-ins: a disposable store, Rex block
 # and Codex thread, never a real engine, tracker, owner mandate or setting.
 #

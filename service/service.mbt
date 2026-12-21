@@ -294,7 +294,7 @@ fn ended(state : @jobs.State) -> @core.Answer? raise {
 
 ///|
 /// How long `job wait` reads a job's state every `POLL / 2` ms before it
-/// keeps to `POLL`, in milliseconds (docs/adr/0042).
+/// keeps to `POLL`, in milliseconds (docs/adr/0043).
 const QUICK : Int32 = 2000
 
 ///|

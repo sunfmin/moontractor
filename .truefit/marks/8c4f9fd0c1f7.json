@@ -1,6 +1,6 @@
 {
   "mark": "not",
   "sentence": "A waiter that keeps no events (`job wait`, `--wait`) reads only the state.",
-  "source": "docs/adr/0042-wait-reads-state-sooner.md:7",
+  "source": "docs/adr/0043-wait-reads-state-sooner.md:7",
   "why": "the waiter's internal read cadence, a design parameter no caller observes; counted and timed by scripts/wait-bench.sh, as the ADR records"
 }
