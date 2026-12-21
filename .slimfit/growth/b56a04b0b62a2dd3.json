@@ -1,0 +1,10 @@
+{
+  "tree": "0b6d4c0899db397d7fd884797681b8ebc0258a97+b8e996811cd68beb",
+  "lines": 82,
+  "serves": "moontractor#99",
+  "considered": "enrollment.interventions (counts every manual write, steers and enables too, with no order against the agent's turns, so it cannot tell a correction from a direction change); the runner:refused grounded question (kept as is: a refusal is its own event and the friction count excludes reports after one); open_choice's since-the-last-steer read (its steer subquery reused in spirit, but friction also needs the steer's seq for history rows); a new table or column (none: attempts.outcome='resolved' and history keys already hold the evidence)",
+  "reviewer": "codex:01a29836-d981-7ce0-ae58-a84cff4c4cc7:default",
+  "author": "claude-code:a79843ca-1f99-5dcd-bcb1-d4dbf2da68f5:opus",
+  "cut": "service/backlog.mbt: combine turns_named and zh_turns_named into one helper returning both labels from one conversion, dropping the unreachable empty and singleton cases, and read the guaranteed aggregate row directly instead of matching an absent row. service/schedule.mbt: merge the two followed-source arms with a conditional owner prefix and inline material_kinds. cmd/main/friction_wbtest.mbt: reuse rollout for the owner-only reply. scripts/friction-bench.sh: fold the refused case into the correction loop with a conditional invalid answer.",
+  "answer": "Did every cut: one turns_named returns both labels for two or more turns; the steer row is read as the aggregate it always is; one followed-source arm with the owner prefix, material_kinds inlined; the no-source control replies with rollout; the refused case runs in the correction loop. Folding it showed the old refused case's owner ready reports were real corrections excluded only by same-second timing, so the folded case now has the agent hand itself the turns and the owner do nothing (0 steps, 2 refusals, 1 refusal question, 0 friction questions on both builds)."
+}

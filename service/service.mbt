@@ -253,8 +253,8 @@ async fn job(
       spawn(id, db)
       stated(state)
     }
-    Wait(id~, timeout~) => watch(store, id, @stream.Events::discard(), timeout)
-    Follow(id~) => watch(store, id, events, None)
+    Wait(id~, timeout~) => watch(store, id, None, timeout)
+    Follow(id~) => watch(store, id, Some(events), None)
   }
 }
 
@@ -293,13 +293,21 @@ fn ended(state : @jobs.State) -> @core.Answer? raise {
 }
 
 ///|
+/// How long `job wait` reads a job's state every `POLL / 2` ms before it
+/// keeps to `POLL`, in milliseconds (docs/adr/0043).
+const QUICK : Int32 = 2000
+
+///|
 /// `job wait` and `job follow`: each event of the job emitted on `events` as
 /// its runner keeps it, then its answer once it has one, or its state once
-/// it is lost; past `timeout` seconds, its state, `timed_out`.
+/// it is lost; past `timeout` seconds, its state, `timed_out`. With no
+/// `events`, as `job wait`, it reads only the state, every `POLL / 2` ms for
+/// its first `QUICK` ms, then every `POLL`: a short job's answer comes
+/// sooner, and no more reads are made a second than with its events.
 async fn watch(
   store : @db.Store,
   id : String,
-  events : @stream.Events,
+  events : @stream.Events?,
   timeout : Int32?,
 ) -> @core.Answer {
   let mut after = 0L
@@ -307,11 +315,13 @@ async fn watch(
   for ;; {
     // Its state before its events: once it has ended, they are all kept.
     let state = @jobs.state(store, id)
-    let (kept, last) = @jobs.events(store, id, after)
-    after = last
-    for event in kept {
-      events.emit(event) catch {
-        Closed => return closed()
+    if events is Some(events) {
+      let (kept, last) = @jobs.events(store, id, after)
+      after = last
+      for event in kept {
+        events.emit(event) catch {
+          Closed => return closed()
+        }
       }
     }
     if ended(state) is Some(answer) {
@@ -320,8 +330,9 @@ async fn watch(
     if timeout is Some(seconds) && waited >= seconds * 1000 {
       return TimedOut(state=ToJson::to_json(state).stringify())
     }
-    @async.sleep(POLL)
-    waited += POLL
+    let pause = if events is None && waited < QUICK { POLL / 2 } else { POLL }
+    @async.sleep(pause)
+    waited += pause
   }
 }
 

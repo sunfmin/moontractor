@@ -1090,6 +1090,49 @@ source = "docs/adr/0037-back-off-a-refused-fast-check.md:24"
 check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers"]
 
 [[promise]]
+name = "friction-twice-asks-once"
+says = "Twice grounds one question each, naming the step, its count, its cost and the before/after comparison of steps a simpler flow is tested by."
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:7"
+check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none", "test the owner correcting accepted reports twice asks one question on the origin, naming the step, its count and the comparison, and restarts and status reads add nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
+why = "Each pass of the tests is a runner of its own, and the count is read whole from the store at each selection: nothing runs at once, and the order of the owner's steps is the test's own."
+
+[[promise]]
+name = "friction-once-is-a-mistake"
+says = "Once is a mistake."
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:7"
+check = ["test one correction, or two with exploration evidence-only, ask nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
+
+[[promise]]
+name = "friction-controls-count-nothing"
+says = "A steer, pause or other direction change, the owner's own follow-up, a status read, an automatic recovery (interrupted, superseded, undelivered) and other mandates count nothing."
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
+check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none", "test the owner correcting accepted reports twice asks one question on the origin, naming the step, its count and the comparison, and restarts and status reads add nothing"]
+
+[[promise]]
+name = "friction-refusal-keeps-its-question"
+says = "A report after a refusal is the refusal's, which keeps its own question."
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
+check = ["test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none"]
+
+[[promise]]
+name = "friction-evidence-doubles"
+says = "The count's power of two is its evidence: a third asks nothing, a fourth again."
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
+check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none"]
+
+[[promise]]
+name = "friction-proactive-only"
+says = "The questions are grounded ones (ADR 0027): proactive only"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:11"
+check = ["test one correction, or two with exploration evidence-only, ask nothing"]
+
+[[promise]]
+name = "owner-await-names-followed-source"
+says = "Awaiting the owner beside a followed source, status says the owner, or a material change of that source, ends the wait, as `wakes_on` and the pass do. With no source, the owner alone."
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:13"
+check = ["test an origin awaiting the owner beside a followed goal says the goal still wakes it, and only a member that lands does, once"]
+
+[[promise]]
 name = "follow-up-asked-every-turn"
 says = "An exploring mandate's report instruction, beside the command that sends the report, says on every turn how to leave the one follow-up its result leaves open: leads, with question, why, the evidence in this result, value and cost, queued apart from next."
 source = "docs/adr/0039-ask-for-the-follow-up-a-result-leaves.md:7"
@@ -1124,3 +1167,45 @@ name = "fallback-condition"
 says = "an operation fails, never answers, and later calls of its program do"
 source = "docs/adr/0040-measured-waste.md:11"
 check = ["test a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it", "test a recurrence after recovery rearms once, an episode another open one names is kept as told, and nothing is kept for another mandate"]
+
+[[promise]]
+name = "replaced-rex-kept-with-failure"
+says = "A failure ADR 0037 learns keeps beside it the local `rex` the failed probe ran: its resolved path, size, and modification and change times."
+source = "docs/adr/0042-probe-again-when-local-rex-is-replaced.md:7"
+check = ["test a local rex replaced while its server is backed off is probed on the next pass, once: 82 calls over 20 refused and 17 recovered passes, where the schedule spent 114", "test a pass looks up the local rex once, only for a skipped record that kept one, hints only a replaced one and keeps it at once"]
+
+[[promise]]
+name = "replaced-rex-hints-once"
+says = "A pass that skips a server's probe asks it once anyway when a `rex` was kept and the one on PATH now is known and differs. The new one is kept as the hint is taken, so it hints once, whatever its probe meets."
+source = "docs/adr/0042-probe-again-when-local-rex-is-replaced.md:8"
+check = ["test a local rex replaced while its server is backed off is probed on the next pass, once: 82 calls over 20 refused and 17 recovered passes, where the schedule spent 114", "test a replaced rex still refusing costs one probe more, and the schedule keeps pass 37", "test a replaced rex probes a server shared by two origins once, each judged by its own block, a switched thread and a closure seen in that pass", "test a pass looks up the local rex once, only for a skipped record that kept one, hints only a replaced one and keeps it at once", "test a resident runner probes a backed-off server within two passes of its rex replaced, not at the schedule"]
+
+[[promise]]
+name = "replaced-rex-learns-only-an-answer"
+says = "That probe's answer ends the record, as any answer does. Its failure, an outage or another host teaches nothing: the failures in a row and the passes left stay as they were."
+source = "docs/adr/0042-probe-again-when-local-rex-is-replaced.md:9"
+check = ["test a replacement met by an outage or another host is spent, learns nothing and keeps the schedule", "test a replaced rex still refusing costs one probe more, and the schedule keeps pass 37"]
+
+[[promise]]
+name = "replaced-rex-else-schedule"
+says = "A record from before keeps no `rex` and keeps its schedule. A server that recovers alone, the local file unchanged, waits for the schedule as before."
+source = "docs/adr/0042-probe-again-when-local-rex-is-replaced.md:10"
+check = ["test a rex unchanged, a server that recovers alone, or a record from before keeps the scheduled probe at pass 37", "test after 10 refused passes, 33 calls, a replaced rex answers on the 11th in one call"]
+
+[[promise]]
+name = "replaced-rex-looked-up-once-a-pass"
+says = "The local `rex` is looked up at most once a pass, only when a skipped record kept one or a failure is learned: no process, timer or model."
+source = "docs/adr/0042-probe-again-when-local-rex-is-replaced.md:11"
+check = ["test a pass looks up the local rex once, only for a skipped record that kept one, hints only a replaced one and keeps it at once", "test a local rex replaced while its server is backed off is probed on the next pass, once: 82 calls over 20 refused and 17 recovered passes, where the schedule spent 114"]
+
+[[promise]]
+name = "replaced-rex-measured"
+says = "the first pass after the replacement answers in one call, 82 calls in all; 300e89b's schedule answers at pass 37, 114."
+source = "docs/adr/0042-probe-again-when-local-rex-is-replaced.md:19"
+check = ["test a local rex replaced while its server is backed off is probed on the next pass, once: 82 calls over 20 refused and 17 recovered passes, where the schedule spent 114"]
+
+[[promise]]
+name = "follow-keeps-its-order"
+says = "`job follow` reads both, every 20 ms, in the same order."
+source = "docs/adr/0043-wait-reads-state-sooner.md:7"
+check = ["test job follow prints each step's event as its runner keeps it, then the job's answer"]

@@ -461,6 +461,11 @@ async test "a job is answered at once, its runner finishes it, and job wait answ
     let (code, out, _) = run(["job", "wait", slow, "--timeout", "0", "--db", db])
     assert_eq(code, 19, msg=out)
     assert_true(out.contains("\"timed_out\":true"), msg=out)
+    // A second's timeout, within its quicker first reads, still a second.
+    let began = @env.now()
+    let (code, out, _) = run(["job", "wait", slow, "--timeout", "1", "--db", db])
+    assert_eq(code, 19, msg=out)
+    assert_true(@env.now() - began >= 1000UL, msg=out)
     // Canceled, it stops at its next step, and its wait refuses canceled.
     answered(["job", "cancel", slow, "--db", db]) |> ignore
     let (code, out, _) = run(["job", "wait", slow, "--db", db])
@@ -580,6 +585,11 @@ async test "a runner killed mid-job leaves it lost, and the next run finishes it
     clock.val = clock.val + HELD_LEASE + 1L
     hold_clock(db, clock.val)
     assert_eq(status(db, id), "lost")
+    // Its wait answers its state at once, lost.
+    guard answered(["job", "wait", id, "--db", db])
+      is Object({ "status": String("lost"), .. }) else {
+      fail("its wait answered no lost state")
+    }
     let before = steps_of(db, id)
     assert_true(
       before.length() >= 3 && before.length() < 20,
