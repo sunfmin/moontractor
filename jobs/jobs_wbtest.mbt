@@ -56,7 +56,7 @@ async test "a job is answered at once, queued, and its runner finishes it with i
 async test "a job past its lease reads lost with no runner to notice and is taken on after its last step done" {
   with_jobs(store => {
     let id = queue(store, { "command": "tick" })
-    guard claim(store, Some(id), 1, 4) is Some(_) else { fail("not taken") }
+    guard claim(store, Some(id), 1, None) is Taken(_) else { fail("not taken") }
     let job = { store, id, }
     let log = []
     job.step("1", () => log.push(1))
@@ -87,7 +87,7 @@ async test "a job past its lease reads lost with no runner to notice and is take
 async test "a lease is beaten only by the runner that holds it" {
   with_jobs(store => {
     let id = queue(store, { "command": "tick" })
-    guard claim(store, Some(id), 1, 4) is Some(_) else { fail("not taken") }
+    guard claim(store, Some(id), 1, None) is Taken(_) else { fail("not taken") }
     expire(store, id)
     beat(store, id, 2)
     assert_eq(state(store, id).status, "lost")
@@ -100,7 +100,7 @@ async test "a lease is beaten only by the runner that holds it" {
 async test "a job lost in a step that cannot be repeated fails, saying which" {
   with_jobs(store => {
     let id = queue(store, { "command": "pay" })
-    guard claim(store, Some(id), 1, 4) is Some(_) else { fail("not taken") }
+    guard claim(store, Some(id), 1, None) is Taken(_) else { fail("not taken") }
     { store, id, }.step("pay", () => fail("killed"), repeatable=false) catch {
       _ => ()
     }
@@ -156,14 +156,49 @@ async test "at most the configured number of jobs run at once; the rest stay que
     limit(store, 1)
     let first = queue(store, {})
     let second = queue(store, {})
-    guard claim(store, Some(first), 1, capacity(store)) is Some(_) else {
+    guard claim(store, Some(first), 1, None) is Taken(_) else {
       fail("not taken")
     }
     assert_eq(run(store, Some(second), pid=2, (_, _) => {}), [])
     assert_eq(state(store, second).status, "queued")
-    // Half the cores, at least one, when the config holds 0.
+    // Raised while the first runs, the next claim takes the second.
+    limit(store, 2)
+    guard claim(store, None, 2, None) is Taken(_) else { fail("not taken") }
+  })
+}
+
+///|
+async test "the cores are probed only when they decide: a job waits, another runs and the config holds 0" {
+  with_jobs(store => {
     limit(store, 0)
-    assert_true(capacity(store) >= 1)
+    // An empty queue, as a short job's runner sees it after, asks nothing.
+    assert_true(claim(store, None, 1, None) is Nothing)
+    let first = queue(store, {})
+    let second = queue(store, {})
+    let third = queue(store, {})
+    // With none running, one may run whatever the cores.
+    guard claim(store, Some(first), 1, None) is Taken(_) else {
+      fail("not taken")
+    }
+    // With one running, half the cores decide, at least one.
+    assert_true(claim(store, None, 2, None) is Probe)
+    assert_true(claim(store, None, 2, Some(1)) is Nothing)
+    assert_true(claim(store, None, 2, Some(3)) is Nothing)
+    guard claim(store, None, 2, Some(4)) is Taken(id, _) else {
+      fail("not taken")
+    }
+    assert_eq(id, second)
+    assert_true(claim(store, None, 3, Some(4)) is Nothing)
+    // A fixed limit decides alone, cores given or not.
+    limit(store, 3)
+    assert_true(claim(store, None, 3, Some(2)) is Taken(_))
+    assert_eq(state(store, third).status, "running")
+    assert_true(claim(store, None, 4, None) is Nothing)
+    // Drained while others run, the queue asks nothing either.
+    limit(store, 0)
+    assert_true(claim(store, None, 4, None) is Nothing)
+    // The probe answers the host's cores.
+    assert_true(online_cores() >= 1)
   })
 }
 
