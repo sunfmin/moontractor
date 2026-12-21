@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim.",
+  "source": "docs/adr/0050-read-the-online-cores-in-process.md:8"
+}

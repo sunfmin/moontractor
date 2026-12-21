@@ -489,14 +489,16 @@ async test "a turn's answer and finish apply once beside the owner's writes unde
 ///|
 /// A store's history and turns as a release before `history.turn` left
 /// them: each turn (number, mandate, started and ended clock ms, outcome,
-/// answer), each row (mandate, key, seconds, request). The owner's rows sit
+/// answer), each row (mandate, key, seconds, request, applied at the
+/// revision its request names). The owner's rows sit
 /// under turns' keys before a turn was delivered, after it ended, while it
 /// ran, under a rejected one's and another mandate's.
 fn upgrade_fixture(tx : @db.Tx) -> Unit raise {
-  let report = fn(fact : String, check : Int32?) -> String {
+  let report = fn(fact : String, check : Int32?, revision : Int32) -> String {
     let o : Map[String, Json] = {
       "command": "mandate",
       "verb": "report",
+      "revision": Json::number(revision.to_double()),
       "fact": Json::string(fact),
       "next": "proceed",
       "status": "ready",
@@ -506,7 +508,11 @@ fn upgrade_fixture(tx : @db.Tx) -> Unit raise {
     }
     Json::object(o).stringify()
   }
-  let finish = Json::object({ "command": "mandate", "verb": "finish" }).stringify()
+  let finish = Json::object({
+    "command": "mandate",
+    "verb": "finish",
+    "revision": 2,
+  }).stringify()
   let answer = fn(fact : String, check : Int32?, finish : Bool) -> String {
     let o : Map[String, Json] = {
       "fact": Json::string(fact),
@@ -582,21 +588,21 @@ fn upgrade_fixture(tx : @db.Tx) -> Unit raise {
   }
   for
     row in [
-      ("m", "runner-1", 1030L, report("check 1 passes", Some(1))),
-      ("m", "runner-2", 1500L, report("manual", Some(2))),
-      ("m", "runner-1-finish", 2000L, report("manual", None)),
-      ("m", "runner-3", 1730L, report("check 2 passes", Some(2))),
+      ("m", "runner-1", 1030L, report("check 1 passes", Some(1), 1)),
+      ("m", "runner-2", 1500L, report("manual", Some(2), 3)),
+      ("m", "runner-1-finish", 2000L, report("manual", None, 4)),
+      ("m", "runner-3", 1730L, report("check 2 passes", Some(2), 1)),
       ("m", "runner-3-finish", 1730L, finish),
-      ("m", "runner-4", 1790L, report("manual", None)),
-      ("m", "runner-5", 1030L, report("n moves", None)),
-      ("n", "runner-5", 1030L, report("n moves", None)),
-      ("m", "runner-6", 1950L, report("manual", None)),
-      ("m", "runner-7", 1030L, report("manual", None)),
-      ("w", "runner-8-finish", 3010L, report("manual", None)),
-      ("m", "fix-3", 1730L, report("check 2 passes", Some(2))),
+      ("m", "runner-4", 1790L, report("manual", None, 5)),
+      ("m", "runner-5", 1030L, report("n moves", None, 1)),
+      ("n", "runner-5", 1030L, report("n moves", None, 1)),
+      ("m", "runner-6", 1950L, report("manual", None, 6)),
+      ("m", "runner-7", 1030L, report("manual", None, 7)),
+      ("w", "runner-8-finish", 3010L, report("manual", None, 2)),
+      ("m", "fix-3", 1730L, report("check 2 passes", Some(2), 1)),
     ] {
     tx.execute(
-      "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,NULL)",
+      "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,'{}')",
       [Text(row.0), Text(row.1), Int64(row.2), Text(row.3)],
     )
   }
@@ -651,7 +657,7 @@ async test "an upgrade names the turn of each row its turn's own application wro
         [],
       )
       tx.execute(
-        "INSERT INTO history(id,key,at,request,brief,turn) VALUES('m','runner-2.2',1630,'{\"command\":\"mandate\",\"verb\":\"report\",\"fact\":\"waits\",\"next\":\"ask\",\"status\":\"waiting\"}',NULL,2)",
+        "INSERT INTO history(id,key,at,request,brief,turn) VALUES('m','runner-2.2',1630,'{\"command\":\"mandate\",\"verb\":\"report\",\"revision\":1,\"fact\":\"waits\",\"next\":\"ask\",\"status\":\"waiting\"}','{}',2)",
         [],
       )
       // A correction question chosen, not delivered, on w, whose turns are
@@ -703,4 +709,181 @@ async test "an upgrade names the turn of each row its turn's own application wro
       "m 5000000 chosen 4000000 chosen", "n 5000000 chosen 4000000 chosen", "w 0 - 0 the agent awaits owner",
     ])
   })
+}
+
+///|
+/// A report request of mandate `m` at `revision`, as history keeps it.
+fn same_second_report(
+  revision : Int32,
+  fact : String,
+  check : Int32?,
+  reference : String,
+) -> String {
+  let o : Map[String, Json] = {
+    "command": "mandate",
+    "verb": "report",
+    "id": "m",
+    "revision": Json::number(revision.to_double()),
+    "key": "k",
+    "fact": Json::string(fact),
+    "next": "proceed",
+    "status": "waiting",
+    "reference": Json::string(reference),
+  }
+  if check is Some(c) {
+    o["check"] = Json::number(c.to_double())
+  }
+  Json::object(o).stringify()
+}
+
+///|
+async test "an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly" {
+  let before = @core.migrations
+    .search_by(m => m.contains("ADD COLUMN turn"))
+    .unwrap()
+  // What 0.1.43 opened a store with: every step up to its last.
+  let released = @core.migrations
+    .search_by(m => m.contains("ADD COLUMN covered"))
+    .unwrap() +
+    1
+  let turns = fn(store : @db.Store) raise {
+    store.read(tx => {
+      tx
+      .query(
+        "SELECT key||' '||COALESCE(turn,'owner') FROM history WHERE key GLOB 'runner-2*' ORDER BY seq",
+        [],
+      )
+      .map(r => r.text(0))
+    })
+  }
+  // The answer turn 2 applied at revision 5, 1000.8 s, its reference
+  // `result-2`; the owner's attestation of the same check at revision 3:
+  // (name, its second, fact, check, reference).
+  let fact = "Stage 2 is complete"
+  let answer = Json::object({
+    "fact": Json::string(fact),
+    "next": "proceed",
+    "status": "waiting",
+    "check": 2,
+    "reference": "result-2",
+  }).stringify()
+  for
+    owner in [
+      ("same second, differing reference", 1000L, fact, Some(2), "owner test 2"),
+      ("same second, equal reference", 1000L, fact, Some(2), "result-2"),
+      ("changed fact", 1000L, "Stage 2 is done", Some(2), "result-2"),
+      ("different second", 999L, fact, Some(2), "result-2"),
+      ("different check", 1000L, fact, Some(1), "result-2"),
+    ] {
+    let (name, second, owner_fact, check, reference) = owner
+    // Made by 0.1.41: turn 1 attested check 1 at revision 1, the owner
+    // withdrew it (2), attested check 2 under `runner-2` (3) at 1000.2 s
+    // and withdrew it (4); turn 2, planned at 5, started at 1000.4 s.
+    let fixture = fn(tx : @db.Tx) raise {
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome,detail) VALUES(1,'m',1,'1',1,'act',0,900000,960000,'waiting',?),(2,'m',5,'1',1,'act',0,1000400,NULL,'answered',NULL)",
+        [Text(same_second_report(0, "check 1 passes", Some(1), "check-1.log"))],
+      )
+      for
+        row in [
+          (
+            "runner-1",
+            930L,
+            same_second_report(1, "check 1 passes", Some(1), "check-1.log"),
+          ),
+          ("fix-1", 990L, same_second_report(2, "check 1 withdrawn", None, "")),
+          (
+            "runner-2",
+            second,
+            same_second_report(3, owner_fact, check, reference),
+          ),
+          ("own-2", 1000L, same_second_report(4, "check 2 withdrawn", None, "")),
+        ] {
+        tx.execute(
+          "INSERT INTO history(id,key,at,request,brief) VALUES('m',?,?,?,'{}')",
+          [Text(row.0), Int64(row.1), Text(row.2)],
+        )
+      }
+    }
+    // Turn 2's application by 0.1.42 or later, under `runner-2.2`, its
+    // turn named; with a correction question chosen, not delivered.
+    let applied = fn(tx : @db.Tx) raise {
+      tx.execute(
+        "UPDATE attempts SET ended=1000800,outcome='waiting',detail=? WHERE turn=2",
+        [Text(answer)],
+      )
+      tx.execute(
+        "INSERT INTO history(id,key,at,request,brief,turn) VALUES('m','runner-2.2',1000,?,'{}',2)",
+        [Text(same_second_report(5, fact, Some(2), "result-2"))],
+      )
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore,why,wake_kind,chosen,looked,awaits) VALUES('m',NULL,NULL,6,5000000,'explore',0,2,'chosen','chosen','{\"source\":\"runner\",\"key\":\"runner:friction:corrected\"}',4000000,'owner')",
+        [],
+      )
+    }
+    let tie = name.has_prefix("same second")
+    @scratch.with_dir("pass-same-second", async fn(root) {
+      // Applied by 0.1.42, then opened by 0.1.43 (which kept both turn
+      // 2's when they tie), then by this build; and applied by 0.1.43.
+      for at in [before + 1, released] {
+        let db = "\{root}/at-\{at}.db"
+        let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
+        old.write(dry_run=false, fixture) |> ignore
+        old.close()
+        let middle = @db.open(db, migrations=@core.migrations[:at].to_owned())
+        middle.write(dry_run=false, applied) |> ignore
+        middle.close()
+        let installed = @db.open(
+          db,
+          migrations=@core.migrations[:released].to_owned(),
+        )
+        assert_eq(turns(installed), [
+          if tie && at == before + 1 {
+            "runner-2 2"
+          } else {
+            "runner-2 owner"
+          },
+          "runner-2.2 2",
+        ])
+        installed.close()
+        let store = @db.open(db, migrations=@core.migrations, tables~)
+        assert_eq(turns(store), ["runner-2 owner", "runner-2.2 2"], msg=name)
+        let why = store.read(tx => {
+          tx
+          .query("SELECT COALESCE(wake_kind,'-')||' '||why FROM enrollment", [])
+          .map(r => r.text(0))
+        })
+        assert_eq(why, ["- the agent awaits owner"], msg=name)
+        // Opened again, nothing moves.
+        store.close()
+        let store = @db.open(db, migrations=@core.migrations, tables~)
+        assert_eq(turns(store), ["runner-2 owner", "runner-2.2 2"], msg=name)
+        store.close()
+      }
+      // Directly from 0.1.41, which applied turn 2 under `runner-2` beside
+      // the owner's under `runner-2-finish`.
+      let db = "\{root}/direct.db"
+      let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
+      old.write(dry_run=false, tx => {
+        fixture(tx)
+        tx.execute(
+          "UPDATE history SET key='runner-2-finish' WHERE key='runner-2'",
+          [],
+        )
+        tx.execute(
+          "UPDATE attempts SET ended=1000800,outcome='waiting',detail=? WHERE turn=2",
+          [Text(answer)],
+        )
+        tx.execute(
+          "INSERT INTO history(id,key,at,request,brief) VALUES('m','runner-2',1000,?,'{}')",
+          [Text(same_second_report(5, fact, Some(2), "result-2"))],
+        )
+      })
+      |> ignore
+      old.close()
+      let store = @db.open(db, migrations=@core.migrations, tables~)
+      defer store.close()
+      assert_eq(turns(store), ["runner-2-finish owner", "runner-2 2"], msg=name)
+    })
+  }
 }

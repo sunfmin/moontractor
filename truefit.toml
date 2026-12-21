@@ -1278,6 +1278,19 @@ source = "docs/adr/0047-a-row-is-the-turn-that-applied-it.md:9"
 check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
 why = "The step runs once, in the transaction that opens the store, before any pass: nothing runs beside it, and whether a turn runs is read from its attempts then."
 
+[[promise]]
+name = "upgrade-turn-is-its-planned-revision-write"
+says = "On upgrade, a row is turn N's only when it is the write N's application made: applied, not stale (`brief` kept), at the revision N was planned on (`attempts.revision`), one more for its finish."
+source = "docs/adr/0049-a-turns-row-is-at-its-planned-revision.md:7"
+check = ["test an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly", "test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
+
+[[promise]]
+name = "a-turn-owns-one-report-and-one-finish"
+says = "Every apply path requires that revision, and each non-stale write moves it on, so at most one report and one finish are."
+source = "docs/adr/0049-a-turns-row-is-at-its-planned-revision.md:7"
+check = ["test an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly"]
+why = "The step runs once, in the transaction that opens the store, before any pass: nothing writes beside it."
+
 
 [[promise]]
 name = "landing-coverage-is-kept"
@@ -1297,5 +1310,45 @@ why = "The judgment and its write are one transaction of the selection; nothing 
 name = "a-change-is-its-whole-commit"
 says = "A change is its whole commit: open changes are grouped, and the evidence a reconsideration is told on kept, by the whole commit"
 source = "docs/adr/0048-keep-a-landings-coverage-with-it.md:9"
-check = ["test distinct commits that share their first seven digits are each asked about, once; the same commit again is not", "test a reconsideration told on seven digits before stays told while one kept landing has them, and not when two do"]
+check = ["test distinct commits that share their first seven digits are each asked about, once; the same commit again is not", "test a reconsideration told on seven digits before stays told while one whole commit kept has them, and not when two do"]
 why = "The landings and the told evidence are read whole from the store at each selection, in one transaction: nothing runs at once."
+
+[[promise]]
+name = "legacy-digits-one-whole-commit"
+says = "Evidence a build from before kept, seven digits a commit, stays told while each stands for one whole commit among the kept landings; a second commit sharing them makes them ambiguous, and the change is asked again."
+source = "docs/adr/0051-seven-digits-name-one-whole-commit.md:8"
+check = ["test seven digits told before hold for one whole commit landed under two issues, either side of the upgrade; another commit or optimization is asked", "test a reconsideration told on seven digits before stays told while one whole commit kept has them, and not when two do"]
+why = "The landings and the told evidence are read whole from the store at each selection, in one transaction: nothing runs at once."
+
+[[promise]]
+name = "report-digits-cover-one-whole-commit"
+says = "A report covers by commit only digits that stand for one whole commit among the landings seen by then, and covers each landing of it; digits two distinct commits share cover neither."
+source = "docs/adr/0051-seven-digits-name-one-whole-commit.md:9"
+check = ["test a commit a report names covers the landings of only one whole commit: digits two distinct commits share cover neither; an issue named covers its own"]
+why = "Coverage is written in the same transaction as the report that names it, from the landings read in it: nothing runs at once."
+
+[[promise]]
+name = "landing-from-before-judged-by-whole-commit"
+says = "A landing from before is judged by the same rule from every report since it landed (ADR 0048)."
+source = "docs/adr/0051-seven-digits-name-one-whole-commit.md:9"
+check = ["test a commit a report names covers the landings of only one whole commit: digits two distinct commits share cover neither; an issue named covers its own"]
+why = "The judgment and its write are one transaction of the selection; nothing runs at once."
+
+[[promise]]
+name = "repair-coverage-of-shared-digits"
+says = "Coverage a build from before kept for a landing whose seven digits begin another whole commit kept is judged by rule 3 once more, at upgrade; the rest is kept."
+source = "docs/adr/0051-seven-digits-name-one-whole-commit.md:10"
+check = ["test coverage 0.1.44 and 0.1.45 kept for digits two distinct commits share is judged again at upgrade, by the whole commit; what a report justified stays, its time kept"]
+why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the selection."
+
+[[promise]]
+name = "cores-afresh"
+says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
+source = "docs/adr/0050-read-the-online-cores-in-process.md:8"
+check = ["test the next claim follows the cores as they change, and a count the host cannot give lets one run"]
+
+[[promise]]
+name = "cores-asked"
+says = "Unchanged: the claim asks for them only when a job waits, another runs and the config holds 0; half of them, at least one; 2 when the host answers none; a fixed limit decides alone; the claim is one transaction."
+source = "docs/adr/0050-read-the-online-cores-in-process.md:9"
+check = ["test the cores are probed only when they decide: a job waits, another runs and the config holds 0", "test a drain behind a running job reads the cores afresh for each claim, and alone, fixed or empty reads none"]

@@ -427,7 +427,7 @@ async test "distinct commits that share their first seven digits are each asked 
 }
 
 ///|
-async test "a reconsideration told on seven digits before stays told while one kept landing has them, and not when two do" {
+async test "a reconsideration told on seven digits before stays told while one whole commit kept has them, and not when two do" {
   for case in [(false, 0), (true, 1)] {
     with_store("reconsider-short-evidence", tx => {
       optimized(tx)
@@ -574,4 +574,243 @@ async test "a kept steer naming a landing leaves it uncovered; a kept report nam
     )
     assert_true(covered() > 0L)
   })
+}
+
+///|
+async test "seven digits told before hold for one whole commit landed under two issues, either side of the upgrade; another commit or optimization is asked" {
+  let full = "abcdef1233333333333333333333333333333333"
+  // (what the first landing's answer says, the second commit, whether a
+  // new optimization follows, reconsiderations expected)
+  for
+    case in [
+      ("reran on \{full}: 1.4 s", full, false, 0),
+      ("reran on \{full}: 1.4 s", full.to_upper(), false, 0),
+      ("nothing new", full, false, 0),
+      ("reran on \{full}: 1.4 s", full[:39].to_owned() + "4", false, 1),
+      ("reran on \{full}: 1.4 s", full, true, 1),
+    ] {
+    // The second landing before the build from before stopped, or after.
+    for before_upgrade in [true, false] {
+      with_store("reconsider-short-same-commit", tx => {
+        optimized(tx)
+        seen_landed(tx, "m", "app#1", full, 2000L)
+        tell_grounded(tx, "m")
+        let c = reconsiderations(tx)[0]
+        // As a build from before kept it.
+        tell(tx, "m", { ..c, evidence: "1000: abcdef1", })
+        kept_report(tx, "m", "runner-2", 2100L, case.0)
+        if case.2 {
+          kept_report(
+            tx,
+            "m",
+            "runner-3",
+            2900L,
+            "cached the index: 1.4 s to 1.1 s",
+            reference="bench healthy, 37 turns",
+            before="1.4",
+            after="1.1",
+          )
+        }
+        if before_upgrade {
+          seen_landed(tx, "m", "app#2", case.1, 3000L)
+        } else {
+          assert_eq(reconsiderations(tx).length(), 0)
+          seen_landed(tx, "m", "app#2", case.1, 3000L)
+        }
+        let got = reconsiderations(tx)
+        let msg = "\{case.0} \{case.1} \{case.2} \{before_upgrade}"
+        assert_eq(got.length(), case.3, msg~)
+        for g in got {
+          tell(tx, "m", g)
+        }
+        // Told once: a restart reads the same store and asks nothing more.
+        assert_eq(reconsiderations(tx).length(), 0, msg~)
+        // Each landing keeps its own coverage.
+        let covered = tx
+          .query("SELECT topic, covered>0 FROM landings ORDER BY topic", [])
+          .map(r => "\{r.text(0)} \{r.int(1)}")
+        assert_eq(
+          covered,
+          if case.0 == "nothing new" {
+            ["app#1 0", "app#2 0"]
+          } else {
+            ["app#1 1", "app#2 0"]
+          },
+          msg~,
+        )
+      })
+    }
+  }
+  // Mixed: one commit under two issues beside another commit, told on
+  // seven digits each.
+  with_store("reconsider-short-mixed", tx => {
+    optimized(tx)
+    seen_landed(tx, "m", "app#1", full, 2000L)
+    seen_landed(tx, "m", "app#3", "96ed321c7cc8", 2500L)
+    seen_landed(tx, "m", "app#2", full, 3000L)
+    tell_grounded(tx, "m")
+    let c = reconsiderations(tx)[0]
+    assert_eq(c.evidence, "1000: \{full} 96ed321c7cc8")
+    tell(tx, "m", { ..c, evidence: "1000: abcdef1 96ed321", })
+    assert_eq(reconsiderations(tx).length(), 0)
+    // A distinct commit sharing the seven digits makes them ambiguous.
+    seen_landed(tx, "m", "app#4", full[:39].to_owned() + "4", 3500L)
+    assert_eq(reconsiderations(tx).length(), 1)
+  })
+}
+
+///|
+async test "a commit a report names covers the landings of only one whole commit: digits two distinct commits share cover neither; an issue named covers its own" {
+  let (a, b) = ("abcdef12aaaa", "abcdef14bbbb")
+  let (a40, b40) = (
+    "abcdef1233333333333333333333333333333333", "abcdef1233333333333333333333333333333334",
+  )
+  // (first commit, second commit, what the answer says, covered landings)
+  for
+    case in [
+      (a, b, "Verified app#1 (abcdef1)", ["app#1"]),
+      (a, b, "Verified app#2 (abcdef1)", ["app#2"]),
+      (a, b, "reran on abcdef1: 1.4 s", []),
+      (a40, b40, "reran on abcdef12: 1.4 s", []),
+      (a40, b40, "reran on \{a40[:39]}: 1.4 s", []),
+      (a, b, "reran on abcdef12a: 1.4 s", ["app#1"]),
+      (a40, b40, "reran on \{b40}: 1.4 s", ["app#2"]),
+      (a, b, "checked app#1 and app#2", ["app#1", "app#2"]),
+      (a, b, "reran on abcdef12a and abcdef14b", ["app#1", "app#2"]),
+      // One whole commit under two issues: its digits cover both.
+      (a40, a40, "reran on abcdef1: 1.4 s", ["app#1", "app#2"]),
+    ] {
+    let msg = "\{case.2} on \{case.0}, \{case.1}"
+    // Kept as the answer comes, or judged later from a store from before.
+    for judged in [false, true] {
+      with_store("reconsider-cover-distinct", tx => {
+        optimized(tx)
+        seen_landed(tx, "m", "app#1", case.0, 2000L)
+        seen_landed(tx, "m", "app#2", case.1, 2500L)
+        kept_report(tx, "m", "runner-2", 2600L, case.2)
+        if judged {
+          tx.execute("UPDATE landings SET covered=NULL", [])
+        }
+        // The next landing: only what stayed uncovered is listed beside it.
+        seen_landed(tx, "m", "app#3", "96ed321c7cc8", 3000L)
+        tell_grounded(tx, "m")
+        let got = reconsiderations(tx)
+        let covered = tx
+          .query("SELECT topic FROM landings WHERE covered>0 ORDER BY topic", [])
+          .map(r => r.text(0))
+        assert_eq(covered, case.3, msg~)
+        assert_eq(got.length(), 1, msg~)
+        for t in ["app#1", "app#2"] {
+          assert_eq(
+            got[0].question.contains("\{t} ("),
+            !case.3.contains(t) && !(case.0 == case.1 && t == "app#1"),
+            msg="\{msg}: \{got[0].question}",
+          )
+        }
+        tell(tx, "m", got[0])
+        // A restart reads the coverage kept: nothing more is asked.
+        assert_eq(reconsiderations(tx).length(), 0, msg~)
+      })
+    }
+  }
+}
+
+///|
+/// The step that takes a store from before docs/adr/0051 past it.
+fn repair_coverage(tx : @db.Tx) -> Unit raise {
+  guard @core.migrations.search_by(m => m.contains("lower(substr(o.sha,1,7))"))
+    is Some(step) else {
+    fail("no step repairs the coverage of shared digits")
+  }
+  tx.execute(@core.migrations[step], [])
+}
+
+///|
+async test "coverage 0.1.44 and 0.1.45 kept for digits two distinct commits share is judged again at upgrade, by the whole commit; what a report justified stays, its time kept" {
+  let (a, b) = (
+    "abcdef1233333333333333333333333333333333", "abcdef1433333333333333333333333333333333",
+  )
+  // (second commit, what the old build covered, later reports, landings
+  // listed beside the third landing, what stays covered)
+  for
+    case in [
+      (
+        b,
+        ["app#1", "app#2"],
+        ["Verified app#1 (abcdef1)"],
+        ["app#2"],
+        ["app#1"],
+      ),
+      (
+        b,
+        ["app#1", "app#2"],
+        ["checked app#1 and app#2"],
+        [],
+        ["app#1", "app#2"],
+      ),
+      (
+        b,
+        ["app#1", "app#2"],
+        ["Verified app#1 (abcdef1)", "Verified app#2 (abcdef14)"],
+        [],
+        ["app#1", "app#2"],
+      ),
+      (b, ["app#1"], ["Verified app#1"], ["app#2"], ["app#1"]),
+      // One whole commit under two issues: its digits covered both.
+      (
+        a,
+        ["app#1", "app#2"],
+        ["reran on abcdef1: 1.4 s"],
+        [],
+        ["app#1", "app#2"],
+      ),
+    ] {
+    let (second, old, said, listed, kept) = case
+    for fillers in [0, 50] {
+      let msg = "\{said.join(" / ")} on \{second}, \{fillers} later"
+      with_store("reconsider-repair", tx => {
+        optimized(tx)
+        seen_landed(tx, "m", "app#1", a, 2000L)
+        seen_landed(tx, "m", "app#2", second, 2500L)
+        for i, s in said {
+          kept_report(tx, "m", "said-\{i}", 2600L + i.to_int64() * 100L, s)
+        }
+        fill(tx, fillers, 3000L)
+        // As the build from before kept it: each covered at the first report.
+        tx.execute("UPDATE landings SET covered=0", [])
+        for t in old {
+          tx.execute("UPDATE landings SET covered=2600 WHERE topic=?", [Text(t)])
+        }
+        repair_coverage(tx)
+        seen_landed(tx, "m", "app#3", "96ed321c7cc8", 4000L)
+        tell_grounded(tx, "m")
+        let got = reconsiderations(tx)
+        assert_eq(got.length(), 1, msg~)
+        for t in ["app#1", "app#2", "app#3"] {
+          assert_eq(
+            got[0].question.contains("\{t} ("),
+            t == "app#3" || listed.contains(t),
+            msg="\{msg}: \{got[0].question}",
+          )
+        }
+        let covered = tx
+          .query(
+            "SELECT topic,covered FROM landings WHERE covered>0 ORDER BY topic",
+            [],
+          )
+          .map(r => (r.text(0), r.int64(1)))
+        assert_eq(covered.map(c => c.0), kept, msg~)
+        // Justified from the first report that did: the first landing keeps its time.
+        assert_true(
+          covered
+          .iter()
+          .all(c => c.1 == (if c.0 == "app#1" { 2600L } else { c.1 })),
+          msg="\{msg}: \{covered.map(c => "\{c.0}=\{c.1}").join(",")}",
+        )
+        tell(tx, "m", got[0])
+        // A restart reads the coverage kept: nothing more is asked.
+        assert_eq(reconsiderations(tx).length(), 0, msg~)
+      })
+    }
+  }
 }
