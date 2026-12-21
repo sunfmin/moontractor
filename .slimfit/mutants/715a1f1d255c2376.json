@@ -1,0 +1,40 @@
+{
+  "tree": "3e9d5e3e7299a4a42db0baf4a556dc70fd344585+d1fba762150c532c",
+  "picker": "codex:01a2996e-037b-7f41-9cee-d4da138a9f8b:default",
+  "author": "claude-code:35210bf9-7bb7-57a5-a76b-55a30c6d0ec5:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/mandate.mbt:150:25: replace && with || in append [m-4b2e5eb7d5b1f44a]",
+        "why": "A rejected report or a kept non-report naming a landing could incorrectly mark it covered.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:688:52: replace && with || in told_short [m-f44055bed3fa9c7d]",
+        "why": "Legacy evidence could suppress a fresh optimization involving the same commits because the tests reuse one optimization timestamp.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:688:34: replace && with || in told_short [m-92c14c82807bef8a]",
+        "why": "A legacy evidence list could suppress a longer list containing an additional open commit.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:693:30: replace && with || in told_short [m-04667f9ccf97575e]",
+        "why": "A previously told full commit could be mistaken for legacy evidence when it prefixes a longer commit.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/backlog.mbt:630:8: replace at / 1000L <= w.at with false in reconsideration [m-1260abd6f96646ec]",
+        "why": "An uncovered landing predating the latest optimization could trigger reconsideration despite already being included in its measurement.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 101
+}
