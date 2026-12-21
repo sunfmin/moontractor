@@ -202,3 +202,44 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
     assert_eq(reconsiderations(tx).length(), 0)
   })
 }
+
+///|
+async test "only a report naming the landing itself covers it: its checkout and whole number, a bare whole number, or a commit its hash begins or extends" {
+  let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
+  for
+    case in [
+      ("checked app#1 with the batch", 0),
+      ("checked #1 with the batch", 0),
+      ("reran (app#1), still 1.4 s", 0),
+      ("reran app#1: 1.4 s", 0),
+      ("reran #1.", 0),
+      ("reran on 96ed321: 1.4 s", 0),
+      ("reran on 96ed321c7cc8, still 1.4 s", 0),
+      ("reran on \{full}.", 0),
+      ("reran on 96ED321C7CC8", 0),
+      ("checked app#10 with the batch", 1),
+      ("checked app#102 with the batch", 1),
+      ("checked web#1 with the batch", 1),
+      ("checked myapp#1 with the batch", 1),
+      ("checked #10 with the batch", 1),
+      ("checked web#9 with the batch", 1),
+      ("reran on 96ed321feed0f2c97bacc14d4270c0e5f3090ea6", 1),
+      ("reran on 96ed321feed0", 1),
+      ("reran on 96ed32", 1),
+      ("reran on x96ed321c7cc8", 1),
+    ] {
+    for sha in [full, "96ed321c7cc8"] {
+      with_store("reconsider-names", tx => {
+        optimized(tx)
+        seen_landed(tx, "m", "app#1", sha, 2000L)
+        kept_report(tx, "m", "runner-2", 3000L, case.0)
+        tell_grounded(tx, "m")
+        let got = reconsiderations(tx)
+        assert_eq(got.length(), case.1, msg="\{case.0} against \{sha}")
+        if got is [c] {
+          assert_true(c.question.contains("app#1 (96ed321)"), msg=c.question)
+        }
+      })
+    }
+  }
+}

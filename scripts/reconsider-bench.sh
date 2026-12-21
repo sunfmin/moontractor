@@ -4,7 +4,7 @@
 # disposable store, Rex block, Codex thread and tracker, never a real
 # engine, tracker, owner mandate or setting.
 #
-#   scripts/reconsider-bench.sh BINARY STANDINS CASE [SIZE]
+#   scripts/reconsider-bench.sh BINARY STANDINS CASE [SIZE [SAYS [SHA]]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
 # factorium-rex, codex and factorium stand-ins of this revision. CASE:
@@ -13,7 +13,10 @@
 # it), irrelevant (it lands at 1:00, the optimization names another
 # checkout and none is granted). SIZE is small (default) or year: 105120
 # kept reports of this mandate before its own (a year of 5-minute turns), and 50 other
-# mandates' 20000 rows, in the store first.
+# mandates' 20000 rows, in the store first. SAYS is what covered's answer
+# says after the landing (default "checked app#1 with the batch: 1.4 s
+# still"), so a reference to another issue or commit can be tried; SHA the
+# commit the issue lands as (default 96ed321c7cc8).
 #
 # The workload: an ongoing mandate, proactive, one criterion, following
 # the stand-in issue, made in the block's conversation; its first turn verifies the
@@ -22,9 +25,10 @@
 # waits for the tool past 1.0.0, which never comes (covered: for the
 # linked issue). Then 9 simulated days, a pass every 15 minutes for 2 days
 # and hourly after, each a fresh process; every turn is answered "nothing
-# new". Prints one JSON object: messages typed and reconsiderations among
-# them; Rex, tracker and tool calls (the child processes the runner
-# started); models the runner itself started; the store's growth; the wall
+# new". Prints one JSON object: messages typed, reconsiderations among
+# them and those naming the stand-in issue's landing; what the last pass did; Rex,
+# tracker and tool calls (the child processes the runner started); models
+# the runner itself started; the store's growth; the wall
 # and CPU seconds of the 9 days; and, on the final store, the rows and
 # bytes of this mandate's history and the SQLite steps of the
 # reconsideration's three reads.
@@ -33,6 +37,8 @@ binary=$1
 standins=$(cd "$2" && pwd)
 case=$3
 size=${4:-small}
+says=${5:-"checked app#1 with the batch: 1.4 s still"}
+sha=${6:-96ed321c7cc8}
 work=$(mktemp -d "${TMPDIR:-/tmp}/reconsider-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
@@ -105,8 +111,8 @@ while [ "$at" -le "$end_at" ]; do
     issue 1 landing null
     clock "$at"
     once
-    issue 2 closed '"landed as 96ed321c7cc8"'
-    [ "$case" = covered ] && reply='{"fact":"checked app#1 with the batch: 1.4 s still","next":"run the check once it can","status":"waiting","await":"linked"}'
+    issue 2 closed "\"landed as $sha\""
+    [ "$case" = covered ] && reply=$(jq -nc --arg f "$says" '{fact:$f,next:"run the check once it can",status:"waiting",await:"linked"}')
     landing=
   fi
   clock "$at"
@@ -130,6 +136,8 @@ jq -n \
   --arg size "$size" \
   --argjson messages "$(told '^-- queued --$')" \
   --argjson reconsidered "$(told 'Its last optimization took')" \
+  --argjson grounded "$(told 'since then app#1 (96ed321) landed')" \
+  --arg last "$got" \
   --argjson rex "$(count rex-calls)" \
   --argjson tracker "$(count tracker)" \
   --argjson tool "$(count tool-calls)" \
@@ -140,4 +148,4 @@ jq -n \
   --argjson rows "$(sql "SELECT COUNT(*) FROM history WHERE id='self'")" \
   --argjson bytes "$(sql "SELECT COALESCE(SUM(octet_length(request)+COALESCE(octet_length(brief),0)),0) FROM history WHERE id='self'")" \
   --argjson steps "$reads" \
-  '{case: $case, size: $size, simulated_days: 9, messages: $messages, reconsiderations: $reconsidered, rex_calls: $rex, tracker_calls: $tracker, tool_probes: $tool, models_started_by_runner: $launches, store_growth_bytes: $growth, wall_ms: $ms, cpu_s: $cpu, history_rows: $rows, history_bytes: $bytes, reconsider_read_steps: $steps}'
+  '{case: $case, size: $size, simulated_days: 9, messages: $messages, reconsiderations: $reconsidered, of_app_1: $grounded, last_pass: $last, rex_calls: $rex, tracker_calls: $tracker, tool_probes: $tool, models_started_by_runner: $launches, store_growth_bytes: $growth, wall_ms: $ms, cpu_s: $cpu, history_rows: $rows, history_bytes: $bytes, reconsider_read_steps: $steps}'
