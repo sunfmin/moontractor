@@ -8,7 +8,7 @@ A pass keeps a landing as a followed issue goes from not done to done `landed as
 
 When proactive and every grounded question is told on the same evidence, selection asks one reconsideration: the last optimization since the last steer (measured work, after below before, on a named case) against later landings, in the granted checkout or one the optimization names, that no report since names: its issue, or its number unqualified (ADR 0053); or 7+ hex digits its commit starts or extends. It names the case, its numbers, what it left untested and the rerun that tells. Status shows why now.
 
-None for a covered change, one landed before the optimization, another checkout, a closure without a landing, a source last read in part, or a newer measurement. Told once on its evidence (optimization and commits), kept in the backlog: a restart replays nothing; a new landing renews it once.
+None for a covered change, one landed before the optimization, another checkout, a closure without a landing, a source last read in part, or a newer measurement. Told once on its evidence (optimization and commits; ADR 0055), kept in the backlog: restarts replay nothing; a new landing renews it.
 
 A landing after the last look brings a waiting mandate back to selection: one index probe a pass; no tracker read, Rex call, model or session. Waits, busy, not-before, pause, closure, evidence-only and off hold (ADR 0014); pacing is an ordinary grounded question's (ADR 0032); old evidence stays old (ADR 0030).
 
