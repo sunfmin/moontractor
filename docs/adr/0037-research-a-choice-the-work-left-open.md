@@ -14,13 +14,13 @@ A periodic market scan, or a generic trend search, could not say what decision h
 
 ## Measured
 
-`scripts/choice-bench.sh BINARY tests/standins CASE [RESEARCH]`: 24 simulated hours, a pass every 5 minutes, each a process of its own, research public unless named. Installed 0.1.37 against this change, release builds:
+`scripts/choice-bench.sh BINARY tests/standins CASE [RESEARCH]`: 24 simulated hours, a pass every 5 minutes, each a process of its own, research public unless named. 0f51ec4 against this change, release builds:
 
 | case | messages | choice questions | searches, reads: first 12 h; after | conclusions | Rex, factorium calls | prompt bytes | growth, bytes | wall ms |
 |---|---|---|---|---|---|---|---|---|
-| choice | 1; 2 | 0; 1 | 0; 1, 2; 0, 0 | 0; 1 | 288, 576; 294, 578 | 440; 1427 | 32768; 73728 | 22306; 29808 |
-| choice, local | 1; 2 | 0; 1 | 0; 0 | 0; 1 | 288, 576; 294, 578 | 440; 1374 | 32768; 73728 | 26599; 27229 |
-| wish, settled, none | 1; 1 | 0; 0 | 0; 0 | 0; 0 | 288, 576 both | 440; 459 | 32768 to 36864; 45056 | 24904 to 36749; 25425 to 26948 |
+| choice | 1; 2 | 0; 1 | 0; 1, 2; 0, 0 | 0; 1 | 288, 576; 294, 578 | 460; 1427 | 45056; 73728 | 27256; 43142 |
+| choice, local | 1; 2 | 0; 1 | 0; 0 | 0; 1 | 288, 576; 294, 578 | 460; 1374 | 45056; 73728 | 31004; 35644 |
+| wish, settled, none | 1; 1 | 0; 0 | 0; 0 | 0; 0 | 288, 576 both | 460; 459 | 45056 to 49152; 45056 | 35544 to 37744; 24018 to 32839 |
 
 No report refused, no model started by the runner. Extra calls and bytes are the research turn's own; wall time is the host's noise. No live conversation was measured.
 

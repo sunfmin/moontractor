@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Installed 0.1.37, every criterion verified, problems resolved, earlier questions tried and the last work 0.032110 s, chose nothing at +7 h, +24 h or +7 d.",
+  "source": "docs/adr/0037-research-a-choice-the-work-left-open.md:3",
+  "why": "an observation of installed 0.1.37, not a promise"
+}
