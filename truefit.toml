@@ -1167,3 +1167,10 @@ name = "fallback-condition"
 says = "an operation fails, never answers, and later calls of its program do"
 source = "docs/adr/0040-measured-waste.md:11"
 check = ["test a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it", "test a recurrence after recovery rearms once, an episode another open one names is kept as told, and nothing is kept for another mandate"]
+
+[[promise]]
+name = "reconsider-once-ordinary-told"
+says = "When proactive and every grounded question is told on the same evidence, selection asks one reconsideration"
+source = "docs/adr/0042-reconsider-a-change-after-an-optimization.md:9"
+check = ["test a change landed after the last optimization, unnamed since, is reconsidered once ordinary questions are told, with its reason and check", "test a covered, earlier, irrelevant or unoptimized change, a refused source or a newer measurement asks nothing", "test a change that lands after an optimization, present at exhaustion, after a long quiet spell or waking a turn that does not name it, gets one concrete question in nine days", "test no landing, a covered one, one in a checkout neither granted nor named, nine days of the same evidence: no question"]
+why = "Each pass of the tests is a runner of its own, and the landings and reports are read whole from the store at each selection: nothing runs at once, and the order of landings and reports is the test's own."

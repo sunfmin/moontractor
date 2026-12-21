@@ -53,7 +53,10 @@ An exploring **mandate**'s kept follow-up questions, each with why, benefit, cos
 How an enrolled ongoing **mandate** explores, set in place by the owner: proactive, evidence-only or off.
 
 **Grounded question**:
-A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria, measurements and **handoff friction** with their numbers; none when nothing new is grounded.
+A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria, measurements and **handoff friction** with their numbers, then a **reconsideration**; none when nothing new is grounded.
+
+**Reconsideration**:
+The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells.
 
 **Handoff friction**:
 An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or a report written right after the agent's accepted one. Counted from the store with no text of either; twice grounds a **grounded question**, once is a mistake.

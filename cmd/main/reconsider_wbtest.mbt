@@ -2,7 +2,7 @@
 const DAY : Int64 = 86400000L
 
 ///|
-/// Mandate `self`, proactive, following app#1 and waiting for `awaited`, by
+/// Mandate `self`, proactive, following the stand-in issue and waiting for `awaited`, by
 /// default the tool past 1.0.0, which never comes: its first turn reports an optimization of the
 /// case `reference`, 2.0 s to 1.4 s, its criterion verified, the
 /// compatibility path left untested; every later answer says nothing new,

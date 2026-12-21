@@ -1184,7 +1184,6 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
                   "key": Json::string(c.problem),
                   "evidence": Json::string(c.evidence),
                   "said": c.said.unwrap_or(Json::null()),
-                  "why": Json::string(c.why),
                   "reason": Json::string(
                     "nothing is queued: of \{all.length()} question(s) the mandate's own evidence grounds, " +
                     reason(c, all.length(), slowed~),
@@ -1238,6 +1237,10 @@ fn pace(c : Candidate, slowed~ : Bool) -> Int64 {
 fn asking(c : Candidate, chosen : Map[String, Json]) -> Map[String, Json] {
   if c.research is Some(r) {
     chosen["research"] = r
+  }
+  // Why now, for a reconsideration (docs/adr/0042).
+  if c.source == "runner" && c.why != "" {
+    chosen["why"] = Json::string(c.why)
   }
   chosen
 }
