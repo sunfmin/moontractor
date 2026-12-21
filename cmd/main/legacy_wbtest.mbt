@@ -41,6 +41,7 @@ async fn Trial::from_before(
       tx.execute("ALTER TABLE actions DROP COLUMN distinct_from", [])
       tx.execute("ALTER TABLE actions DROP COLUMN to_answer", [])
       tx.execute("DROP TABLE fast_checks", [])
+      tx.execute("DROP TABLE landings", [])
       // A build from before knew exploring on or off, never proactive.
       tx.execute("UPDATE enrollment SET explore=1 WHERE explore=2", [])
       tx.execute("PRAGMA user_version = \{step}", [])
