@@ -260,3 +260,10 @@ fn resolutions(
   }
   Ok(out)
 }
+
+///|
+/// How a turn of an exploring mandate leaves the one follow-up its result
+/// may leave, told beside the command that sends the report, continuing or
+/// newly bound alike: a lead of the backlog, never a call of its own
+/// (docs/adr/0038). Optional: a report without it is as complete.
+let follow_up : String = "Before you report: if this result leaves one specific question open that your next step will not settle, add it as \{leads_field}:[{\"question\":\"…\",\"why\":\"…\",\"evidence\":\"what in this result shows it\",\"value\":\"high or ordinary\",\"cost\":\"low, medium or high\"}]; it is queued apart from next. If none is worth asking, add none."
