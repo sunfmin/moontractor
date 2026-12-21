@@ -1,0 +1,28 @@
+{
+  "tree": "63f784860fc211416acdb1500e01b25d6aa1493e+d1fba762150c532c",
+  "picker": "codex:01a298ea-940a-7ec0-b603-9b1bd79347a1:default",
+  "author": "claude-code:1e597e91-30ca-518a-83ab-58a34d3cddfb:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/mandate.mbt:219:22: replace + with - in internal_key [m-ecaba14dac86f413]",
+        "why": "A collision could yield KEY.0 instead of KEY.2 while every assertion about successful writes and owner retries still passes.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/mandate.mbt:220:18: replace n == 1 with false in internal_key [m-bd4605d30873feac]",
+        "why": "Always starting at KEY.1 skips a free base key, and the new tests never assert the runner's actual keys.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/pass.mbt:219:64: replace false with true in Turn::apply [m-50065f2a97735ac6]",
+        "why": "The finish could carry the wrong dry_run flag if append still persists it and the tests inspect only its verb, turn and resulting round.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 41
+}
