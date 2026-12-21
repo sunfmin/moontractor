@@ -434,6 +434,15 @@ async test "a turn's answer and finish apply once beside the owner's writes unde
           assert_eq(turns.map(r => if r.is_null(2) { 0 } else { r.int(2) }), [
             1, 2, 0,
           ])
+          // A turn takes the next free key after the owner's, and its own
+          // base key when the owner left it free.
+          let keys = tx.query(
+            "SELECT key FROM history WHERE turn IS NOT NULL ORDER BY seq",
+            [],
+          )
+          assert_eq(keys.map(r => r.text(0)), [
+            "runner-1.2", "runner-2.2", "runner-2.2-finish",
+          ])
           let b = latest(tx, "m", now(tx)).unwrap()
           assert_eq(b.rounds, 1, msg=b.show().stringify())
           // The owner's rows are as written, still the owner's.
