@@ -6,7 +6,7 @@ Extends ADR 0044. A reconsideration counted a landing covered when one of the ma
 
 1. Each landing keeps its coverage: when a report is kept, each landing of the mandate seen by then that it names, by the rules of ADR 0044, is covered from then on, however many reports follow, across restarts and upgrades. Nothing else uncovers it; a later distinct landing is uncovered until a report names it.
 2. A reconsideration reads the kept landings and the last work, and no report: its cost does not grow with the history.
-3. A change is its whole commit: open changes are grouped, and the evidence a reconsideration is told on kept, by the whole commit; its text shows seven digits. Evidence a build from before kept, seven digits a commit, stays told while one kept landing of the mandate begins with each.
+3. A change is its whole commit: open changes are grouped, and the evidence a reconsideration is told on kept, by the whole commit; its text shows seven digits. Evidence a build from before kept, seven digits a commit, stays told by the rule of ADR 0051.
 4. A landing from before (coverage NULL) is judged once, at its next reconsideration, from every report kept since it landed, and the verdict kept: a store from before neither loses a covering report older than 50 nor gains one.
 
 ## Considered options
