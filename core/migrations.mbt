@@ -291,4 +291,28 @@ pub let migrations : Array[String] = [
     #| AND (substr(key,8) NOT GLOB '*[^0-9]*' OR (key GLOB '*-finish' AND substr(key,8,length(key)-14) NOT GLOB '*[^0-9]*'))
     #| AND EXISTS(SELECT 1 FROM attempts a WHERE a.turn=CAST(substr(history.key,8) AS INTEGER) AND a.id=history.id AND a.outcome<>'rejected');
   ),
+  // A row is a turn's only when that turn's own application wrote it
+  // (docs/adr/0047): the turn ended, not rejected, the row written between
+  // its start and end, a report with its answer's fact and check or a
+  // finish its answer asked for. Any other, the owner's under a turn's key
+  // before it was delivered, while it ran or after it ended, which the
+  // step before named by key, is the owner's again. A correction question
+  // chosen and not yet delivered, which such rows may have grounded, is
+  // withdrawn as `reset_to_wait` does: the next pass chooses it again only
+  // if it still holds. Nothing else changes.
+  (
+    #|UPDATE history SET turn=NULL WHERE turn IS NOT NULL AND NOT EXISTS(
+    #| SELECT 1 FROM attempts a WHERE a.turn=history.turn AND a.id=history.id
+    #| AND a.outcome<>'rejected' AND a.ended IS NOT NULL
+    #| AND history.at BETWEEN a.started/1000 AND a.ended/1000
+    #| AND CASE json_extract(history.request,'$.verb')
+    #|  WHEN 'report' THEN json_extract(history.request,'$.fact') IS json_extract(a.detail,'$.fact')
+    #|   AND json_extract(history.request,'$.check') IS json_extract(a.detail,'$.check')
+    #|  WHEN 'finish' THEN json_extract(a.detail,'$.finish') IS 1
+    #|  ELSE 0 END);
+    #|UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,wake_kind=NULL,wake_ref=NULL,
+    #| why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END
+    #| WHERE wake_kind='chosen' AND json_extract(chosen,'$.key')='runner:friction:corrected'
+    #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
+  ),
 ]

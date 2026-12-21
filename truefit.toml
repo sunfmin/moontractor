@@ -1249,6 +1249,31 @@ check = ["test two checks the agent attested and the owner withdrew ask one ques
 
 [[promise]]
 name = "upgrade-names-only-kept-turns"
-says = "On upgrade, a row under `runner-N` or `runner-N-finish` is turn N's when that turn of the mandate was not rejected; an owner's write under such a key, which rejected the turn's own, stays the owner's."
+says = "On upgrade, a row is a turn's only when that turn's own application wrote it (ADR 0047); every other row is the owner's."
 source = "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:11"
-check = ["test a store from before names the turn of each row its turn wrote, and none of the owner's under a turn's key whose turn was rejected"]
+check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
+
+[[promise]]
+name = "upgrade-turn-is-the-applying-turn"
+says = "On upgrade, a row is turn N's only when turn N's own application wrote it: N ended, not rejected; the row written between its start and end; a report with its answer's fact and check, or a finish its answer asked for."
+source = "docs/adr/0047-a-row-is-the-turn-that-applied-it.md:7"
+check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
+
+[[promise]]
+name = "upgrade-other-rows-are-the-owners"
+says = "Every other row is the owner's."
+source = "docs/adr/0047-a-row-is-the-turn-that-applied-it.md:7"
+check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
+
+[[promise]]
+name = "upgrade-repairs-released-stores"
+says = "The same step repairs a 0.1.42 store: a turn it named that fails 1 is the owner's again, a turn 0.1.42 itself applied stays."
+source = "docs/adr/0047-a-row-is-the-turn-that-applied-it.md:8"
+check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
+
+[[promise]]
+name = "upgrade-withdraws-a-misgrounded-correction-question"
+says = "A correction question chosen and not delivered, with no turn running, is withdrawn as `reset_to_wait` does; the next pass chooses it again only if it still holds."
+source = "docs/adr/0047-a-row-is-the-turn-that-applied-it.md:9"
+check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
+why = "The step runs once, in the transaction that opens the store, before any pass: nothing runs beside it, and whether a turn runs is read from its attempts then."
