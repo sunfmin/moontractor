@@ -46,7 +46,7 @@ export HOME="$db.home"
 mt() { "$binary" --db "$db" "$@"; }
 here() { (export REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home"; "$@"); }
 clock() { sqlite3 -cmd ".timeout 10000" "$db" "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$1)"; }
-messages() { grep -c '^-- queued --$' "$db.queued.thread-a" 2>/dev/null || echo 0; }
+told() { grep -c "$1" "$db.queued.thread-a" 2>/dev/null || true; }
 last() { awk 'BEGIN{RS="\n-- queued --\n"} {m=$0} END{print m}' "$db.queued.thread-a"; }
 # The controlled search fixture: what a public search for showing that
 # work can be resumed returns, recorded; each query is captured as the
@@ -54,11 +54,11 @@ last() { awk 'BEGIN{RS="\n-- queued --\n"} {m=$0} END{print m}' "$db.queued.thre
 search() { echo "$1" >> "$db.searches"; }
 read_source() { echo "$1" >> "$db.reads"; }
 sources='[{"url":"https://example.org/sync/resume-banner","published":"2025-02","claim":"interrupted transfers show a resume action beside the item","bearing":"supports","basis":"documented"},{"url":"https://example.org/editor/session-restore","published":"v4.2","claim":"an editor restores the last session silently at start","bearing":"incompatible","basis":"documented"}]'
-options='["a resume command in the handoff message","a resumable state in status"]'
+open='{"decide":"how a handoff shows that the work can be resumed","options":["a resume command in the handoff message","a resumable state in status"],"criterion":1,"evidence":"handoff test 3 passed; its message names no way to resume"}'
 case $case in
-  choice) choice='{"decide":"how a handoff shows that the work can be resumed","options":'$options',"criterion":1,"evidence":"handoff test 3 passed; its message names no way to resume"}' ;;
+  choice) choice=$open ;;
   wish) choice='{"decide":"make resuming nicer","options":["make resuming nicer"],"criterion":1,"evidence":"handoff test 3 passed"}' ;;
-  settled) choice='{"decide":"how a handoff shows that the work can be resumed","options":'$options',"criterion":1,"evidence":"handoff test 3 passed; its message names no way to resume","chosen":"a resumable state in status"}' ;;
+  settled) choice=$(printf '%s' "$open" | jq -c '. + {chosen: "a resumable state in status"}') ;;
   none) choice=null ;;
   *) echo "CASE is choice, wish, settled or none" >&2; exit 2 ;;
 esac
@@ -82,10 +82,10 @@ answer() {
 }
 once() { got=$(mt runner once --wait --timeout 30 | jq -r .runner); }
 pass() {
-  once "$1"
+  once
   if [ "$got" = delivered ]; then
     answer
-    once "$1"
+    once
   fi
 }
 size() { echo $(($(stat -f %z "$db") + $(stat -f %z "$db-wal" 2>/dev/null || echo 0))); }
@@ -101,9 +101,9 @@ clock 1000000
 mt runner enable self > /dev/null
 mt briefing follow self --source "app#1" --revision 1 > /dev/null
 mt briefing tick > /dev/null
-once 0
+once
 here mt runner answer self --turn "$(turn)" --report "$first" > /dev/null
-once 0
+once
 mt runner explore self --policy proactive > /dev/null
 mt runner explore self --research "$research" > /dev/null 2>&1 || true
 rm -f "$db.rex-calls" "$db.tracker" "$db.tool-calls" "$db.searches" "$db.reads"
@@ -114,7 +114,7 @@ half_searches=0
 half_reads=0
 while [ "$s" -le 86400 ]; do
   clock $((1000000 + s * 1000))
-  pass "$s"
+  pass
   if [ "$s" -eq 43200 ]; then
     half_searches=$(count searches)
     half_reads=$(count reads)
@@ -123,12 +123,11 @@ while [ "$s" -le 86400 ]; do
 done
 end=$(perl -MTime::HiRes=time -e 'printf "%d", time*1000')
 after=$(size)
-told() { grep -c "$1" "$db.queued.thread-a" 2>/dev/null || true; }
 q() { sqlite3 "$db" "$1" 2>/dev/null || echo 0; }
 jq -n \
   --arg case "$case" \
   --arg research "$research" \
-  --argjson messages "$(messages)" \
+  --argjson messages "$(told '^-- queued --$')" \
   --argjson asked "$(told 'left a choice open')" \
   --argjson chosen "$(told "a question from this mandate's own evidence")" \
   --argjson searches1 "$half_searches" \

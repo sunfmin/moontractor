@@ -2,25 +2,24 @@
 /// What a tested handoff left open: how to show that a handed-off mandate
 /// can be resumed, on criterion 1, with `extra`'s fields set.
 fn resumable(extra : Map[String, Json]) -> Json {
-  let c : Map[String, Json] = {
-    "decide": "how a handoff shows that the work can be resumed",
-    "options": [
-      "a resume command in the handoff message", "a resumable state in status",
-    ],
-    "criterion": 1,
-    "evidence": "handoff test 3 passed; its message names no way to resume",
-  }
-  for k, v in extra {
-    c[k] = v
-  }
-  Json::object(c)
+  merged(
+    {
+      "decide": "how a handoff shows that the work can be resumed",
+      "options": [
+        "a resume command in the handoff message", "a resumable state in status",
+      ],
+      "criterion": 1,
+      "evidence": "handoff test 3 passed; its message names no way to resume",
+    },
+    extra,
+  )
 }
 
 ///|
 /// A report of a handoff mandate whose one criterion is verified, with no
-/// problem, no timing and no lead, naming `choice` unless it is null.
+/// problem, no timing and no lead, naming `choice`.
 fn handed_off(choice : Json) -> Json {
-  let r : Map[String, Json] = {
+  {
     "fact": "handoff test 3 passed: a new session picked up the brief",
     "next": "wait for the owner's next request",
     "status": "waiting",
@@ -28,11 +27,8 @@ fn handed_off(choice : Json) -> Json {
     "validation": "test",
     "reference": "tests/handoff.sh",
     "await": "owner",
+    "choice": choice,
   }
-  if !(choice is Null) {
-    r["choice"] = choice
-  }
-  Json::object(r)
 }
 
 ///|
@@ -198,7 +194,6 @@ async test "the choice's comparison cites a source, its motivation, trade-off an
       msg=t.exploration("handoff").stringify(),
     )
     t.clock(due)
-    let queries = ["resume interrupted transfer indicator"]
     t.reply(
       merged(handed_off(resumable({})), {
         "unchanged": true,
@@ -206,7 +201,7 @@ async test "the choice's comparison cites a source, its motivation, trade-off an
           "decision": "rejected",
           "reason": "a resume action beside the item suits a list of transfers; a handoff message has no item to put it beside",
           "access": "public",
-          "queries": Json::array(queries.map(q => Json::string(q))),
+          "queries": ["resume interrupted transfer indicator"],
           "sources": [resume_source],
           "faced": "users could not find how to resume interrupted work",
           "chose_because": "users looked beside the item, not in a status page",

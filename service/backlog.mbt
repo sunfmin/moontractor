@@ -735,41 +735,33 @@ fn open_choice(
   b : @core.Brief,
 ) -> (String, Array[String], Int32, String)? raise {
   // Turns claimed after the last steer: a steer's revision and later.
-  let since = tx.query(
-    "SELECT COALESCE(MAX(json_extract(brief,'$.revision')),0) FROM history WHERE id=? AND brief IS NOT NULL AND json_extract(request,'$.verb')='steer'",
-    [Text(b.id)],
-  )[0].int(0)
   guard tx
     .query(
-      "SELECT json_extract(detail,'$.\{choice_field}') FROM attempts WHERE id=? AND revision>=? AND outcome NOT IN ('reviewed','rejected') AND json_extract(detail,'$.\{choice_field}') IS NOT NULL ORDER BY turn DESC LIMIT 1",
-      [Text(b.id), Int(since)],
+      "SELECT json_extract(detail,'$.\{choice_field}') FROM attempts WHERE id=?1 AND revision>=(SELECT COALESCE(MAX(json_extract(brief,'$.revision')),0) FROM history WHERE id=?1 AND brief IS NOT NULL AND json_extract(request,'$.verb')='steer') AND outcome NOT IN ('reviewed','rejected') AND json_extract(detail,'$.\{choice_field}') IS NOT NULL ORDER BY turn DESC LIMIT 1",
+      [Text(b.id)],
     )
     .get(0)
-    is Some(r) else {
+    is Some(r) &&
+    @json.parse(r.text(0))
+    is ({ "options": Array(listed), "criterion": Number(n, ..), .. } as said) else {
     return None
   }
-  let said = @json.parse(r.text(0))
   let decide = line(field(said, "decide"), 120)
   let evidence = line(field(said, "evidence"), 160)
   let options : Array[String] = []
-  if said is { "options": Array(listed), .. } {
-    for o in listed {
-      if o is String(text) {
-        let o = line(text.trim().to_owned(), 60)
-        if o != "" && !options.contains(o) {
-          options.push(o)
-        }
-      }
+  for o in listed {
+    if o is String(text) &&
+      line(text, 60) is o &&
+      o != "" &&
+      !options.contains(o) {
+      options.push(o)
     }
   }
-  let criterion = match said {
-    { "criterion": Number(n, ..), .. } if n == n.to_int().to_double() =>
-      n.to_int()
-    _ => 0
-  }
+  let criterion = n.to_int()
   guard decide != "" &&
     evidence != "" &&
     options.length() >= 2 &&
+    criterion.to_double() == n &&
     criterion >= 1 &&
     criterion <= b.criteria.length() &&
     field(said, "chosen") == "" else {
