@@ -1,0 +1,30 @@
+{
+  "tree": "fc5a826fd8c91534a939d819a9484a1769b3eb77+252fe7c928f40034",
+  "picker": "codex:01a29a52-3590-79b1-b551-774a49364066:default",
+  "author": "claude-code:7d433151-6525-5fae-9733-2e9ff2a28c08:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:600:6: replace oldest.is_null(0) with false in judge_landings [m-fa4559ace7278d02]",
+        "why": "With no pending judgments, replaying history from a null minimum may leave coverage unchanged while violating the promise to read no reports.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/backlog.mbt:640:6: replace landed.iter().any(r => r.is_null(3)) with false in reconsideration [m-9817da33366b27b4]",
+        "why": "The upgrade tests add another landing before checking coverage, which can mask missing judgment when reconsideration comes first.",
+        "outcome": null,
+        "first_outcome": "killed",
+        "gone": true
+      },
+      {
+        "name": "service/backlog.mbt:640:6: replace landed.iter().any(r => r.is_null(3)) with true in reconsideration [m-d634ff386d4cba57]",
+        "why": "Unconditional judgment and rereading on every reconsideration may escape tests that assert only coverage and message counts.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 44
+}

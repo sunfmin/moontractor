@@ -628,19 +628,13 @@ let reconsider_key : String = "runner:reconsider"
 /// One question naming the newest three, its evidence the optimization and
 /// the commits; with no model, from the store alone.
 fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
-  // The newest landings first: none, and nothing else is read; those from
-  // before are judged, then read again.
-  fn read() raise {
-    tx.query(
-      "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
-      [Text(b.id)],
-    )
-  }
-  let mut landed = read()
-  if landed.iter().any(r => r.is_null(3)) {
-    judge_landings(tx, b.id)
-    landed = read()
-  }
+  // The newest landings first, those from before judged: none, and nothing
+  // else is read.
+  judge_landings(tx, b.id)
+  let landed = tx.query(
+    "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
+    [Text(b.id)],
+  )
   guard landed.length() > 0 &&
     last_work(tx, b.id) is Some(w) &&
     w.after > 0.0 &&
