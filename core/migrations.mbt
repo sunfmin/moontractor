@@ -337,4 +337,15 @@ pub let migrations : Array[String] = [
     #| WHERE wake_kind='chosen' AND json_extract(chosen,'$.key')='runner:friction:corrected'
     #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
   ),
+  // Coverage a build from before kept for a landing whose first seven
+  // digits begin another whole commit of the mandate (docs/adr/0051): its
+  // digits may have covered both. Judged again, once, from every report
+  // since it landed, at its next reconsideration, as a landing from
+  // before is (docs/adr/0048). No other coverage changes.
+  (
+    #|UPDATE landings SET covered=NULL WHERE covered>0 AND EXISTS(
+    #| SELECT 1 FROM landings o WHERE o.id=landings.id
+    #| AND lower(o.sha)<>lower(landings.sha)
+    #| AND lower(substr(o.sha,1,7))=lower(substr(landings.sha,1,7)));
+  ),
 ]
