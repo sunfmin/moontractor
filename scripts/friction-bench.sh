@@ -12,7 +12,15 @@
 # accepted waits reported by hand as ready with the next step), isolated
 # (one such correction), steered (two new directions), refused (the agent
 # hands itself two turns, each answer refused once, then sent valid; the
-# owner does nothing), off (corrected, with exploration evidence-only).
+# owner does nothing), off (corrected, with exploration evidence-only);
+# and, on two criteria, where the owner's report corrects nothing (ADR
+# 0043): milestones (after each accepted wait, a ready report with a new
+# passing check, 1 then 2), together (both after one wait), progress (the
+# agent's accepted reports ready, then the owner's ready ones), unrelated
+# (the owner attests a check, then withdraws it, twice), mixed (one check
+# the agent attested withdrawn, then a milestone); and one that does,
+# withdrawn (each of two checks the agent's accepted waits attested
+# withdrawn by hand, its failure named).
 # SIZE is small (default) or large: 50
 # unrelated mandates' 20000 history rows and 5000 turns, and 2000 stale
 # retries of this one's, in the store first.
@@ -25,7 +33,8 @@
 # the owner's steps, messages typed, friction and refusal questions told,
 # other chosen questions, answers refused, Rex calls, models the runner
 # itself started, whether the status reads wrote anything, the store's
-# growth and the wall milliseconds of the 24 hours.
+# growth and the wall milliseconds of the 24 hours, the turns delivered in
+# them, and the turns the friction question names.
 set -eu
 binary=$1
 standins=$(cd "$2" && pwd)
@@ -47,6 +56,16 @@ turn() { last | tr ' ' '\n' | awk 'p{print; exit} $0=="--turn"{p=1}' | tr -dc 0-
 revision() { mt mandate show self | jq -r .mandate.revision; }
 wait_report() { jq -nc --arg f "$1" --arg n "$2" '{fact:$f,next:$n,status:"waiting",await:"owner"}'; }
 report=$(wait_report "rollout verification waits" "verify the rollout")
+# The agent's report `$1` attesting check `$2`.
+attesting() { printf '%s' "$1" | jq -c --argjson c "$2" '. + {check:$c,validation:"test",reference:"check-\($c).log"}'; }
+# The owner's report by hand under key `$1`, ready, with options `$2…`.
+by_hand() {
+  k=$1; shift
+  mt mandate report self --key "$k" --revision "$(revision)" --fact "the cut is out: verify it" \
+    --next "verify the rollout" --status ready "$@" > /dev/null
+  steps=$((steps + 1))
+}
+milestone() { by_hand "$1" --check "$2" --validation test --reference "check-$2.txt"; }
 answer() { here mt runner answer self --turn "$(turn)" --report "$1" > /dev/null 2>&1 || true; }
 once() { got=$(mt runner once --wait --timeout 30); }
 outcome() { printf '%s' "$got" | jq -r .runner; }
@@ -54,16 +73,26 @@ outcome() { printf '%s' "$got" | jq -r .runner; }
 pass() {
   once
   if [ "$(outcome)" = delivered ]; then
+    delivered=$((delivered + 1))
     answer "$(printf '%s' "$report" | jq -c '. + {unchanged: true}')"
     once
   fi
 }
 steps=0
+delivered=0
+second=
+case $case in
+  milestones|together|progress|unrelated|mixed|withdrawn) second="The cut is installed" ;;
+esac
+case $case in
+  progress) report=$(printf '%s' "$report" | jq -c '.status = "ready" | del(.await)') ;;
+  mixed|withdrawn) report=$(attesting "$report" 1) ;;
+esac
 at=1000000
 echo block:a > "$db.rex-blocks"
 echo thread-a > "$db.rex-thread.block:a"
 here mt mandate create self --key open --words "Roll out the release" \
-  --outcome "The rollout is verified" --scope Samples --criterion "The rollout is verified" \
+  --outcome "The rollout is verified" --scope Samples --criterion "The rollout is verified" ${second:+--criterion "$second"} \
   --next Start --mode ongoing > /dev/null
 if [ "$size" = large ]; then
   sql "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20000) INSERT INTO history(id,key,at,request,brief) SELECT 'other-'||(i%50),'k'||i,i,'{\"verb\":\"report\"}','{\"revision\":1}' FROM n;
@@ -98,8 +127,8 @@ fi
 once
 fixes=0
 case $case in
-  corrected|off|refused) fixes=2 ;;
-  isolated) fixes=1 ;;
+  corrected|off|refused|milestones|progress|unrelated|mixed|withdrawn) fixes=2 ;;
+  isolated|together) fixes=1 ;;
   steered)
     for i in 1 2; do
       mt mandate steer self --key "steer-$i" --revision "$(revision)" --words "Roll out release $i" \
@@ -121,11 +150,22 @@ while [ "$i" -lt "$fixes" ]; do
     answer '{"fact":"bad","next":"n","status":"bogus"}'
     once
   else
-    mt mandate report self --key "fix-$i" --revision "$(revision)" --fact "the cut is out: verify it" \
-      --next "verify the rollout" --status ready > /dev/null
-    steps=$((steps + 1))
+    case $case/$i in
+      milestones/*) milestone "fix-$i" "$i" ;;
+      together/*) milestone fix-1 1; milestone fix-2 2 ;;
+      unrelated/*)
+        milestone "own-$i" "$i"
+        by_hand "fix-$i" --withdraw "$i" --failed "my check $i read the wrong log" ;;
+      mixed/2) milestone fix-2 2 ;;
+      mixed/*|withdrawn/*) by_hand "fix-$i" --withdraw "$i" --failed "check $i passed on a stale build" ;;
+      *) by_hand "fix-$i" ;;
+    esac
   fi
   report=$(wait_report "cut $i is not out yet" "wait for cut $i, then verify")
+  case $case/$i in
+    progress/*) report=$(printf '%s' "$report" | jq -c '.status = "ready" | del(.await)') ;;
+    withdrawn/1) report=$(attesting "$report" 2) ;;
+  esac
   if [ "$case" = refused ] && [ "$i" -lt "$fixes" ]; then
     once
     answer "$(printf '%s' "$report" | jq -c '.status = "ready" | del(.await)')"
@@ -135,6 +175,7 @@ while [ "$i" -lt "$fixes" ]; do
   fi
 done
 rm -f "$db.rex-calls" "$db.launches"
+delivered=0
 before=$(($(stat -f %z "$db") + $(stat -f %z "$db-wal" 2>/dev/null || echo 0)))
 start=$(perl -MTime::HiRes=time -e 'printf "%d", time*1000')
 s=300
@@ -164,4 +205,6 @@ jq -n \
   --argjson status_writes "$status_writes" \
   --argjson growth "$((after - before))" \
   --argjson ms "$((end - start))" \
-  '{case: $case, size: $size, simulated_seconds: 86400, owner_steps: $steps, messages: $messages, friction_questions: $friction, refusal_questions: $refusal, chosen_questions: $chosen, reports_refused: $refused, rex_calls: $rex, models_started_by_runner: $launches, status_reads_wrote: $status_writes, store_growth_bytes: $growth, wall_ms: $ms}'
+  --argjson delivered "$delivered" \
+  --arg named "$(grep -oE 'turns [0-9]+(, [0-9]+)* and [0-9]+' "$db.queued.thread-a" 2>/dev/null | head -1)" \
+  '{case: $case, size: $size, simulated_seconds: 86400, owner_steps: $steps, messages: $messages, friction_questions: $friction, refusal_questions: $refusal, chosen_questions: $chosen, reports_refused: $refused, rex_calls: $rex, models_started_by_runner: $launches, status_reads_wrote: $status_writes, store_growth_bytes: $growth, wall_ms: $ms, delivered: $delivered, friction_named: $named}'
