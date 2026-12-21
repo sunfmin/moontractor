@@ -278,4 +278,17 @@ pub let migrations : Array[String] = [
   // ms (docs/adr/0044). A first read is a baseline and keeps none, so an
   // upgrade reopens nothing. The newest 20 a mandate, never by time.
   "CREATE TABLE landings(id TEXT NOT NULL, topic TEXT NOT NULL, sha TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id, topic, sha));",
+  // The runner's turn that wrote a history row, NULL for the owner's and
+  // every other write (docs/adr/0046): a key says nothing of who wrote it,
+  // as `--key` may name any. A row from before is the turn its key
+  // `runner-N` or `runner-N-finish` names when that turn of the mandate was
+  // not rejected; a manual write under such a key, which made the turn's
+  // own write fail as rejected, stays the owner's.
+  (
+    #|ALTER TABLE history ADD COLUMN turn INTEGER;
+    #|UPDATE history SET turn=CAST(substr(key,8) AS INTEGER)
+    #| WHERE key GLOB 'runner-[1-9]*'
+    #| AND (substr(key,8) NOT GLOB '*[^0-9]*' OR (key GLOB '*-finish' AND substr(key,8,length(key)-14) NOT GLOB '*[^0-9]*'))
+    #| AND EXISTS(SELECT 1 FROM attempts a WHERE a.turn=CAST(substr(history.key,8) AS INTEGER) AND a.id=history.id AND a.outcome<>'rejected');
+  ),
 ]

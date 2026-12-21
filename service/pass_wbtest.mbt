@@ -310,3 +310,219 @@ test "decide_turn computes pure phase, timer, repair, fruitless and came preempt
     ("unblock", Some(1500L), "installed came", None),
   )
 }
+
+///|
+fn owner_report(
+  tx : @db.Tx,
+  key : String,
+  revision : Int32,
+  fact : String,
+) -> @core.Answer raise {
+  append(
+    tx,
+    Report(
+      id="m",
+      key~,
+      revision~,
+      dry_run=false,
+      next="proceed",
+      status="ready",
+      fact~,
+      reference=None,
+      check=None,
+      validation=None,
+      withdraw=None,
+      failed=None,
+      hypothesis=None,
+      before=None,
+      after=None,
+      timing=None,
+      resources=None,
+      quality=None,
+      unknowns=None,
+    ),
+    "m",
+    key,
+    manual=true,
+  )
+}
+
+///|
+async test "a turn's answer and finish apply once beside the owner's writes under the keys a turn's would take, which stay the owner's and keep their retries" {
+  @scratch.with_dir("pass-keys", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    let raw =
+      #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1","c2"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"step1","evidence":[],"rounds":0}
+    let job_id = @jobs.queue(store, Json::object({}))
+    // A job's error ends it failed, not the test: what it raised is kept.
+    let raised : Ref[String?] = Ref(Some("the job never ran"))
+    @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
+      try {
+        raised.val = None
+        store.write(dry_run=false, tx => {
+          tx.execute(
+            "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
+            [Text(raw)],
+          )
+          tx.execute(
+            "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore) VALUES('m',NULL,NULL,1,0,'act',0,0)",
+            [],
+          )
+          // The owner's writes take the keys turns 1 and 2 would: one
+          // applied, one stale, and the key of turn 2's finish.
+          assert_true(owner_report(tx, "runner-1", 1, "manual") is Handoff(_))
+          assert_true(owner_report(tx, "runner-2", 1, "old") is Handoff(_))
+          assert_true(
+            owner_report(tx, "runner-2-finish", 2, "manual too") is Handoff(_),
+          )
+          let owners = tx.query(
+            "SELECT key,request,brief IS NULL,turn IS NULL FROM history WHERE key LIKE 'runner-%' ORDER BY seq",
+            [],
+          )
+          // Turn 1 answers with check 1.
+          let p1 = plan_for(tx, "m").unwrap()
+          let t1 : Turn = { plan: p1, number: 1, job, }
+          tx.execute(
+            "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',?,'1',1,'act',0,0,'external')",
+            [Int(p1.brief.revision)],
+          )
+          let r1 = t1.apply(tx, {
+            report: {
+              "fact": "check 1 passes",
+              "next": "check 2",
+              "status": "ready",
+              "check": 1,
+              "validation": "test",
+              "reference": "log",
+            },
+            usage: Json::null(),
+          })
+          assert_false(r1 is { "runner": "rejected", .. }, msg=r1.stringify())
+          // Turn 2 answers with check 2 and asks to finish.
+          let p2 = plan_for(tx, "m").unwrap()
+          let t2 : Turn = { plan: p2, number: 2, job, }
+          tx.execute(
+            "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(2,'m',?,'1',1,'act',0,0,'external')",
+            [Int(p2.brief.revision)],
+          )
+          let r2 = t2.apply(tx, {
+            report: {
+              "fact": "check 2 passes",
+              "next": "done",
+              "status": "ready",
+              "check": 2,
+              "validation": "test",
+              "reference": "log",
+              "finish": true,
+            },
+            usage: Json::null(),
+          })
+          assert_false(r2 is { "runner": "rejected", .. }, msg=r2.stringify())
+          // Each check is kept once, by its turn, and the round finished.
+          let turns = tx.query(
+            "SELECT turn,json_extract(request,'$.verb'),json_extract(request,'$.check') FROM history WHERE turn IS NOT NULL ORDER BY seq",
+            [],
+          )
+          assert_eq(turns.map(r => "\{r.int(0)} \{r.text(1)}"), [
+            "1 report", "2 report", "2 finish",
+          ])
+          assert_eq(turns.map(r => if r.is_null(2) { 0 } else { r.int(2) }), [
+            1, 2, 0,
+          ])
+          let b = latest(tx, "m", now(tx)).unwrap()
+          assert_eq(b.rounds, 1, msg=b.show().stringify())
+          // The owner's rows are as written, still the owner's.
+          let after = tx.query(
+            "SELECT key,request,brief IS NULL,turn IS NULL FROM history WHERE turn IS NULL AND key LIKE 'runner-%' ORDER BY seq",
+            [],
+          )
+          assert_eq(
+            after.map(r => "\{r.text(0)} \{r.text(1)} \{r.int(2)} \{r.int(3)}"),
+            owners.map(r => "\{r.text(0)} \{r.text(1)} \{r.int(2)} \{r.int(3)}"),
+          )
+          // Their retries still answer unchanged, another request under one
+          // still conflicts.
+          guard owner_report(tx, "runner-2", 1, "old") is Handoff(body~) else {
+            fail("the owner's retry was refused")
+          }
+          assert_true(
+            @json.parse(body) is { "changed": false, "stale": true, .. },
+            msg=body,
+          )
+          guard owner_report(tx, "runner-1", 1, "other") is Refused(error~, ..) else {
+            fail("another request under the owner's key was kept")
+          }
+          assert_eq(error, "key already used")
+        })
+        |> ignore
+        Json::null()
+      } catch {
+        Failed(why) => {
+          raised.val = Some(why)
+          Json::null()
+        }
+        _ => {
+          raised.val = Some("the store refused")
+          Json::null()
+        }
+      }
+    })
+    |> ignore
+    assert_eq(raised.val, None)
+  })
+}
+
+///|
+async test "a store from before names the turn of each row its turn wrote, and none of the owner's under a turn's key whose turn was rejected" {
+  @scratch.with_dir("pass-keys-upgrade", async fn(root) {
+    let db = "\{root}/moontractor.db"
+    let before = @core.migrations
+      .search_by(m => m.contains("ADD COLUMN turn"))
+      .unwrap()
+    let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
+    old.write(dry_run=false, tx => {
+      // Turn 3 kept its answer and finish, turn 4 was rejected, turn 5 was
+      // another mandate's, turn 8 never ran.
+      for
+        a in [(3, "m", "progress"), (4, "m", "rejected"), (5, "m", "progress")] {
+        tx.execute(
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(?,?,1,'1',1,'act',0,0,?)",
+          [Int(a.0), Text(a.1), Text(a.2)],
+        )
+      }
+      for
+        row in [
+          ("m", "runner-3"),
+          ("m", "runner-3-finish"),
+          ("m", "runner-4"),
+          ("n", "runner-5"),
+          ("m", "runner-3x"),
+          ("m", "fix-3"),
+          ("m", "runner-8"),
+        ] {
+        tx.execute(
+          "INSERT INTO history(id,key,at,request,brief) VALUES(?,?,0,'{}',NULL)",
+          [Text(row.0), Text(row.1)],
+        )
+      }
+    })
+    |> ignore
+    old.close()
+    let store = @db.open(db, migrations=@core.migrations, tables~)
+    defer store.close()
+    let turns = store.read(tx => {
+      tx
+      .query("SELECT key,COALESCE(turn,0),request FROM history ORDER BY seq", [])
+      .map(r => "\{r.text(0)} \{r.int(1)} \{r.text(2)}")
+    })
+    assert_eq(turns, [
+      "runner-3 3 {}", "runner-3-finish 3 {}", "runner-4 0 {}", "runner-5 0 {}",
+      "runner-3x 0 {}", "fix-3 0 {}", "runner-8 0 {}",
+    ])
+  })
+}

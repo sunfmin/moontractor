@@ -101,6 +101,7 @@ fn hand_reported(
   check~ : Int32 = 0,
   failed~ : String = "",
   withdraw~ : Int32 = 0,
+  turn? : Int32,
 ) -> Unit raise {
   let request : Map[String, Json] = {
     "verb": "report",
@@ -113,13 +114,17 @@ fn hand_reported(
   if withdraw > 0 {
     request["withdraw"] = Json::number(withdraw.to_double())
   }
-  tx.execute("INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)", [
-    Text(id),
-    Text(key),
-    Int64(at),
-    Text(Json::object(request).stringify()),
-    Text("{\"revision\":1}"),
-  ])
+  tx.execute(
+    "INSERT INTO history(id,key,at,request,brief,turn) VALUES(?,?,?,?,?,?)",
+    [
+      Text(id),
+      Text(key),
+      Int64(at),
+      Text(Json::object(request).stringify()),
+      Text("{\"revision\":1}"),
+      turn.map_or(Null, n => Int(n)),
+    ],
+  )
 }
 
 ///|
@@ -127,9 +132,9 @@ async test "two checks the agent attested and the owner withdrew ask one questio
   with_store("friction-corrected", tx => {
     hand_wrote(tx, "m", "open", "create", 0L)
     // Adjacent reports by hand, new checks among them, correct nothing.
-    hand_reported(tx, "m", "runner-1", 10L, check=1)
+    hand_reported(tx, "m", "runner-1", 10L, check=1, turn=1)
     hand_reported(tx, "m", "fix-1", 20L, check=2)
-    hand_reported(tx, "m", "runner-2", 30L)
+    hand_reported(tx, "m", "runner-2", 30L, turn=2)
     hand_reported(tx, "m", "fix-2", 40L)
     hand_wrote(tx, "m", "fix-2b", "report", 41L, stale=true)
     assert_eq(frictions(tx).length(), 0)
@@ -140,8 +145,12 @@ async test "two checks the agent attested and the owner withdrew ask one questio
     // first, are none of the agent's.
     hand_reported(tx, "m", "own-3", 60L, check=3)
     hand_reported(tx, "m", "undo-3", 70L, withdraw=3, failed="my log")
-    hand_reported(tx, "m", "runner-3", 80L, check=1)
-    hand_reported(tx, "m", "runner-4", 90L, check=1, failed="it broke")
+    // A check the owner reported under a key that reads as a turn's is
+    // the owner's: a key says nothing of who wrote it.
+    hand_reported(tx, "m", "runner-10", 75L, check=3)
+    hand_reported(tx, "m", "undo-10", 76L, withdraw=3, failed="mine")
+    hand_reported(tx, "m", "runner-3", 80L, check=1, turn=3)
+    hand_reported(tx, "m", "runner-4", 90L, check=1, failed="it broke", turn=4)
     hand_reported(tx, "m", "undo-4", 100L, withdraw=1, failed="broke")
     // A refusal keeps its own question.
     turn_ended(tx, "m", 5, "rejected", 0L, 105000L)
@@ -149,8 +158,8 @@ async test "two checks the agent attested and the owner withdrew ask one questio
     assert_true(keys.contains("runner:refused"), msg=keys.join(","))
     assert_eq(frictions(tx).length(), 0)
     // A second agent's check withdrawn, turns apart: one question.
-    hand_reported(tx, "m", "runner-6", 110L, check=2)
-    hand_reported(tx, "m", "runner-7", 120L)
+    hand_reported(tx, "m", "runner-6", 110L, check=2, turn=6)
+    hand_reported(tx, "m", "runner-7", 120L, turn=7)
     hand_reported(tx, "m", "undo-6", 130L, withdraw=2, failed="flaky")
     hand_reported(tx, "m", "undo-6b", 140L, withdraw=2, failed="flaky again")
     let c = frictions(tx)["runner:friction:corrected"]
@@ -165,9 +174,9 @@ async test "two checks the agent attested and the owner withdrew ask one questio
     // A new direction starts the count again; a finished round's checks
     // are no longer there to withdraw.
     hand_wrote(tx, "m", "new", "steer", 150L)
-    hand_reported(tx, "m", "runner-8", 160L, check=1)
+    hand_reported(tx, "m", "runner-8", 160L, check=1, turn=8)
     hand_reported(tx, "m", "undo-8", 170L, withdraw=1, failed="wrong host")
-    hand_reported(tx, "m", "runner-9", 180L, check=2)
+    hand_reported(tx, "m", "runner-9", 180L, check=2, turn=9)
     hand_wrote(tx, "m", "round", "finish", 190L)
     hand_reported(tx, "m", "undo-9", 200L, withdraw=2, failed="late")
     assert_eq(frictions(tx).length(), 0)

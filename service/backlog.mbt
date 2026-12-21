@@ -871,7 +871,7 @@ fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   // Kept writes since the last steer, the newest, oldest first: each
   // report's check, whether it attests it, and the check it withdraws.
   let writes = tx.query(
-    "SELECT key,COALESCE(json_extract(request,'$.verb'),''),COALESCE(json_extract(request,'$.check'),0),COALESCE(json_extract(request,'$.validation'),'')<>'' AND TRIM(COALESCE(json_extract(request,'$.failed'),''))='',COALESCE(json_extract(request,'$.withdraw'),0) FROM (SELECT seq,key,request FROM history WHERE id=? AND seq>? AND brief IS NOT NULL ORDER BY seq DESC LIMIT \{FRICTION_WRITES}) ORDER BY seq",
+    "SELECT turn,COALESCE(json_extract(request,'$.verb'),''),COALESCE(json_extract(request,'$.check'),0),COALESCE(json_extract(request,'$.validation'),'')<>'' AND TRIM(COALESCE(json_extract(request,'$.failed'),''))='',COALESCE(json_extract(request,'$.withdraw'),0) FROM (SELECT seq,turn,request FROM history WHERE id=? AND seq>? AND brief IS NOT NULL ORDER BY seq DESC LIMIT \{FRICTION_WRITES}) ORDER BY seq",
     [Text(b.id), Int64(steer_seq)],
   )
   // Each check's live attestation: the agent's turn that wrote it, or
@@ -879,20 +879,13 @@ fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let attested : Map[Int32, Int32?] = Map([])
   let corrected = []
   for w in writes {
-    let key = w.text(0)
+    let turn = if w.is_null(0) { None } else { Some(w.int(0)) }
     let (check, attests, withdraw) = (w.int(2), w.int(3) == 1, w.int(4))
     if w.text(1) == "finish" {
       attested.clear()
     }
     if w.text(1) != "report" {
       continue
-    }
-    let turn = if key.has_prefix("runner-") {
-      Some(@string.parse_int(key["runner-".length():])) catch {
-        _ => None
-      }
-    } else {
-      None
     }
     if check > 0 {
       if attests {

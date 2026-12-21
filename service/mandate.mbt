@@ -100,6 +100,7 @@ fn append(
   key : String,
   manual~ : Bool = false,
   agent_failed~ : Bool = false,
+  turn? : Int32,
 ) -> @core.Answer raise {
   let request = ToJson::to_json(@core.Request::Mandate(verb))
   if request is Object(fields) {
@@ -135,13 +136,17 @@ fn append(
     Err(refusal) => return refusal
     Ok(next) => next
   }
-  tx.execute("INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)", [
-    Text(id),
-    Text(key),
-    Int64(at),
-    Text(request.stringify()),
-    next.map_or(Null, b => Text(ToJson::to_json(b).stringify())),
-  ])
+  tx.execute(
+    "INSERT INTO history(id,key,at,request,brief,turn) VALUES(?,?,?,?,?,?)",
+    [
+      Text(id),
+      Text(key),
+      Int64(at),
+      Text(request.stringify()),
+      next.map_or(Null, b => Text(ToJson::to_json(b).stringify())),
+      turn.map_or(Null, n => Int(n)),
+    ],
+  )
   let current = match next {
     Some(b) => {
       if verb is (Steer(..) | Stop(..) | Pause(..)) {
@@ -202,6 +207,23 @@ fn append(
     "undo": null,
     "irreversible": "History is append-only. Steer or stop to supersede this entry.",
   })
+}
+
+///|
+/// A key of mandate `id` no history row holds, for a write moontractor
+/// makes itself: `base`, or `base.2`, `base.3` and on when a caller's
+/// `--key` already holds it. A caller picks its keys freely, so an internal
+/// write never retries under one and never meets a caller's write as its
+/// own (docs/adr/0046).
+fn internal_key(tx : @db.Tx, id : String, base : String) -> String raise {
+  for n = 1; ; n = n + 1 {
+    let key = if n == 1 { base } else { "\{base}.\{n}" }
+    if tx
+      .query("SELECT 1 FROM history WHERE id=? AND key=?", [Text(id), Text(key)])
+      .is_empty() {
+      return key
+    }
+  }
 }
 
 ///|

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "`history.turn` names the turn that wrote a row; it is NULL for the owner's and every other write.",
+  "source": "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:10",
+  "why": "history.turn is the one home of a row's writer"
+}

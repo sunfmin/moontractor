@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Rebuilding `history` without `UNIQUE(id, key)` rewrites every row.",
+  "source": "docs/adr/0046-the-runners-writes-take-a-key-no-caller-holds.md:15",
+  "why": "what was seen, an option set aside, or what a run measured: no rule of the system"
+}
