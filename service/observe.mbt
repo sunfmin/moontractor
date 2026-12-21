@@ -243,7 +243,7 @@ async fn resolve(
       "awaiting cut"
     } else if status == "closed" &&
       group != "done" &&
-      !reason.has_prefix("landed as ") {
+      !reason.has_prefix(landed_as) {
       "closed without landing"
     } else if group == "done" && property(row, "finished") is True {
       "finished in tracker"
@@ -585,6 +585,26 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         changed.push(line)
       } else {
         current.push(line)
+      }
+      // Its landing, against a read that showed it not done: what a
+      // reconsideration rests on (docs/adr/0044), woken or not.
+      if kept_action is Some(a) &&
+        !(property(a, "done") is True) &&
+        property(item.action, "done") is True &&
+        label(item.detail, "reason") is reason &&
+        reason.has_prefix(landed_as) &&
+        reason[landed_as.length():].trim().to_owned() is sha &&
+        sha != "" {
+        tx.execute("INSERT OR IGNORE INTO landings VALUES(?,?,?,?)", [
+          Text(b.id),
+          Text(m.topic),
+          Text(sha),
+          Int64(@jobs.clock(tx)),
+        ])
+        tx.execute(
+          "DELETE FROM landings WHERE id=? AND rowid NOT IN (SELECT rowid FROM landings WHERE id=? ORDER BY at DESC LIMIT \{LANDINGS_KEPT})",
+          [Text(b.id), Text(b.id)],
+        )
       }
     }
     if stamps.is_empty() {

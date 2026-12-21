@@ -1209,3 +1209,10 @@ name = "follow-keeps-its-order"
 says = "`job follow` reads both, every 20 ms, in the same order."
 source = "docs/adr/0043-wait-reads-state-sooner.md:7"
 check = ["test job follow prints each step's event as its runner keeps it, then the job's answer"]
+
+[[promise]]
+name = "reconsider-once-ordinary-told"
+says = "When proactive and every grounded question is told on the same evidence, selection asks one reconsideration"
+source = "docs/adr/0044-reconsider-a-change-after-an-optimization.md:9"
+check = ["test a change landed after the last optimization, unnamed since, is reconsidered once ordinary questions are told, with its reason and check", "test a covered, earlier, irrelevant or unoptimized change, a refused source or a newer measurement asks nothing", "test a change that lands after an optimization, present at exhaustion, after a long quiet spell or waking a turn that does not name it, gets one concrete question in nine days", "test no landing, a covered one, one in a checkout neither granted nor named, nine days of the same evidence: no question"]
+why = "Each pass of the tests is a runner of its own, and the landings and reports are read whole from the store at each selection: nothing runs at once, and the order of landings and reports is the test's own."

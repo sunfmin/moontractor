@@ -451,12 +451,35 @@ fn grounded(
 /// Read backwards to the latest steer or measured work, whichever came
 /// last, and no further: rows before it decide nothing, and a year of them
 /// is the cost of reading them.
-fn measured_work(tx : @db.Tx, id : String) -> (Double, Double, String)? raise {
+fn measured_work(tx : @db.Tx, id : String) -> Work? raise {
+  last_work(tx, id).filter(w => w.after >= 1.0)
+}
+
+///|
+/// A report's measured work (docs/adr/0033): when it was kept, s; its
+/// seconds before and after, the quality and the case (`reference`) it
+/// states, and what it says it left unknown.
+priv struct Work {
+  at : Int64
+  before : Double
+  after : Double
+  quality : String
+  reference : String
+  unknowns : String
+}
+
+///|
+/// The last measured work mandate `id`'s reports gave since its last steer,
+/// whatever it took: read backwards to the latest steer or measured work,
+/// whichever came last, and no further.
+fn last_work(tx : @db.Tx, id : String) -> Work? raise {
   for
     r in tx.query(
       (
         #|SELECT json_extract(request,'$.verb'),json_extract(request,'$.before'),
-        #| json_extract(request,'$.after'),COALESCE(json_extract(request,'$.quality'),'')
+        #| json_extract(request,'$.after'),COALESCE(json_extract(request,'$.quality'),''),
+        #| COALESCE(json_extract(request,'$.reference'),''),
+        #| COALESCE(json_extract(request,'$.unknowns'),''),at
         #|FROM history WHERE id=?1 AND brief IS NOT NULL
         #| AND (json_extract(request,'$.verb')='steer'
         #|  OR (json_extract(request,'$.verb')='report'
@@ -468,12 +491,151 @@ fn measured_work(tx : @db.Tx, id : String) -> (Double, Double, String)? raise {
     if r.text(0) == "steer" {
       return None
     }
-    let after = @string.parse_double(r.text(2))
-    if after >= 1.0 {
-      return Some((@string.parse_double(r.text(1)), after, r.text(3)))
-    }
+    return Some({
+      at: r.int64(6),
+      before: @string.parse_double(r.text(1)),
+      after: @string.parse_double(r.text(2)),
+      quality: r.text(3),
+      reference: r.text(4),
+      unknowns: r.text(5),
+    })
   }
   None
+}
+
+///|
+/// How a closed issue's reason names the commit it landed as.
+let landed_as : String = "landed as "
+
+///|
+/// How many landings a mandate keeps, the newest (docs/adr/0044), and how
+/// many reports since the oldest of them a reconsideration reads.
+const LANDINGS_KEPT : Int32 = 20
+
+///|
+const RECONSIDER_REPORTS : Int32 = 50
+
+///|
+/// The key every reconsideration is kept under in the backlog.
+let reconsider_key : String = "runner:reconsider"
+
+///|
+/// The reconsideration mandate `b`'s evidence grounds once every ordinary
+/// question is told (docs/adr/0044): its last optimization (measured work
+/// since the last steer, faster after than before, on a case it names)
+/// against the changes that landed since in a checkout it may act on (the
+/// granted one, or one the optimization names), none named by a report
+/// since it landed, by issue or commit. A later measurement had the change
+/// in place; a source the last pass could not read whole is no evidence.
+/// One question naming the newest three, its evidence the optimization and
+/// the commits; with no model, from the store alone.
+fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
+  // The newest landings first: none, and nothing else is read.
+  let landed = tx.query(
+    "SELECT topic,sha,at FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
+    [Text(b.id)],
+  )
+  guard landed.length() > 0 &&
+    last_work(tx, b.id) is Some(w) &&
+    w.after > 0.0 &&
+    w.after < w.before &&
+    w.reference != "" &&
+    tx
+    .query("SELECT 1 FROM following WHERE id=? AND retry=1", [Text(b.id)])
+    .is_empty() else {
+    return []
+  }
+  let granted = tx
+    .query("SELECT checkout FROM grants WHERE id=? AND revoked IS NULL", [
+      Text(b.id),
+    ])
+    .map(r => r.text(0))
+  // What its newest reports say, with when each was kept.
+  let said = tx.query(
+    "SELECT at,request FROM history WHERE id=? AND brief IS NOT NULL AND json_extract(request,'$.verb')='report' ORDER BY seq DESC LIMIT \{RECONSIDER_REPORTS}",
+    [Text(b.id)],
+  )
+  let optimized = "\{w.reference} \{w.unknowns}"
+  let open : Array[(String, String)] = []
+  for r in landed {
+    let (topic, sha, at) = (r.text(0), r.text(1), r.int64(2) / 1000L)
+    if at <= w.at {
+      continue
+    }
+    let short = sha[:sha.length().min(7)].to_owned()
+    let checkout = topic.split("#").next().map_or("", c => c.to_owned())
+    let number = topic[checkout.length():].to_owned()
+    let names = (text : String) => {
+      text.contains(topic) ||
+      text.contains(short) ||
+      names_word(text, number, after_only=true)
+    }
+    if (granted.contains(checkout) || names_word(optimized, checkout)) &&
+      !said.iter().any(s => s.int64(0) >= at && names(s.text(1))) &&
+      !open.iter().any(o => o.1 == short) {
+      open.push((topic, short))
+    }
+  }
+  guard open.length() > 0 else { return [] }
+  let shown = open[:open.length().min(3)].map(o => "\{o.0} (\{o.1})")
+  let changes = shown.join(", ")
+  let evidence = "\{w.at}: " + open.map(o => o.1).join(" ")
+  let reference = line(w.reference, 120)
+  let quality = if w.quality == "" {
+    ""
+  } else {
+    ", quality “\{line(w.quality, 80)}”"
+  }
+  let (untested, zh_untested) = match line(w.unknowns, 160) {
+    "" => ("", "")
+    u =>
+      (
+        " It left untested: “\{u}”.",
+        "当时留下未验证的：「\{u}」。",
+      )
+  }
+  let c = grounded(
+    reconsider_key,
+    evidence,
+    "Its last optimization took “\{reference}” from \{w.before} s to \{w.after} s\{quality}; since then \{changes} landed and no report has named it.\{untested} Does the optimization still hold with that change in place? Rerun the same case on a build with it and compare: a time past \{w.after} s or another outcome shows the two interact, the same shows they do not.",
+    "最近一次优化把「\{reference}」从 \{w.before} 秒降到 \{w.after} 秒\{quality}；之后 \{changes} 已合入，没有回报提到它。\{zh_untested}带上这项改动，优化还成立吗？用包含它的构建重跑同一用例并对比：超过 \{w.after} 秒或结果不同说明两者相互影响，相同则没有。",
+    1,
+    1,
+  )
+  [
+    {
+      ..c,
+      why: "every question its own evidence grounds was told on the same evidence, and \{changes} landed after its last optimization with no report naming it: one bounded check from the store, no model, no new session",
+    },
+  ]
+}
+
+///|
+/// Whether `text` names `word` as a word: not as part of a longer name or
+/// number before it (unless `after_only`, as for "#7") or after it.
+fn names_word(text : String, word : String, after_only~ : Bool = false) -> Bool {
+  let part = (c : Char?) => {
+    c is Some(c) &&
+    (c.is_ascii_alphabetic() || c.is_ascii_digit() || c == '-' || c == '_')
+  }
+  if word.length() < 2 {
+    return false
+  }
+  let mut from = 0
+  while text[from:].find(word) is Some(i) {
+    let at = from + i
+    let end = at + word.length()
+    let before = if at == 0 {
+      None
+    } else {
+      text[:at].to_owned().rev_iter().next()
+    }
+    if (after_only || !part(before)) && !part(text[end:].get_char(0)) {
+      return true
+    }
+    from = at + 1
+  }
+  false
 }
 
 ///|
@@ -516,7 +678,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if measured_work(tx, id) is Some((before, after, quality)) {
+  if measured_work(tx, id) is Some({ before, after, quality, .. }) {
     let before = " (\{before} s before)"
     let quality = if quality == "" {
       ""
@@ -772,7 +934,7 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if measured_work(tx, b.id) is Some((_, after, _)) {
+  if measured_work(tx, b.id) is Some({ after, .. }) {
     out.push(
       asks(
         grounded(
@@ -884,8 +1046,21 @@ fn open_choice(
 /// the same evidence, best first: one told before on other evidence is
 /// renewed.
 fn fresh_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
+  match untold(tx, b, grounded_questions(tx, b)) {
+    [] => untold(tx, b, reconsideration(tx, b))
+    out => out
+  }
+}
+
+///|
+/// Of `grounded`, those not yet told on the same evidence, best first.
+fn untold(
+  tx : @db.Tx,
+  b : @core.Brief,
+  grounded : Array[Candidate],
+) -> Array[Candidate] raise {
   let out = []
-  for c in grounded_questions(tx, b) {
+  for c in grounded {
     let told = tx.query(
       "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
       [Text(b.id), Text(c.problem)],
@@ -1059,6 +1234,10 @@ fn asking(c : Candidate, chosen : Map[String, Json]) -> Map[String, Json] {
   if c.research is Some(r) {
     chosen["research"] = r
   }
+  // Why now, for a reconsideration (docs/adr/0044).
+  if c.source == "runner" && c.why != "" {
+    chosen["why"] = Json::string(c.why)
+  }
   chosen
 }
 
@@ -1080,11 +1259,13 @@ fn reason(c : Candidate, n : Int32, slowed~ : Bool) -> String {
 
 ///|
 /// Select for each exploring mandate that has not been looked at since its
-/// last turn, or that a measured anomaly waits for: as a pass begins, so
-/// that a check's evidence goes first. Every other pass reads two columns.
+/// last turn, that a measured anomaly waits for, or, proactive and
+/// waiting, that a change landed for since it was (docs/adr/0044): as a
+/// pass begins, so that a check's evidence goes first. Every other pass
+/// reads two columns and an index.
 fn select_all(tx : @db.Tx) -> Unit raise {
   let due = tx.query(
-    "SELECT id FROM enrollment e WHERE explore>0 AND ((due IS NULL AND looked IS NULL) OR EXISTS (SELECT 1 FROM signals s WHERE s.id=e.id AND opened IS NOT NULL AND offered IS NULL))",
+    "SELECT id FROM enrollment e WHERE explore>0 AND ((due IS NULL AND looked IS NULL) OR EXISTS (SELECT 1 FROM signals s WHERE s.id=e.id AND opened IS NOT NULL AND offered IS NULL) OR (explore>=2 AND due IS NULL AND EXISTS (SELECT 1 FROM landings l WHERE l.id=e.id AND l.at>e.looked)))",
     [],
   )
   if due.is_empty() {

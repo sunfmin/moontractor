@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Its last optimization reports named a healthy case and what stayed untested, and issues of its goal landed after them; selection read only fresh candidates, so nothing asked whether the two interact.",
+  "source": "docs/adr/0044-reconsider-a-change-after-an-optimization.md:3",
+  "why": "the context of the decision and the bench's workload: what was observed and measured, not what the system promises"
+}

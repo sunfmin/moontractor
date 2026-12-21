@@ -273,4 +273,9 @@ pub let migrations : Array[String] = [
   // once (docs/adr/0042). NULL when unknown and on rows from before, which
   // keep their schedule.
   "ALTER TABLE fast_checks ADD COLUMN rex TEXT;",
+  // Each linked issue a mandate's followed source showed landing, after a
+  // read that showed it not done: its commit and when it was seen, clock
+  // ms (docs/adr/0044). A first read is a baseline and keeps none, so an
+  // upgrade reopens nothing. The newest 20 a mandate, never by time.
+  "CREATE TABLE landings(id TEXT NOT NULL, topic TEXT NOT NULL, sha TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id, topic, sha));",
 ]

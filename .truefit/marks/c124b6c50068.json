@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/reconsider-bench.sh BINARY tests/standins CASE [SIZE]`: 9 simulated days, passes every 15 min for 2 days, then hourly, each a process; year: 105120 reports of the mandate, 37 MB, and 20000 of 50 others.",
+  "source": "docs/adr/0044-reconsider-a-change-after-an-optimization.md:17",
+  "why": "the bench's workload: what was measured, not what the system promises"
+}
