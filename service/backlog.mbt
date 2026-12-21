@@ -533,12 +533,18 @@ fn keep_landing(
 
 ///|
 /// Whether report `text` names landing `topic` (`sha`): its issue, its
-/// number unqualified, or its commit (docs/adr/0044).
-fn names_landing(text : String, topic : String, sha : String) -> Bool {
+/// number unqualified, or its commit among the commits `seen`
+/// (docs/adr/0044, docs/adr/0048).
+fn names_landing(
+  text : String,
+  topic : String,
+  sha : String,
+  seen : Array[String],
+) -> Bool {
   let checkout = topic.split("#").next().map_or("", c => c.to_owned())
   names_word(text, topic) ||
   names_word(text, topic[checkout.length():].to_owned()) ||
-  names_commit(text, sha)
+  names_commit(text, sha, seen)
 }
 
 ///|
@@ -546,12 +552,18 @@ fn names_landing(text : String, topic : String, sha : String) -> Bool {
 /// then that it names is covered from then on, however many reports follow
 /// (docs/adr/0048).
 fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
+  let seen = tx
+    .query(
+      "SELECT DISTINCT lower(sha) FROM landings WHERE id=? AND at/1000<=?",
+      [Text(id), Int64(at)],
+    )
+    .map(r => r.text(0))
   for
     r in tx.query(
       "SELECT rowid,topic,sha FROM landings WHERE id=? AND COALESCE(covered,0)=0 AND at/1000<=?",
       [Text(id), Int64(at)],
     ) {
-    if names_landing(request, r.text(1), r.text(2)) {
+    if names_landing(request, r.text(1), r.text(2), seen) {
       tx.execute("UPDATE landings SET covered=? WHERE rowid=?", [
         Int64(at),
         Int64(r.int64(0)),
@@ -677,7 +689,8 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 /// Whether reconsideration evidence `told`, as a build before
 /// docs/adr/0048 kept it (each commit by its first seven digits), is
 /// `now`'s: the same optimization and, in order, each commit's first
-/// digits, held by only one landing mandate `id` keeps.
+/// digits, held by only one whole commit among the landings mandate `id`
+/// keeps, under however many issues.
 fn told_short(
   tx : @db.Tx,
   id : String,
@@ -693,7 +706,7 @@ fn told_short(
     guard t[i].length() == 7 &&
       n[i].has_prefix(t[i]) &&
       tx.query(
-        "SELECT COUNT(*) FROM landings WHERE id=? AND lower(substr(sha,1,7))=?",
+        "SELECT COUNT(DISTINCT lower(sha)) FROM landings WHERE id=? AND lower(substr(sha,1,7))=?",
         [Text(id), Text(t[i].to_owned())],
       )[0].int(0) ==
       1 else {
@@ -737,10 +750,15 @@ fn names_word(text : String, word : String) -> Bool {
 
 ///|
 /// Whether `text` names commit `sha`: a word of seven hex digits or more,
-/// in either case, that `sha` begins with or that begins with `sha`; a
-/// longer hash that only shares its first digits is another commit.
-fn names_commit(text : String, sha : String) -> Bool {
+/// in either case, that `sha` begins with or that begins with `sha`, and
+/// that no other commit of `seen` (lower case) begins with or begins; a
+/// longer hash that only shares its first digits is another commit, and
+/// digits two commits share name neither.
+fn names_commit(text : String, sha : String, seen : Array[String]) -> Bool {
   let sha = sha.to_lower()
+  fn matches(w : String, s : String) {
+    s.has_prefix(w) || w.has_prefix(s)
+  }
   let word = StringBuilder()
   let mut hex = true
   for c in text.to_lower() + " " {
@@ -750,7 +768,10 @@ fn names_commit(text : String, sha : String) -> Bool {
       continue
     }
     let w = word.to_string()
-    if hex && w.length() >= 7 && (sha.has_prefix(w) || w.has_prefix(sha)) {
+    if hex &&
+      w.length() >= 7 &&
+      matches(w, sha) &&
+      seen.iter().all(s => s == sha || !matches(w, s)) {
       return true
     }
     word.reset()
