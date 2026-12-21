@@ -62,7 +62,7 @@ An extra step the owner takes by hand to finish a **mandate**'s handoff, repeate
 A report's before and after given as timing work: each a complete, measured execution of the same workload. Only it grounds an elapsed-work **grounded question** or its **research**; a planned interval, a simulated clock step or pickup lag stays evidence.
 
 **Measured lead**:
-An **exploration** the runner itself proposes, with no model, when its own measurements of an exploring **mandate**'s work show a sustained slowdown, the same call repeated, or **wakes** by evidence that move nothing: told once an episode, until it recovers.
+An **exploration** the runner itself proposes, with no model, when its own measurements of an exploring **mandate**'s work show a sustained slowdown, the same call repeated, **wakes** by evidence that move nothing, or waste: a failed call before its fallback, or more processes or bytes for the same work. Told once an episode, until it recovers.
 
 **Problem**:
 A concrete problem a **mandate**'s turns name in their reports, kept with its last evidence; two failed attempts in a row at one start an **independent review**.

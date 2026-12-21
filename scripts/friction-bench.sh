@@ -1,5 +1,5 @@
 #!/bin/sh
-# Recurring handoff friction (docs/adr/0039), on one fixed workload, against
+# Recurring handoff friction (docs/adr/0041), on one fixed workload, against
 # the stand-ins: a disposable store, Rex block and Codex thread, never a
 # real engine, tracker, owner mandate or setting.
 #

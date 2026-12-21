@@ -1,14 +1,17 @@
 ///|
 /// A call the runner made at its own boundary (a `rex`, a `factorium`, a
-/// version probe) for the mandate it served then, as it ended well: the
-/// operation it compares by, the exact work it asked, what it answered and
-/// how long it took (docs/adr/0026). A call that failed is no sample.
+/// version probe) for the mandate it served then: the operation it
+/// compares by, the exact work it asked, what it answered and how long it
+/// took (docs/adr/0026). A call that failed is no latency or repeat sample,
+/// and keeps no answer: only its operation and time, a cost apart
+/// (docs/adr/0040).
 priv struct Call {
   id : String
   op : String
   work : String
   answer : String
   ms : Int64
+  failed : Bool
 }
 
 ///|
@@ -52,7 +55,8 @@ fn operation(program : String, args : Array[String]) -> String {
 
 ///|
 /// Keep a call made for `meter`'s mandate: `ok` when it answered as it
-/// should, `answer` what it printed, `ms` how long it took.
+/// should, `answer` what it printed, `ms` how long it took. A failed call
+/// keeps its operation and time, never what it printed.
 fn note(
   program : String,
   args : Array[String],
@@ -62,13 +66,24 @@ fn note(
   ms : Int64,
   meter? : Meter,
 ) -> Unit {
-  guard ok && meter is Some({ target: Some(id), calls, }) else { return }
+  guard meter is Some({ target: Some(id), calls, }) else { return }
   let work = line(
     [program, ..args].join(" ") +
     (if input == "" { "" } else { " < \{input.length()} bytes" }),
     200,
   )
-  calls.push({ id, op: operation(program, args), work, answer, ms, })
+  calls.push({
+    id,
+    op: operation(program, args),
+    work,
+    answer: if ok {
+      answer
+    } else {
+      ""
+    },
+    ms,
+    failed: !ok,
+  })
 }
 
 ///|
@@ -104,17 +119,82 @@ let repeated : String = "repeated"
 let stalled : String = "stalled"
 
 ///|
+/// Waste (docs/adr/0040): an operation that failed in a stage, made no
+/// answer of its own there, and was followed by other calls of the same
+/// program that did: a fallback, its failed attempt the excess.
+let fallback : String = "fallback"
+
+///|
+/// Waste: the cost of one exact call of an operation in a stage, its
+/// processes (keyed `OP processes`, in hundredths a work) or its answer's
+/// bytes (`OP bytes`), against the median of its first 5 stages.
+let costlier : String = "costlier"
+
+///|
+/// A costlier sample counts against it once at least twice its baseline and
+/// past it by this much: one whole process more a work, or 1 KiB more a
+/// work (docs/adr/0040).
+const MORE_PROCESSES : Int64 = 100L
+
+///|
+const MORE_BYTES : Int64 = 1024L
+
+///|
+/// How many episodes of one waste condition are told: the first, and one
+/// recurrence after a recovery. Later ones are kept, not told.
+const TOLD_EPISODES : Int32 = 2
+
+///|
 /// How many samples in a row against it open an episode of `kind`, and how
 /// many in a row not against it end one: 5 slow calls and 3 others; 3
 /// stages repeating one exact call and 3 that do not; 3 turns woken by
-/// evidence that moved nothing and 1 that moved it.
+/// evidence that moved nothing and 1 that moved it; 10 stages falling back
+/// and 3 that do not; 5 stages costlier and 3 that are not.
 fn runs(kind : String) -> (Int32, Int32) {
-  if kind == latency {
+  if kind == latency || kind == costlier {
     (5, 3)
   } else if kind == repeated {
     (3, 3)
+  } else if kind == fallback {
+    (10, 3)
   } else {
     (3, 1)
+  }
+}
+
+///|
+/// The value from which a sample of condition `kind` `key`, judged against
+/// baseline `base`, counts against it.
+fn against_from(kind : String, key : String, base : Int64) -> Int64 {
+  let by = if kind == latency {
+    SLOWER_BY
+  } else if key.has_suffix(" bytes") {
+    MORE_BYTES
+  } else {
+    MORE_PROCESSES
+  }
+  (base * SLOWER).max(base + by)
+}
+
+///|
+/// The operation condition `kind` `key` is about, when one: two conditions
+/// open on one operation are one notice.
+fn operation_of(kind : String, key : String) -> String? {
+  if kind == latency {
+    key.split(" ~2^").next().map(s => s.to_owned())
+  } else if kind == repeated {
+    let words : Array[String] = key.split(" ").map(w => w.to_owned()).collect()
+    guard words is [program, ..] else { return None }
+    Some(operation(program, words[1:].to_owned()))
+  } else if kind == fallback {
+    Some(key)
+  } else if kind == costlier {
+    match key.strip_suffix(" processes") {
+      Some(op) => Some(op.to_owned())
+      None => key.strip_suffix(" bytes").map(op => op.to_owned())
+    }
+  } else {
+    None
   }
 }
 
@@ -136,14 +216,9 @@ fn judged(
   samples : Array[Int64],
   base : Int64?,
   open : Bool,
+  key~ : String = "",
 ) -> Bool? {
-  let against = if kind == latency {
-    guard base is Some(b) else { return None }
-    let slow = (b * SLOWER).max(b + SLOWER_BY)
-    (v : Int64) => v >= slow
-  } else {
-    (v : Int64) => v > 0L
-  }
+  guard counts_against(kind, key, base) is Some(against) else { return None }
   let (opens, ends) = runs(kind)
   let n = if open { ends } else { opens }
   guard samples.length() >= n else { return None }
@@ -155,13 +230,31 @@ fn judged(
 }
 
 ///|
+/// Whether a sample of condition `kind` `key` counts against it, given its
+/// baseline: None while one judged by a baseline has none.
+fn counts_against(
+  kind : String,
+  key : String,
+  base : Int64?,
+) -> ((Int64) -> Bool)? {
+  if kind == latency || kind == costlier {
+    guard base is Some(b) else { return None }
+    let from = against_from(kind, key, b)
+    Some(v => v >= from)
+  } else {
+    Some(v => v > 0L)
+  }
+}
+
+///|
 /// What an episode of a condition showed when it opened, for the lead and
-/// for status.
+/// for status: with `tally`, what its run cost (docs/adr/0040).
 fn observation(
   kind : String,
   key : String,
   samples : Array[Int64],
   base : Int64?,
+  tally : Map[String, Json]?,
 ) -> Json {
   let run = runs(kind).0
   let seen = samples[samples.length() - run:]
@@ -175,8 +268,23 @@ fn observation(
     out["baseline_ms"] = Json::number(base.unwrap_or(0L).to_double())
   } else if kind == repeated {
     out["repeats"] = Json::number(median(seen).to_double())
+  } else if kind == costlier {
+    out["median"] = Json::number(median(seen).to_double())
+    out["baseline"] = Json::number(base.unwrap_or(0L).to_double())
+  }
+  if tally is Some(t) {
+    out["cost"] = Json::object(t)
   }
   Json::object(out)
+}
+
+///|
+/// The number `name` of a JSON object, 0 when absent.
+fn count_of(fields : Map[String, Json], name : String) -> Int64 {
+  match fields.get(name) {
+    Some(Number(n, ..)) => n.to_int64()
+    _ => 0L
+  }
 }
 
 ///|
@@ -197,21 +305,28 @@ fn parse_int64_array(text : String) -> Array[Int64] raise {
 ///|
 /// Add `value` to mandate `id`'s condition `kind` `key`, and open or end
 /// its episode as the samples now show. A new row is made only for a
-/// sample that counts against it (`value` > 0, or any latency).
+/// sample that counts against it (`value` > 0, or any latency or cost).
+/// Given `cost`, what this stage spent on it (counts by name, among them
+/// `works`), a sample against it adds that to its run's tally, kept from
+/// the first such sample until one that is not, or while open until it
+/// ends (docs/adr/0040). An episode that opens on an operation another
+/// open one of the mandate names already, or past its told episodes, is
+/// kept as told.
 fn sample(
   tx : @db.Tx,
   id : String,
   kind : String,
   key : String,
   value : Int64,
+  cost? : Map[String, Int64],
 ) -> Unit raise {
   let row = tx
     .query(
-      "SELECT samples,base,opened,offered,episodes FROM signals WHERE id=? AND kind=? AND key=?",
+      "SELECT samples,base,opened,offered,episodes,tally FROM signals WHERE id=? AND kind=? AND key=?",
       [Text(id), Text(kind), Text(key)],
     )
     .get(0)
-  if row is None && value == 0L && kind != latency {
+  if row is None && value == 0L && kind != latency && kind != costlier {
     return
   }
   let samples = row.map_or([], r => parse_int64_array(r.text(0)))
@@ -222,15 +337,45 @@ fn sample(
   let open = row is Some(r) && !r.is_null(2)
   let mut base = row.bind(r => opt_int64(r, 1))
   // A baseline from the first healthy samples, kept after.
-  if kind == latency && base is None && samples.length() >= BASELINE {
+  if (kind == latency || kind == costlier) &&
+    base is None &&
+    samples.length() >= BASELINE {
     base = Some(median(samples[:BASELINE]))
   }
-  let stored = Json::array(samples.map(v => Json::number(v.to_double()))).stringify()
   let at = @jobs.clock(tx)
+  let against = counts_against(kind, key, base) is Some(f) && f(value)
+  let earlier : Map[String, Json]? = match row.bind(r => opt_text(r, 5)) {
+    Some(text) =>
+      match @json.parse(text) {
+        Object(fields) => Some(fields)
+        _ => None
+      }
+    None => None
+  }
+  let tally : Map[String, Json]? = match cost {
+    None => None
+    Some(_) if !against => if open { earlier } else { None }
+    Some(spent) => {
+      let t = earlier.unwrap_or({ "since_ms": Json::number(at.to_double()) })
+      let add = (name : String, n : Int64) => {
+        t[name] = Json::number((count_of(t, name) + n).to_double())
+      }
+      add("stages", 1L)
+      for name, n in spent {
+        add(name, n)
+      }
+      if kind == costlier && base is Some(b) {
+        let scale = if key.has_suffix(" processes") { 100L } else { 1L }
+        add("excess", (value - b) * spent.get("works").unwrap_or(1L) / scale)
+      }
+      Some(t)
+    }
+  }
+  let stored = Json::array(samples.map(v => Json::number(v.to_double()))).stringify()
   tx.execute(
     (
-      #|INSERT INTO signals(id,kind,key,samples,base,episodes) VALUES(?,?,?,?,?,0)
-      #|ON CONFLICT(id,kind,key) DO UPDATE SET samples=excluded.samples,base=excluded.base
+      #|INSERT INTO signals(id,kind,key,samples,base,episodes,tally) VALUES(?,?,?,?,?,0,?)
+      #|ON CONFLICT(id,kind,key) DO UPDATE SET samples=excluded.samples,base=excluded.base,tally=excluded.tally
     ),
     [
       Text(id),
@@ -238,27 +383,48 @@ fn sample(
       Text(key),
       Text(stored),
       base.map_or(Null, b => Int64(b)),
+      tally.map_or(Null, t => Text(Json::object(t).stringify())),
     ],
   )
-  match judged(kind, samples, base, open) {
-    Some(true) =>
+  match judged(kind, samples, base, open, key~) {
+    Some(true) => {
+      let episode = row.map_or(1, r => r.int(4) + 1)
+      // Already said by another open episode on the same operation, or a
+      // recurrence past the one told after a recovery: kept, not told.
+      let folded = (cost is Some(_) && episode > TOLD_EPISODES) ||
+        (
+          operation_of(kind, key) is Some(op) &&
+          tx
+          .query(
+            "SELECT kind,key FROM signals WHERE id=? AND opened IS NOT NULL AND NOT (kind=? AND key=?)",
+            [Text(id), Text(kind), Text(key)],
+          )
+          .iter()
+          .any(o => operation_of(o.text(0), o.text(1)) == Some(op))
+        )
       tx.execute(
-        "UPDATE signals SET opened=?,offered=NULL,episodes=episodes+1,observed=? WHERE id=? AND kind=? AND key=?",
+        "UPDATE signals SET opened=?,offered=?,episodes=episodes+1,observed=? WHERE id=? AND kind=? AND key=?",
         [
           Int64(at),
-          Text(observation(kind, key, samples, base).stringify()),
+          if folded {
+            Int64(at)
+          } else {
+            Null
+          },
+          Text(observation(kind, key, samples, base, tally).stringify()),
           Text(id),
           Text(kind),
           Text(key),
         ],
       )
+    }
     Some(false) => {
       // Recovered before it was told: its lead is withdrawn, not typed.
       if row is Some(r) && r.is_null(3) {
         reset_to_wait(tx, id, Measured(kind, key, r.int(4)))
       }
       tx.execute(
-        "UPDATE signals SET opened=NULL,offered=NULL WHERE id=? AND kind=? AND key=?",
+        "UPDATE signals SET opened=NULL,offered=NULL,tally=NULL WHERE id=? AND kind=? AND key=?",
         [Text(id), Text(kind), Text(key)],
       )
     }
@@ -303,8 +469,9 @@ fn turn_sampled(
 /// Keep the calls made since the last stage as samples of the exploring
 /// mandates they served, then offer a lead an episode opened: each call's
 /// time by its operation and answer size, and each exact call repeated
-/// with the same answer in this stage (docs/adr/0026). Nothing is kept for
-/// any other mandate, nor for a stage that made no call for one.
+/// with the same answer in this stage (docs/adr/0026), and what this
+/// stage's work cost (docs/adr/0040). Nothing is kept for any other
+/// mandate, nor for a stage that made no call for one.
 fn flush(store : @db.Store, meter : Meter) -> Unit {
   let calls = meter.calls.copy()
   meter.calls.clear()
@@ -328,6 +495,9 @@ fn flush(store : @db.Store, meter : Meter) -> Unit {
       }
       let by_work : Map[String, (String, Int64, Bool)] = Map([])
       for c in mine {
+        if c.failed {
+          continue
+        }
         sample(tx, id, latency, "\{c.op} ~2^\{size_class(c.answer)}B", c.ms)
         by_work[c.work] = match by_work.get(c.work) {
           None => (c.answer, 0L, true)
@@ -339,11 +509,102 @@ fn flush(store : @db.Store, meter : Meter) -> Unit {
         let (_, repeats, same) = seen
         sample(tx, id, repeated, work, if same { repeats } else { 0L })
       }
+      wasted(tx, id, mine)
       offer(tx, id)
     }
   })
   |> ignore) catch {
     _ => ()
+  }
+}
+
+///|
+/// The program a call's operation runs.
+fn program_of(op : String) -> String {
+  op.split(" ").next().map_or(op, s => s.to_owned())
+}
+
+///|
+/// Keep what one stage's calls for mandate `id`, in order, cost, as samples
+/// of waste (docs/adr/0040). Each operation that failed and answered
+/// nothing in the stage, before other calls of its program that did, fell
+/// back: its failed calls and time, and the calls that answered in its
+/// place, its useful baseline. Each operation that answered, by its exact
+/// works: its processes, failed ones among them, and its answer bytes, a
+/// work. Neither keeps an argument or an answer.
+fn wasted(tx : @db.Tx, id : String, mine : Array[Call]) -> Unit raise {
+  // By operation that answered: its distinct works, processes and bytes.
+  let answered : Map[String, (Map[String, Unit], Int64, Int64)] = Map([])
+  for c in mine {
+    if !c.failed {
+      let (works, _, _) = answered.get(c.op).unwrap_or((Map([]), 0L, 0L))
+      works[c.work] = ()
+      answered[c.op] = (works, 0L, 0L)
+    }
+  }
+  for c in mine {
+    if answered.get(c.op) is Some((works, processes, bytes)) {
+      answered[c.op] = (
+        works,
+        processes + 1L,
+        bytes + @utf8.encode(c.answer).length().to_int64(),
+      )
+    }
+  }
+  let fell : Map[String, Map[String, Int64]] = Map([])
+  let ops : Array[String] = []
+  for i, c in mine {
+    if !ops.contains(c.op) {
+      ops.push(c.op)
+    }
+    guard c.failed && !answered.contains(c.op) else { continue }
+    let program = program_of(c.op)
+    let after = mine[i + 1:].filter(x => {
+      !x.failed && x.op != c.op && program_of(x.op) == program
+    })
+    guard !after.is_empty() else { continue }
+    let spent = fell.get(c.op).unwrap_or({})
+    spent["failed"] = spent.get("failed").unwrap_or(0L) + 1L
+    spent["failed_ms"] = spent.get("failed_ms").unwrap_or(0L) + c.ms
+    spent["useful"] = spent.get("useful").unwrap_or(0L) +
+      after.length().to_int64()
+    spent["useful_ms"] = spent.get("useful_ms").unwrap_or(0L) +
+      after.iter().fold(init=0L, (n, x) => n + x.ms)
+    fell[c.op] = spent
+  }
+  // A fallback whose operation this stage left out, while its program
+  // answered: the work done without the failed attempt.
+  for
+    r in tx.query(
+      "SELECT key FROM signals WHERE id=? AND kind='\{fallback}' AND samples<>'[]'",
+      [Text(id)],
+    ) {
+    let op = r.text(0)
+    if !ops.contains(op) &&
+      answered.keys().any(a => program_of(a) == program_of(op)) {
+      ops.push(op)
+    }
+  }
+  for op in ops {
+    let spent = fell.get(op)
+    sample(
+      tx,
+      id,
+      fallback,
+      op,
+      spent.map_or(0L, s => s.get("failed").unwrap_or(0L)),
+      cost=spent.unwrap_or({}),
+    )
+    guard answered.get(op) is Some((works, processes, bytes)) else { continue }
+    let n = works.length().to_int64()
+    sample(tx, id, costlier, "\{op} processes", processes * 100L / n, cost={
+      "works": n,
+      "processes": processes,
+    })
+    sample(tx, id, costlier, "\{op} bytes", bytes / n, cost={
+      "works": n,
+      "bytes": bytes,
+    })
   }
 }
 
@@ -370,14 +631,43 @@ fn measured_lead(
   let seen = @json.parse(r.text(0))
   let number = (name : String) => {
     match seen {
-      Object(fields) if fields.get(name) is Some(Number(n, ..)) => n.to_int64()
+      Object(fields) => count_of(fields, name)
       _ => 0L
     }
   }
   let n = number("in_a_row")
-  let op = key.split(" ~2^").next().map_or(key, s => s.to_owned())
+  let op = operation_of(kind, key).unwrap_or(key)
+  let spent = (name : String) => {
+    match seen {
+      { "cost": Object(fields), .. } => count_of(fields, name)
+      _ => 0L
+    }
+  }
+  let stages = spent("stages")
+  let secs = (@jobs.clock(tx) - spent("since_ms")) / 1000L
   Some(
-    if kind == latency {
+    if kind == fallback {
+      let program = program_of(op)
+      if zh {
+        "\{stages} 轮里（\{secs} 秒）运行器的 `\{op}` 失败了 \{spent("failed")} 次，共 \{spent("failed_ms")} 毫秒，每次都改由别的 `\{program}` 调用答复：\{spent("useful")} 次、\{spent("useful_ms")} 毫秒，这是有用的基线。试一下：它失败一次后就不再试，只用那些调用，答复是否不变。"
+      } else {
+        "Over \{stages} rounds in \{secs} s the runner's `\{op}` failed \{spent("failed")} time(s), \{spent("failed_ms")} ms in all, and each time other `\{program}` calls answered in its place: \{spent("useful")} call(s), \{spent("useful_ms")} ms, the useful baseline. Test whether skipping `\{op}` once it has failed gives the same answers with those calls alone."
+      }
+    } else if kind == costlier && key.has_suffix(" bytes") {
+      if zh {
+        "\{stages} 轮里（\{secs} 秒）运行器的 `\{op}` 每件同样的工作答复约 \{number("median")} 字节，最初约 \{number("baseline")} 字节；共 \{spent("works")} 件、\{spent("bytes")} 字节，多出 \{spent("excess")} 字节。试一下：只读变化的部分，答复是否不变。"
+      } else {
+        "Over \{stages} rounds in \{secs} s the runner's `\{op}` answered about \{number("median")} bytes a work, against \{number("baseline")} at first for the same work: \{spent("bytes")} bytes for \{spent("works")} work(s), \{spent("excess")} more. Test whether reading only what changed gives the same answers."
+      }
+    } else if kind == costlier {
+      let a_work = hundredths(number("median"))
+      let at_first = hundredths(number("baseline"))
+      if zh {
+        "\{stages} 轮里（\{secs} 秒）运行器的 `\{op}` 每件同样的工作起 \{a_work} 个进程，最初 \{at_first} 个；共 \{spent("works")} 件、\{spent("processes")} 个进程，多出 \{spent("excess")} 个。试一下：每件只起 \{at_first} 个，答复是否不变。"
+      } else {
+        "Over \{stages} rounds in \{secs} s the runner's `\{op}` took \{a_work} processes a work, against \{at_first} at first for the same work: \{spent("processes")} processes for \{spent("works")} work(s), \{spent("excess")} more. Test whether \{at_first} a work gives the same answers."
+      }
+    } else if kind == latency {
       if zh {
         "运行器为这个任务调用 `\{op}`，连续 \{n} 次耗时约 \{number("median_ms")} 毫秒，之前约 \{number("baseline_ms")} 毫秒，答复大小没变：查一下是什么让它变慢。"
       } else {
@@ -398,12 +688,20 @@ fn measured_lead(
 }
 
 ///|
+/// `n` hundredths, as a number with two decimals.
+fn hundredths(n : Int64) -> String {
+  let cents = (n % 100L).to_string()
+  "\{n / 100L}.\{if cents.length() < 2 { "0" + cents } else { cents }}"
+}
+
+///|
 /// Mandate `id`'s conditions, as status shows them: each one's samples,
-/// baseline, open episode and whether it was told, the last 10 changed.
+/// baseline, open episode and whether it was told, and what its run cost;
+/// a cost with nothing against it is left out. The first 10.
 fn signals_of(tx : @db.Tx, id : String) -> Array[Json] raise {
   tx
   .query(
-    "SELECT kind,key,samples,base,opened,offered,episodes,observed FROM signals WHERE id=? ORDER BY opened IS NULL,episodes DESC,kind,key LIMIT 10",
+    "SELECT kind,key,samples,base,opened,offered,episodes,observed,tally FROM signals WHERE id=? AND NOT (kind='\{costlier}' AND episodes=0 AND tally IS NULL) ORDER BY opened IS NULL,episodes DESC,kind,key LIMIT 10",
     [Text(id)],
   )
   .map(r => {
@@ -416,10 +714,14 @@ fn signals_of(tx : @db.Tx, id : String) -> Array[Json] raise {
       "told": Json::boolean(!r.is_null(5)),
     }
     if !r.is_null(3) {
-      json["baseline_ms"] = Json::number(r.int64(3).to_double())
+      let name = if r.text(0) == costlier { "baseline" } else { "baseline_ms" }
+      json[name] = Json::number(r.int64(3).to_double())
     }
     if !r.is_null(7) {
       json["observed"] = @json.parse(r.text(7))
+    }
+    if !r.is_null(8) {
+      json["cost"] = @json.parse(r.text(8))
     }
     Json::object(json)
   })

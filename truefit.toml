@@ -1092,42 +1092,78 @@ check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes,
 [[promise]]
 name = "friction-twice-asks-once"
 says = "Twice grounds one question each, naming the step, its count, its cost and the before/after comparison of steps a simpler flow is tested by."
-source = "docs/adr/0039-ask-about-recurring-handoff-friction.md:7"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:7"
 check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none", "test the owner correcting accepted reports twice asks one question on the origin, naming the step, its count and the comparison, and restarts and status reads add nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
 why = "Each pass of the tests is a runner of its own, and the count is read whole from the store at each selection: nothing runs at once, and the order of the owner's steps is the test's own."
 
 [[promise]]
 name = "friction-once-is-a-mistake"
 says = "Once is a mistake."
-source = "docs/adr/0039-ask-about-recurring-handoff-friction.md:7"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:7"
 check = ["test one correction, or two with exploration evidence-only, ask nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
 
 [[promise]]
 name = "friction-controls-count-nothing"
 says = "A steer, pause or other direction change, the owner's own follow-up, a status read, an automatic recovery (interrupted, superseded, undelivered) and other mandates count nothing."
-source = "docs/adr/0039-ask-about-recurring-handoff-friction.md:9"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
 check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none", "test the owner correcting accepted reports twice asks one question on the origin, naming the step, its count and the comparison, and restarts and status reads add nothing"]
 
 [[promise]]
 name = "friction-refusal-keeps-its-question"
 says = "A report after a refusal is the refusal's, which keeps its own question."
-source = "docs/adr/0039-ask-about-recurring-handoff-friction.md:9"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
 check = ["test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none"]
 
 [[promise]]
 name = "friction-evidence-doubles"
 says = "The count's power of two is its evidence: a third asks nothing, a fourth again."
-source = "docs/adr/0039-ask-about-recurring-handoff-friction.md:9"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
 check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none"]
 
 [[promise]]
 name = "friction-proactive-only"
 says = "The questions are grounded ones (ADR 0027): proactive only"
-source = "docs/adr/0039-ask-about-recurring-handoff-friction.md:11"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:11"
 check = ["test one correction, or two with exploration evidence-only, ask nothing"]
 
 [[promise]]
 name = "owner-await-names-followed-source"
 says = "Awaiting the owner beside a followed source, status says the owner, or a material change of that source, ends the wait, as `wakes_on` and the pass do. With no source, the owner alone."
-source = "docs/adr/0039-ask-about-recurring-handoff-friction.md:13"
+source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:13"
 check = ["test an origin awaiting the owner beside a followed goal says the goal still wakes it, and only a member that lands does, once"]
+
+[[promise]]
+name = "follow-up-asked-every-turn"
+says = "An exploring mandate's report instruction, beside the command that sends the report, says on every turn how to leave the one follow-up its result leaves open: leads, with question, why, the evidence in this result, value and cost, queued apart from next."
+source = "docs/adr/0039-ask-for-the-follow-up-a-result-leaves.md:7"
+check = ["test an origin that measured an improvement leaves its follow-up as a lead, which runs once while the installation is still awaited", "test a settled result, a wait in next and a reworded old lead ask for nothing more, and an origin bound before reads the follow-up too", "test a mandate exploring off is not asked for a follow-up"]
+
+[[promise]]
+name = "lead-update-says-only-itself"
+says = "A lead's or question's update still says only itself (ADR 0020)."
+source = "docs/adr/0039-ask-for-the-follow-up-a-result-leaves.md:8"
+check = ["test an origin that measured an improvement leaves its follow-up as a lead, which runs once while the installation is still awaited", "test an exploration is told in the owner's language, briefly, and a lead says only itself"]
+
+[[promise]]
+name = "next-never-a-question"
+says = "Next is never read as a question."
+source = "docs/adr/0039-ask-for-the-follow-up-a-result-leaves.md:9"
+check = ["test a settled result, a wait in next and a reworded old lead ask for nothing more, and an origin bound before reads the follow-up too"]
+
+[[promise]]
+name = "failed-call-cost-apart"
+says = "The runner keeps a failed call's operation and time apart from its successes, never its arguments or output."
+source = "docs/adr/0040-measured-waste.md:7"
+check = ["test a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it", "test a Rex without do, its probe backed off (docs/adr/0037), fails on too few passes in a row for a fallback lead: the pattern the controlled trace measures is gone"]
+
+[[promise]]
+name = "waste-equal-work"
+says = "It compares the cost of equal work, never a raw rate: high throughput can be healthy."
+source = "docs/adr/0040-measured-waste.md:7"
+check = ["test a factorium read whose answer grows for the same work is a costlier episode; more works of the same size are not"]
+
+[[promise]]
+name = "fallback-condition"
+says = "an operation fails, never answers, and later calls of its program do"
+source = "docs/adr/0040-measured-waste.md:11"
+check = ["test a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it", "test a recurrence after recovery rearms once, an episode another open one names is kept as told, and nothing is kept for another mandate"]

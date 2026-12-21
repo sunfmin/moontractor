@@ -299,6 +299,7 @@ test "render_message formats a StoryFrame in-process without SQLite" {
     retold: false,
     locator: "moontractor runner turn m --turn 1",
     exploration_text: None,
+    explores: false,
   }
   let rendered = render_message(frame)
   assert_true(rendered.contains("carries mandate m: Latency measured."))

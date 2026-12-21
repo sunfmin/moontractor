@@ -263,4 +263,9 @@ pub let migrations : Array[String] = [
   // and how many passes still skip it before the next (docs/adr/0037).
   // Gone as a probe is answered. Nothing else of a server is kept here.
   "CREATE TABLE fast_checks(server TEXT NOT NULL, host TEXT NOT NULL, failures INTEGER NOT NULL, skip INTEGER NOT NULL, PRIMARY KEY(server, host));",
+  // What the current run of a waste condition cost, a JSON object of
+  // counts (docs/adr/0040): its stages, failed calls and time, the calls
+  // that answered in their place, works, processes and bytes. NULL for
+  // other conditions and for rows from before.
+  "ALTER TABLE signals ADD COLUMN tally TEXT;",
 ]

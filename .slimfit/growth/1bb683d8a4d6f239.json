@@ -1,0 +1,10 @@
+{
+  "tree": "9c3a17b1a643de33de8ee6845aec72f579540786+f13fac25e6330490",
+  "lines": 236,
+  "serves": "moontractor#96",
+  "considered": "Reused ADR 0026's signals table, sample/judged/episode, offer/told and measured_lead instead of a new detector or table; weighed folding waste into the latency condition (failures would mix with successful latencies, which the issue forbids) and keying waste by exact work like repeated (would retain raw arguments).",
+  "reviewer": "codex:01a2980d-0488-7153-8e45-85a915cc9dae:default",
+  "author": "claude-code:5b3746a3-0109-5b60-bf8c-0a35c9add53a:opus",
+  "cut": "service/signals.mbt: share the (5, 3) runs branch for latency and costlier, reuse count_of for both observation and cost fields in measured_lead, and accumulate distinct works, processes and bytes together in wasted to remove the per-operation rescan of mine. service/backlog.mbt: select COALESCE(json_extract(observed,'$.cost'),'null') and parse it directly to replace the nested matches.",
+  "answer": "Made every cut: runs shares (5, 3); measured_lead's number reads through count_of; wasted gathers works, processes and bytes per operation in one map before sampling; backlog selects the cost by json_extract and parses it. Service tests 67/67 after."
+}
