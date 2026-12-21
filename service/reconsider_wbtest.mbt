@@ -277,6 +277,20 @@ async test "only a report naming the landing itself covers it: its checkout and 
 }
 
 ///|
+/// `n` reports of mandate `m` naming nothing, a second apart from `from` s.
+fn fill(tx : @db.Tx, n : Int32, from : Int64) -> Unit raise {
+  for i in 0..<n {
+    kept_report(
+      tx,
+      "m",
+      "filler-\{from}-\{i}",
+      from + i.to_int64(),
+      "nothing new",
+    )
+  }
+}
+
+///|
 /// Mandate `m` optimized, its first issue landed as 96ed321 and covered by
 /// a report naming it as `named`, then `fillers` reports naming nothing,
 /// then its second issue landed as abcdef0: what it is asked once every ordinary question is told.
@@ -288,15 +302,7 @@ fn covered_then_filled(
   optimized(tx)
   seen_landed(tx, "m", "app#1", "96ed321c7cc8", 2000L)
   kept_report(tx, "m", "runner-2", 2100L, named)
-  for i in 0..<fillers {
-    kept_report(
-      tx,
-      "m",
-      "filler-\{i}",
-      2200L + i.to_int64(),
-      "nothing new: the check still waits",
-    )
-  }
+  fill(tx, fillers, 2200L)
   seen_landed(tx, "m", "app#2", "abcdef012345", 5000L)
   kept_report(tx, "m", "runner-3", 5100L, "nothing new on the batch")
   tell_grounded(tx, "m")
@@ -318,15 +324,7 @@ async test "a landing a report covered stays covered however many reports follow
         )
         // Told, and answered without naming either: never asked again.
         tell(tx, "m", got[0])
-        for i in 0..<60 {
-          kept_report(
-            tx,
-            "m",
-            "later-\{i}",
-            6000L + i.to_int64(),
-            "nothing new",
-          )
-        }
+        fill(tx, 60, 6000L)
         assert_eq(reconsiderations(tx).length(), 0, msg="\{fillers} later")
       })
     }
@@ -352,9 +350,7 @@ async test "controls: no cover, a pre-landing mention, another commit or a simil
       if case.1 >= 2000L {
         kept_report(tx, "m", "named", case.1, case.0)
       }
-      for i in 0..<60 {
-        kept_report(tx, "m", "filler-\{i}", 3000L + i.to_int64(), "nothing new")
-      }
+      fill(tx, 60, 3000L)
       tell_grounded(tx, "m")
       assert_eq(
         reconsiderations(tx).length(),
@@ -377,9 +373,7 @@ async test "a landing kept before coverage was is judged once from every report 
       kept_report(tx, "m", "named", 2100L, case.0)
       // Written as a store from before would have: none of these marked it.
       tx.execute("UPDATE landings SET covered=NULL", [])
-      for i in 0..<60 {
-        kept_report(tx, "m", "filler-\{i}", 3000L + i.to_int64(), "nothing new")
-      }
+      fill(tx, 60, 3000L)
       tell_grounded(tx, "m")
       assert_eq(reconsiderations(tx).length(), case.2, msg=case.0)
       let kept = tx.query("SELECT covered FROM landings", [])[0].int64(0)

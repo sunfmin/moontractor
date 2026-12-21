@@ -561,19 +561,14 @@ fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
 }
 
 ///|
-/// Mandate `id`'s landings kept before their coverage was (NULL), judged
-/// once from every report kept since the oldest of them landed, and kept
-/// (docs/adr/0048).
-fn judge_landings(tx : @db.Tx, id : String) -> Unit raise {
-  let from = tx.query(
-      "SELECT MIN(at) FROM landings WHERE id=? AND covered IS NULL",
-      [Text(id)],
-    )[0]
-  guard !from.is_null(0) else { return }
+/// Mandate `id`'s landings kept before their coverage was (NULL), the
+/// oldest seen at `from` ms, judged once from every report kept since, and
+/// kept (docs/adr/0048).
+fn judge_landings(tx : @db.Tx, id : String, from : Int64) -> Unit raise {
   for
     r in tx.query(
       "SELECT at,request FROM history WHERE id=? AND brief IS NOT NULL AND at>=? AND json_extract(request,'$.verb')='report' ORDER BY seq",
-      [Text(id), Int64(from.int64(0) / 1000L)],
+      [Text(id), Int64(from / 1000L)],
     ) {
     cover(tx, id, r.int64(0), r.text(1))
   }
@@ -598,12 +593,19 @@ let reconsider_key : String = "runner:reconsider"
 /// One question naming the newest three, its evidence the optimization and
 /// the commits; with no model, from the store alone.
 fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
-  // The newest landings, those from before judged first.
-  judge_landings(tx, b.id)
-  let landed = tx.query(
-    "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
-    [Text(b.id)],
-  )
+  // The newest landings first: none, and nothing else is read; those from
+  // before are judged, then read again.
+  fn read() raise {
+    tx.query(
+      "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
+      [Text(b.id)],
+    )
+  }
+  let mut landed = read()
+  if landed.rev_iter().find_first(r => r.is_null(3)) is Some(r) {
+    judge_landings(tx, b.id, r.int64(2))
+    landed = read()
+  }
   guard landed.length() > 0 &&
     last_work(tx, b.id) is Some(w) &&
     w.after > 0.0 &&
@@ -682,10 +684,7 @@ fn told_short(
   told : String,
   now : String,
 ) -> Bool raise {
-  let (t, n) = (
-    told.split(" ").map(w => w.to_owned()).collect(),
-    now.split(" ").map(w => w.to_owned()).collect(),
-  )
+  let (t, n) = (told.split(" ").collect(), now.split(" ").collect())
   guard t.length() == n.length() && t.length() > 1 && t[0] == n[0] else {
     return false
   }
@@ -695,7 +694,7 @@ fn told_short(
       n[i].has_prefix(t[i]) &&
       tx.query(
         "SELECT COUNT(*) FROM landings WHERE id=? AND lower(substr(sha,1,7))=?",
-        [Text(id), Text(t[i])],
+        [Text(id), Text(t[i].to_owned())],
       )[0].int(0) ==
       1 else {
       return false
