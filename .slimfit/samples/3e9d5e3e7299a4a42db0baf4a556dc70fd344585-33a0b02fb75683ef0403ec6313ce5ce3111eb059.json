@@ -1,0 +1,34 @@
+{
+  "tip": "3e9d5e3e7299a4a42db0baf4a556dc70fd344585",
+  "from": "33a0b02fb75683ef0403ec6313ce5ce3111eb059",
+  "pool": 33,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:539:27: replace || with && in names_landing [m-5724d376ba89b262]",
+        "outcome": "killed",
+        "at": "539:27"
+      },
+      {
+        "name": "service/backlog.mbt:1198:8: replace told.iter().any(r => r.text(0) == c.evidence) || ( c.problem == reconsider_key && told.iter().any(r => told_short(tx, b.id, r.text(0), c.evidence)) ) with true in untold [m-96400ec732c43ada]",
+        "outcome": "killed",
+        "at": "1198:8"
+      },
+      {
+        "name": "service/backlog.mbt:700:14: replace false with true in told_short [m-e3462bb9b71d486c]",
+        "outcome": "killed",
+        "at": "700:14"
+      },
+      {
+        "name": "service/backlog.mbt:630:11: replace / with * in reconsideration [m-d4efce9a419aab49]",
+        "outcome": "killed",
+        "at": "630:11"
+      },
+      {
+        "name": "service/backlog.mbt:630:8: replace at / 1000L <= w.at with true in reconsideration [m-7a8bd0a276ba424f]",
+        "outcome": "killed",
+        "at": "630:8"
+      }
+    ]
+  }
+}

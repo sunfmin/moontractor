@@ -446,6 +446,137 @@ async test "a reconsideration told on seven digits before stays told while one w
 }
 
 ///|
+async test "seven digits told before are not now's under another optimization, nor with a commit more" {
+  // Another optimization since, its landing the same commit.
+  with_store("reconsider-short-other-optimization", tx => {
+    optimized(tx)
+    tell_grounded(tx, "m")
+    // As a build from before kept it, on the first optimization.
+    tell(tx, "m", grounded(reconsider_key, "1000: abcdef1", "", "", 1, 1))
+    kept_report(
+      tx,
+      "m",
+      "runner-2",
+      3000L,
+      "again",
+      reference="bench healthy, 37 turns",
+      before="1.4",
+      after="1.2",
+    )
+    tell_grounded(tx, "m")
+    seen_landed(tx, "m", "app#1", "abcdef12aaaa", 4000L)
+    let got = reconsiderations(tx)
+    assert_eq(got.length(), 1)
+    assert_eq(got[0].evidence, "3000: abcdef12aaaa")
+  })
+  // The same optimization, the told commit and one more after it.
+  with_store("reconsider-short-longer", tx => {
+    optimized(tx)
+    seen_landed(tx, "m", "app#1", "abcdef12aaaa", 2000L)
+    tell_grounded(tx, "m")
+    let c = reconsiderations(tx)[0]
+    tell(tx, "m", { ..c, evidence: "1000: abcdef1", })
+    seen_landed(tx, "m", "app#2", "999999abcdef", 1500L)
+    let got = reconsiderations(tx)
+    assert_eq(got.length(), 1)
+    assert_eq(got[0].evidence, "1000: abcdef12aaaa 999999abcdef")
+  })
+}
+
+///|
+async test "a kept steer naming a landing leaves it uncovered; a kept report naming it covers it" {
+  @scratch.with_dir("reconsider-steer", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    let covered = () => {
+      store.read(tx => {
+        tx.query("SELECT covered FROM landings WHERE id='m'", [])[0].int64(0)
+      })
+    }
+    assert_true(
+      mandate(
+        store,
+        Create(
+          id="m",
+          key="k1",
+          dry_run=false,
+          words="w",
+          outcome="o",
+          scope="s",
+          criterion=["c1"],
+          priority=None,
+          mode=None,
+          deadline=None,
+          notify_only=false,
+          next="n",
+        ),
+      )
+      is Handoff(..),
+    )
+    store.write(dry_run=false, tx => {
+      keep_landing(tx, "m", "app#1", "96ed321c7cc8", 1000L)
+    })
+    |> ignore
+    assert_true(
+      mandate(
+        store,
+        Steer(
+          id="m",
+          key="steer1",
+          revision=1,
+          dry_run=false,
+          words="recheck app#1 with the batch",
+          outcome="o",
+          scope="s",
+          criterion=["c1"],
+          priority=None,
+          mode=None,
+          deadline=None,
+          notify_only=false,
+          allow_validation=false,
+          clear_deadline=false,
+          next="n",
+        ),
+      )
+      is Handoff(..),
+    )
+    assert_eq(covered(), 0L)
+    assert_true(
+      mandate(
+        store,
+        Report(
+          id="m",
+          key="r1",
+          revision=2,
+          dry_run=false,
+          next="n",
+          status="ready",
+          fact="checked app#1 with the batch",
+          reference=None,
+          check=None,
+          validation=None,
+          withdraw=None,
+          failed=None,
+          hypothesis=None,
+          before=None,
+          after=None,
+          timing=None,
+          resources=None,
+          quality=None,
+          unknowns=None,
+        ),
+      )
+      is Handoff(..),
+    )
+    assert_true(covered() > 0L)
+  })
+}
+
+///|
 async test "seven digits told before hold for one whole commit landed under two issues, either side of the upgrade; another commit or optimization is asked" {
   let full = "abcdef1233333333333333333333333333333333"
   // (what the first landing's answer says, the second commit, whether a
