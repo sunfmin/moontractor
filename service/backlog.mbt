@@ -624,26 +624,29 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     ])
     .map(r => r.text(0))
   let optimized = "\{w.reference} \{w.unknowns}"
+  // Each open change by its whole commit: two that share their first
+  // digits are two changes.
   let open : Array[(String, String)] = []
   for r in landed {
-    let (topic, sha, at) = (r.text(0), r.text(1), r.int64(2))
+    let (topic, sha, at) = (r.text(0), r.text(1).to_lower(), r.int64(2))
     if at / 1000L <= w.at {
       continue
     }
-    let short = sha[:sha.length().min(7)].to_owned()
     let checkout = topic.split("#").next().map_or("", c => c.to_owned())
     if (granted.contains(checkout) || names_word(optimized, checkout)) &&
-      !open.iter().any(o => o.1 == short) &&
+      !open.iter().any(o => o.1 == sha) &&
       !(if r.is_null(3) {
         covered_since(tx, b.id, r.int64(4), topic, sha, at)
       } else {
         r.int64(3) > 0L
       }) {
-      open.push((topic, short))
+      open.push((topic, sha))
     }
   }
   guard open.length() > 0 else { return [] }
-  let shown = open[:open.length().min(3)].map(o => "\{o.0} (\{o.1})")
+  let shown = open[:open.length().min(3)].map(o => {
+    "\{o.0} (\{o.1[:o.1.length().min(7)]})"
+  })
   let changes = shown.join(", ")
   let evidence = "\{w.at}: " + open.map(o => o.1).join(" ")
   let reference = line(w.reference, 120)
@@ -674,6 +677,39 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       why: "every question its own evidence grounds was told on the same evidence, and \{changes} landed after its last optimization with no report naming it: one bounded check from the store, no model, no new session",
     },
   ]
+}
+
+///|
+/// Whether reconsideration evidence `told`, as a build before
+/// docs/adr/0047 kept it (each commit by its first seven digits), is
+/// `now`'s: the same optimization and, in order, each commit's first
+/// digits, held by only one landing mandate `id` keeps.
+fn told_short(
+  tx : @db.Tx,
+  id : String,
+  told : String,
+  now : String,
+) -> Bool raise {
+  let (t, n) = (
+    told.split(" ").map(w => w.to_owned()).collect(),
+    now.split(" ").map(w => w.to_owned()).collect(),
+  )
+  guard t.length() == n.length() && t.length() > 1 && t[0] == n[0] else {
+    return false
+  }
+  for i in 1..<t.length() {
+    guard t[i] != n[i] else { continue }
+    guard t[i].length() == 7 &&
+      n[i].has_prefix(t[i]) &&
+      tx.query(
+        "SELECT COUNT(*) FROM landings WHERE id=? AND lower(substr(sha,1,7))=?",
+        [Text(id), Text(t[i])],
+      )[0].int(0) ==
+      1 else {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -1168,7 +1204,11 @@ fn untold(
       "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
       [Text(b.id), Text(c.problem)],
     )
-    if told.iter().any(r => r.text(0) == c.evidence) {
+    if told.iter().any(r => r.text(0) == c.evidence) ||
+      (
+        c.problem == reconsider_key &&
+        told.iter().any(r => told_short(tx, b.id, r.text(0), c.evidence))
+      ) {
       continue
     }
     out.push({ ..c, renewed: !told.is_empty(), })

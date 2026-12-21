@@ -12,7 +12,8 @@
 # spell), covered (it lands at 1:00, waking the turn, whose answer names
 # it), irrelevant (it lands at 1:00, the optimization names another
 # checkout and none is granted), filled (covered, then at 3:00 the owner
-# reports FILLERS waits naming nothing, default 50: docs/adr/0047). SIZE is small (default) or year: 105120
+# reports FILLERS waits naming nothing, default 50, and the issue lands
+# again as abcdef012345, the answer naming nothing: docs/adr/0047). SIZE is small (default) or year: 105120
 # kept reports of this mandate before its own (a year of 5-minute turns), and 50 other
 # mandates' 20000 rows, in the store first. SAYS is what covered's answer
 # says after the landing (default "checked app#1 with the batch: 1.4 s
@@ -123,10 +124,16 @@ while [ "$at" -le "$end_at" ]; do
     clock "$at"
     i=0
     while [ "$i" -lt "$fillers" ]; do
-      mt mandate report self --key "filler-$i" --revision 1 --fact "nothing new: the check still waits" \
+      rev=$(sql "SELECT json_extract(brief,'$.revision') FROM history WHERE id='self' AND brief IS NOT NULL ORDER BY seq DESC LIMIT 1")
+      mt mandate report self --key "filler-$i" --revision "$rev" --fact "nothing new: the check still waits" \
         --next "run the check once it can" --status waiting > /dev/null
       i=$((i + 1))
     done
+    reply=$nothing
+    issue 3 landing null
+    pass
+    issue 4 closed '"landed as abcdef012345"'
+    reply=$nothing
     fill=
   fi
   clock "$at"
@@ -157,7 +164,7 @@ jq -n \
   --arg size "$size" \
   --argjson messages "$(told '^-- queued --$')" \
   --argjson reconsidered "$(told 'Its last optimization took')" \
-  --argjson grounded "$(told 'since then app#1 (96ed321) landed')" \
+  --argjson grounded "$(told 'app#1 (96ed321)')" \
   --arg last "$got" \
   --argjson rex "$(count rex-calls)" \
   --argjson tracker "$(count tracker)" \

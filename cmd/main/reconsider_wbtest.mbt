@@ -7,8 +7,9 @@ const DAY : Int64 = 86400000L
 /// case `reference`, 2.0 s to 1.4 s, its criterion verified, the
 /// compatibility path left untested; every later answer says nothing new,
 /// after the landing `says` when given. App#1 lands at `landing` ms as
-/// `sha`, unless None; two hours after, the owner reports `fillers` waits
-/// naming nothing. Passes every 15 minutes, each a process of its own, until day 2,
+/// `sha`, unless None; two hours after, when `fillers` is above 0, the owner
+/// reports that many waits naming nothing, and it lands again as
+/// abcdef012345, the answer naming nothing. Passes every 15 minutes, each a process of its own, until day 2,
 /// then hourly to day 9. Answers the messages typed to the origin.
 async fn Trial::optimized(
   self : Trial,
@@ -61,7 +62,7 @@ async fn Trial::optimized(
           "--key",
           "filler-\{i}",
           "--revision",
-          "1",
+          t.revision("self"),
           "--fact",
           "nothing new: the check still waits",
           "--next",
@@ -70,6 +71,12 @@ async fn Trial::optimized(
           "waiting",
         ])
         |> ignore
+      }
+      if fillers > 0 {
+        t.reply(waits)
+        t.app(3, "landing")
+        t.through(at, at)
+        t.app(4, "closed", reason="landed as abcdef012345")
       }
       filled = true
     }
@@ -160,7 +167,7 @@ async test "an answer naming another issue or a longer hash sharing its digits l
 }
 
 ///|
-async test "a landing its answer covered stays covered after 48 to 51 later reports, by name or full commit" {
+async test "a landing its answer covered stays covered after 48 to 51 later reports, by name or full commit: only the later commit is asked, once" {
   let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
   for says in ["checked app#1: 1.4 s still", "reran on \{full}: 1.4 s still"] {
     for fillers in [48, 49, 50, 51] {
@@ -172,7 +179,17 @@ async test "a landing its answer covered stays covered after 48 to 51 later repo
           sha=full,
           fillers~,
         )
-        assert_eq(reconsidered(told), [], msg="\{fillers} after “\{says}”")
+        let asks = reconsidered(told)
+        assert_eq(
+          asks.length(),
+          1,
+          msg="\{fillers} after “\{says}”: " + asks.join("\n"),
+        )
+        assert_true(
+          asks[0].contains("since then app#1 (abcdef0) landed") &&
+          !asks[0].contains("96ed321"),
+          msg="\{fillers}: \{asks[0]}",
+        )
       })
     }
   }
