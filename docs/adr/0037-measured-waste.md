@@ -17,11 +17,11 @@ An episode on an operation another open episode of the mandate names (a repeat, 
 
 ## Thresholds
 
-MEASURED
+Ten stages are the trace's 10 idle passes; one failure, or nine in a row, stays quiet. Twice and 1 KiB more a work: in the healthy, slow and stalled controls below, a comment a pass among them, no cost condition opened; a read growing 400 bytes a stage from 300 opens at its seventh stage.
 
 ## Measured
 
-MEASURED2
+`scripts/signal-bench.sh BINARY tests/standins SCENARIO [HISTORY]` under `/usr/bin/time -p`, 4 simulated hours, 0f51ec4 against this change: `fallback` (no `do` from 1:00, 174 Rex calls against 60 healthy) and `growing` give 0 then 1 lead; healthy, slow and stalled the same messages and calls. Healthy, three alternating pairs: 5336 to 4504, 4001 to 3742, 3980 to 3876 ms wall; conditions kept 7 to 21, store growth 40960 bytes both. Beside 105120 retained attempts, a year of 5-minute passes: 4456 to 4448 ms. Nothing scans history.
 
 ## Reproducer
 
