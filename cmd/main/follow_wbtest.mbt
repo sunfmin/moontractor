@@ -47,8 +47,9 @@ fn awaiting_install(fact : String, extra : Map[String, Json]) -> Json {
 }
 
 ///|
-/// Exploring mandate `id` under `policy`, following app#1, its first turn
-/// answered at 1000000 ms waiting for tool past 1.0.0, which is at 1.0.0.
+/// Exploring mandate `id` under `policy`, following the stand-in issue,
+/// its first turn answered at 1000000 ms waiting for tool past 1.0.0,
+/// which is at 1.0.0.
 async fn Trial::install_waiter(
   self : Trial,
   id : String,
@@ -156,7 +157,7 @@ async test "a settled result, a wait in next and a reworded old lead ask for not
 }
 
 ///|
-async test "a mandate exploring off, or not exploring, is not asked for a follow-up" {
+async test "a mandate exploring off is not asked for a follow-up" {
   trial(t => {
     let t = t.with_tool()
     t.install_waiter("off", policy="off")

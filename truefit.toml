@@ -1045,3 +1045,21 @@ name = "members-under-way-quiet"
 says = "Members under way, and work only a wait reaches, stay quiet."
 source = "docs/adr/0036-wake-as-named-work-lands.md:7"
 check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
+
+[[promise]]
+name = "follow-up-asked-every-turn"
+says = "An exploring mandate's report instruction, beside the command that sends the report, says on every turn how to leave the one follow-up its result leaves open: leads, with question, why, the evidence in this result, value and cost, queued apart from next."
+source = "docs/adr/0038-ask-for-the-follow-up-a-result-leaves.md:7"
+check = ["test an origin that measured an improvement leaves its follow-up as a lead, which runs once while the installation is still awaited", "test a settled result, a wait in next and a reworded old lead ask for nothing more, and an origin bound before reads the follow-up too", "test a mandate exploring off is not asked for a follow-up"]
+
+[[promise]]
+name = "lead-update-says-only-itself"
+says = "A lead's or question's update still says only itself (ADR 0020)."
+source = "docs/adr/0038-ask-for-the-follow-up-a-result-leaves.md:8"
+check = ["test an origin that measured an improvement leaves its follow-up as a lead, which runs once while the installation is still awaited", "test an exploration is told in the owner's language, briefly, and a lead says only itself"]
+
+[[promise]]
+name = "next-never-a-question"
+says = "Next is never read as a question."
+source = "docs/adr/0038-ask-for-the-follow-up-a-result-leaves.md:9"
+check = ["test a settled result, a wait in next and a reworded old lead ask for nothing more, and an origin bound before reads the follow-up too"]
