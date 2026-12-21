@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 14413,
-      "test_lines": 17446,
-      "tests": 346,
+      "prod_lines": 14460,
+      "test_lines": 17887,
+      "tests": 350,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 3317,
+      "covered_lines": 3354,
       "uncovered_lines": 421
     }
   },
@@ -31,6 +31,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "pass.mbt:61 superseded branch runs only when another process unbinds the origin between claim and the bound read (two transactions, nothing between them in one pass); no fast test can reach it without a race, and the branch moved unchanged from with_serving in df16963"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "service/pass.mbt:219:64 dry_run=false->true in Turn::apply's Finish is equivalent: append() removes dry_run from the request it keeps and writes in the turn's own transaction, so no input tells the two apart"
     }
   ],
   "kept": [],
@@ -126,8 +133,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2334,
-      "test_seconds": 174.888
+      "uncovered_lines": 2322,
+      "test_seconds": 217.449
     }
   }
 }
