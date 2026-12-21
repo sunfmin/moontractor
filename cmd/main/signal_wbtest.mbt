@@ -272,48 +272,22 @@ async test "a lone origin's Rex whoami and its version probe are measured for it
 }
 
 ///|
-async test "a Rex without do, its watch failing once a pass before asking as before, gives one measured lead after ten passes with the failed calls apart from the useful ones; told once, quiet once do is back" {
+async test "a Rex without do, its probe backed off (docs/adr/0037), fails on too few passes in a row for a fallback lead: the pattern the controlled trace measures is gone" {
   trial(t => {
     let t = t.with_tool()
     t.installed_waiter("fell")
     t.rex_lines() |> ignore
     @fs.write_text(t.db + ".rex-do", "fail")
-    t.inspecting(9, 1000000L)
+    t.inspecting(20, 1000000L)
     let calls = t.rex_lines()
-    let failed = calls.filter(l => l.has_prefix("do ") || l.contains(" do "))
-    assert_eq(failed.length(), 9, msg=calls.join("\n"))
-    assert_eq(
-      t.signals("fell", "fallback").length(),
-      1,
-      msg=t.plan("fell").stringify(),
-    )
-    assert_false(t.plan("fell").stringify().contains("due_ms"))
-    // The tenth: one lead, delivered by the pass that sees it.
-    t.reply(
-      merged(nothing, { "fact": "this Rex has no do: the watch falls back" }),
-    )
-    let turn = t.slowed_until_delivered("fell", 2)
-    t.answer_turn("fell", turn.to_int())
-    t.once("unchanged") |> ignore
-    let told = t.queued("thread-a")[1]
-    assert_true(
-      told.contains("a lead the runner measured") &&
-      told.contains("`rex do` failed 10 time(s)") &&
-      told.contains("the useful baseline") &&
-      !told.contains("rex.call"),
-      msg=told,
-    )
-    // Still failing, and across restarts: told once.
-    t.inspecting(12, 1900000L)
-    assert_eq(t.naming("a lead the runner measured"), 1)
-    // `do` back: the episode ends, and nothing more is said.
-    @fs.remove(t.db + ".rex-do")
-    t.inspecting(5, 1900000L)
+    let failed = calls.filter(l => l.has_prefix("do "))
+    // Probed at passes 1, 3, 6, 11: never ten stages in a row.
+    assert_true(failed.length() < 10, msg=calls.join("\n"))
     assert_true(
       t.signals("fell", "fallback").iter().all(s => s is { "open": false, .. }),
       msg=t.plan("fell").stringify(),
     )
     t.quiet_until(1900000L, 1900000L + 4L * 3600000L)
-    assert_eq(t.naming("a lead the runner measured"), 1)
+    assert_eq(t.naming("a lead the runner measured"), 0)
   })
 }

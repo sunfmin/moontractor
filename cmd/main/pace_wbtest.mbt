@@ -116,6 +116,7 @@ async fn Trial::chosen_two_hours(
   self.sql("ALTER TABLE enrollment DROP COLUMN wake_ref")
   self.sql("ALTER TABLE actions DROP COLUMN distinct_from")
   self.sql("ALTER TABLE actions DROP COLUMN to_answer")
+  self.sql("DROP TABLE fast_checks")
   self.sql("ALTER TABLE signals DROP COLUMN tally")
   self.sql("PRAGMA user_version = \{step}")
 }

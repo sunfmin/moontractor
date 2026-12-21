@@ -1,6 +1,6 @@
 # Find work wasted below every latency threshold
 
-Extends ADR 0026. Installed 0.1.37 checks a Codex origin's block with one `rex do`. On a Rex without `do`, each watch pass's `do` fails and the watch asks the three calls of 0.1.36 after it: 40 Rex calls in 10 passes, not 30. Each call is fast, a failure is no sample, and nothing was said.
+Extends ADR 0026. Before ADR 0037, installed 0.1.37 checks a Codex origin's block with one `rex do`. On a Rex without `do`, each watch pass's `do` fails and the watch asks the three calls of 0.1.36 after it: 40 Rex calls in 10 passes, not 30. Each call is fast, a failure is no sample, and nothing was said.
 
 ## Decision
 
@@ -21,12 +21,14 @@ Ten stages are the trace's 10 idle passes; one failure, or nine in a row, stays 
 
 ## Measured
 
-`scripts/signal-bench.sh BINARY tests/standins SCENARIO [HISTORY]` under `/usr/bin/time -p`, 4 simulated hours, 0f51ec4 against this change: `fallback` (no `do` from 1:00, 174 Rex calls against 60 healthy) and `growing` give 0 then 1 lead; healthy, slow and stalled the same messages and calls. Healthy, three alternating pairs: 5336 to 4504, 4001 to 3742, 3980 to 3876 ms wall; conditions kept 7 to 21, store growth 40960 bytes both. Beside 105120 retained attempts, a year of 5-minute passes: 4456 to 4448 ms. Nothing scans history.
+`scripts/signal-bench.sh BINARY tests/standins SCENARIO [HISTORY]` under `/usr/bin/time -p`, 4 simulated hours, 0f51ec4 against this change: `fallback` (no `do` from 1:00, 174 Rex calls against 60 healthy) and `growing` give 0 then 1 lead; healthy, slow and stalled the same messages and calls. Healthy, three alternating pairs: 5336 to 4504, 4001 to 3742, 3980 to 3876 ms wall; conditions kept 7 to 21, store growth 40960 bytes both.
+
+Merged onto ADR 0037's backoff, `fallback` makes 142 Rex calls and no lead: the fix removes the pattern. Beside 105120 retained attempts, a year of 5-minute passes: 4456 to 4448 ms. Nothing scans history.
 
 ## Reproducer
 
-`moon test --target native service/signals_wbtest.mbt` and `cmd/main/signal_wbtest.mbt` fail at 0f51ec4: the controlled trace of 30 against 40 calls, a read growing 400 bytes a stage, and their controls.
+`moon test --target native service/signals_wbtest.mbt` fails at 0f51ec4: the controlled trace of 30 against 40 calls, a read growing 400 bytes a stage, and their controls.
 
 ## Rollback
 
-`runner explore ID --off` stops every measured lead. A revert keeps the `tally` column (ADR 0014). The Rex fix itself lands apart.
+`runner explore ID --off` stops every measured lead. A revert keeps the `tally` column (ADR 0014).

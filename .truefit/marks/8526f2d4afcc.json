@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Retrying every pass costs a failed process each one.",
+  "source": "docs/adr/0037-back-off-a-refused-fast-check.md:16",
+  "why": "context, a rejected option or how it was measured: no behaviour is promised"
+}
