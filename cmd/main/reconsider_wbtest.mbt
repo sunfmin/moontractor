@@ -6,8 +6,8 @@ const DAY : Int64 = 86400000L
 /// default the tool past 1.0.0, which never comes: its first turn reports an optimization of the
 /// case `reference`, 2.0 s to 1.4 s, its criterion verified, the
 /// compatibility path left untested; every later answer says nothing new,
-/// after the landing `says` when given. App#1 lands at `landing` ms, unless
-/// None; passes every 15 minutes, each a process of its own, until day 2,
+/// after the landing `says` when given. App#1 lands at `landing` ms as
+/// `sha`, unless None; passes every 15 minutes, each a process of its own, until day 2,
 /// then hourly to day 9. Answers the messages typed to the origin.
 async fn Trial::optimized(
   self : Trial,
@@ -15,6 +15,7 @@ async fn Trial::optimized(
   landing? : Int64,
   says? : String,
   awaited~ : String = "installed:tool>1.0.0",
+  sha~ : String = "96ed321c7cc8",
 ) -> Array[String] {
   let t = self.with_tool()
   t.explorer("self", policy="proactive", criteria=["The batch is faster"])
@@ -43,7 +44,7 @@ async fn Trial::optimized(
       t.app(1, "landing")
       t.clock(at)
       t.once("idle") |> ignore
-      t.app(2, "closed", reason="landed as 96ed321c7cc8")
+      t.app(2, "closed", reason="landed as \{sha}")
       if says is Some(fact) {
         t.reply(merged(waits, { "fact": Json::string(fact) }))
       }
@@ -107,4 +108,30 @@ async test "no landing, a covered one, one in a checkout neither granted nor nam
       [],
     )
   })
+}
+
+///|
+async test "an answer naming another issue or a longer hash sharing its digits leaves the landing reconsidered once; its own commit in full covers it" {
+  let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
+  for
+    case in [
+      ("checked app#10, web#1 and #10 with the batch", 1),
+      ("reran on 96ed321feed0f2c97bacc14d4270c0e5f3090ea6", 1),
+      ("reran on \{full}: 1.4 s still", 0),
+    ] {
+    trial(t => {
+      let told = t.optimized(
+        landing=1000000L + HOUR,
+        awaited="linked",
+        says=case.0,
+        sha=full,
+      )
+      let asks = reconsidered(told)
+      assert_eq(asks.length(), case.1, msg=case.0)
+      assert_true(
+        asks.iter().all(a => a.contains("since then app#1 (96ed321) landed")),
+        msg=asks.join("\n"),
+      )
+    })
+  }
 }

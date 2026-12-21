@@ -652,7 +652,7 @@ async test "measured work is the latest work since the latest steer, a second or
 }
 
 ///|
-test "names_word takes a word of two or more characters, bounded on both sides unless after_only" {
+test "names_word takes a word of two or more characters, bounded on both sides" {
   // One character is never a word: it would match inside any text.
   assert_false(names_word("run a case", "a"))
   assert_true(names_word("ran app bench", "app"))
@@ -661,9 +661,10 @@ test "names_word takes a word of two or more characters, bounded on both sides u
   assert_false(names_word("apps bench", "app"))
   assert_false(names_word("webapp bench", "app"))
   assert_false(names_word("my-app_x", "app"))
-  // After only: "#7" in "app#7", but not in "#70".
-  assert_true(names_word("checked app#7 today", "#7", after_only=true))
-  assert_false(names_word("checked app#70 today", "#7", after_only=true))
+  // "#7" alone, but not in "#70" nor as another checkout's "web#7".
+  assert_true(names_word("checked #7 today", "#7"))
+  assert_false(names_word("checked #70 today", "#7"))
+  assert_false(names_word("checked web#7 today", "#7"))
   // A later occurrence still counts after an earlier part-word one.
   assert_true(names_word("apps then app", "app"))
 }

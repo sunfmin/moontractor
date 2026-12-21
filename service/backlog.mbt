@@ -566,9 +566,9 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     let checkout = topic.split("#").next().map_or("", c => c.to_owned())
     let number = topic[checkout.length():].to_owned()
     let names = (text : String) => {
-      text.contains(topic) ||
-      text.contains(short) ||
-      names_word(text, number, after_only=true)
+      names_word(text, topic) ||
+      names_word(text, number) ||
+      names_commit(text, sha)
     }
     if (granted.contains(checkout) || names_word(optimized, checkout)) &&
       !said.iter().any(s => s.int64(0) >= at && names(s.text(1))) &&
@@ -611,13 +611,17 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
 }
 
 ///|
+/// Whether `c` continues a name or number: "app#1" is not "myapp#1" or
+/// "app#10", "#1" not "web#1".
+fn name_part(c : Char?) -> Bool {
+  c is Some(c) &&
+  (c.is_ascii_alphabetic() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+///|
 /// Whether `text` names `word` as a word: not as part of a longer name or
-/// number before it (unless `after_only`, as for "#7") or after it.
-fn names_word(text : String, word : String, after_only~ : Bool = false) -> Bool {
-  let part = (c : Char?) => {
-    c is Some(c) &&
-    (c.is_ascii_alphabetic() || c.is_ascii_digit() || c == '-' || c == '_')
-  }
+/// number before it or after it.
+fn names_word(text : String, word : String) -> Bool {
   if word.length() < 2 {
     return false
   }
@@ -630,10 +634,34 @@ fn names_word(text : String, word : String, after_only~ : Bool = false) -> Bool 
     } else {
       text[:at].to_owned().rev_iter().next()
     }
-    if (after_only || !part(before)) && !part(text[end:].get_char(0)) {
+    if !name_part(before) && !name_part(text[end:].get_char(0)) {
       return true
     }
     from = at + 1
+  }
+  false
+}
+
+///|
+/// Whether `text` names commit `sha`: a word of seven hex digits or more,
+/// in either case, that `sha` begins with or that begins with `sha`; a
+/// longer hash that only shares its first digits is another commit.
+fn names_commit(text : String, sha : String) -> Bool {
+  let sha = sha.to_lower()
+  let word = StringBuilder()
+  let mut hex = true
+  for c in text.to_lower() + " " {
+    if c.is_ascii_alphabetic() || c.is_ascii_digit() {
+      word.write_char(c)
+      hex = hex && (c.is_ascii_digit() || (c >= 'a' && c <= 'f'))
+      continue
+    }
+    let w = word.to_string()
+    if hex && w.length() >= 7 && (sha.has_prefix(w) || w.has_prefix(sha)) {
+      return true
+    }
+    word.reset()
+    hex = true
   }
   false
 }
