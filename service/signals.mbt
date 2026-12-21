@@ -4,7 +4,7 @@
 /// compares by, the exact work it asked, what it answered and how long it
 /// took (docs/adr/0026). A call that failed is no latency or repeat sample,
 /// and keeps no answer: only its operation and time, a cost apart
-/// (docs/adr/0038).
+/// (docs/adr/0040).
 priv struct Call {
   id : String
   op : String
@@ -119,7 +119,7 @@ let repeated : String = "repeated"
 let stalled : String = "stalled"
 
 ///|
-/// Waste (docs/adr/0038): an operation that failed in a stage, made no
+/// Waste (docs/adr/0040): an operation that failed in a stage, made no
 /// answer of its own there, and was followed by other calls of the same
 /// program that did: a fallback, its failed attempt the excess.
 let fallback : String = "fallback"
@@ -133,7 +133,7 @@ let costlier : String = "costlier"
 ///|
 /// A costlier sample counts against it once at least twice its baseline and
 /// past it by this much: one whole process more a work, or 1 KiB more a
-/// work (docs/adr/0038).
+/// work (docs/adr/0040).
 const MORE_PROCESSES : Int64 = 100L
 
 ///|
@@ -248,7 +248,7 @@ fn counts_against(
 
 ///|
 /// What an episode of a condition showed when it opened, for the lead and
-/// for status: with `tally`, what its run cost (docs/adr/0038).
+/// for status: with `tally`, what its run cost (docs/adr/0040).
 fn observation(
   kind : String,
   key : String,
@@ -309,7 +309,7 @@ fn parse_int64_array(text : String) -> Array[Int64] raise {
 /// Given `cost`, what this stage spent on it (counts by name, among them
 /// `works`), a sample against it adds that to its run's tally, kept from
 /// the first such sample until one that is not, or while open until it
-/// ends (docs/adr/0038). An episode that opens on an operation another
+/// ends (docs/adr/0040). An episode that opens on an operation another
 /// open one of the mandate names already, or past its told episodes, is
 /// kept as told.
 fn sample(
@@ -470,7 +470,7 @@ fn turn_sampled(
 /// mandates they served, then offer a lead an episode opened: each call's
 /// time by its operation and answer size, and each exact call repeated
 /// with the same answer in this stage (docs/adr/0026), and what this
-/// stage's work cost (docs/adr/0038). Nothing is kept for any other
+/// stage's work cost (docs/adr/0040). Nothing is kept for any other
 /// mandate, nor for a stage that made no call for one.
 fn flush(store : @db.Store, meter : Meter) -> Unit {
   let calls = meter.calls.copy()
@@ -526,7 +526,7 @@ fn program_of(op : String) -> String {
 
 ///|
 /// Keep what one stage's calls for mandate `id`, in order, cost, as samples
-/// of waste (docs/adr/0038). Each operation that failed and answered
+/// of waste (docs/adr/0040). Each operation that failed and answered
 /// nothing in the stage, before other calls of its program that did, fell
 /// back: its failed calls and time, and the calls that answered in its
 /// place, its useful baseline. Each operation that answered, by its exact

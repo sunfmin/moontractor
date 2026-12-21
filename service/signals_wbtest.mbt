@@ -249,7 +249,7 @@ fn waste(
 ///|
 /// The watch's calls for one origin in a pass: 0.1.36 asked Rex three
 /// times; 0.1.37 asks `rex do` first, and on a Rex without it, the same
-/// three after (docs/adr/0038).
+/// three after (docs/adr/0040).
 let watch_calls : Array[(String, Bool, String)] = [
   ("rex whoami --json", true, "{\"host_id\":\"h\"}"),
   ("rex block inspect block:a --json", true, "{\"block\":{}}"),

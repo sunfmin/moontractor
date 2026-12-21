@@ -1,6 +1,6 @@
 {
   "mark": "not",
   "sentence": "`runner explore ID --off` stops every measured lead.",
-  "source": "docs/adr/0038-measured-waste.md:32",
+  "source": "docs/adr/0040-measured-waste.md:32",
   "why": "A rollback note restating ADR 0020's off switch, whose own promise and tests keep it; this ADR adds no control."
 }

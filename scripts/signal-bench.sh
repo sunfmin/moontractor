@@ -15,7 +15,7 @@
 #            1:00 to 1:15; each turn it wakes moves nothing
 #   mixed    both at once, from 1:00
 #   fallback Rex has no `do` from 1:00: each watch pass's `rex do` fails
-#            before the calls it falls back to (docs/adr/0038)
+#            before the calls it falls back to (docs/adr/0040)
 #   growing  the followed issue's answer grows by 400 bytes a pass from
 #            1:00, in a part that is not material: the same read costs more
 # HISTORY, when given, first adds that many finished attempts of 30 other
