@@ -194,3 +194,191 @@ async test "a landing its answer covered stays covered after 48 to 51 later repo
     }
   }
 }
+
+///|
+/// The three issues of `landings_of_two` as the tracker shows them at event
+/// `n`, under way in `goal:7`, but those of `landed` finished, each with the
+/// commit it landed as.
+async fn Trial::checkouts(
+  self : Trial,
+  n : Int32,
+  landed : Array[(String, String)],
+) -> Unit {
+  let reason = issue => {
+    landed.iter().find_first(l => l.0 == issue).map(l => "landed as \{l.1}")
+  }
+  let status = issue => if reason(issue) is None { "working" } else { "closed" }
+  self.app(n, status("app#1"), reason?=reason("app#1"))
+  for i in [1, 3] {
+    self.repair_moves(
+      i,
+      status("fixes#\{i}"),
+      "r\{n}",
+      reason?=reason("fixes#\{i}"),
+    )
+    @fs.write_text("\{self.db}.fixes.\{i}.title", "Work \{i}")
+  }
+  self.goal_of(
+    n,
+    ["app#1", "fixes#1", "fixes#3"].map(issue => {
+      (issue, if reason(issue) is None { "under_way" } else { "finished" })
+    }),
+  )
+}
+
+///|
+/// Three issues of two checkouts, the first two of one number, and the
+/// commits they land as.
+let landings_of_two : Array[(String, String)] = [
+  ("app#1", "abcdef1233333333333333333333333333333333"),
+  ("fixes#1", "abcdef2433333333333333333333333333333333"),
+  ("fixes#3", "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"),
+]
+
+///|
+/// Mandate `self`, following goal 7 of two checkouts and waiting for the
+/// tool past 1.0.0, its case naming both: the first of `landings_of_two`
+/// lands at day 4, the answer saying `first`, then the second at day 6, the answer to the question that
+/// lists what is open saying `says`. The clock is left at day 6.
+async fn Trial::landed_in_two(
+  self : Trial,
+  says : String,
+  first~ : String = "nothing new",
+) -> Trial {
+  let t = self.with_tool()
+  t.explorer(
+    "self",
+    policy="proactive",
+    criteria=["The batch is faster"],
+    follow=false,
+  )
+  @fs.write_text(t.db + ".tool-version", "1.0.0")
+  t.checkouts(0, [])
+  t.briefing(["follow", "self", "--source", "goal:7", "--revision", "1"])
+  |> ignore
+  t.briefing(["tick"]) |> ignore
+  let waits = merged(nothing, { "await": "installed:tool>1.0.0" })
+  t.reply(
+    merged(waits, {
+      "fact": "batched the reads: 2.0 s to 1.4 s at equal quality",
+      "check": 1,
+      "validation": "measurement",
+      "reference": "app fixes bench",
+      "before": "2.0",
+      "after": "1.4",
+      "timing": "work",
+      "quality": "equal",
+      "unchanged": false,
+    }),
+  )
+  t.once("waiting") |> ignore
+  t.reply(merged(waits, { "fact": Json::string(first) }))
+  t.through(1000000L + 900000L, 1000000L + 2L * HOUR)
+  t.lands(1, 4L)
+  t.reply(merged(waits, { "fact": Json::string(says) }))
+  t.lands(2, 6L)
+  t.reply(waits)
+  t
+}
+
+///|
+/// The first `n` of `landings_of_two` landed by day `day`: passes for
+/// three quarters of an hour from then.
+async fn Trial::lands(self : Trial, n : Int32, day : Int64) -> Unit {
+  self.checkouts(n, landings_of_two[:n].to_owned())
+  let at = 1000000L + day * DAY
+  self.through(at, at + 45L * MINUTE)
+}
+
+///|
+/// The landings the last reconsideration of `messages` lists.
+fn listed(messages : Array[String]) -> Array[String] {
+  guard reconsidered(messages).last() is Some(m) else { return [] }
+  landings_of_two.map(l => l.0).filter(topic => m.contains("\{topic} ("))
+}
+
+///|
+/// The tool is installed at day 10: the wait it kept is told once, and
+/// nothing after, the answer waiting for the next version.
+async fn Trial::installed_once(self : Trial) -> Unit {
+  let before = self.messages()
+  @fs.write_text(self.db + ".tool-version", "1.1.0")
+  self.reply(merged(nothing, { "await": "installed:tool>1.1.0" }))
+  let at = 1000000L + 10L * DAY
+  self.clock(at)
+  self.once("unchanged") |> ignore
+  for _ in 0..<2 {
+    self.once("idle") |> ignore
+  }
+  assert_eq(self.messages(), before + 1)
+  assert_true(self.queued("thread-a").last().unwrap().contains("tool 1.1.0"))
+}
+
+///|
+async test "a bare number two checkouts landed covers neither: the next landing lists all three; a commit named beside it covers its own, an issue covered before still counts; the install wait is told once" {
+  for
+    case in [
+      (
+        "nothing new",
+        "已验证#1，仍是 1.4 秒",
+        ["app#1", "fixes#1", "fixes#3"],
+      ),
+      (
+        "nothing new",
+        "Verified #1 on \{landings_of_two[1].1}",
+        ["app#1", "fixes#3"],
+      ),
+      ("Verified app#1", "Verified #1", ["fixes#1", "fixes#3"]),
+    ] {
+    trial(t => {
+      let t = t.landed_in_two(case.1, first=case.0)
+      let told = t.queued("thread-a")
+      let open = if case.0 == "nothing new" {
+        ["app#1", "fixes#1"]
+      } else {
+        ["fixes#1"]
+      }
+      assert_eq(listed(told), open, msg=told.join("\n----\n"))
+      t.lands(3, 9L)
+      let told = t.queued("thread-a")
+      assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
+      assert_eq(listed(told), case.2, msg=case.1)
+      t.installed_once()
+    })
+  }
+}
+
+///|
+async test "a store a build from before covered both checkouts by a bare number in lists all three at the next landing, once across restarts, its history as it was" {
+  trial(t => {
+    let t = t.landed_in_two("Verified #1: 1.4 s still")
+    // As the build from before left it.
+    t.sql(
+      "UPDATE landings SET covered=(SELECT MAX(at) FROM history WHERE request LIKE '%Verified #1%')",
+    )
+    t.sql("PRAGMA user_version = \{@core.migrations.length() - 1}")
+    let kept = t.rows("SELECT * FROM history ORDER BY seq")
+    let before = t.messages()
+    for _ in 0..<3 {
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.messages(), before)
+    assert_eq(t.rows("SELECT * FROM history ORDER BY seq"), kept)
+    t.lands(3, 9L)
+    let told = t.queued("thread-a")
+    assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
+    assert_eq(listed(told), ["app#1", "fixes#1", "fixes#3"])
+    assert_true(t.rows("SELECT * FROM history ORDER BY seq").has_prefix(kept))
+    t.installed_once()
+  })
+}
+
+///|
+/// What `query` answers on the trial's store.
+async fn Trial::rows(self : Trial, query : String) -> String {
+  @process.run(
+    "sqlite3",
+    ["-cmd", ".timeout 10000", self.db, query],
+    stdout=Collect,
+  ).stdout_text()
+}

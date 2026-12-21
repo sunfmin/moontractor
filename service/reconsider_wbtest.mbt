@@ -716,11 +716,14 @@ async test "a commit a report names covers the landings of only one whole commit
 }
 
 ///|
-/// The step that takes a store from before docs/adr/0051 past it.
-fn repair_coverage(tx : @db.Tx) -> Unit raise {
-  guard @core.migrations.search_by(m => m.contains("lower(substr(o.sha,1,7))"))
-    is Some(step) else {
-    fail("no step repairs the coverage of shared digits")
+/// The step whose text has `part`, which takes a store from before it past
+/// it, by default docs/adr/0051's.
+fn repair_coverage(
+  tx : @db.Tx,
+  part~ : String = "lower(substr(o.sha,1,7))",
+) -> Unit raise {
+  guard @core.migrations.search_by(m => m.contains(part)) is Some(step) else {
+    fail("no step repairs coverage by \{part}")
   }
   tx.execute(@core.migrations[step], [])
 }
@@ -813,4 +816,182 @@ async test "coverage 0.1.44 and 0.1.45 kept for digits two distinct commits shar
       })
     }
   }
+}
+
+///|
+/// The landings of mandate `m` covered, each its topic and when.
+fn covered_landings(tx : @db.Tx) -> Array[(String, Int64)] raise {
+  tx
+  .query("SELECT topic,covered FROM landings WHERE covered>0 ORDER BY topic", [])
+  .map(r => (r.text(0), r.int64(1)))
+}
+
+///|
+async test "a bare number covers a landing only while one checkout has landed it, a covered one counted; an issue or commit named covers its own" {
+  let (a, b) = (
+    "abcdef1233333333333333333333333333333333", "abcdef2433333333333333333333333333333333",
+  )
+  // (reports, each at its s, the first issue of the one checkout landed at
+  // 2000 and of the other at 2500; the landings covered)
+  for
+    case in [
+      ([(2600L, "Verified #1")], []),
+      ([(2600L, "已验证#1。")], []),
+      ([(2600L, "Verified app#1, then #1")], ["app#1"]),
+      ([(2600L, "Verified #1 and api#1")], ["api#1"]),
+      ([(2600L, "Verified #1 on \{a}")], ["app#1"]),
+      ([(2600L, "Verified #1 on abcdef24")], ["api#1"]),
+      ([(2600L, "Verified app#1 and api#1")], ["api#1", "app#1"]),
+      ([(2600L, "Verified web#1")], []),
+      ([(2600L, "Verified #10")], []),
+      ([(2600L, "nothing new")], []),
+      // One checkout has landed it when the report is kept.
+      ([(2100L, "Verified #1")], ["app#1"]),
+      ([(2100L, "Verified #1"), (2600L, "Verified #1")], ["app#1"]),
+      // The one covered still has the number.
+      ([(2600L, "Verified app#1"), (2700L, "Verified #1")], ["app#1"]),
+      ([(2600L, "Verified #2")], ["api#2"]),
+    ] {
+    let msg = case.0.map(r => "\{r.0} \{r.1}").join(" / ")
+    // Kept as each report comes, or judged later from a store from before.
+    for judged in [false, true] {
+      with_store("reconsider-bare-number", tx => {
+        optimized(tx)
+        // Its case names the second checkout; the first is granted.
+        tx.execute(
+          "UPDATE history SET request=replace(request,'bench','api')",
+          [],
+        )
+        seen_landed(tx, "m", "app#1", a, 2000L)
+        let said = (from, to) => {
+          for r in case.0 {
+            if r.0 > from && r.0 <= to {
+              kept_report(tx, "m", "said-\{r.0}", r.0, r.1)
+            }
+          }
+        }
+        said(2000L, 2500L)
+        seen_landed(tx, "m", "api#1", b, 2500L)
+        seen_landed(tx, "m", "api#2", "123456712345", 2500L)
+        said(2500L, 3000L)
+        if judged {
+          tx.execute("UPDATE landings SET covered=NULL", [])
+        }
+        seen_landed(tx, "m", "app#3", "96ed321c7cc8", 4000L)
+        assert_eq(covered_landings(tx).map(c => c.0), case.1, msg~)
+        tell_grounded(tx, "m")
+        let got = reconsiderations(tx)
+        assert_eq(got.length(), 1, msg~)
+        for sha in [a, b] {
+          let topic = if sha == a { "app#1" } else { "api#1" }
+          assert_eq(
+            got[0].evidence.contains(sha),
+            !case.1.contains(topic),
+            msg~,
+          )
+        }
+        tell(tx, "m", got[0])
+        assert_eq(reconsiderations(tx).length(), 0, msg~)
+      })
+    }
+  }
+}
+
+///|
+async test "a number landed again by the same checkout stays one checkout's: a bare number covers both its landings" {
+  with_store("reconsider-bare-again", tx => {
+    seen_landed(tx, "m", "app#1", "abcdef123333", 2000L)
+    seen_landed(tx, "m", "app#1", "96ed321c7cc8", 2100L)
+    seen_landed(tx, "other", "api#1", "123456712345", 2100L)
+    kept_report(tx, "m", "said", 2200L, "Verified #1")
+    assert_eq(covered_landings(tx), [("app#1", 2200L), ("app#1", 2200L)])
+  })
+}
+
+///|
+async test "coverage a bare number gave two checkouts is judged again at upgrade; what a report justified, before the second landed too, stays with its time, and no report changes" {
+  // (reports at their s, landed as above; what the old build covered; what
+  // stays covered)
+  for
+    case in [
+      ([(2600L, "Verified #1")], [("app#1", 2600L), ("api#1", 2600L)], []),
+      // Both landed in the second of the report.
+      ([(2500L, "Verified #1")], [("app#1", 2500L), ("api#1", 2500L)], []),
+      (
+        [(2600L, "Verified #1"), (2700L, "Verified api#1")],
+        [("app#1", 2600L), ("api#1", 2600L)],
+        [("api#1", 2700L)],
+      ),
+      (
+        [(2600L, "Verified app#1"), (2700L, "Verified #1")],
+        [("app#1", 2600L), ("api#1", 2700L)],
+        [("app#1", 2600L)],
+      ),
+      (
+        [(2100L, "Verified #1"), (2600L, "Verified #1")],
+        [("app#1", 2100L), ("api#1", 2600L)],
+        [("app#1", 2100L)],
+      ),
+      // The second landed in the second of the report, but after it.
+      ([(2500L, "Verified #1")], [("app#1", 2500L)], [("app#1", 2500L)]),
+      (
+        [(2600L, "Verified app#1 and api#1")],
+        [("app#1", 2600L), ("api#1", 2600L)],
+        [("api#1", 2600L), ("app#1", 2600L)],
+      ),
+    ] {
+    let (said, old, kept) = case
+    let msg = said.map(r => "\{r.0} \{r.1}").join(" / ")
+    for later in [1, 19] {
+      with_store("reconsider-bare-repair", tx => {
+        seen_landed(tx, "m", "app#1", "abcdef123333", 2000L)
+        seen_landed(tx, "m", "api#1", "abcdef243333", 2500L)
+        for r in said {
+          kept_report(tx, "m", "said-\{r.0}", r.0, r.1)
+        }
+        tx.execute("UPDATE landings SET covered=0", [])
+        for c in old {
+          tx.execute("UPDATE landings SET covered=? WHERE topic=?", [
+            Int64(c.1),
+            Text(c.0),
+          ])
+        }
+        let history = () => {
+          tx.query(
+            "SELECT group_concat(seq||key||at||request||brief) FROM history",
+            [],
+          )[0].text(0)
+        }
+        let before = history()
+        repair_coverage(tx, part="o.covered BETWEEN 1")
+        for i in 0..<later {
+          seen_landed(
+            tx,
+            "m",
+            "app#\{i + 3}",
+            "96ed321c7cc\{i}",
+            3000L + i.to_int64(),
+          )
+        }
+        // Nineteen push the first out, not what it says of the number.
+        let kept = kept.filter(c => later == 1 || c.0 == "api#1")
+        assert_eq(covered_landings(tx), kept, msg="\{msg}, \{later} later")
+        assert_eq(history(), before)
+      })
+    }
+  }
+}
+
+///|
+async test "judging a landing from before leaves one already judged as it is, though the other checkout's that made its number ambiguous is kept no more" {
+  with_store("reconsider-bare-judged", tx => {
+    seen_landed(tx, "m", "app#1", "abcdef123333", 2000L)
+    seen_landed(tx, "m", "api#1", "abcdef243333", 2500L)
+    seen_landed(tx, "m", "app#2", "96ed321c7cc8", 2500L)
+    kept_report(tx, "m", "said", 2600L, "Verified #1 and #2")
+    tx.execute("DELETE FROM landings WHERE topic='app#1'", [])
+    tx.execute("UPDATE landings SET covered=NULL WHERE topic='app#2'", [])
+    judge_landings(tx, "m")
+    assert_eq(covered_landings(tx), [("app#2", 2600L)])
+  })
 }
