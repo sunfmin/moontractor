@@ -1045,3 +1045,40 @@ name = "members-under-way-quiet"
 says = "Members under way, and work only a wait reaches, stay quiet."
 source = "docs/adr/0036-wake-as-named-work-lands.md:7"
 check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
+
+[[promise]]
+name = "fast-check-learned-only-from-verified-host"
+says = "A `rex do` refused, timed out or answering no JSON is a failure of that server only when the same pass's whoami names the bound host."
+source = "docs/adr/0037-back-off-a-refused-fast-check.md:7"
+check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers"]
+
+[[promise]]
+name = "fast-check-backoff"
+says = "After the n-th failure in a row, the server's origins skip the probe for 2^(n-1) passes, at most 16."
+source = "docs/adr/0037-back-off-a-refused-fast-check.md:8"
+check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers", "test Codex origins on one server refusing `rex do` cost one probe a pass, not one each, and each is still judged by its own block"]
+
+[[promise]]
+name = "fast-check-kept-across-restarts"
+says = "Only the failures in a row and the passes left are kept, in `fast_checks` by server and host, across restarts."
+source = "docs/adr/0037-back-off-a-refused-fast-check.md:10"
+check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers"]
+why = "Each pass of the test is a runner once of its own, so a skip that lasts across passes lasted across a restart."
+
+[[promise]]
+name = "fast-check-keeps-no-verdict"
+says = "A host, title, visibility or liveness verdict is never kept from a pass: closure and delivery are judged as before."
+source = "docs/adr/0037-back-off-a-refused-fast-check.md:10"
+check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers", "test Codex origins on one server refusing `rex do` cost one probe a pass, not one each, and each is still judged by its own block"]
+
+[[promise]]
+name = "fast-check-ten-passes"
+says = "With one refused block, ten passes an hour apart make 33 calls, against 40 before: probes at passes 1, 3 and 6, and 3 calls on every other pass."
+source = "docs/adr/0037-back-off-a-refused-fast-check.md:20"
+check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers"]
+
+[[promise]]
+name = "fast-check-recovery"
+says = "A Rex that gains `do` waits at most 16 passes"
+source = "docs/adr/0037-back-off-a-refused-fast-check.md:24"
+check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers"]

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A time-based backoff short enough for a resident runner's two-second passes would let hourly `once` passes probe every time.",
+  "source": "docs/adr/0037-back-off-a-refused-fast-check.md:16",
+  "why": "context, a rejected option or how it was measured: no behaviour is promised"
+}

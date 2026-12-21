@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The one-call watch of a Codex origin (`rex do`) was tried on every watch, and a failure fell back to whoami, inspect and title.",
+  "source": "docs/adr/0037-back-off-a-refused-fast-check.md:3",
+  "why": "context, a rejected option or how it was measured: no behaviour is promised"
+}

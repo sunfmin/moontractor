@@ -258,4 +258,9 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE actions ADD COLUMN distinct_from TEXT;
     #|ALTER TABLE actions ADD COLUMN to_answer TEXT;
   ),
+  // Each Rex server whose one-call watch (`rex do`) failed while the same
+  // pass's whoami named the bound host: how many probes in a row failed,
+  // and how many passes still skip it before the next (docs/adr/0037).
+  // Gone as a probe is answered. Nothing else of a server is kept here.
+  "CREATE TABLE fast_checks(server TEXT NOT NULL, host TEXT NOT NULL, failures INTEGER NOT NULL, skip INTEGER NOT NULL, PRIMARY KEY(server, host));",
 ]
