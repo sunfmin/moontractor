@@ -508,12 +508,84 @@ fn last_work(tx : @db.Tx, id : String) -> Work? raise {
 let landed_as : String = "landed as "
 
 ///|
-/// How many landings a mandate keeps, the newest (docs/adr/0044), and how
-/// many reports since the oldest of them a reconsideration reads.
+/// How many landings a mandate keeps, the newest (docs/adr/0044).
 const LANDINGS_KEPT : Int32 = 20
 
 ///|
-const RECONSIDER_REPORTS : Int32 = 50
+/// Keep landing `topic` of mandate `id`, seen landed as `sha` at `at` ms:
+/// no report has named it yet (docs/adr/0047).
+fn keep_landing(
+  tx : @db.Tx,
+  id : String,
+  topic : String,
+  sha : String,
+  at : Int64,
+) -> Unit raise {
+  tx.execute(
+    "INSERT OR IGNORE INTO landings(id,topic,sha,at,covered) VALUES(?,?,?,?,0)",
+    [Text(id), Text(topic), Text(sha), Int64(at)],
+  )
+  tx.execute(
+    "DELETE FROM landings WHERE id=? AND rowid NOT IN (SELECT rowid FROM landings WHERE id=? ORDER BY at DESC LIMIT \{LANDINGS_KEPT})",
+    [Text(id), Text(id)],
+  )
+}
+
+///|
+/// Whether report `text` names landing `topic` (`sha`): its issue, its
+/// number unqualified, or its commit (docs/adr/0044).
+fn names_landing(text : String, topic : String, sha : String) -> Bool {
+  let checkout = topic.split("#").next().map_or("", c => c.to_owned())
+  names_word(text, topic) ||
+  names_word(text, topic[checkout.length():].to_owned()) ||
+  names_commit(text, sha)
+}
+
+///|
+/// Mandate `id`'s report `request`, kept at `at` s: each landing seen by
+/// then that it names is covered from then on, however many reports follow
+/// (docs/adr/0047).
+fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
+  for
+    r in tx.query(
+      "SELECT rowid,topic,sha FROM landings WHERE id=? AND COALESCE(covered,0)=0 AND at/1000<=?",
+      [Text(id), Int64(at)],
+    ) {
+    if names_landing(request, r.text(1), r.text(2)) {
+      tx.execute("UPDATE landings SET covered=? WHERE rowid=?", [
+        Int64(at),
+        Int64(r.int64(0)),
+      ])
+    }
+  }
+}
+
+///|
+/// Whether landing `rowid` of mandate `id`, seen at `at` ms and kept before
+/// its coverage was (NULL), is covered: judged once, from every report kept
+/// since it landed, and kept (docs/adr/0047).
+fn covered_since(
+  tx : @db.Tx,
+  id : String,
+  rowid : Int64,
+  topic : String,
+  sha : String,
+  at : Int64,
+) -> Bool raise {
+  let by = tx
+    .query(
+      "SELECT at,request FROM history WHERE id=? AND brief IS NOT NULL AND at>=? AND json_extract(request,'$.verb')='report' ORDER BY seq",
+      [Text(id), Int64(at / 1000L)],
+    )
+    .iter()
+    .find_first(s => names_landing(s.text(1), topic, sha))
+    .map_or(0L, s => s.int64(0))
+  tx.execute("UPDATE landings SET covered=? WHERE rowid=?", [
+    Int64(by),
+    Int64(rowid),
+  ])
+  by > 0L
+}
 
 ///|
 /// The key every reconsideration is kept under in the backlog.
@@ -525,14 +597,15 @@ let reconsider_key : String = "runner:reconsider"
 /// since the last steer, faster after than before, on a case it names)
 /// against the changes that landed since in a checkout it may act on (the
 /// granted one, or one the optimization names), none named by a report
-/// since it landed, by issue or commit. A later measurement had the change
+/// since it landed, by issue or commit: as kept with the landing, never
+/// from a window of recent reports (docs/adr/0047). A later measurement had the change
 /// in place; a source the last pass could not read whole is no evidence.
 /// One question naming the newest three, its evidence the optimization and
 /// the commits; with no model, from the store alone.
 fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   // The newest landings first: none, and nothing else is read.
   let landed = tx.query(
-    "SELECT topic,sha,at FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
+    "SELECT topic,sha,at,covered,rowid FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
     [Text(b.id)],
   )
   guard landed.length() > 0 &&
@@ -550,29 +623,22 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       Text(b.id),
     ])
     .map(r => r.text(0))
-  // What its newest reports say, with when each was kept.
-  let said = tx.query(
-    "SELECT at,request FROM history WHERE id=? AND brief IS NOT NULL AND json_extract(request,'$.verb')='report' ORDER BY seq DESC LIMIT \{RECONSIDER_REPORTS}",
-    [Text(b.id)],
-  )
   let optimized = "\{w.reference} \{w.unknowns}"
   let open : Array[(String, String)] = []
   for r in landed {
-    let (topic, sha, at) = (r.text(0), r.text(1), r.int64(2) / 1000L)
-    if at <= w.at {
+    let (topic, sha, at) = (r.text(0), r.text(1), r.int64(2))
+    if at / 1000L <= w.at {
       continue
     }
     let short = sha[:sha.length().min(7)].to_owned()
     let checkout = topic.split("#").next().map_or("", c => c.to_owned())
-    let number = topic[checkout.length():].to_owned()
-    let names = (text : String) => {
-      names_word(text, topic) ||
-      names_word(text, number) ||
-      names_commit(text, sha)
-    }
     if (granted.contains(checkout) || names_word(optimized, checkout)) &&
-      !said.iter().any(s => s.int64(0) >= at && names(s.text(1))) &&
-      !open.iter().any(o => o.1 == short) {
+      !open.iter().any(o => o.1 == short) &&
+      !(if r.is_null(3) {
+        covered_since(tx, b.id, r.int64(4), topic, sha, at)
+      } else {
+        r.int64(3) > 0L
+      }) {
       open.push((topic, short))
     }
   }

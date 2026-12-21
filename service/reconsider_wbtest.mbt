@@ -31,13 +31,15 @@ fn kept_report(
   if quality is Some(x) {
     r["quality"] = Json::string(x)
   }
+  let request = Json::object(r).stringify()
   tx.execute("INSERT INTO history(id,key,at,request,brief) VALUES(?,?,?,?,?)", [
     Text(id),
     Text(key),
     Int64(at),
-    Text(Json::object(r).stringify()),
+    Text(request),
     Text("{\"revision\":1}"),
   ])
+  cover(tx, id, at, request)
 }
 
 ///|
@@ -49,12 +51,7 @@ fn seen_landed(
   sha : String,
   at : Int64,
 ) -> Unit raise {
-  tx.execute("INSERT INTO landings(id,topic,sha,at) VALUES(?,?,?,?)", [
-    Text(id),
-    Text(topic),
-    Text(sha),
-    Int64(at * 1000L),
-  ])
+  keep_landing(tx, id, topic, sha, at * 1000L)
 }
 
 ///|
@@ -276,5 +273,113 @@ async test "only a report naming the landing itself covers it: its checkout and 
         }
       })
     }
+  }
+}
+
+///|
+/// Mandate `m` optimized, app#1 landed as 96ed321 and covered by a report
+/// naming it as `named`, then `fillers` reports naming nothing, then app#2
+/// landed as abcdef0: what it is asked once every ordinary question is told.
+fn covered_then_filled(
+  tx : @db.Tx,
+  fillers : Int32,
+  named~ : String = "verified app#1: 1.4 s still",
+) -> Array[Candidate] raise {
+  optimized(tx)
+  seen_landed(tx, "m", "app#1", "96ed321c7cc8", 2000L)
+  kept_report(tx, "m", "runner-2", 2100L, named)
+  for i in 0..<fillers {
+    kept_report(
+      tx,
+      "m",
+      "filler-\{i}",
+      2200L + i.to_int64(),
+      "nothing new: the check still waits",
+    )
+  }
+  seen_landed(tx, "m", "app#2", "abcdef012345", 5000L)
+  kept_report(tx, "m", "runner-3", 5100L, "nothing new on the batch")
+  tell_grounded(tx, "m")
+  reconsiderations(tx)
+}
+
+///|
+async test "a landing a report covered stays covered however many reports follow, by name or full commit; only the new landing is asked, once" {
+  let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
+  for named in ["verified app#1: 1.4 s still", "reran on \{full}: 1.4 s"] {
+    for fillers in [48, 49, 50, 51, 200] {
+      with_store("reconsider-filled", tx => {
+        let got = covered_then_filled(tx, fillers, named~)
+        assert_eq(got.length(), 1, msg="\{fillers} after “\{named}”")
+        assert_true(
+          got[0].question.contains("since then app#2 (abcdef0) landed") &&
+          !got[0].question.contains("app#1"),
+          msg="\{fillers}: \{got[0].question}",
+        )
+        // Told, and answered without naming either: never asked again.
+        tell(tx, "m", got[0])
+        for i in 0..<60 {
+          kept_report(
+            tx,
+            "m",
+            "later-\{i}",
+            6000L + i.to_int64(),
+            "nothing new",
+          )
+        }
+        assert_eq(reconsiderations(tx).length(), 0, msg="\{fillers} later")
+      })
+    }
+  }
+}
+
+///|
+async test "controls: no cover, a pre-landing mention, another commit or a similar number leave the landing asked; a cover after many reports does not" {
+  for
+    case in [
+      ("checked app#1 with the batch", 2100L, 0),
+      ("checked app#1 with the batch", 1500L, 1),
+      ("checked app#10 and #12", 2100L, 1),
+      ("reran on 96ed321feed0", 2100L, 1),
+      ("nothing new", 2100L, 1),
+    ] {
+    with_store("reconsider-controls", tx => {
+      optimized(tx)
+      if case.1 < 2000L {
+        kept_report(tx, "m", "early", case.1, case.0)
+      }
+      seen_landed(tx, "m", "app#1", "96ed321c7cc8", 2000L)
+      if case.1 >= 2000L {
+        kept_report(tx, "m", "named", case.1, case.0)
+      }
+      for i in 0..<60 {
+        kept_report(tx, "m", "filler-\{i}", 3000L + i.to_int64(), "nothing new")
+      }
+      tell_grounded(tx, "m")
+      assert_eq(reconsiderations(tx).length(), case.2, msg="\{case.0} at \{case.1}")
+    })
+  }
+}
+
+///|
+async test "a landing kept before coverage was is judged once from every report since it landed, and kept" {
+  for case in [("verified app#1: 1.4 s still", 0L, 0), ("nothing new", 0L, 1)] {
+    with_store("reconsider-legacy", tx => {
+      optimized(tx)
+      tx.execute(
+        "INSERT INTO landings(id,topic,sha,at) VALUES('m','app#1','96ed321c7cc8',2000000)",
+        [],
+      )
+      kept_report(tx, "m", "named", 2100L, case.0)
+      // Written as a store from before would have: none of these marked it.
+      tx.execute("UPDATE landings SET covered=NULL", [])
+      for i in 0..<60 {
+        kept_report(tx, "m", "filler-\{i}", 3000L + i.to_int64(), "nothing new")
+      }
+      tell_grounded(tx, "m")
+      assert_eq(reconsiderations(tx).length(), case.2, msg=case.0)
+      let kept = tx.query("SELECT covered FROM landings", [])[0].int64(0)
+      assert_eq(kept > case.1, case.2 == 0, msg="\{kept}")
+    })
   }
 }

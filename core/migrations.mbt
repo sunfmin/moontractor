@@ -291,4 +291,9 @@ pub let migrations : Array[String] = [
     #| AND (substr(key,8) NOT GLOB '*[^0-9]*' OR (key GLOB '*-finish' AND substr(key,8,length(key)-14) NOT GLOB '*[^0-9]*'))
     #| AND EXISTS(SELECT 1 FROM attempts a WHERE a.turn=CAST(substr(history.key,8) AS INTEGER) AND a.id=history.id AND a.outcome<>'rejected');
   ),
+  // Whether a report kept since a landing named it (docs/adr/0047): the
+  // s of the first that did, 0 while none has. NULL on a row from before,
+  // judged once, from every report kept since it landed, at its next
+  // reconsideration.
+  "ALTER TABLE landings ADD COLUMN covered INTEGER;",
 ]

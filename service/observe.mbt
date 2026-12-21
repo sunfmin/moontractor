@@ -595,16 +595,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         reason.has_prefix(landed_as) &&
         reason[landed_as.length():].trim().to_owned() is sha &&
         sha != "" {
-        tx.execute("INSERT OR IGNORE INTO landings VALUES(?,?,?,?)", [
-          Text(b.id),
-          Text(m.topic),
-          Text(sha),
-          Int64(@jobs.clock(tx)),
-        ])
-        tx.execute(
-          "DELETE FROM landings WHERE id=? AND rowid NOT IN (SELECT rowid FROM landings WHERE id=? ORDER BY at DESC LIMIT \{LANDINGS_KEPT})",
-          [Text(b.id), Text(b.id)],
-        )
+        keep_landing(tx, b.id, m.topic, sha, @jobs.clock(tx))
       }
     }
     if stamps.is_empty() {

@@ -4,14 +4,15 @@
 # disposable store, Rex block, Codex thread and tracker, never a real
 # engine, tracker, owner mandate or setting.
 #
-#   scripts/reconsider-bench.sh BINARY STANDINS CASE [SIZE [SAYS [SHA]]]
+#   scripts/reconsider-bench.sh BINARY STANDINS CASE [SIZE [SAYS [SHA [FILLERS]]]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
 # factorium-rex, codex and factorium stand-ins of this revision. CASE:
 # quiet (nothing lands), changed (the stand-in issue lands at day 4, after a long quiet
 # spell), covered (it lands at 1:00, waking the turn, whose answer names
 # it), irrelevant (it lands at 1:00, the optimization names another
-# checkout and none is granted). SIZE is small (default) or year: 105120
+# checkout and none is granted), filled (covered, then at 3:00 the owner
+# reports FILLERS waits naming nothing, default 50: docs/adr/0047). SIZE is small (default) or year: 105120
 # kept reports of this mandate before its own (a year of 5-minute turns), and 50 other
 # mandates' 20000 rows, in the store first. SAYS is what covered's answer
 # says after the landing (default "checked app#1 with the batch: 1.4 s
@@ -39,6 +40,7 @@ case=$3
 size=${4:-small}
 says=${5:-"checked app#1 with the batch: 1.4 s still"}
 sha=${6:-96ed321c7cc8}
+fillers=${7:-50}
 work=$(mktemp -d "${TMPDIR:-/tmp}/reconsider-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
@@ -66,7 +68,7 @@ turn() { last | tr ' ' '\n' | awk 'p{print; exit} $0=="--turn"{p=1}' | tr -dc 0-
 answer() { here mt runner answer self --turn "$(turn)" --report "$1" > /dev/null 2>&1 || true; }
 once() { got=$(mt runner once --wait --timeout 30 | jq -r .runner); }
 await='installed:tool>1.0.0'
-[ "$case" = covered ] && await=linked
+case $case in covered|filled) await=linked ;; esac
 nothing='{"fact":"nothing new: the check still waits","next":"run the check once it can","status":"waiting","unchanged":true,"await":"'$await'"}'
 reply=$nothing
 pass() {
@@ -98,8 +100,10 @@ reply=$nothing
 landing=
 case $case in
   changed) landing=$((1000000 + 4 * 86400000)) ;;
-  covered|irrelevant) landing=$((1000000 + 3600000)) ;;
+  covered|irrelevant|filled) landing=$((1000000 + 3600000)) ;;
 esac
+fill=
+[ "$case" = filled ] && fill=$((1000000 + 3 * 3600000))
 rm -f "$db.rex-calls" "$db.tracker" "$db.tool-calls" "$db.launches"
 before=$(($(stat -f %z "$db") + $(stat -f %z "$db-wal" 2>/dev/null || echo 0)))
 times > "$work/t0"; cpu0=$(awk "NR==2" "$work/t0")
@@ -112,8 +116,18 @@ while [ "$at" -le "$end_at" ]; do
     clock "$at"
     once
     issue 2 closed "\"landed as $sha\""
-    [ "$case" = covered ] && reply=$(jq -nc --arg f "$says" '{fact:$f,next:"run the check once it can",status:"waiting",await:"linked"}')
+    case $case in covered|filled) reply=$(jq -nc --arg f "$says" '{fact:$f,next:"run the check once it can",status:"waiting",await:"linked"}') ;; esac
     landing=
+  fi
+  if [ -n "$fill" ] && [ "$at" -ge "$fill" ]; then
+    clock "$at"
+    i=0
+    while [ "$i" -lt "$fillers" ]; do
+      mt mandate report self --key "filler-$i" --revision 1 --fact "nothing new: the check still waits" \
+        --next "run the check once it can" --status waiting > /dev/null
+      i=$((i + 1))
+    done
+    fill=
   fi
   clock "$at"
   pass
@@ -128,9 +142,16 @@ count() { cat "$db.$1" 2>/dev/null | wc -l | tr -d ' '; }
 steps() {
   printf '.stats on\n%s;\n' "$1" | sqlite3 "$db" 2>/dev/null | awk '/Virtual Machine Steps/{s+=$NF} END{print s+0}'
 }
-reads=$(( $(steps "SELECT topic,sha,at FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") \
-  + $(steps "SELECT json_extract(request,'\$.verb') FROM history WHERE id='self' AND brief IS NOT NULL AND (json_extract(request,'\$.verb')='steer' OR (json_extract(request,'\$.verb')='report' AND json_extract(request,'\$.timing')='work')) ORDER BY seq DESC LIMIT 1") \
-  + $(steps "SELECT at,request FROM history WHERE id='self' AND brief IS NOT NULL AND json_extract(request,'\$.verb')='report' ORDER BY seq DESC LIMIT 50") ))
+# The reconsideration's reads: before docs/adr/0047 the landings, the last
+# work and the newest 50 reports; since, the landings with their coverage
+# and the last work.
+work_read="SELECT json_extract(request,'\$.verb') FROM history WHERE id='self' AND brief IS NOT NULL AND (json_extract(request,'\$.verb')='steer' OR (json_extract(request,'\$.verb')='report' AND json_extract(request,'\$.timing')='work')) ORDER BY seq DESC LIMIT 1"
+if [ "$(sql "SELECT COUNT(*) FROM pragma_table_info('landings') WHERE name='covered'")" = 1 ]; then
+  reads=$(( $(steps "SELECT topic,sha,at,covered,rowid FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") ))
+else
+  reads=$(( $(steps "SELECT topic,sha,at FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") \
+    + $(steps "SELECT at,request FROM history WHERE id='self' AND brief IS NOT NULL AND json_extract(request,'\$.verb')='report' ORDER BY seq DESC LIMIT 50") ))
+fi
 jq -n \
   --arg case "$case" \
   --arg size "$size" \

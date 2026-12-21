@@ -7,7 +7,8 @@ const DAY : Int64 = 86400000L
 /// case `reference`, 2.0 s to 1.4 s, its criterion verified, the
 /// compatibility path left untested; every later answer says nothing new,
 /// after the landing `says` when given. App#1 lands at `landing` ms as
-/// `sha`, unless None; passes every 15 minutes, each a process of its own, until day 2,
+/// `sha`, unless None; two hours after, the owner reports `fillers` waits
+/// naming nothing. Passes every 15 minutes, each a process of its own, until day 2,
 /// then hourly to day 9. Answers the messages typed to the origin.
 async fn Trial::optimized(
   self : Trial,
@@ -16,6 +17,7 @@ async fn Trial::optimized(
   says? : String,
   awaited~ : String = "installed:tool>1.0.0",
   sha~ : String = "96ed321c7cc8",
+  fillers~ : Int32 = 0,
 ) -> Array[String] {
   let t = self.with_tool()
   t.explorer("self", policy="proactive", criteria=["The batch is faster"])
@@ -39,6 +41,7 @@ async fn Trial::optimized(
   t.reply(waits)
   let mut at = 1000000L + 900000L
   let mut landed = false
+  let mut filled = false
   while at <= 1000000L + 9L * DAY {
     if !landed && landing is Some(l) && at >= l {
       t.app(1, "landing")
@@ -49,6 +52,26 @@ async fn Trial::optimized(
         t.reply(merged(waits, { "fact": Json::string(fact) }))
       }
       landed = true
+    }
+    if !filled && landing is Some(l) && at >= l + 2L * HOUR {
+      for i in 0..<fillers {
+        invoke(t.exe, t.db, [
+          "report",
+          "self",
+          "--key",
+          "filler-\{i}",
+          "--revision",
+          "1",
+          "--fact",
+          "nothing new: the check still waits",
+          "--next",
+          "run the check once it can",
+          "--status",
+          "waiting",
+        ])
+        |> ignore
+      }
+      filled = true
     }
     t.through(at, at)
     at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3600000L })
@@ -133,5 +156,24 @@ async test "an answer naming another issue or a longer hash sharing its digits l
         msg=asks.join("\n"),
       )
     })
+  }
+}
+
+///|
+async test "a landing its answer covered stays covered after 48 to 51 later reports, by name or full commit" {
+  let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
+  for says in ["checked app#1: 1.4 s still", "reran on \{full}: 1.4 s still"] {
+    for fillers in [48, 49, 50, 51] {
+      trial(t => {
+        let told = t.optimized(
+          landing=1000000L + HOUR,
+          awaited="linked",
+          says~,
+          sha=full,
+          fillers~,
+        )
+        assert_eq(reconsidered(told), [], msg="\{fillers} after “\{says}”")
+      })
+    }
   }
 }

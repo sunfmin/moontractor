@@ -147,6 +147,9 @@ fn append(
       turn.map_or(Null, n => Int(n)),
     ],
   )
+  if verb is Report(..) && next is Some(_) {
+    cover(tx, id, at, request.stringify())
+  }
   let current = match next {
     Some(b) => {
       if verb is (Steer(..) | Stop(..) | Pause(..)) {
