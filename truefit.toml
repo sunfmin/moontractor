@@ -1167,3 +1167,9 @@ name = "fallback-condition"
 says = "an operation fails, never answers, and later calls of its program do"
 source = "docs/adr/0040-measured-waste.md:11"
 check = ["test a failed rex do followed by the watch's three calls for ten stages, 40 calls against 30, is one fallback episode with its cost; the fix ends it", "test a recurrence after recovery rearms once, an episode another open one names is kept as told, and nothing is kept for another mandate"]
+
+[[promise]]
+name = "follow-keeps-its-order"
+says = "`job follow` reads both, every 20 ms, in the same order."
+source = "docs/adr/0042-wait-reads-state-sooner.md:7"
+check = ["test job follow prints each step's event as its runner keeps it, then the job's answer"]

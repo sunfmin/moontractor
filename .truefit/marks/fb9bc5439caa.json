@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "within one 20 ms read, all three",
+  "source": "docs/adr/0042-wait-reads-state-sooner.md:18",
+  "why": "a measurement or the behaviour before this change, not a promise"
+}

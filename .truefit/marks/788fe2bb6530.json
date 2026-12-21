@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "For its first 2 s it reads it every 10 ms, then every 20 ms as before.",
+  "source": "docs/adr/0042-wait-reads-state-sooner.md:7",
+  "why": "the waiter's internal read cadence, a design parameter no caller observes; counted and timed by scripts/wait-bench.sh, as the ADR records"
+}
