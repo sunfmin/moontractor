@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/choice-bench.sh BINARY tests/standins CASE [RESEARCH]`: 24 simulated hours, a pass every 5 minutes, each a process of its own, research public unless named.",
+  "source": "docs/adr/0038-research-a-choice-the-work-left-open.md:17",
+  "why": "the bench's workload, not a promise"
+}

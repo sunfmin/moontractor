@@ -1047,6 +1047,12 @@ source = "docs/adr/0036-wake-as-named-work-lands.md:7"
 check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
 
 [[promise]]
+name = "choice-asked-once"
+says = "The same evidence never asks again, across restarts; new evidence reopens it once."
+source = "docs/adr/0038-research-a-choice-the-work-left-open.md:9"
+check = ["test the choice's comparison cites a source, its motivation, trade-off and transfer with a falsifiable experiment; a rejection holds across restarts and new evidence reopens it once", "test a choice the work left open on a criterion asks one comparison on the original conversation, naming the decision it could change, and the same evidence after restarts asks none again"]
+
+[[promise]]
 name = "fast-check-learned-only-from-verified-host"
 says = "A `rex do` refused, timed out or answering no JSON is a failure of that server only when the same pass's whoami names the bound host."
 source = "docs/adr/0037-back-off-a-refused-fast-check.md:7"
