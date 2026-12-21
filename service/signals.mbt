@@ -151,14 +151,12 @@ const TOLD_EPISODES : Int32 = 2
 /// evidence that moved nothing and 1 that moved it; 10 stages falling back
 /// and 3 that do not; 5 stages costlier and 3 that are not.
 fn runs(kind : String) -> (Int32, Int32) {
-  if kind == latency {
+  if kind == latency || kind == costlier {
     (5, 3)
   } else if kind == repeated {
     (3, 3)
   } else if kind == fallback {
     (10, 3)
-  } else if kind == costlier {
-    (5, 3)
   } else {
     (3, 1)
   }
@@ -535,13 +533,22 @@ fn program_of(op : String) -> String {
 /// works: its processes, failed ones among them, and its answer bytes, a
 /// work. Neither keeps an argument or an answer.
 fn wasted(tx : @db.Tx, id : String, mine : Array[Call]) -> Unit raise {
-  let answered : Map[String, Map[String, Unit]] = Map([])
+  // By operation that answered: its distinct works, processes and bytes.
+  let answered : Map[String, (Map[String, Unit], Int64, Int64)] = Map([])
   for c in mine {
     if !c.failed {
-      match answered.get(c.op) {
-        Some(works) => works[c.work] = ()
-        None => answered[c.op] = Map([(c.work, ())])
-      }
+      let (works, _, _) = answered.get(c.op).unwrap_or((Map([]), 0L, 0L))
+      works[c.work] = ()
+      answered[c.op] = (works, 0L, 0L)
+    }
+  }
+  for c in mine {
+    if answered.get(c.op) is Some((works, processes, bytes)) {
+      answered[c.op] = (
+        works,
+        processes + 1L,
+        bytes + @utf8.encode(c.answer).length().to_int64(),
+      )
     }
   }
   let fell : Map[String, Map[String, Int64]] = Map([])
@@ -588,16 +595,8 @@ fn wasted(tx : @db.Tx, id : String, mine : Array[Call]) -> Unit raise {
       spent.map_or(0L, s => s.get("failed").unwrap_or(0L)),
       cost=spent.unwrap_or({}),
     )
-    guard answered.get(op) is Some(works) else { continue }
+    guard answered.get(op) is Some((works, processes, bytes)) else { continue }
     let n = works.length().to_int64()
-    let mut processes = 0L
-    let mut bytes = 0L
-    for c in mine {
-      if c.op == op {
-        processes += 1L
-        bytes += @utf8.encode(c.answer).length().to_int64()
-      }
-    }
     sample(tx, id, costlier, "\{op} processes", processes * 100L / n, cost={
       "works": n,
       "processes": processes,
@@ -632,7 +631,7 @@ fn measured_lead(
   let seen = @json.parse(r.text(0))
   let number = (name : String) => {
     match seen {
-      Object(fields) if fields.get(name) is Some(Number(n, ..)) => n.to_int64()
+      Object(fields) => count_of(fields, name)
       _ => 0L
     }
   }
