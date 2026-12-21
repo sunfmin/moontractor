@@ -1370,6 +1370,13 @@ check = ["test coverage a bare number gave two checkouts is judged again at upgr
 why = "The judgment, the landing kept and those pushed out are one transaction: nothing runs at once."
 
 [[promise]]
+name = "judged-open-stays-open"
+says = "Only they are judged: one already judged open stays open."
+source = "docs/adr/0053-a-bare-number-covers-one-checkouts-landing.md:10"
+check = ["test judging a landing from before leaves one already judged as it is, though the other checkout's that made its number ambiguous is kept no more"]
+why = "The judgment and its write are one transaction: nothing runs at once."
+
+[[promise]]
 name = "cores-afresh"
 says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
 source = "docs/adr/0050-read-the-online-cores-in-process.md:8"
