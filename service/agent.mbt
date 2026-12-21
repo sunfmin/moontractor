@@ -179,6 +179,24 @@ fn reported(obj : Map[String, Json]) -> Json {
       Json::string("more than 16 KB")
     }
   }
+  // The open product choice its work exposed, kept to its flat strings,
+  // its options and its criterion's number (docs/adr/0037).
+  if obj.get(choice_field) is Some(Object(entry)) {
+    let kept : Map[String, Json] = Map([])
+    for k in ["decide", "evidence", "chosen"] {
+      if entry.get(k) is Some(String(_) as v) {
+        kept[k] = v
+      }
+    }
+    if entry.get("criterion") is Some(Number(_, ..) as n) {
+      kept["criterion"] = n
+    }
+    if entry.get("options") is Some(Array(options)) {
+      let named = options.filter(o => o is String(_))
+      kept["options"] = Json::array(named[:named.length().min(6)].to_owned())
+    }
+    fields[choice_field] = Json::object(kept)
+  }
   // The follow-up questions it proposes, each kept to its flat strings
   // (docs/adr/0027).
   if obj.get(leads_field) is Some(Array(entries)) {

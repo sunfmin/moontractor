@@ -681,6 +681,29 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
+  if open_choice(tx, b) is Some((decide, options, criterion, evidence)) {
+    let shown = options.map(o => "“\{o}”")
+    let en_options = shown.join(" or ")
+    let zh_options = shown.join("还是")
+    let c = line(b.criteria[criterion - 1], 80)
+    let key = "runner:research:choice:\{decide}"
+    out.push(
+      asks(
+        grounded(
+          key,
+          evidence,
+          "Work on criterion \{criterion}, “\{c}”, left a choice open, \{decide}: \{en_options} (\{evidence}). How do comparable products handle this choice, why that way and at what cost, and which part would transfer here?",
+          "验收标准 \{criterion}「\{c}」的工作留下一个未定的选择，\{decide}：\{zh_options}（\{evidence}）。同类产品怎么处理这个选择、为什么那样做、代价是什么，哪部分能搬到这里？",
+          1,
+          1,
+        ),
+        key,
+        "",
+        "\{decide}: \{en_options}",
+        "\{decide}：\{zh_options}",
+      ),
+    )
+  }
   // Concluded on the same evidence: answered, never looked up again.
   out.filter(c => {
     !(concluded(
@@ -692,6 +715,67 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     is Some((_, before)) &&
     before.contains(c.evidence))
   })
+}
+
+///|
+/// The report field naming the product choice a turn's work left open
+/// (docs/adr/0037).
+let choice_field : String = "choice"
+
+///|
+/// The product choice mandate `b`'s work left open, as the latest turn
+/// that named one since its last steer said it (docs/adr/0037): what to
+/// decide, its options, the number of the criterion it bears on and the
+/// evidence of the work that exposed it. None when that turn settled it
+/// (`chosen`), or named a wish rather than a decision: no two distinct
+/// options, no evidence, or no criterion of this mandate. Code reads it,
+/// with no model; a choice said again on the same evidence is the same.
+fn open_choice(
+  tx : @db.Tx,
+  b : @core.Brief,
+) -> (String, Array[String], Int32, String)? raise {
+  // Turns claimed after the last steer: a steer's revision and later.
+  let since = tx.query(
+    "SELECT COALESCE(MAX(json_extract(brief,'$.revision')),0) FROM history WHERE id=? AND brief IS NOT NULL AND json_extract(request,'$.verb')='steer'",
+    [Text(b.id)],
+  )[0].int(0)
+  guard tx
+    .query(
+      "SELECT json_extract(detail,'$.\{choice_field}') FROM attempts WHERE id=? AND revision>=? AND outcome NOT IN ('reviewed','rejected') AND json_extract(detail,'$.\{choice_field}') IS NOT NULL ORDER BY turn DESC LIMIT 1",
+      [Text(b.id), Int(since)],
+    )
+    .get(0)
+    is Some(r) else {
+    return None
+  }
+  let said = @json.parse(r.text(0))
+  let decide = line(field(said, "decide"), 120)
+  let evidence = line(field(said, "evidence"), 160)
+  let options : Array[String] = []
+  if said is { "options": Array(listed), .. } {
+    for o in listed {
+      if o is String(text) {
+        let o = line(text.trim().to_owned(), 60)
+        if o != "" && !options.contains(o) {
+          options.push(o)
+        }
+      }
+    }
+  }
+  let criterion = match said {
+    { "criterion": Number(n, ..), .. } if n == n.to_int().to_double() =>
+      n.to_int()
+    _ => 0
+  }
+  guard decide != "" &&
+    evidence != "" &&
+    options.length() >= 2 &&
+    criterion >= 1 &&
+    criterion <= b.criteria.length() &&
+    field(said, "chosen") == "" else {
+    return None
+  }
+  Some((decide, options, criterion, evidence))
 }
 
 ///|
