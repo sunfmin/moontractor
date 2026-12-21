@@ -807,11 +807,12 @@ fn turns_named(turns : Array[Int32]) -> (String, String) {
 /// extra step the owner took by hand, attributable to the handoff and
 /// repeated since the last steer, each with the step, its count, its cost
 /// and the comparison a simpler flow is tested by. A turn given up with
-/// `runner resolve` (an automatic recovery is none), and a `mandate report`
-/// written by hand right after the agent's accepted one (a steer, a pause,
-/// the owner's own follow-up or a report after a refusal is none: a
-/// refusal has its own question). Read from the store, with no model, no
-/// text of either, and no write.
+/// `runner resolve` (an automatic recovery is none), and a check the agent's
+/// accepted report attested that the owner withdrew by hand with `mandate
+/// report --withdraw` (docs/adr/0043): a report beside the agent's, a new
+/// check, a milestone, a steer, a pause, or a withdrawal of the owner's own
+/// check is none. Read from the store's structured fields, with no model,
+/// no text, and no write.
 fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let out = []
   let since = tx.query(
@@ -839,34 +840,49 @@ fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  // Kept writes since the last steer, the newest, oldest first.
+  // Kept writes since the last steer, the newest, oldest first: each
+  // report's check, whether it attests it, and the check it withdraws.
   let writes = tx.query(
-    "SELECT key,COALESCE(json_extract(request,'$.verb'),''),at FROM (SELECT seq,key,request,at FROM history WHERE id=? AND seq>? AND brief IS NOT NULL ORDER BY seq DESC LIMIT \{FRICTION_WRITES}) ORDER BY seq",
+    "SELECT key,COALESCE(json_extract(request,'$.verb'),''),COALESCE(json_extract(request,'$.check'),0),COALESCE(json_extract(request,'$.validation'),'')<>'' AND TRIM(COALESCE(json_extract(request,'$.failed'),''))='',COALESCE(json_extract(request,'$.withdraw'),0) FROM (SELECT seq,key,request FROM history WHERE id=? AND seq>? AND brief IS NOT NULL ORDER BY seq DESC LIMIT \{FRICTION_WRITES}) ORDER BY seq",
     [Text(b.id), Int64(steer_seq)],
   )
+  // Each check's live attestation: the agent's turn that wrote it, or
+  // None for the owner's own.
+  let attested : Map[Int32, Int32?] = Map([])
   let corrected = []
-  let mut accepted : Int32? = None
   for w in writes {
     let key = w.text(0)
-    if key.has_prefix("runner-") {
-      accepted = Some(@string.parse_int(key["runner-".length():])) catch {
-        _ => None
-      }
+    let (check, attests, withdraw) = (w.int(2), w.int(3) == 1, w.int(4))
+    if w.text(1) == "finish" {
+      attested.clear()
+    }
+    if w.text(1) != "report" {
       continue
     }
-    // Right after the agent's accepted report, with no refusal since.
-    if w.text(1) == "report" &&
-      accepted is Some(turn) &&
-      tx
-      .query(
-        "SELECT 1 FROM attempts WHERE id=? AND turn>? AND outcome='rejected' AND ended/1000<=?",
-        [Text(b.id), Int(turn), Int64(w.int64(2))],
-      )
-      .is_empty() {
-      corrected.push(turn)
+    let turn = if key.has_prefix("runner-") {
+      Some(@string.parse_int(key["runner-".length():])) catch {
+        _ => None
+      }
+    } else {
+      None
     }
-    accepted = None
+    if check > 0 {
+      if attests {
+        attested[check] = turn
+      } else {
+        attested.remove(check)
+      }
+    }
+    if withdraw > 0 {
+      if turn is None &&
+        attested.get(withdraw) is Some(Some(t)) &&
+        !corrected.contains(t) {
+        corrected.push(t)
+      }
+      attested.remove(withdraw)
+    }
   }
+  corrected.sort()
   let n = corrected.length()
   if n >= FRICTION_AT {
     let (turns, zh_turns) = turns_named(corrected)
@@ -874,8 +890,8 @@ fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       grounded(
         "runner:friction:corrected",
         "2^\{magnitude(n.to_int64())} corrected",
-        "The owner corrected its handoff by hand \{n} times since the last steer: a `mandate report` right after the agent's accepted report of \{turns}, \{n} extra steps although each turn succeeded. What did the agent's report leave for the owner to say, and would a report or instructions that carry it end the handoff with no step by hand? Compare the owner's steps per turn before and after.",
-        "从上次转向以来，负责人手工纠正了它的交接 \{n} 次：在代理已被接受的\{zh_turns}回报之后紧接着手写 `mandate report`，虽然每轮都成功，仍多了 \{n} 步。代理的回报留下了什么要负责人补充？让回报或说明带上它，交接能不能不需要手工步骤？比较前后每轮负责人的步数。",
+        "The owner corrected its handoff by hand \{n} times since the last steer: withdrew with `mandate report --withdraw` the check the agent's accepted report of \{turns} attested, \{n} extra steps to undo a result the agent had called verified. What did the agent's check miss that the owner found, and would a check or instructions that catch it leave nothing to withdraw? Compare the owner's withdrawals per attested check before and after.",
+        "从上次转向以来，负责人手工纠正了它的交接 \{n} 次：用 `mandate report --withdraw` 撤回了代理在\{zh_turns}已被接受的回报里证实的检查，多了 \{n} 步来撤销代理称为已验证的结果。代理的检查漏掉了什么被负责人发现？能捕捉到它的检查或说明能不能让负责人无需撤回？比较前后每个已证实检查的撤回次数。",
         1,
         0,
       ),

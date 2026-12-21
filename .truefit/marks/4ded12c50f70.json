@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/friction-bench.sh BINARY tests/standins CASE`: 24 simulated hours, a pass every 5 minutes, each its own process; new cases on two criteria.",
+  "source": "docs/adr/0045-count-a-correction-only-when-the-agents-check-is-withdrawn.md:17"
+}

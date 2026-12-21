@@ -59,7 +59,7 @@ A question the runner itself chooses for a proactive **mandate** whose **backlog
 The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells.
 
 **Handoff friction**:
-An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or a report written right after the agent's accepted one. Counted from the store with no text of either; twice grounds a **grounded question**, once is a mistake.
+An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or the withdrawal of a check the agent's accepted report attested (`mandate report --withdraw`); a report beside the agent's, a new check or a milestone is none. Counted from the store with no text of either; twice grounds a **grounded question**, once is a mistake.
 
 **Measured work**:
 A report's before and after given as timing work: each a complete, measured execution of the same workload. Only it grounds an elapsed-work **grounded question** or its **research**; a planned interval, a simulated clock step or pickup lag stays evidence.

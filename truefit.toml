@@ -1093,26 +1093,26 @@ check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes,
 name = "friction-twice-asks-once"
 says = "Twice grounds one question each, naming the step, its count, its cost and the before/after comparison of steps a simpler flow is tested by."
 source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:7"
-check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none", "test the owner correcting accepted reports twice asks one question on the origin, naming the step, its count and the comparison, and restarts and status reads add nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
+check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none", "test two checks the agent attested and the owner withdrew ask one question on the origin, naming those turns, the step, its count and the comparison, and restarts and status reads add nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
 why = "Each pass of the tests is a runner of its own, and the count is read whole from the store at each selection: nothing runs at once, and the order of the owner's steps is the test's own."
 
 [[promise]]
 name = "friction-once-is-a-mistake"
 says = "Once is a mistake."
 source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:7"
-check = ["test one correction, or two with exploration evidence-only, ask nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
+check = ["test new checks, ordinary updates, ready progress, the owner's own withdrawals or one withdrawal ask nothing, nor two withdrawals with exploration evidence-only, and the checks and the owner's wait stay", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
 
 [[promise]]
 name = "friction-controls-count-nothing"
 says = "A steer, pause or other direction change, the owner's own follow-up, a status read, an automatic recovery (interrupted, superseded, undelivered) and other mandates count nothing."
 source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
-check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none", "test the owner correcting accepted reports twice asks one question on the origin, naming the step, its count and the comparison, and restarts and status reads add nothing"]
+check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none", "test two checks the agent attested and the owner withdrew ask one question on the origin, naming those turns, the step, its count and the comparison, and restarts and status reads add nothing"]
 
 [[promise]]
 name = "friction-refusal-keeps-its-question"
-says = "A report after a refusal is the refusal's, which keeps its own question."
+says = "A refusal keeps its own question."
 source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:9"
-check = ["test two reports the owner wrote right after accepted turns ask one question; one mistake, a steer, a report after a refusal or after the owner's own ask none"]
+check = ["test two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none"]
 
 [[promise]]
 name = "friction-evidence-doubles"
@@ -1124,7 +1124,19 @@ check = ["test two turns the owner gave up by hand ask one question with the ste
 name = "friction-proactive-only"
 says = "The questions are grounded ones (ADR 0027): proactive only"
 source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:11"
-check = ["test one correction, or two with exploration evidence-only, ask nothing"]
+check = ["test new checks, ordinary updates, ready progress, the owner's own withdrawals or one withdrawal ask nothing, nor two withdrawals with exploration evidence-only, and the checks and the owner's wait stay"]
+
+[[promise]]
+name = "correction-is-a-withdrawn-agent-check"
+says = "A correction is the owner's withdrawal (`mandate report --withdraw N`) of check N while the attestation it removes is the one an accepted report of the agent's wrote. It names that report's turn; each turn counts once, whatever withdraws it again."
+source = "docs/adr/0045-count-a-correction-only-when-the-agents-check-is-withdrawn.md:7"
+check = ["test two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none", "test two checks the agent attested and the owner withdrew ask one question on the origin, naming those turns, the step, its count and the comparison, and restarts and status reads add nothing"]
+
+[[promise]]
+name = "milestones-correct-nothing"
+says = "A check the owner attested, or the agent withdrew itself (its own failed check), or a round's finish cleared, is no longer the agent's: withdrawing it counts nothing. A report beside the agent's, a new check, a milestone, a ready report after a ready one and any other update count nothing, adjacent or not."
+source = "docs/adr/0045-count-a-correction-only-when-the-agents-check-is-withdrawn.md:8"
+check = ["test two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none", "test new checks, ordinary updates, ready progress, the owner's own withdrawals or one withdrawal ask nothing, nor two withdrawals with exploration evidence-only, and the checks and the owner's wait stay"]
 
 [[promise]]
 name = "owner-await-names-followed-source"

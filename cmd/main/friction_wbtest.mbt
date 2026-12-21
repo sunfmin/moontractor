@@ -7,21 +7,27 @@ async fn Trial::owner_reports(
   key : String,
   fact : String,
   status~ : String = "waiting",
+  extra~ : Array[String] = [],
 ) -> Unit {
-  invoke(self.exe, self.db, [
-    "report",
-    id,
-    "--key",
-    key,
-    "--revision",
-    self.revision(id),
-    "--fact",
-    fact,
-    "--next",
-    "verify the rollout",
-    "--status",
-    status,
-  ])
+  invoke(
+    self.exe,
+    self.db,
+    [
+      "report",
+      id,
+      "--key",
+      key,
+      "--revision",
+      self.revision(id),
+      "--fact",
+      fact,
+      "--next",
+      "verify the rollout",
+      "--status",
+      status,
+      ..extra,
+    ],
+  )
   |> ignore
 }
 
@@ -97,50 +103,145 @@ fn rollout(fact : String, next~ : String = "verify the rollout") -> Json {
 }
 
 ///|
-/// Mandate `hand`, ongoing under `policy`, following nothing, in thread-a:
-/// its first turn waits for the owner, who corrects it by hand, handing the
-/// work back, and the agent's next turn waits again; with `again`, twice.
-/// Then 24 simulated hours of passes, each a process of its own. Answers
-/// the messages typed to the origin.
-async fn Trial::corrected(
+/// What the owner writes by hand, ready, right after one of the agent's
+/// accepted waits.
+priv enum Hand {
+  /// A report with no check: an ordinary update.
+  Plain
+  /// A new passing check of criterion n: a milestone.
+  Milestone(Int32)
+  /// Two new passing checks, of criteria n and m, back to back.
+  Milestones(Int32, Int32)
+  /// The withdrawal of criterion n's check, which the agent's wait just
+  /// before attested.
+  Withdraw(Int32)
+  /// The owner's own check of criterion n, then its withdrawal.
+  OwnWithdrawn(Int32)
+}
+
+///|
+/// Mandate `hand`, ongoing under `policy`, following nothing, in thread-a,
+/// with two criteria: each of `hands` follows an accepted wait of the
+/// agent's (ready instead with `ready`), and the agent's next turn waits
+/// again. Then 24 simulated hours of passes, each a process of its own.
+/// Answers the messages typed to the origin.
+async fn Trial::handed(
   self : Trial,
-  again : Bool,
+  hands : Array[Hand],
+  ready~ : Bool = false,
   policy~ : String = "proactive",
 ) -> Array[String] {
   self.explorer("hand", follow=false, policy~, criteria=[
-    "The rollout is verified",
+    "The rollout is verified", "The cut is installed",
   ])
-  self.reply(rollout("rollout verification waits"))
-  self.once("waiting") |> ignore
-  // The owner sees the cut is out and hands the work back: corrected.
-  let fixes = if again { 2 } else { 1 }
-  for i in 0..<fixes {
-    self.owner_reports(
-      "hand",
-      "fix-\{i}",
-      "the cut is out: verify it",
-      status="ready",
-    )
+  // The agent's wait, ready with `ready`, attesting the check the owner
+  // then withdraws.
+  let agent = (fact : String, next : String, hand : Hand?) => {
+    let base : Json = if ready {
+      {
+        "fact": Json::string(fact),
+        "next": Json::string(next),
+        "status": "ready",
+      }
+    } else {
+      rollout(fact, next~)
+    }
+    match hand {
+      Some(Withdraw(n)) =>
+        merged(base, {
+          "check": Json::number(n.to_double()),
+          "validation": "test",
+          "reference": "check-\{n}.log",
+        })
+      _ => base
+    }
+  }
+  self.reply(
+    agent("rollout verification waits", "verify the rollout", hands.get(0)),
+  )
+  self.once(if ready { "progress" } else { "waiting" }) |> ignore
+  for i, hand in hands {
+    let by_hand = (key : String, extra : Array[String]) => {
+      self.owner_reports(
+        "hand",
+        key,
+        "the cut is out: verify it",
+        status="ready",
+        extra~,
+      )
+    }
+    let checked = (n : Int32) => {
+      [
+        "--check",
+        n.to_string(),
+        "--validation",
+        "test",
+        "--reference",
+        "check-\{n}.txt",
+      ]
+    }
+    match hand {
+      Plain => by_hand("fix-\{i}", [])
+      Milestone(n) => by_hand("fix-\{i}", checked(n))
+      Milestones(n, m) => {
+        by_hand("fix-\{i}", checked(n))
+        by_hand("fix-\{i}b", checked(m))
+      }
+      Withdraw(n) =>
+        by_hand("fix-\{i}", [
+          "--withdraw",
+          n.to_string(),
+          "--failed",
+          "check \{n} passed on a stale build",
+        ])
+      OwnWithdrawn(n) => {
+        by_hand("own-\{i}", checked(n))
+        by_hand("fix-\{i}", [
+          "--withdraw",
+          n.to_string(),
+          "--failed",
+          "my check \{n} read the wrong log",
+        ])
+      }
+    }
     self.reply(
-      rollout("cut \{i} is not out yet", next="wait for cut \{i}, then verify"),
+      agent(
+        "cut \{i} is not out yet",
+        "wait for cut \{i}, then verify",
+        hands.get(i + 1),
+      ),
     )
-    self.once("waiting") |> ignore
+    self.once(if ready { "progress" } else { "waiting" }) |> ignore
   }
   let start = 1000000L + HOUR / 4L
-  self.reply(rollout("nothing new on the rollout"))
+  self.reply(agent("nothing new on the rollout", "verify the rollout", None))
   self.through(start + 2L * HOUR, start + 26L * HOUR)
   self.queued("thread-a")
 }
 
 ///|
-async test "the owner correcting accepted reports twice asks one question on the origin, naming the step, its count and the comparison, and restarts and status reads add nothing" {
+/// Mandate `hand`'s checks kept and its status.
+async fn Trial::kept(self : Trial) -> (Int32, String) {
+  guard invoke(self.exe, self.db, ["show", "hand"])
+    is {
+      "mandate": { "evidence": Array(evidence), "status": String(status), .. },
+      ..
+    } else {
+    fail("no mandate")
+  }
+  (evidence.length(), status)
+}
+
+///|
+async test "two checks the agent attested and the owner withdrew ask one question on the origin, naming those turns, the step, its count and the comparison, and restarts and status reads add nothing" {
   trial(t => {
-    let told = t.corrected(true)
+    let told = t.handed([Withdraw(1), Withdraw(2)])
     let asks = friction_asks(told)
     assert_eq(asks.length(), 1, msg=told.join("\n----\n"))
     assert_true(
       asks[0].contains("corrected its handoff by hand 2 times") &&
-      asks[0].contains("`mandate report`") &&
+      asks[0].contains("turns 1 and 2") &&
+      asks[0].contains("`mandate report --withdraw`") &&
       asks[0].contains("before and after"),
       msg=asks[0],
     )
@@ -158,9 +259,34 @@ async test "the owner correcting accepted reports twice asks one question on the
 }
 
 ///|
-async test "one correction, or two with exploration evidence-only, ask nothing" {
-  trial(t => assert_eq(friction_asks(t.corrected(false)), []))
-  trial(t => assert_eq(friction_asks(t.corrected(true, policy="evidence")), []))
+async test "new checks, ordinary updates, ready progress, the owner's own withdrawals or one withdrawal ask nothing, nor two withdrawals with exploration evidence-only, and the checks and the owner's wait stay" {
+  trial(t => {
+    assert_eq(friction_asks(t.handed([Milestone(1), Milestone(2)])), [])
+    assert_eq(t.kept(), (2, "waiting"))
+  })
+  trial(t => {
+    assert_eq(friction_asks(t.handed([Milestones(1, 2)])), [])
+    assert_eq(t.kept(), (2, "waiting"))
+  })
+  trial(t => assert_eq(friction_asks(t.handed([Plain, Plain])), []))
+  trial(t => {
+    assert_eq(
+      friction_asks(t.handed([Milestone(1), Milestone(2)], ready=true)),
+      [],
+    )
+    assert_eq(t.kept().0, 2)
+  })
+  trial(t => {
+    assert_eq(friction_asks(t.handed([OwnWithdrawn(1), OwnWithdrawn(2)])), [])
+  })
+  trial(t => assert_eq(friction_asks(t.handed([Withdraw(1), Milestone(2)])), []))
+  trial(t => assert_eq(friction_asks(t.handed([Plain])), []))
+  trial(t => {
+    assert_eq(
+      friction_asks(t.handed([Withdraw(1), Withdraw(2)], policy="evidence")),
+      [],
+    )
+  })
 }
 
 ///|
