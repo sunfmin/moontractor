@@ -212,7 +212,15 @@ async fn untitled(
   asked? : Map[String, (Int32, String)],
   meter? : Meter,
 ) -> String? {
-  match block_call(o, "title", asked?, meter?) {
+  titled(o, block_call(o, "title", asked?, meter?), by?)
+}
+
+///|
+/// `untitled`'s judgement of `answer`, what the block's `title` method
+/// answered (null when it did not): None when codex set it, by process
+/// `by` when given, naming `o`'s thread.
+fn titled(o : Origin, answer : Json, by? : Json) -> String? {
+  match answer {
     {
       "title": String(title),
       "owner": { "pid": setter, "name": "codex", .. },

@@ -389,6 +389,10 @@ name = "the title of a block it never made"
 args = ["--autostart=false", "block", "call", "-s", "session:00000000-0000-7000-8000-000000000000", "-b", "block:00000000-0000-7000-8000-000000000000", "title", "{}"]
 
 [[standin.case]]
+name = "the one watch script in a session it never made"
+args = ["--autostart=false", "do", "-s", "session:00000000-0000-7000-8000-000000000000", "--json", "-e", "return rex.args", "--args", "{}"]
+
+[[standin.case]]
 name = "server down"
 fault = "down"
 args = ["-S", "unix:///nonexistent/moontractor-truefit.sock", "--autostart=false", "block", "inspect", "block:00000000-0000-7000-8000-000000000000", "--json"]
