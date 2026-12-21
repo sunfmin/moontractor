@@ -154,7 +154,7 @@ steps() {
 # and the last work.
 work_read="SELECT json_extract(request,'\$.verb') FROM history WHERE id='self' AND brief IS NOT NULL AND (json_extract(request,'\$.verb')='steer' OR (json_extract(request,'\$.verb')='report' AND json_extract(request,'\$.timing')='work')) ORDER BY seq DESC LIMIT 1"
 if [ "$(sql "SELECT COUNT(*) FROM pragma_table_info('landings') WHERE name='covered'")" = 1 ]; then
-  reads=$(( $(steps "SELECT topic,sha,at,covered,rowid FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") ))
+  reads=$(( $(steps "SELECT topic,sha,at,covered FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") ))
 else
   reads=$(( $(steps "SELECT topic,sha,at FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") \
     + $(steps "SELECT at,request FROM history WHERE id='self' AND brief IS NOT NULL AND json_extract(request,'\$.verb')='report' ORDER BY seq DESC LIMIT 50") ))

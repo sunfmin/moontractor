@@ -561,30 +561,25 @@ fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
 }
 
 ///|
-/// Whether landing `rowid` of mandate `id`, seen at `at` ms and kept before
-/// its coverage was (NULL), is covered: judged once, from every report kept
-/// since it landed, and kept (docs/adr/0048).
-fn covered_since(
-  tx : @db.Tx,
-  id : String,
-  rowid : Int64,
-  topic : String,
-  sha : String,
-  at : Int64,
-) -> Bool raise {
-  let by = tx
-    .query(
+/// Mandate `id`'s landings kept before their coverage was (NULL), judged
+/// once from every report kept since the oldest of them landed, and kept
+/// (docs/adr/0048).
+fn judge_landings(tx : @db.Tx, id : String) -> Unit raise {
+  let from = tx.query(
+      "SELECT MIN(at) FROM landings WHERE id=? AND covered IS NULL",
+      [Text(id)],
+    )[0]
+  guard !from.is_null(0) else { return }
+  for
+    r in tx.query(
       "SELECT at,request FROM history WHERE id=? AND brief IS NOT NULL AND at>=? AND json_extract(request,'$.verb')='report' ORDER BY seq",
-      [Text(id), Int64(at / 1000L)],
-    )
-    .iter()
-    .find_first(s => names_landing(s.text(1), topic, sha))
-    .map_or(0L, s => s.int64(0))
-  tx.execute("UPDATE landings SET covered=? WHERE rowid=?", [
-    Int64(by),
-    Int64(rowid),
+      [Text(id), Int64(from.int64(0) / 1000L)],
+    ) {
+    cover(tx, id, r.int64(0), r.text(1))
+  }
+  tx.execute("UPDATE landings SET covered=0 WHERE id=? AND covered IS NULL", [
+    Text(id),
   ])
-  by > 0L
 }
 
 ///|
@@ -603,9 +598,10 @@ let reconsider_key : String = "runner:reconsider"
 /// One question naming the newest three, its evidence the optimization and
 /// the commits; with no model, from the store alone.
 fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
-  // The newest landings first: none, and nothing else is read.
+  // The newest landings, those from before judged first.
+  judge_landings(tx, b.id)
   let landed = tx.query(
-    "SELECT topic,sha,at,covered,rowid FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
+    "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
     [Text(b.id)],
   )
   guard landed.length() > 0 &&
@@ -635,11 +631,7 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     let checkout = topic.split("#").next().map_or("", c => c.to_owned())
     if (granted.contains(checkout) || names_word(optimized, checkout)) &&
       !open.iter().any(o => o.1 == sha) &&
-      !(if r.is_null(3) {
-        covered_since(tx, b.id, r.int64(4), topic, sha, at)
-      } else {
-        r.int64(3) > 0L
-      }) {
+      r.int64(3) == 0L {
       open.push((topic, sha))
     }
   }
