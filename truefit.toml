@@ -1083,6 +1083,7 @@ says = "A Rex that gains `do` waits at most 16 passes"
 source = "docs/adr/0037-back-off-a-refused-fast-check.md:24"
 check = ["test a Rex refusing `rex do` is probed after 1, 2, 4, up to 16 passes, learned only from its verified host, and the one call comes back as it answers"]
 
+[[promise]]
 name = "follow-up-asked-every-turn"
 says = "An exploring mandate's report instruction, beside the command that sends the report, says on every turn how to leave the one follow-up its result leaves open: leads, with question, why, the evidence in this result, value and cost, queued apart from next."
 source = "docs/adr/0038-ask-for-the-follow-up-a-result-leaves.md:7"
