@@ -11,11 +11,25 @@ Extends ADR 0044. A reconsideration counted a landing covered when one of the ma
 
 ## Considered options
 
-A wider window only moves the edge. Reading every report since the oldest kept landing at each reconsideration grows with the history, a year's in one pass.
+A wider window moves the edge. Reading each report since the oldest kept landing at each reconsideration grows with the history, a year's in one pass.
 
 ## Measured
 
-MEASURED
+`scripts/reconsider-bench.sh BINARY tests/standins CASE [SIZE [SAYS [SHA [FILLERS]]]]`, ADR 0044's workload; `filled`: the stand-in issue lands, the answer names it, the owner reports FILLERS waits, it lands again as another commit, answered naming neither. Release builds, 8868597→a706717, one run each; covered: reconsiderations naming the first commit.
+
+| case | asked | covered | Rex | tracker | read steps |
+|---|---|---|---|---|---|
+| filled 48 | 1→1 | 1→0 | 398→398 | 736→736 | 1229→727 |
+| filled 49 | 1→1 | 1→0 | 398→398 | 736→736 | 1241→739 |
+| filled 50 | 1→1 | 1→0 | 398→398 | 736→736 | 1253→751 |
+| filled 51 | 1→1 | 1→0 | 398→398 | 736→736 | 1265→763 |
+| filled 50, full SHA | 1→1 | 1→0 | 398→398 | 736→736 | |
+| covered | 0→0 | 0→0 | 379→379 | 728→728 | 149→96 |
+| changed | 1→1 | 1→1 | 379→379 | 728→728 | 149→96 |
+| filled 50, year | 1→1 | 1→0 | 398→398 | 736→736 | 1253→751 |
+| covered, year | 0→0 | 0→0 | 385→385 | 730→730 | 620→108 |
+
+Base loses the cover from 48: the waking turn's answers count too. No model ran. Wall: host noise. Decision 3 came after these builds; its tests show it.
 
 ## Reproducer
 

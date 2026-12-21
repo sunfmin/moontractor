@@ -1,6 +1,6 @@
 # Reconsider a change that landed after the last optimization
 
-Extends ADRs 0027 and 0032; extended by ADR 0047. On 0.1.37 a mandate with all 17 backlog questions told asked nothing at +7 h, +24 h and +7 d, though goal issues landed after optimizations naming their case and what stayed untested.
+Extends ADRs 0027 and 0032. On 0.1.37 a mandate with all 17 backlog questions told asked nothing at +7 h, +24 h and +7 d, though goal issues landed after optimizations naming their case and what stayed untested.
 
 ## Decision
 
