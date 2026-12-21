@@ -1,0 +1,7 @@
+{
+  "tree": "c1e63bea4e27997c884895e1615521c1442a7078+d1fba762150c532c",
+  "picker": "codex:01a29632-2dbc-7050-ac4e-8f1f6b387d59:default",
+  "author": "claude-code:9fce7bb3-6472-5d88-95e7-565ccb7ce4e1:opus",
+  "none": "The call-count and origin-state assertions cover the engine, exit-status, host and fallback decisions, while replacing either conjunction with disjunction leaves pattern bindings unavailable.",
+  "added_lines": 45
+}

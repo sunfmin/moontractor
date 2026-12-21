@@ -1,0 +1,34 @@
+{
+  "tip": "c1e63bea4e27997c884895e1615521c1442a7078",
+  "from": "db3420b04183a7163f1d020228a49202195b95cc",
+  "pool": 7,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:633:18: replace == with != in glance [m-8e02775b35bf5747]",
+        "outcome": "killed",
+        "at": "633:18"
+      },
+      {
+        "name": "service/origin.mbt:691:8: replace glance(o, asked, m) is Some(why) with false in watch_origins [m-06f5ea1f3def2e3c]",
+        "outcome": "unviable",
+        "at": "691:8"
+      },
+      {
+        "name": "service/origin.mbt:654:14: replace == with != in glance [m-59538e2fdea1e9ab]",
+        "outcome": "killed",
+        "at": "654:14"
+      },
+      {
+        "name": "service/origin.mbt:656:69: replace && with || in glance [m-1ee3314c90b12256]",
+        "outcome": "unviable",
+        "at": "656:69"
+      },
+      {
+        "name": "service/origin.mbt:691:8: replace glance(o, asked, m) is Some(why) with true in watch_origins [m-00a682279127863f]",
+        "outcome": "unviable",
+        "at": "691:8"
+      }
+    ]
+  }
+}
