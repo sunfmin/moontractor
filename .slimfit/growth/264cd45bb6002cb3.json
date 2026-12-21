@@ -1,0 +1,10 @@
+{
+  "tree": "6d7b2f5365ecaf07f5190037df3c0fde34946477+c66c00aaed3dab0c",
+  "lines": 155,
+  "serves": "moontractor#100",
+  "considered": "reusing grounded_questions' told filter (now untold, shared), measured_work's query (now last_work, shared), the backlog's tried rows for once-only and renewal (reused, nothing new stored), and following.action for landing time (rejected: it keeps no time, so a table of the newest 20)",
+  "reviewer": "codex:01a2988a-a8fa-7361-b3cc-f504ef494d9b:default",
+  "author": "claude-code:690f6c42-b0ea-5d59-b22f-4394bec2d50d:opus",
+  "cut": "In service/backlog.mbt, use last_work directly at the existing measured_work call site with the same after >= 1.0 guard and delete the tuple adapter; build the English and Chinese untested suffixes together under one unknowns check, sharing the truncated text. In service/reconsider_wbtest.mbt, extract the repeated tried-backlog INSERT into a helper shared by tell_grounded and the renewal test.",
+  "answer": "All three made: measured_work returns the Work record itself, the >= 1 s rule kept in that one place rather than copied to both call sites, the tuple adapter gone; the two untested suffixes come from one match on the truncated unknowns; the told INSERT is one helper, tell. 159 -> 155 net lines."
+}

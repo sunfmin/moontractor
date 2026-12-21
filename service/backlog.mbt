@@ -451,10 +451,8 @@ fn grounded(
 /// Read backwards to the latest steer or measured work, whichever came
 /// last, and no further: rows before it decide nothing, and a year of them
 /// is the cost of reading them.
-fn measured_work(tx : @db.Tx, id : String) -> (Double, Double, String)? raise {
-  last_work(tx, id)
-  .filter(w => w.after >= 1.0)
-  .map(w => (w.before, w.after, w.quality))
+fn measured_work(tx : @db.Tx, id : String) -> Work? raise {
+  last_work(tx, id).filter(w => w.after >= 1.0)
 }
 
 ///|
@@ -588,15 +586,13 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   } else {
     ", quality “\{line(w.quality, 80)}”"
   }
-  let untested = if w.unknowns == "" {
-    ""
-  } else {
-    " It left untested: “\{line(w.unknowns, 160)}”."
-  }
-  let zh_untested = if w.unknowns == "" {
-    ""
-  } else {
-    "当时留下未验证的：「\{line(w.unknowns, 160)}」。"
+  let (untested, zh_untested) = match line(w.unknowns, 160) {
+    "" => ("", "")
+    u =>
+      (
+        " It left untested: “\{u}”.",
+        "当时留下未验证的：「\{u}」。",
+      )
   }
   let c = grounded(
     reconsider_key,
@@ -682,7 +678,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if measured_work(tx, id) is Some((before, after, quality)) {
+  if measured_work(tx, id) is Some({ before, after, quality, .. }) {
     let before = " (\{before} s before)"
     let quality = if quality == "" {
       ""
@@ -938,7 +934,7 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  if measured_work(tx, b.id) is Some((_, after, _)) {
+  if measured_work(tx, b.id) is Some({ after, .. }) {
     out.push(
       asks(
         grounded(

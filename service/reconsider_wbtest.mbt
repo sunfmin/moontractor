@@ -54,14 +54,20 @@ fn seen_landed(
 }
 
 ///|
-/// Tell every question mandate `id`'s own evidence grounds now, on the
-/// evidence it rests on: the ordinary candidates exhausted.
+/// Keep `c` told for mandate `id`, on the evidence it rests on.
+fn tell(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
+  tx.execute(
+    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen) VALUES(?,'runner',?,'',?,?,'',1,1,'tried',0)",
+    [Text(id), Text(c.question), Text(c.problem), Text(c.evidence)],
+  )
+}
+
+///|
+/// Tell every question mandate `id`'s own evidence grounds now: the
+/// ordinary candidates exhausted.
 fn tell_grounded(tx : @db.Tx, id : String) -> Unit raise {
   for c in grounded_questions(tx, waiting_brief(id)) {
-    tx.execute(
-      "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen) VALUES(?,'runner',?,'',?,?,'',1,1,'tried',0)",
-      [Text(id), Text(c.question), Text(c.problem), Text(c.evidence)],
-    )
+    tell(tx, id, c)
   }
 }
 
@@ -112,10 +118,7 @@ async test "a change landed after the last optimization, unnamed since, is recon
       msg=c.question + "\n" + c.why,
     )
     // Told on this evidence, it is never asked again.
-    tx.execute(
-      "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen) VALUES('m','runner',?,'',?,?,'',1,1,'tried',0)",
-      [Text(c.question), Text(c.problem), Text(c.evidence)],
-    )
+    tell(tx, "m", c)
     assert_eq(reconsiderations(tx).length(), 0)
     // A later change is new evidence: renewed once.
     seen_landed(tx, "m", "app#9", "abcdef012345", 5000L)

@@ -641,7 +641,11 @@ async test "measured work is the latest work since the latest steer, a second or
             ],
           )
         }
-        assert_eq(measured_work(tx, "m"), expected, msg=name)
+        assert_eq(
+          measured_work(tx, "m").map(w => (w.before, w.after, w.quality)),
+          expected,
+          msg=name,
+        )
       })
     }
   }
