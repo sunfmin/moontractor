@@ -1,0 +1,10 @@
+{
+  "tree": "0b680d8baf8b2a5ace5e9c22793e73a2065c824e+10147ab9c7381059",
+  "lines": 78,
+  "serves": "moontractor#98",
+  "considered": "research_questions' existing problem and measured-work sources (reused: the choice is a third source in the same function, through grounded/asks and the existing selection, dedup, conclusion and research paths); measured_work's steer-bounded read (same bound, by revision); the leads intake (not reused: a choice is not a lead and must not jump the queue)",
+  "reviewer": "codex:01a2980e-90b9-7563-a235-198cb5651e52:default",
+  "author": "claude-code:3d032969-13c1-5bb9-a38b-9a12ff18d3fd:opus",
+  "cut": "service/backlog.mbt: combine the last-steer lookup and latest-choice query with a scalar subquery, pattern-match options and an integral criterion together in one guard, and remove the fallback criterion and nested options check. cmd/main/choice_wbtest.mbt: reuse merged in resumable, remove handed_off's unused null branch, and use a literal queries array. scripts/choice-bench.sh: derive settled from choice by adding chosen with jq, reuse told for messages, and remove the unused pass and once arguments.",
+  "answer": "Made every cut: one query with a scalar subquery, options and criterion matched in the guard, no fallback; resumable reuses merged, handed_off lost its null branch, queries literal; the bench derives settled with jq, reuses told, and once/pass take no arguments. Tests 4/4 and the bench's four cases unchanged after."
+}
