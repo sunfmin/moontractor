@@ -252,3 +252,27 @@ async test "a pass looks up the local rex once, only for a skipped record that k
     assert_eq(looked, 3)
   })
 }
+
+///|
+async test "a pass with no live origin spends no server's fast-check backoff" {
+  @scratch.with_dir("origin-fast-idle", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO fast_checks(server, host, failures, skip) VALUES('unix:///s','h',2,2)",
+        [],
+      )
+    })
+    |> ignore
+    watch_origins(store, Meter::new(target="m")) |> ignore
+    assert_eq(
+      store.read(tx => tx.query("SELECT skip FROM fast_checks", [])[0].int(0)),
+      2,
+    )
+  })
+}
