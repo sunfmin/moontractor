@@ -1312,3 +1312,15 @@ says = "A change is its whole commit: open changes are grouped, and the evidence
 source = "docs/adr/0048-keep-a-landings-coverage-with-it.md:9"
 check = ["test distinct commits that share their first seven digits are each asked about, once; the same commit again is not", "test a reconsideration told on seven digits before stays told while one kept landing has them, and not when two do"]
 why = "The landings and the told evidence are read whole from the store at each selection, in one transaction: nothing runs at once."
+
+[[promise]]
+name = "cores-afresh"
+says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
+source = "docs/adr/0050-read-the-online-cores-in-process.md:8"
+check = ["test the next claim follows the cores as they change, and a count the host cannot give lets one run"]
+
+[[promise]]
+name = "cores-asked"
+says = "Unchanged: the claim asks for them only when a job waits, another runs and the config holds 0; half of them, at least one; 2 when the host answers none; a fixed limit decides alone; the claim is one transaction."
+source = "docs/adr/0050-read-the-online-cores-in-process.md:9"
+check = ["test the cores are probed only when they decide: a job waits, another runs and the config holds 0", "test a drain behind a running job reads the cores afresh for each claim, and alone, fixed or empty reads none"]
