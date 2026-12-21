@@ -787,9 +787,13 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
         {
           "source": "measured",
           "question": Json::string("\{r.text(0)} of \{r.text(1)}"),
-          "cost": match @json.parse(r.text(3)) {
-            { "cost": cost, .. } => cost
-            _ => Json::null()
+          "cost": match opt_text(r, 3) {
+            Some(seen) =>
+              match @json.parse(seen) {
+                { "cost": cost, .. } => cost
+                _ => Json::null()
+              }
+            None => Json::null()
           },
           "reason": Json::string(
             "a newly measured anomaly: investigated on the next eligible pass, ahead of \{open.length()} queued question(s) and of any slowdown",
