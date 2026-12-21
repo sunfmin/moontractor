@@ -8,7 +8,7 @@
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
 # factorium-rex, codex and factorium stand-ins of this revision. CASE:
-# quiet (nothing lands), changed (app#1 lands at day 4, after a long quiet
+# quiet (nothing lands), changed (the stand-in issue lands at day 4, after a long quiet
 # spell), covered (it lands at 1:00, waking the turn, whose answer names
 # it), irrelevant (it lands at 1:00, the optimization names another
 # checkout and none is granted). SIZE is small (default) or year: 105120
@@ -16,7 +16,7 @@
 # mandates' 20000 rows, in the store first.
 #
 # The workload: an ongoing mandate, proactive, one criterion, following
-# app#1, made in the block's conversation; its first turn verifies the
+# the stand-in issue, made in the block's conversation; its first turn verifies the
 # criterion by an optimization of the case "app bench healthy" (web for
 # irrelevant), 2.0 s to 1.4 s, leaving the fallback path untested, and
 # waits for the tool past 1.0.0, which never comes (covered: for the
