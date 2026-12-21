@@ -638,13 +638,15 @@ priv enum Glance {
 /// title says (`titled`). Anything else (another engine, another or no
 /// server, a block not there or moved, a call refused, an answer it does
 /// not know) is no verdict: the caller asks as before, and only that
-/// confirms a closure. Shared in a pass like any call.
+/// confirms a closure. Shared in a pass like any call. Not asked while
+/// its server is `skipped` (`fast_check_learned`).
 async fn glance(
   o : Origin,
   asked : Map[String, (Int32, String)],
   meter : Meter,
+  skipped~ : Bool,
 ) -> Glance {
-  guard o.engine == "codex" else { return Unasked }
+  guard o.engine == "codex" && !skipped else { return Unasked }
   let given : Json = {
     "host": Json::string(o.host),
     "session": Json::string(o.rex_session),
@@ -676,26 +678,14 @@ async fn glance(
 }
 
 ///|
-/// The most passes a server's failing `rex do` is skipped before it is
-/// probed again (docs/adr/0037): after the n-th failure in a row,
-/// 2^(n-1) passes, at most this many.
-let fast_check_skip_cap : Int32 = 16
-
-///|
-/// The fast-check record's key of `o`'s server.
-fn fast_check_key(o : Origin) -> String {
-  "\{o.server} \{o.host}"
-}
-
-///|
 /// Each server with a fast-check record, and whether this pass skips its
 /// probe: one pass of each skip is spent here, written only when some
 /// server is skipped.
-fn fast_checks_now(store : @db.Store) -> Map[String, Bool] raise {
+fn fast_checks_now(store : @db.Store) -> Map[(String, String), Bool] raise {
   let known = store.read(tx => {
     tx
     .query("SELECT server, host, skip FROM fast_checks", [])
-    .map(r => ("\{r.text(0)} \{r.text(1)}", r.int64(2) > 0L))
+    .map(r => ((r.text(0), r.text(1)), r.int64(2) > 0L))
   })
   if known.iter().any(k => k.1) {
     store.write(dry_run=false, tx => {
@@ -709,8 +699,7 @@ fn fast_checks_now(store : @db.Store) -> Map[String, Bool] raise {
 ///|
 /// Keep what a probe of `o`'s server taught: answered, its record goes;
 /// failed while whoami named the bound host, another failure in a row,
-/// skipped for twice the passes the last one was (at most
-/// `fast_check_skip_cap`).
+/// skipped for 2^(n-1) passes after the n-th, at most 16 (docs/adr/0037).
 fn fast_check_learned(
   store : @db.Store,
   o : Origin,
@@ -724,8 +713,8 @@ fn fast_check_learned(
       ])
     } else {
       tx.execute(
-        "INSERT INTO fast_checks(server, host, failures, skip) VALUES(?,?,1,1) ON CONFLICT(server, host) DO UPDATE SET failures=failures+1, skip=MIN(?, 1<<MIN(failures, 30))",
-        [Text(o.server), Text(o.host), Int(fast_check_skip_cap)],
+        "INSERT INTO fast_checks(server, host, failures, skip) VALUES(?,?,1,1) ON CONFLICT(server, host) DO UPDATE SET failures=failures+1, skip=MIN(16, 1<<MIN(failures, 4))",
+        [Text(o.server), Text(o.host)],
       )
     }
   })
@@ -762,13 +751,9 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
     let shared_server = live.iter().filter(x => x.server == o.server).count() >
       1
     let m = meter.for_mandate(Some(o.id))
-    let key = fast_check_key(o)
+    let key = (o.server, o.host)
     // A healthy Codex block, in one call; anything else as before.
-    let glanced = if fast.get(key) is Some(true) {
-      Unasked
-    } else {
-      glance(o, asked, m)
-    }
+    let glanced = glance(o, asked, m, skipped=fast.get(key) is Some(true))
     match glanced {
       Seen(_) | Answered if fast.contains(key) => {
         fast_check_learned(store, o, true)
