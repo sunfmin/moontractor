@@ -1209,6 +1209,8 @@ name = "follow-keeps-its-order"
 says = "`job follow` reads both, every 20 ms, in the same order."
 source = "docs/adr/0043-wait-reads-state-sooner.md:7"
 check = ["test job follow prints each step's event as its runner keeps it, then the job's answer"]
+
+[[promise]]
 name = "reconsider-once-ordinary-told"
 says = "When proactive and every grounded question is told on the same evidence, selection asks one reconsideration"
 source = "docs/adr/0044-reconsider-a-change-after-an-optimization.md:9"
