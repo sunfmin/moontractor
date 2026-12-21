@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 14083,
-      "test_lines": 16521,
-      "tests": 324,
+      "prod_lines": 14413,
+      "test_lines": 17446,
+      "tests": 346,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 3186,
+      "covered_lines": 3317,
       "uncovered_lines": 421
     }
   },
@@ -61,14 +61,6 @@
     }
   ],
   "kept_spans": [
-    {
-      "suite": "moonbit",
-      "file": "service/observe.mbt",
-      "start": 10,
-      "end": 405,
-      "hash": "b90a5dce6c84607a",
-      "reason": "run through the built program by cmd/main tests against the factorium stand-in, which assert the fence, the reads made and what wakes: \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\", \"a missed cut is found on refresh and a full change page takes a fresh fence\", \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\" and \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\""
-    },
     {
       "suite": "moonbit",
       "file": "service/review.mbt",
@@ -134,8 +126,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2343,
-      "test_seconds": 119.168
+      "uncovered_lines": 2334,
+      "test_seconds": 174.888
     }
   }
 }

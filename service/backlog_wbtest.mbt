@@ -650,3 +650,46 @@ async test "measured work is the latest work since the latest steer, a second or
     }
   }
 }
+
+///|
+test "names_word takes a word of two or more characters, bounded on both sides" {
+  // One character is never a word: it would match inside any text.
+  assert_false(names_word("run a case", "a"))
+  assert_true(names_word("ran app bench", "app"))
+  assert_true(names_word("app", "app"))
+  // Part of a longer name, before or after, is no match.
+  assert_false(names_word("apps bench", "app"))
+  assert_false(names_word("webapp bench", "app"))
+  assert_false(names_word("my-app_x", "app"))
+  // "#7" alone, but not in "#70" nor as another checkout's "web#7".
+  assert_true(names_word("checked #7 today", "#7"))
+  assert_false(names_word("checked #70 today", "#7"))
+  assert_false(names_word("checked web#7 today", "#7"))
+  // A later occurrence still counts after an earlier part-word one.
+  assert_true(names_word("apps then app", "app"))
+}
+
+///|
+test "a runner question's reason is kept as why it was chosen" {
+  let c : Candidate = {
+    source: "runner",
+    question: "q",
+    why: "app#7 landed after its last optimization",
+    said: None,
+    problem: reconsider_key,
+    evidence: "e",
+    value: 1,
+    cost: 1,
+    renewed: false,
+    novel: true,
+    seen: 0L,
+    serial: 0L,
+    research: None,
+  }
+  assert_true(
+    asking(c, {})
+    is { "why": String("app#7 landed after its last optimization"), .. },
+  )
+  // Without a reason, nothing is said.
+  assert_false(asking({ ..c, why: "", }, {}).contains("why"))
+}
