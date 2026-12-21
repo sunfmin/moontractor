@@ -600,7 +600,7 @@ async test "coverage 0.1.44 and 0.1.45 kept for digits two distinct commits shar
     "abcdef1233333333333333333333333333333333", "abcdef1433333333333333333333333333333333",
   )
   // (second commit, what the old build covered, later reports, landings
-  // listed beside app#3, what stays covered)
+  // listed beside the third landing, what stays covered)
   for
     case in [
       (
@@ -669,7 +669,7 @@ async test "coverage 0.1.44 and 0.1.45 kept for digits two distinct commits shar
           )
           .map(r => (r.text(0), r.int64(1)))
         assert_eq(covered.map(c => c.0), kept, msg~)
-        // Justified from the first report that did: app#1's time kept.
+        // Justified from the first report that did: the first landing keeps its time.
         assert_true(
           covered
           .iter()
