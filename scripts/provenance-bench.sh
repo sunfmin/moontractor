@@ -1,5 +1,5 @@
 #!/bin/sh
-# Who wrote each history row after an upgrade (docs/adr/0047), on one fixed
+# Who wrote each history row after an upgrade (docs/adr/0047, 0049), on one fixed
 # workload, against the stand-ins: a disposable store, Rex block and Codex
 # thread, never a real engine, tracker, owner mandate or setting.
 #
@@ -9,7 +9,8 @@
 # factorium-rex, codex and factorium stand-ins of this revision. MAKER, a
 # moontractor executable (default BINARY), makes the store and runs it up
 # to UPGRADE; MIDDLE, when given, then applies the next turn and runs three
-# passes, and BINARY the rest. UPGRADE is where BINARY (or MIDDLE) takes
+# passes, and BINARY the rest. MIDDLE may name several, `A:B`, each in turn
+# running three passes (B a store A opened). UPGRADE is where BINARY (or MIDDLE) takes
 # over: fresh (never: MAKER is BINARY), before (the owner's writes made,
 # the next turn not delivered), delivered (delivered, not answered),
 # answered (answered, not applied), applied (applied).
@@ -22,7 +23,12 @@
 # under `runner-T-finish`), finish (the same attestation under
 # `runner-1-finish`, turn 1 having finished nothing), owner (the same under
 # `owner-2`), agent (no attestation of the owner's: turn T attests check 2
-# itself, waiting, and the owner withdraws it: a second correction). In
+# itself, waiting, and the owner withdraws it: a second correction), same
+# (the owner attests check 2 under `runner-T` and withdraws it in the
+# second turn T is delivered in, 200 and 300 ms into it, delivered at 400,
+# applied at 800, turn T attesting check 2 with the owner's fact, its
+# reference `result-T`), same-ref (same, the owner's reference also
+# `result-T`). In
 # every case another mandate's report is kept under `runner-T`. Turn T
 # answers that it waits for the owner (with check 2 in agent), and then, on
 # a simulated clock, nine passes 5 minutes apart and three more, each a
@@ -69,7 +75,7 @@ by_hand() {
 switch() {
   [ "$upgrade" = "$1" ] || return 0
   if [ -n "$middle" ]; then
-    run=$middle
+    run=${middle%%:*}
   else
     run=$binary
     timed
@@ -119,25 +125,41 @@ case $case in
     if [ "$case" = runner ]; then
       mt mandate report self --key "runner-$t-finish" --revision 1 --fact stale --next n --status ready > /dev/null
     fi ;;
-  agent) ;;
+  agent|same|same-ref) ;;
   *) echo "unknown case $case" >&2; exit 2 ;;
 esac
-mt mandate report other --key "runner-$t" --revision "$(revision other)" --fact manual --next n --status ready > /dev/null
+[ "$case" = same ] || [ "$case" = same-ref ] ||
+  mt mandate report other --key "runner-$t" --revision "$(revision other)" --fact manual --next n --status ready > /dev/null
 switch before
 s=0
-while :; do
-  s=$((s + 300))
-  [ "$s" -le 3600 ] || { echo "turn $t was never delivered" >&2; exit 1; }
-  clock $((at + s * 1000))
+if [ "$case" = same ] || [ "$case" = same-ref ]; then
+  [ "$case" = same ] && ref=check-2.txt || ref="result-$t"
+  s=300
+  clock $((at + s * 1000 + 200))
+  by_hand "runner-$t" --check 2 --validation test --reference "$ref"
+  clock $((at + s * 1000 + 300))
+  by_hand own-2 --withdraw 2 --failed "my check 2 read the wrong log"
+  mt mandate report other --key "runner-$t" --revision "$(revision other)" --fact manual --next n --status ready > /dev/null
+  clock $((at + s * 1000 + 400))
   once
-  [ "$(outcome)" != delivered ] || break
-done
+  [ "$(outcome)" = delivered ] || { echo "turn $t was not delivered at once: $got" >&2; exit 1; }
+else
+  while :; do
+    s=$((s + 300))
+    [ "$s" -le 3600 ] || { echo "turn $t was never delivered" >&2; exit 1; }
+    clock $((at + s * 1000))
+    once
+    [ "$(outcome)" != delivered ] || break
+  done
+fi
 switch delivered
 case $case in
   agent) answer "$(attesting "$waits" 2)" ;;
+  same|same-ref) answer "$(printf '%s' "$waits" | jq -c --arg r "result-$t" '. + {fact:"the cut is out: verify it",check:2,validation:"test",reference:$r}')" ;;
   *) answer "$waits" ;;
 esac
 switch answered
+[ "$case" != same ] && [ "$case" != same-ref ] || clock $((at + s * 1000 + 800))
 once
 switch applied
 if [ "$case" = agent ]; then
@@ -148,10 +170,17 @@ delivered=0
 i=0
 while [ "$i" -lt 12 ]; do
   i=$((i + 1))
-  if [ -n "$middle" ] && [ "$i" = 4 ]; then
-    upgraded=$(told 'its handoff by hand')
-    run=$binary
-    timed
+  if [ -n "$middle" ] && [ $((i % 3)) = 1 ] && [ "$i" -gt 1 ]; then
+    case $middle in
+      *:*)
+        middle=${middle#*:}
+        run=${middle%%:*} ;;
+      *)
+        middle=
+        upgraded=$(told 'its handoff by hand')
+        run=$binary
+        timed ;;
+    esac
   fi
   s=$((s + 300))
   clock $((at + s * 1000))

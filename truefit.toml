@@ -1278,6 +1278,19 @@ source = "docs/adr/0047-a-row-is-the-turn-that-applied-it.md:9"
 check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
 why = "The step runs once, in the transaction that opens the store, before any pass: nothing runs beside it, and whether a turn runs is read from its attempts then."
 
+[[promise]]
+name = "upgrade-turn-is-its-planned-revision-write"
+says = "On upgrade, a row is turn N's only when it is the write N's application made: applied, not stale (`brief` kept), at the revision N was planned on (`attempts.revision`), one more for its finish."
+source = "docs/adr/0049-a-turns-row-is-at-its-planned-revision.md:7"
+check = ["test an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly", "test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
+
+[[promise]]
+name = "a-turn-owns-one-report-and-one-finish"
+says = "Every apply path requires that revision, and each non-stale write moves it on, so at most one report and one finish are."
+source = "docs/adr/0049-a-turns-row-is-at-its-planned-revision.md:7"
+check = ["test an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly"]
+why = "The step runs once, in the transaction that opens the store, before any pass: nothing writes beside it."
+
 
 [[promise]]
 name = "landing-coverage-is-kept"

@@ -320,4 +320,21 @@ pub let migrations : Array[String] = [
   // judged once, from every report kept since it landed, at its next
   // reconsideration.
   "ALTER TABLE landings ADD COLUMN covered INTEGER;",
+  // A row is a turn's only when it is the write that turn's application
+  // made (docs/adr/0049): applied, not stale (`brief`), at the revision the
+  // turn was planned on (`attempts.revision`), one more for its finish.
+  // Every non-stale write moves the revision on, so at most one report and
+  // one finish of a turn are; the owner's of the same second, fact, check
+  // and reference, which the step before kept, is the owner's again. A
+  // correction question chosen and not delivered is withdrawn as there.
+  (
+    #|UPDATE history SET turn=NULL WHERE turn IS NOT NULL AND (brief IS NULL OR NOT EXISTS(
+    #| SELECT 1 FROM attempts a WHERE a.turn=history.turn AND a.id=history.id
+    #| AND json_extract(history.request,'$.revision') IS a.revision
+    #|  + (json_extract(history.request,'$.verb') IS 'finish')));
+    #|UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,wake_kind=NULL,wake_ref=NULL,
+    #| why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END
+    #| WHERE wake_kind='chosen' AND json_extract(chosen,'$.key')='runner:friction:corrected'
+    #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
+  ),
 ]
