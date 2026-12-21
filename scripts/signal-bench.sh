@@ -14,6 +14,10 @@
 #   stalled  a person comments on the followed issue every 5 minutes from
 #            1:00 to 1:15; each turn it wakes moves nothing
 #   mixed    both at once, from 1:00
+#   fallback Rex has no `do` from 1:00: each watch pass's `rex do` fails
+#            before the calls it falls back to (docs/adr/0040)
+#   growing  the followed issue's answer grows by 400 bytes a pass from
+#            1:00, in a part that is not material: the same read costs more
 # HISTORY, when given, first adds that many finished attempts of 30 other
 # mandates to the store: retained history.
 #
@@ -96,7 +100,14 @@ start=$(perl -MTime::HiRes=time -e 'printf "%d", time*1000')
 s=300
 while [ "$s" -le 14400 ]; do
   clock $((1000000 + s * 1000))
-  rm -f "$db.rex-slow"
+  rm -f "$db.rex-slow" "$db.rex-do"
+  if [ "$scenario" = fallback ] && [ "$s" -ge 3600 ]; then
+    echo fail > "$db.rex-do"
+  fi
+  if [ "$scenario" = growing ] && [ "$s" -ge 3600 ]; then
+    log=$(awk -v n=$(( (s - 3300) / 300 * 400 )) 'BEGIN{while(i++<n)printf "x"}')
+    printf '{"checkout":"app","number":1,"status":"working","reason":null,"comments":[],"waits":[],"log":"%s"}' "$log" > "$db.issue"
+  fi
   case $scenario in slow | mixed)
     if { [ "$s" -ge 3600 ] && [ "$s" -le 5400 ]; } ||
       { [ "$scenario" = slow ] && [ "$s" -ge 9000 ] && [ "$s" -le 10800 ]; }; then

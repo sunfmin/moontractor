@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "an operation fails, never answers, and later calls of its program do",
+  "source": "docs/adr/0040-measured-waste.md:11"
+}

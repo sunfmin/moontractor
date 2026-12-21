@@ -270,3 +270,24 @@ async test "a lone origin's Rex whoami and its version probe are measured for it
     )
   })
 }
+
+///|
+async test "a Rex without do, its probe backed off (docs/adr/0037), fails on too few passes in a row for a fallback lead: the pattern the controlled trace measures is gone" {
+  trial(t => {
+    let t = t.with_tool()
+    t.installed_waiter("fell")
+    t.rex_lines() |> ignore
+    @fs.write_text(t.db + ".rex-do", "fail")
+    t.inspecting(20, 1000000L)
+    let calls = t.rex_lines()
+    let failed = calls.filter(l => l.has_prefix("do "))
+    // Probed at passes 1, 3, 6, 11: never ten stages in a row.
+    assert_true(failed.length() < 10, msg=calls.join("\n"))
+    assert_true(
+      t.signals("fell", "fallback").iter().all(s => s is { "open": false, .. }),
+      msg=t.plan("fell").stringify(),
+    )
+    t.quiet_until(1900000L, 1900000L + 4L * 3600000L)
+    assert_eq(t.naming("a lead the runner measured"), 0)
+  })
+}
