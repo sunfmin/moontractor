@@ -348,4 +348,17 @@ pub let migrations : Array[String] = [
     #| AND lower(o.sha)<>lower(landings.sha)
     #| AND lower(substr(o.sha,1,7))=lower(substr(landings.sha,1,7)));
   ),
+  // Coverage a build from before kept for a landing whose number another
+  // checkout's landing seen by then has too (docs/adr/0053): the number
+  // alone may have covered both. Seen in the very second of the coverage,
+  // the other was there only if it was covered by then. Judged again, once,
+  // from every report since it landed, as a landing from before is
+  // (docs/adr/0048). No other coverage changes.
+  (
+    #|UPDATE landings SET covered=NULL WHERE rowid IN (
+    #| SELECT l.rowid FROM landings l JOIN landings o ON o.id=l.id
+    #| WHERE l.covered>0 AND instr(l.topic,'#')>0 AND o.topic<>l.topic
+    #| AND substr(o.topic,instr(o.topic,'#'))=substr(l.topic,instr(l.topic,'#'))
+    #| AND (o.at/1000<l.covered OR o.covered BETWEEN 1 AND l.covered));
+  ),
 ]

@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A revert: repaired coverage stays as written, and a bare number covers every checkout's landing again.",
+  "source": "docs/adr/0053-a-bare-number-covers-one-checkouts-landing.md:22"
+}

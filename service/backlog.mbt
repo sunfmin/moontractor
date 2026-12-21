@@ -513,7 +513,9 @@ const LANDINGS_KEPT : Int32 = 20
 
 ///|
 /// Keep landing `topic` of mandate `id`, seen landed as `sha` at `at` ms:
-/// no report has named it yet (docs/adr/0048).
+/// no report has named it yet (docs/adr/0048). Those not judged yet are
+/// judged first, while each landing they are read against is still kept
+/// (docs/adr/0053).
 fn keep_landing(
   tx : @db.Tx,
   id : String,
@@ -521,6 +523,7 @@ fn keep_landing(
   sha : String,
   at : Int64,
 ) -> Unit raise {
+  judge_landings(tx, id)
   tx.execute(
     "INSERT OR IGNORE INTO landings(id,topic,sha,at,covered) VALUES(?,?,?,?,0)",
     [Text(id), Text(topic), Text(sha), Int64(at)],
@@ -532,35 +535,47 @@ fn keep_landing(
 }
 
 ///|
-/// Whether report `text` names landing `topic` (`sha`): its issue, its
-/// number unqualified, or its commit among the commits `seen`
-/// (docs/adr/0044, docs/adr/0048).
+/// Whether report `text` names landing `topic` (`sha`) among the landings
+/// `seen`, each its topic and commit (lower case), covered ones too: its
+/// issue, its number unqualified where no other checkout of `seen` landed
+/// that number (docs/adr/0053), or its commit (docs/adr/0051).
 fn names_landing(
   text : String,
   topic : String,
   sha : String,
-  seen : Array[String],
+  seen : Array[(String, String)],
 ) -> Bool {
   let checkout = topic.split("#").next().map_or("", c => c.to_owned())
+  let number = topic[checkout.length():].to_owned()
   names_word(text, topic) ||
-  names_word(text, topic[checkout.length():].to_owned()) ||
-  names_commit(text, sha, seen)
+  (
+    names_word(text, number) &&
+    seen.iter().all(s => s.0 == topic || !s.0.has_suffix(number))
+  ) ||
+  names_commit(text, sha, seen.map(s => s.1))
 }
 
 ///|
 /// Mandate `id`'s report `request`, kept at `at` s: each landing seen by
 /// then that it names is covered from then on, however many reports follow
-/// (docs/adr/0048).
-fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
+/// (docs/adr/0048). With `judging`, only those not judged yet (NULL).
+fn cover(
+  tx : @db.Tx,
+  id : String,
+  at : Int64,
+  request : String,
+  judging~ : Bool = false,
+) -> Unit raise {
   let seen = tx
-    .query(
-      "SELECT DISTINCT lower(sha) FROM landings WHERE id=? AND at/1000<=?",
-      [Text(id), Int64(at)],
-    )
-    .map(r => r.text(0))
+    .query("SELECT topic,lower(sha) FROM landings WHERE id=? AND at/1000<=?", [
+      Text(id),
+      Int64(at),
+    ])
+    .map(r => (r.text(0), r.text(1)))
+  let open = if judging { "covered IS NULL" } else { "COALESCE(covered,0)=0" }
   for
     r in tx.query(
-      "SELECT rowid,topic,sha FROM landings WHERE id=? AND COALESCE(covered,0)=0 AND at/1000<=?",
+      "SELECT rowid,topic,sha FROM landings WHERE id=? AND \{open} AND at/1000<=?",
       [Text(id), Int64(at)],
     ) {
     if names_landing(request, r.text(1), r.text(2), seen) {
@@ -573,16 +588,24 @@ fn cover(tx : @db.Tx, id : String, at : Int64, request : String) -> Unit raise {
 }
 
 ///|
-/// Mandate `id`'s landings kept before their coverage was (NULL), the
-/// oldest seen at `from` ms, judged once from every report kept since, and
-/// kept (docs/adr/0048).
-fn judge_landings(tx : @db.Tx, id : String, from : Int64) -> Unit raise {
+/// Mandate `id`'s landings not judged yet (`covered` NULL: kept before
+/// coverage was, or covered by a wider rule), judged once from every report
+/// kept since the oldest, and kept (docs/adr/0048). With none, no report is
+/// read.
+fn judge_landings(tx : @db.Tx, id : String) -> Unit raise {
+  let oldest = tx.query(
+      "SELECT MIN(at) FROM landings WHERE id=? AND covered IS NULL",
+      [Text(id)],
+    )[0]
+  if oldest.is_null(0) {
+    return
+  }
   for
     r in tx.query(
       "SELECT at,request FROM history WHERE id=? AND brief IS NOT NULL AND at>=? AND json_extract(request,'$.verb')='report' ORDER BY seq",
-      [Text(id), Int64(from / 1000L)],
+      [Text(id), Int64(oldest.int64(0) / 1000L)],
     ) {
-    cover(tx, id, r.int64(0), r.text(1))
+    cover(tx, id, r.int64(0), r.text(1), judging=true)
   }
   tx.execute("UPDATE landings SET covered=0 WHERE id=? AND covered IS NULL", [
     Text(id),
@@ -614,8 +637,8 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     )
   }
   let mut landed = read()
-  if landed.rev_iter().find_first(r => r.is_null(3)) is Some(r) {
-    judge_landings(tx, b.id, r.int64(2))
+  if landed.iter().any(r => r.is_null(3)) {
+    judge_landings(tx, b.id)
     landed = read()
   }
   guard landed.length() > 0 &&

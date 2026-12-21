@@ -1342,6 +1342,41 @@ check = ["test coverage 0.1.44 and 0.1.45 kept for digits two distinct commits s
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the selection."
 
 [[promise]]
+name = "bare-number-one-checkout"
+says = "A number unqualified, a word of its own (`#1` is no part of `#10` or of another issue named in full), covers a landing only when, among the mandate's landings seen by the time of the report, one checkout has landed that number, however often."
+source = "docs/adr/0053-a-bare-number-covers-one-checkouts-landing.md:7"
+check = ["test a bare number covers a landing only while one checkout has landed it, a covered one counted; an issue or commit named covers its own", "test a number landed again by the same checkout stays one checkout's: a bare number covers both its landings"]
+why = "Coverage is written in the same transaction as the report that names it, from the landings read in it: nothing runs at once."
+
+[[promise]]
+name = "ambiguous-number-covers-neither"
+says = "A number two checkouts landed covers neither."
+source = "docs/adr/0053-a-bare-number-covers-one-checkouts-landing.md:8"
+check = ["test a bare number covers a landing only while one checkout has landed it, a covered one counted; an issue or commit named covers its own", "test a bare number two checkouts landed covers neither: the next landing lists all three; a commit named beside it covers its own, an issue covered before still counts; the install wait is told once"]
+why = "Each pass of the tests is a runner of its own, and coverage is written in the same transaction as the report that names it: nothing runs at once."
+
+[[promise]]
+name = "repair-coverage-of-shared-numbers"
+says = "At upgrade, coverage a build from before kept is judged again, once, by these rules, where another checkout's landing with the same number was seen by then; its reports are read, none changed."
+source = "docs/adr/0053-a-bare-number-covers-one-checkouts-landing.md:9"
+check = ["test coverage a bare number gave two checkouts is judged again at upgrade; what a report justified, before the second landed too, stays with its time, and no report changes", "test a store a build from before covered both checkouts by a bare number in lists all three at the next landing, once across restarts, its history as it was"]
+why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass that keeps the landing."
+
+[[promise]]
+name = "judged-before-pushed-out"
+says = "Landings to judge again are judged when the mandate's next landing is kept, or at its next reconsideration if that comes first, so the newest 20 kept never lose the landing that shows a number ambiguous."
+source = "docs/adr/0053-a-bare-number-covers-one-checkouts-landing.md:10"
+check = ["test coverage a bare number gave two checkouts is judged again at upgrade; what a report justified, before the second landed too, stays with its time, and no report changes", "test judging a landing from before leaves one already judged as it is, though the other checkout's that made its number ambiguous is kept no more"]
+why = "The judgment, the landing kept and those pushed out are one transaction: nothing runs at once."
+
+[[promise]]
+name = "judged-open-stays-open"
+says = "Only they are judged: one already judged open stays open."
+source = "docs/adr/0053-a-bare-number-covers-one-checkouts-landing.md:10"
+check = ["test judging a landing from before leaves one already judged as it is, though the other checkout's that made its number ambiguous is kept no more"]
+why = "The judgment and its write are one transaction: nothing runs at once."
+
+[[promise]]
 name = "cores-afresh"
 says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
 source = "docs/adr/0050-read-the-online-cores-in-process.md:8"
