@@ -558,25 +558,27 @@ fn names_landing(
 ///|
 /// Mandate `id`'s report `request`, kept at `at` s: each landing seen by
 /// then that it names is covered from then on, however many reports follow
-/// (docs/adr/0048). With `judging`, only those not judged yet (NULL).
+/// (docs/adr/0048). With `judging`, only those not judged yet (NULL). Seen
+/// by then is kept by `until` ms, by default the end of that second.
 fn cover(
   tx : @db.Tx,
   id : String,
   at : Int64,
   request : String,
+  until~ : Int64 = at * 1000L + 999L,
   judging~ : Bool = false,
 ) -> Unit raise {
   let seen = tx
-    .query("SELECT topic,lower(sha) FROM landings WHERE id=? AND at/1000<=?", [
+    .query("SELECT topic,lower(sha) FROM landings WHERE id=? AND at<=?", [
       Text(id),
-      Int64(at),
+      Int64(until),
     ])
     .map(r => (r.text(0), r.text(1)))
   let open = if judging { "covered IS NULL" } else { "COALESCE(covered,0)=0" }
   for
     r in tx.query(
-      "SELECT rowid,topic,sha FROM landings WHERE id=? AND \{open} AND at/1000<=?",
-      [Text(id), Int64(at)],
+      "SELECT rowid,topic,sha FROM landings WHERE id=? AND \{open} AND at<=?",
+      [Text(id), Int64(until)],
     ) {
     if names_landing(request, r.text(1), r.text(2), seen) {
       tx.execute("UPDATE landings SET covered=? WHERE rowid=?", [
@@ -590,8 +592,9 @@ fn cover(
 ///|
 /// Mandate `id`'s landings not judged yet (`covered` NULL: kept before
 /// coverage was, or covered by a wider rule), judged once from every report
-/// kept since the oldest, and kept (docs/adr/0048). With none, no report is
-/// read.
+/// kept since the oldest, and kept (docs/adr/0048). A turn's report was kept
+/// at the millisecond its turn ended; of any other only the second is known
+/// (docs/adr/0054). With none, no report is read.
 fn judge_landings(tx : @db.Tx, id : String) -> Unit raise {
   let oldest = tx.query(
       "SELECT MIN(at) FROM landings WHERE id=? AND covered IS NULL",
@@ -602,10 +605,15 @@ fn judge_landings(tx : @db.Tx, id : String) -> Unit raise {
   }
   for
     r in tx.query(
-      "SELECT at,request FROM history WHERE id=? AND brief IS NOT NULL AND at>=? AND json_extract(request,'$.verb')='report' ORDER BY seq",
+      (
+        #|SELECT h.at,h.request,MIN(h.at*1000+999,COALESCE(a.ended,h.at*1000+999))
+        #|FROM history h LEFT JOIN attempts a ON a.turn=h.turn AND a.id=h.id
+        #|WHERE h.id=? AND h.brief IS NOT NULL AND h.at>=?
+        #| AND json_extract(h.request,'$.verb')='report' ORDER BY h.seq
+      ),
       [Text(id), Int64(oldest.int64(0) / 1000L)],
     ) {
-    cover(tx, id, r.int64(0), r.text(1), judging=true)
+    cover(tx, id, r.int64(0), r.text(1), until=r.int64(2), judging=true)
   }
   tx.execute("UPDATE landings SET covered=0 WHERE id=? AND covered IS NULL", [
     Text(id),
