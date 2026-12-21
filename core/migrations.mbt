@@ -268,4 +268,9 @@ pub let migrations : Array[String] = [
   // that answered in their place, works, processes and bytes. NULL for
   // other conditions and for rows from before.
   "ALTER TABLE signals ADD COLUMN tally TEXT;",
+  // The local `rex` a fast-check record's last failed probe ran, as
+  // `rex_on_path` names it: replaced since, a backed-off server is probed
+  // once (docs/adr/0041). NULL when unknown and on rows from before, which
+  // keep their schedule.
+  "ALTER TABLE fast_checks ADD COLUMN rex TEXT;",
 ]

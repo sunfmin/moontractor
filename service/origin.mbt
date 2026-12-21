@@ -678,32 +678,123 @@ async fn glance(
 }
 
 ///|
-/// Each server with a fast-check record, and whether this pass skips its
-/// probe: one pass of each skip is spent here, written only when some
-/// server is skipped.
-fn fast_checks_now(store : @db.Store) -> Map[(String, String), Bool] raise {
+/// What a pass does with a server's fast-check record (docs/adr/0037,
+/// docs/adr/0041).
+priv enum FastCheck {
+  /// Its skip spent: probed, and a failure is learned.
+  Due
+  /// Backed off: not probed.
+  Skipped
+  /// Backed off, but the local `rex` was replaced since the failure:
+  /// probed once, and only an answer is learned.
+  Hinted
+}
+
+///|
+/// The local `rex` a pass runs, looked up (`rex_on_path`, unless `look`
+/// says otherwise) at most once in it and only when a fast-check record
+/// asks.
+priv struct LocalRex {
+  mut found : String??
+  look : async () -> String?
+}
+
+///|
+fn LocalRex::new(look? : async () -> String?) -> LocalRex {
+  { found: None, look: look.unwrap_or(rex_on_path), }
+}
+
+///|
+async fn LocalRex::now(self : LocalRex) -> String? {
+  if self.found is Some(known) {
+    return known
+  }
+  let found = (self.look)()
+  self.found = Some(found)
+  found
+}
+
+///|
+/// What names the `rex` this process's PATH runs: its resolved path, size,
+/// and modification and change times, to the nanosecond. None when it is
+/// not found or any of them cannot be read.
+async fn rex_on_path() -> String? {
+  guard which("rex") is Some(path) else { return None }
+  try {
+    let real = @fs.realpath(path)
+    let modified = @fs.mtime(real)
+    let changed = @fs.ctime(real)
+    let size = @fs.file_size(real)
+    Some(
+      "\{real} \{size} \{modified.sec()}.\{modified.subsec_nanos()} \{changed.sec()}.\{changed.subsec_nanos()}",
+    )
+  } catch {
+    _ => None
+  }
+}
+
+///|
+/// Whether the local `rex` kept with a refused probe was replaced since:
+/// both known, and not the same. Missing or unknown on either side, as a
+/// record from before kept none, is no replacement.
+fn replaced(kept : String?, now : String?) -> Bool {
+  kept is Some(k) && now is Some(n) && k != n
+}
+
+///|
+/// What this pass does with each server's fast-check record. One pass of
+/// each skip is spent here; a skipped record whose local `rex` was replaced
+/// is `Hinted`, and the replacement is kept with it now, so it hints once
+/// whatever its probe meets. Written only when some server is skipped.
+async fn fast_checks_now(
+  store : @db.Store,
+  here : LocalRex,
+) -> Map[(String, String), FastCheck] {
   let known = store.read(tx => {
     tx
-    .query("SELECT server, host, skip FROM fast_checks", [])
-    .map(r => ((r.text(0), r.text(1)), r.int64(2) > 0L))
+    .query("SELECT server, host, skip, rex FROM fast_checks", [])
+    .map(r => ((r.text(0), r.text(1)), r.int64(2) > 0L, opt_text(r, 3)))
   })
+  let checks = Map([])
+  let hints = []
+  for record in known {
+    let (key, skipped, kept) = record
+    checks[key] = if !skipped {
+      Due
+    } else if kept is Some(_) && replaced(kept, here.now()) {
+      hints.push((key, here.now().unwrap()))
+      Hinted
+    } else {
+      Skipped
+    }
+  }
   if known.iter().any(k => k.1) {
     store.write(dry_run=false, tx => {
       tx.execute("UPDATE fast_checks SET skip=skip-1 WHERE skip>0", [])
+      for hint in hints {
+        let ((server, host), rex) = hint
+        tx.execute("UPDATE fast_checks SET rex=? WHERE server=? AND host=?", [
+          Text(rex),
+          Text(server),
+          Text(host),
+        ])
+      }
     })
     |> ignore
   }
-  Map::from_array(known)
+  checks
 }
 
 ///|
 /// Keep what a probe of `o`'s server taught: answered, its record goes;
 /// failed while whoami named the bound host, another failure in a row,
-/// skipped for 2^(n-1) passes after the n-th, at most 16 (docs/adr/0037).
+/// skipped for 2^(n-1) passes after the n-th, at most 16 (docs/adr/0037),
+/// with the local `rex` that was refused, if known (docs/adr/0041).
 fn fast_check_learned(
   store : @db.Store,
   o : Origin,
   answered : Bool,
+  rex~ : String? = None,
 ) -> Unit raise {
   store.write(dry_run=false, tx => {
     if answered {
@@ -713,8 +804,15 @@ fn fast_check_learned(
       ])
     } else {
       tx.execute(
-        "INSERT INTO fast_checks(server, host, failures, skip) VALUES(?,?,1,1) ON CONFLICT(server, host) DO UPDATE SET failures=failures+1, skip=MIN(16, 1<<MIN(failures, 4))",
-        [Text(o.server), Text(o.host)],
+        "INSERT INTO fast_checks(server, host, failures, skip, rex) VALUES(?,?,1,1,?) ON CONFLICT(server, host) DO UPDATE SET failures=failures+1, skip=MIN(16, 1<<MIN(failures, 4)), rex=excluded.rex",
+        [
+          Text(o.server),
+          Text(o.host),
+          match rex {
+            Some(r) => Text(r)
+            None => Null
+          },
+        ],
       )
     }
   })
@@ -730,7 +828,9 @@ fn fast_check_learned(
 /// each judges the answer by its own host and conversation, and the next
 /// pass asks again. A server whose `rex do` failed while it answered
 /// whoami as the bound host is not probed for a bounded number of passes
-/// (`fast_check_learned`); only that capability is kept between passes.
+/// (`fast_check_learned`), unless the local `rex` was replaced since: then
+/// once (`fast_checks_now`). Only that capability, and the `rex` refused,
+/// are kept between passes.
 async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
   let live = store.read(tx => {
     tx
@@ -746,14 +846,19 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
   })
   let closed = []
   let asked = Map([])
-  let fast = if live.is_empty() { Map([]) } else { fast_checks_now(store) }
+  let here = LocalRex::new()
+  let fast = if live.is_empty() {
+    Map([])
+  } else {
+    fast_checks_now(store, here)
+  }
   for o in live {
     let shared_server = live.iter().filter(x => x.server == o.server).count() >
       1
     let m = meter.for_mandate(Some(o.id))
     let key = (o.server, o.host)
     // A healthy Codex block, in one call; anything else as before.
-    let glanced = glance(o, asked, m, skipped=fast.get(key) is Some(true))
+    let glanced = glance(o, asked, m, skipped=fast.get(key) is Some(Skipped))
     match glanced {
       Seen(_) | Answered if fast.contains(key) => {
         fast_check_learned(store, o, true)
@@ -768,10 +873,13 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
     }
     let alive = liveness(o, asked~, shared_server~, meter=m)
     // Refused by the server whose whoami just named the bound host: the
-    // next passes skip it, and so does every other origin there now.
+    // next passes skip it, and so does every other origin there now. A
+    // hint's probe teaches no failure: its schedule stays as it was.
     if glanced is Failed && alive is (Live | Closed) {
-      fast_check_learned(store, o, false)
-      fast[key] = true
+      if !(fast.get(key) is Some(Hinted)) {
+        fast_check_learned(store, o, false, rex=here.now())
+      }
+      fast[key] = Skipped
     }
     match alive {
       Closed =>

@@ -186,3 +186,88 @@ async test "readiness, token, close_origin and origins_json enforce origin lifec
     |> ignore
   })
 }
+
+///|
+test "a kept local rex is replaced only when both it and the one found now are known and differ" {
+  assert_true(replaced(Some("/r 1 2.3 4.5"), Some("/r 1 2.3 4.6")))
+  assert_false(replaced(Some("/r 1 2.3 4.5"), Some("/r 1 2.3 4.5")))
+  assert_false(replaced(None, Some("/r 1 2.3 4.5")))
+  assert_false(replaced(Some("/r 1 2.3 4.5"), None))
+  assert_false(replaced(None, None))
+}
+
+///|
+async test "a pass looks up the local rex once, only for a skipped record that kept one, hints only a replaced one and keeps it at once" {
+  @scratch.with_dir("origin-fast-checks", async fn(root) {
+    let store = @db.open(
+      "\{root}/moontractor.db",
+      migrations=@core.migrations,
+      tables~,
+    )
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      for
+        row in [
+          ("unix:///a", "2", "'/r 1'"),
+          ("unix:///b", "4", "'/r 1'"),
+          ("unix:///c", "4", "'/r 2'"),
+          ("unix:///d", "4", "NULL"),
+          ("unix:///e", "0", "'/r 1'"),
+        ] {
+        tx.execute(
+          "INSERT INTO fast_checks(server,host,failures,skip,rex) VALUES('\{row.0}','h',3,\{row.1},\{row.2})",
+          [],
+        )
+      }
+    })
+    |> ignore
+    let mut looked = 0
+    let here = LocalRex::new(look=() => {
+      looked += 1
+      Some("/r 2")
+    })
+    let checks = fast_checks_now(store, here)
+    assert_eq(looked, 1)
+    assert_true(checks.get(("unix:///a", "h")) is Some(Hinted))
+    assert_true(checks.get(("unix:///b", "h")) is Some(Hinted))
+    assert_true(checks.get(("unix:///c", "h")) is Some(Skipped))
+    assert_true(checks.get(("unix:///d", "h")) is Some(Skipped))
+    assert_true(checks.get(("unix:///e", "h")) is Some(Due))
+    let kept = store.read(tx => {
+      tx
+      .query(
+        "SELECT server, skip, COALESCE(rex,'-'), failures FROM fast_checks ORDER BY server",
+        [],
+      )
+      .map(r => "\{r.text(0)} \{r.int64(1)} \{r.text(2)} \{r.int64(3)}")
+    })
+    assert_eq(kept, [
+      "unix:///a 1 /r 2 3", "unix:///b 3 /r 2 3", "unix:///c 3 /r 2 3", "unix:///d 3 - 3",
+      "unix:///e 0 /r 1 3",
+    ])
+    // The hint is spent: the next pass skips them all, looked up again.
+    let next = fast_checks_now(
+      store,
+      LocalRex::new(look=() => {
+        looked += 1
+        Some("/r 2")
+      }),
+    )
+    assert_eq(looked, 2)
+    assert_true(next.get(("unix:///a", "h")) is Some(Skipped))
+    // With no record skipped, or none at all, nothing is looked up.
+    store.write(dry_run=false, tx => {
+      tx.execute("UPDATE fast_checks SET skip=0", [])
+    })
+    |> ignore
+    fast_checks_now(
+      store,
+      LocalRex::new(look=() => {
+        looked += 1
+        None
+      }),
+    )
+    |> ignore
+    assert_eq(looked, 2)
+  })
+}
