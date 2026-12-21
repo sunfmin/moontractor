@@ -402,7 +402,7 @@ priv struct StoryFrame {
   locator : String
   exploration_text : String?
   /// Whether the mandate explores: a turn not itself an exploration then
-  /// ends by pointing to the follow-up its result may leave (docs/adr/0038).
+  /// ends by pointing to the follow-up its result may leave (docs/adr/0039).
   explores : Bool
 }
 

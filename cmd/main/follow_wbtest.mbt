@@ -1,6 +1,6 @@
 ///|
 /// What a turn of an exploring mandate's typed update ends with, unless it
-/// is an exploration (docs/adr/0038).
+/// is an exploration (docs/adr/0039).
 let points_to_follow_up : String = "leave it as a lead; the details say how"
 
 ///|
