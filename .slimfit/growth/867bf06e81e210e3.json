@@ -1,0 +1,10 @@
+{
+  "tree": "6c0d39f175153a1a44bfecac2bcdcad7e0942e0a+d1fba762150c532c",
+  "lines": 70,
+  "serves": "moontractor#102",
+  "considered": "Extending fast_check_learned's existing record (one column, the same writes) rather than a new table; reusing exec.mbt's which() for the PATH lookup; a rex --version probe was rejected as it adds a process",
+  "reviewer": "codex:01a29844-32b2-7dc3-9424-42b3525347ba:default",
+  "author": "claude-code:940674f3-f131-5008-8a62-e8c308c9d333:opus",
+  "cut": "service/origin.mbt: replace LocalRex and its constructor and method with a memoizing async closure capturing found and look, and bind the known replacement once instead of calling here.now() twice and unwrapping it. cmd/main/replaced_wbtest.mbt: reuse passes(1, passes) and fold its results in refused_for, share the waiting-origin setup with the resident test, and parameterize the duplicate outage and other-host trials.",
+  "answer": "Done: LocalRex replaced by once_a_pass, a memoizing closure; the replacement bound once (and the separate replaced() predicate folded into that match); refused_for folds passes(1, n); the setup shared as Trial::refusing, used by the resident test; outage and other-host trials one parameterized test. 306/306 before, affected 33+68 tests green after."
+}
