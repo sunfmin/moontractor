@@ -286,6 +286,14 @@ async test "a failed rex do followed by the watch's three calls for ten stages, 
     assert_eq(count_of(cost, "stages"), 10L)
     assert_eq(count_of(cost, "failed"), 10L)
     assert_eq(count_of(cost, "useful"), 30L)
+    // Status shows the open episode's running cost.
+    let status = store.read(tx => signals_of(tx, "m"))
+    assert_true(
+      status
+      .iter()
+      .any(s => s is { "key": String("rex do"), "cost": Object(_), .. }),
+      msg=Json::array(status).stringify(),
+    )
     // Its question names the operation, the work, the totals, the useful
     // baseline and what to test; nothing it was given or answered.
     let said = store.read(tx => {
@@ -316,6 +324,13 @@ async test "a failed rex do followed by the watch's three calls for ten stages, 
         ("rex whoami --json", false, ""),
         ("rex whoami --json", true, "{}"),
       ])
+    }
+    assert_eq(waste(store, fallback).map(r => (r.0, r.1, r.3)), [
+      ("rex do", false, 1),
+    ])
+    // Nor is a failure followed only by another program's answer.
+    for _ in 0..<12 {
+      staged(store, [failed_do, ("tool --version", true, "tool 1.0.0")])
     }
     assert_eq(waste(store, fallback).map(r => (r.0, r.1, r.3)), [
       ("rex do", false, 1),
@@ -434,10 +449,7 @@ async test "a factorium read whose answer grows for the same work is a costlier 
     }
     assert_eq(base, 300.0)
     assert_eq(count_of(cost, "stages"), 5L)
-    assert_true(
-      count_of(cost, "excess") > 5000L,
-      msg=Json::object(cost).stringify(),
-    )
+    assert_eq(count_of(cost, "excess"), 10000L)
     let said = store.read(tx => {
       measured_lead(
         tx,
