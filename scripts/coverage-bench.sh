@@ -8,10 +8,10 @@
 #
 # OLD, NEW and VIA are moontractor executables: OLD keeps the store, VIA
 # (`-` for none) opens and judges it before NEW does. At a whole second of
-# day 4 fixes#1 lands; its question is answered SAYS (default "Verified
+# day 4 the first issue lands; its question is answered SAYS (default "Verified
 # abcdef1") by a turn applied REPORT ms later, by hand (no turn) when REPORT
-# ends in `m`; fixes#2 lands LANDING ms after that second, after the report
-# when the two are equal. At day 7 fixes#3 lands under NEW; at day 8 the tool
+# ends in `m`; the second lands LANDING ms after that second, after the report
+# when the two are equal. At day 7 the third lands under NEW; at day 8 the tool
 # awaited is installed. Prints one JSON object: what each question NEW told
 # listed, the messages it typed for the installation and for the passes after
 # it, whether history stayed as it was, and NEW's calls and wall time.
