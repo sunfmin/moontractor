@@ -691,27 +691,19 @@ priv enum FastCheck {
 }
 
 ///|
-/// The local `rex` a pass runs, looked up (`rex_on_path`, unless `look`
-/// says otherwise) at most once in it and only when a fast-check record
+/// `look`, asked at most once however often its answer is: the local `rex`
+/// of one pass (`rex_on_path`), looked up only when a fast-check record
 /// asks.
-priv struct LocalRex {
-  mut found : String??
-  look : async () -> String?
-}
-
-///|
-fn LocalRex::new(look? : async () -> String?) -> LocalRex {
-  { found: None, look: look.unwrap_or(rex_on_path), }
-}
-
-///|
-async fn LocalRex::now(self : LocalRex) -> String? {
-  if self.found is Some(known) {
-    return known
+fn once_a_pass(look : async () -> String?) -> async () -> String? {
+  let mut found = None
+  async fn() {
+    if found is Some(known) {
+      return known
+    }
+    let now = look()
+    found = Some(now)
+    now
   }
-  let found = (self.look)()
-  self.found = Some(found)
-  found
 }
 
 ///|
@@ -734,21 +726,15 @@ async fn rex_on_path() -> String? {
 }
 
 ///|
-/// Whether the local `rex` kept with a refused probe was replaced since:
-/// both known, and not the same. Missing or unknown on either side, as a
-/// record from before kept none, is no replacement.
-fn replaced(kept : String?, now : String?) -> Bool {
-  kept is Some(k) && now is Some(n) && k != n
-}
-
-///|
 /// What this pass does with each server's fast-check record. One pass of
 /// each skip is spent here; a skipped record whose local `rex` was replaced
-/// is `Hinted`, and the replacement is kept with it now, so it hints once
-/// whatever its probe meets. Written only when some server is skipped.
+/// (both known, and not the same) is `Hinted`, and the replacement is kept
+/// with it now, so it hints once whatever its probe meets. Unknown on
+/// either side, as a record from before keeps none, is no replacement.
+/// Written only when some server is skipped.
 async fn fast_checks_now(
   store : @db.Store,
-  here : LocalRex,
+  here : async () -> String?,
 ) -> Map[(String, String), FastCheck] {
   let known = store.read(tx => {
     tx
@@ -761,8 +747,8 @@ async fn fast_checks_now(
     let (key, skipped, kept) = record
     checks[key] = if !skipped {
       Due
-    } else if kept is Some(_) && replaced(kept, here.now()) {
-      hints.push((key, here.now().unwrap()))
+    } else if kept is Some(was) && here() is Some(now) && was != now {
+      hints.push((key, now))
       Hinted
     } else {
       Skipped
@@ -846,7 +832,7 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
   })
   let closed = []
   let asked = Map([])
-  let here = LocalRex::new()
+  let here = once_a_pass(rex_on_path)
   let fast = if live.is_empty() {
     Map([])
   } else {
@@ -877,7 +863,7 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
     // hint's probe teaches no failure: its schedule stays as it was.
     if glanced is Failed && alive is (Live | Closed) {
       if !(fast.get(key) is Some(Hinted)) {
-        fast_check_learned(store, o, false, rex=here.now())
+        fast_check_learned(store, o, false, rex=here())
       }
       fast[key] = Skipped
     }

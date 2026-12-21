@@ -1129,7 +1129,7 @@ check = ["test a failed rex do followed by the watch's three calls for ten stage
 name = "replaced-rex-kept-with-failure"
 says = "A failure ADR 0037 learns keeps beside it the local `rex` the failed probe ran: its resolved path, size, and modification and change times."
 source = "docs/adr/0041-probe-again-when-local-rex-is-replaced.md:7"
-check = ["test a local rex replaced while its server is backed off is probed on the next pass, once: 82 calls over 20 refused and 17 recovered passes, where the schedule spent 114", "test a kept local rex is replaced only when both it and the one found now are known and differ"]
+check = ["test a local rex replaced while its server is backed off is probed on the next pass, once: 82 calls over 20 refused and 17 recovered passes, where the schedule spent 114", "test a pass looks up the local rex once, only for a skipped record that kept one, hints only a replaced one and keeps it at once"]
 
 [[promise]]
 name = "replaced-rex-hints-once"

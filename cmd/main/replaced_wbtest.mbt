@@ -57,19 +57,20 @@ async fn Trial::idle_total(self : Trial) -> Int32 {
 
 ///|
 /// A Codex origin, waiting, in `block:a` of the trial's own `rex`, whose
-/// server refuses `rex do` for `passes` passes an hour apart: their calls.
-async fn Trial::refused_for(self : Trial, passes : Int32) -> Int32 {
+/// server refuses `rex do` from now on.
+async fn Trial::refusing(self : Trial) -> Unit {
   self.reply({ "fact": "f", "next": "await", "status": "waiting" })
   self.conversation("block:a", "thread-a")
   self.create_in(self.in_rex("block:a", "thread-a"), "a") |> ignore
   self.settle()
   @fs.write_text(self.db + ".rex-do", "fail")
-  let mut spent = 0
-  for pass in 1..<=passes {
-    self.clock(1000000L + pass.to_int64() * HOUR)
-    spent += self.idle_total()
-  }
-  spent
+}
+
+///|
+/// `refusing` for `passes` passes an hour apart: their calls.
+async fn Trial::refused_for(self : Trial, passes : Int32) -> Int32 {
+  self.refusing()
+  self.passes(1, passes).fold(init=0, (n, c) => n + c)
 }
 
 ///|
@@ -159,40 +160,30 @@ async test "a replaced rex still refusing costs one probe more, and the schedule
 ///|
 async test "a replacement met by an outage or another host is spent, learns nothing and keeps the schedule" {
   // Down as it supports `do`: back up, no hint is left, the schedule's
-  // probe at 37 answers.
-  trial(t => {
-    let t = t.own_rex()
-    assert_eq(t.refused_for(20), 65)
-    t.replace_rex()
-    @fs.remove(t.db + ".rex-do")
-    @fs.write_text(t.db + ".rex-down", "")
-    assert_eq(
-      t.idle_calls(),
-      Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
-    )
-    @fs.remove(t.db + ".rex-down")
-    let want = Array::make(15, 3)
-    want.push(1)
-    assert_eq(t.passes(22, 37), want)
-    assert_eq(t.shown("a"), "waiting")
-  })
-  // Refused while another host answers whoami: no failure learned, so
-  // 37 is still the probe, refused there.
-  trial(t => {
-    let t = t.own_rex()
-    assert_eq(t.refused_for(20), 65)
-    t.replace_rex()
-    @fs.write_text(t.db + ".rex-host", "host-other")
-    assert_eq(
-      t.idle_calls(),
-      Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
-    )
-    @fs.remove(t.db + ".rex-host")
-    let want = Array::make(15, 3)
-    want.push(4)
-    assert_eq(t.passes(22, 37), want)
-    assert_eq(t.shown("a"), "waiting")
-  })
+  // probe at 37 answers. Refused while another host answers whoami: no
+  // failure learned, so 37 still probes, refused there.
+  for case in [(".rex-down", true, 1), (".rex-host", false, 4)] {
+    let (fault, supported, at_37) = case
+    trial(t => {
+      let t = t.own_rex()
+      assert_eq(t.refused_for(20), 65, msg=fault)
+      t.replace_rex()
+      if supported {
+        @fs.remove(t.db + ".rex-do")
+      }
+      @fs.write_text(t.db + fault, "host-other")
+      assert_eq(
+        t.idle_calls(),
+        Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
+        msg=fault,
+      )
+      @fs.remove(t.db + fault)
+      let want = Array::make(15, 3)
+      want.push(at_37)
+      assert_eq(t.passes(22, 37), want, msg=fault)
+      assert_eq(t.shown("a"), "waiting", msg=fault)
+    })
+  }
 }
 
 ///|
@@ -241,11 +232,7 @@ async test "a replaced rex probes a server shared by two origins once, each judg
 async test "a resident runner probes a backed-off server within two passes of its rex replaced, not at the schedule" {
   trial(t => {
     let t = t.own_rex()
-    t.reply({ "fact": "f", "next": "await", "status": "waiting" })
-    t.conversation("block:a", "thread-a")
-    t.create_in(t.in_rex("block:a", "thread-a"), "a") |> ignore
-    t.settle()
-    @fs.write_text(t.db + ".rex-do", "fail")
+    t.refusing()
     let calls = t.db + ".rex-calls"
     let probe = glanced("block:a")
     let job = queued_id(t.runner(["start"]))
