@@ -19,9 +19,24 @@ pub(all) suberror JobError {
 ///|
 /// The tables of jobs, kept beside the store's own, and their config: the
 /// lease, 10 s, past which a job whose runner has not beaten it is lost;
-/// and how many jobs run at once, 0 for half the cores. `@db.open`
-/// makes them, given as its `tables`.
-pub let tables : String =
+/// and how many jobs run at once, 0 for half the cores; and the index
+/// `jobs_live` of the jobs that are `live`, by which a claim and the active
+/// runner reach them however many have ended. `@db.open` makes them, given
+/// as its `tables`, on every open: a store made before the index has it
+/// from its next.
+pub let tables : String = tables_of +
+  "CREATE INDEX IF NOT EXISTS jobs_live ON jobs(id) WHERE \{live};"
+
+///|
+/// A job that may run or runs: queued, running or lost, as its status is
+/// stored. The one predicate of the index `jobs_live`, written alike in each
+/// read that reaches the live jobs by it, as SQLite uses a partial index
+/// only for a query whose terms include the index's own.
+let live : String = "status IN ('queued', 'running')"
+
+///|
+/// The tables of `tables`, but its index.
+let tables_of : String =
   #|CREATE TABLE IF NOT EXISTS jobs (
   #|  id INTEGER PRIMARY KEY AUTOINCREMENT,
   #|  command TEXT NOT NULL,
@@ -401,6 +416,16 @@ priv enum Claim {
 }
 
 ///|
+/// The job a claim takes, given the id it names first, -1 for none: that
+/// job when it is queued or lost, else the oldest that is.
+let candidate : String = "SELECT id, command FROM jobs WHERE \{live} AND \{seen} IN ('queued', 'lost') " +
+  "ORDER BY id = ? DESC, id LIMIT 1"
+
+///|
+/// How many jobs run, their lease not past.
+let running_count : String = "SELECT COUNT(*) FROM jobs WHERE \{live} AND \{seen} = 'running'"
+
+///|
 /// Takes a job to run for the runner `pid`: `id` when it is queued or lost,
 /// else the oldest job queued or lost, while fewer run than the store's
 /// config allows, or, when it holds 0, half the online `cores`; its lease
@@ -417,16 +442,9 @@ fn claim(
     None => -1L
   }
   let (taken, _) = store.write(dry_run=false, tx => {
-    let rows = tx.query(
-      "SELECT id, command FROM jobs WHERE \{seen} IN ('queued', 'lost') " +
-      "ORDER BY id = ? DESC, id LIMIT 1",
-      [Int64(wanted)],
-    )
+    let rows = tx.query(candidate, [Int64(wanted)])
     guard rows.get(0) is Some(row) else { return Nothing }
-    let running = tx.query(
-      "SELECT COUNT(*) FROM jobs WHERE \{seen} = 'running'",
-      [],
-    )[0].int(0)
+    let running = tx.query(running_count, [])[0].int(0)
     let configured = tx.query(
       "SELECT value FROM store_config WHERE key = 'jobs_max'",
       [],

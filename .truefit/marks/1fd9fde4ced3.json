@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "On 0.1.46 each of these reads scanned every row of `jobs`, the done, canceled and failed kept whole among them.",
+  "source": "docs/adr/0052-reach-live-jobs-by-a-partial-index.md:3"
+}
