@@ -61,25 +61,26 @@ fn keep_requests(
 
 ///|
 /// Mandate `id`'s open requests, how many and on which issues, and `read`,
-/// the command that gives them: None without any.
+/// the command that gives them, with the last one's serial: None without any.
 fn open_requests(
   tx : @db.Tx,
   id : String,
   read : String,
-) -> Map[String, Json]? raise {
+) -> (Map[String, Json], Int64)? raise {
   let issues = tx.query(
-    "SELECT topic,COUNT(*) FROM requests WHERE id=? GROUP BY topic ORDER BY MIN(serial)",
+    "SELECT topic,COUNT(*),MAX(serial) FROM requests WHERE id=? GROUP BY topic ORDER BY MIN(serial)",
     [Text(id)],
   )
   if issues.is_empty() {
     return None
   }
-  Some({
+  let open : Map[String, Json] = {
     "id": Json::string(id),
     "count": ToJson::to_json(issues.fold(init=0, (n, r) => n + r.int(1))),
     "issues": Json::array(issues.map(r => Json::string(r.text(0)))),
     "read": Json::string(read),
-  })
+  }
+  Some((open, issues.fold(init=0L, (n, r) => n.max(r.int64(2)))))
 }
 
 ///|
@@ -90,9 +91,9 @@ fn requests_json(tx : @db.Tx) -> Json raise {
     .query("SELECT DISTINCT id FROM requests ORDER BY id", [])
     .filter_map(r => {
       let id = r.text(0)
-      open_requests(tx, id, "\{@core.binary} runner requests \{id}").map(
-        Json::object,
-      )
+      open_requests(tx, id, "\{@core.binary} runner requests \{id}").map(o => {
+        Json::object(o.0)
+      })
     }),
   )
 }
@@ -157,20 +158,21 @@ fn told_topics(news : Array[News]) -> Array[Moved] {
 }
 
 ///|
-/// Give the turn's `details` its mandate's open requests, `named` the
-/// issues its message names, and keep which of them it shows: those new to
-/// the conversation (`news`) whose place its linked evidence holds, and for
-/// a correction those of the turn it corrects.
+/// Give the turn's `details` its mandate's open requests, and keep which of
+/// them it shows: those new to the conversation (`news`) whose place its
+/// linked evidence holds, and for a correction those of the turn it
+/// corrects. Answers what its message says of the rest, if anything.
 fn Turn::show_requests(
   self : Turn,
   tx : @db.Tx,
   details : Map[String, Json],
   news : Array[News],
-  named : Array[String],
+  zh : Bool,
   read : String,
-) -> Unit raise {
+) -> String? raise {
   let id = self.plan.brief.id
-  guard open_requests(tx, id, read) is Some(open) else { return }
+  guard open_requests(tx, id, read) is Some((open, upto)) else { return None }
+  let named = self.requests_named(tx, news)
   if self.plan.phase == "correct" {
     tx.execute(
       "UPDATE requests SET turn=? WHERE id=?2 AND turn=(SELECT MAX(turn) FROM attempts WHERE id=?2 AND outcome='rejected')",
@@ -195,12 +197,13 @@ fn Turn::show_requests(
   open["named"] = ToJson::to_json(named)
   // The last request it could have read of: a later one is never settled
   // by its report.
-  open["upto"] = Json::number(
-    tx.query("SELECT MAX(serial) FROM requests WHERE id=?", [Text(id)])[0]
-    .int64(0)
-    .to_double(),
-  )
+  open["upto"] = Json::number(upto.to_double())
   details["requests"] = Json::object(open)
+  if named.is_empty() {
+    None
+  } else {
+    Some(requests_said(zh, named, read))
+  }
 }
 
 ///|

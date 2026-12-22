@@ -756,20 +756,19 @@ async fn Turn::deliver(
       if together is Some(t) {
         details["together"] = t.show(tx)
       }
-      let read = "\{short} requests \{id}"
-      let story = self.load_story(
-        tx,
-        together~,
-        details~,
-        fresh~,
-        origin=o,
-        grant=grant.map(g => (g.serial, g.checkout)),
-        retold=!first && o.rules == 0,
-        locator="\{short} turn \{id} --turn \{self.number}",
-        read~,
+      let message = render_message(
+        self.load_story(
+          tx,
+          together~,
+          details~,
+          fresh~,
+          origin=o,
+          grant=grant.map(g => (g.serial, g.checkout)),
+          retold=!first && o.rules == 0,
+          locator="\{short} turn \{id} --turn \{self.number}",
+          read="\{short} requests \{id}",
+        ),
       )
-      self.show_requests(tx, details, story.news, story.requests, read)
-      let message = render_message(story)
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
         Text(Json::object(details).stringify()),
         Int(self.number),

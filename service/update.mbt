@@ -406,10 +406,8 @@ priv struct StoryFrame {
   explores : Bool
   /// What it says of the questions that go with its step (docs/adr/0057).
   along : String?
-  /// The issues whose open requests it names, and the command that reads
-  /// them (docs/adr/0060).
-  requests : Array[String]
-  read : String
+  /// What it says of open requests it gives no words of (docs/adr/0060).
+  requests : String?
 }
 
 ///|
@@ -563,8 +561,7 @@ fn Turn::load_story(
     } else {
       None
     },
-    requests: self.requests_named(tx, news),
-    read,
+    requests: self.show_requests(tx, details, news, zh, read),
   }
 }
 
@@ -843,8 +840,8 @@ fn render_message(f : StoryFrame) -> String {
   if f.along is Some(text) {
     parts.push(text)
   }
-  if !f.requests.is_empty() {
-    parts.push(requests_said(zh, f.requests, f.read))
+  if f.requests is Some(text) {
+    parts.push(text)
   }
   // Not on an exploration: it says only its question (docs/adr/0020).
   if f.explores && !exploring {
