@@ -1617,15 +1617,21 @@ check = ["test after a partial answer only the requests it was not shown stay op
 
 [[promise]]
 name = "request-named-twice"
-says = "A message names the issues with an open request it gives no words of, in at most two messages each: the one that leaves them out and the next after an answer left them open."
+says = "A message names the issues with an open request it gives no words of or its evidence cut, in at most two messages each: the one that leaves them out or cuts them and the next after an answer left them open."
 source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:9"
-check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled"]
+check = ["test a cut request alone is named with the command that reads it, waits for the installation's message, and goes only once handled", "test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled"]
 
 [[promise]]
 name = "report-settles-requests"
 says = "With `handled`, a list of issues, it settles exactly those on them, and none seen after its turn was prepared."
 source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:10"
 check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled", "test seven short requests are all shown, and a full answer leaves none open", "test handled settles nothing a person wrote after its turn was prepared"]
+
+[[promise]]
+name = "cut-request-stays-open"
+says = "A report settles the requests new in its own turn's linked evidence that it gives whole; one cut there stays open."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:10"
+check = ["test without handled a report leaves open just the requests its evidence cut, a cut mark their author wrote being no cut"]
 
 [[promise]]
 name = "given-up-settles-none"

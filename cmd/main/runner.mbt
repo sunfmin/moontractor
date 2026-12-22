@@ -38,7 +38,7 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|## Open requests
       #|
-      #|What a person writes on a followed issue of an enrolled mandate, after that issue's first read, is an open request until a report settles it (docs/adr/0060): kept whole in this store, across restarts, a turn given up and a tracker that cannot be reached. Requests reads them, oldest first; status names their issues. A message tells the words it has room for and names the other issues with an open request, in at most two messages each; no turn is due for one alone. A report settles those new in its own turn's linked evidence, or, with handled, a list of issues, exactly the ones on these: "handled":["app#6"], or [] for none. Stop, finish and briefing forget drop them.
+      #|What a person writes on a followed issue of an enrolled mandate, after that issue's first read, is an open request until a report settles it (docs/adr/0060): kept whole in this store, across restarts, a turn given up and a tracker that cannot be reached. Requests reads them, oldest first; status names their issues. A message tells the words it has room for and names the issues with an open request it left out or cut, in at most two messages each; no turn is due for one alone. A report of part of the work gives handled, a list of issues, and settles exactly the requests on these: "handled":["app#6"], or [] for none. Without handled it settles the new ones its own turn's linked evidence gives whole; one cut there (…[cut]) stays open, its whole text read here. Stop, finish and briefing forget drop them.
       #|
       #|    moontractor runner requests index
       #|
