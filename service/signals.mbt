@@ -88,9 +88,27 @@ fn note(
 
 ///|
 /// The size class of an answer, by its bytes' power of two: work whose
-/// answer changed size is other work, compared apart.
+/// answer is of another class is other work, compared apart. Sizes within
+/// one class may differ, and are not kept.
 fn size_class(answer : String) -> Int32 {
   magnitude(@utf8.encode(answer).length().to_int64())
+}
+
+///|
+/// What separates a latency key's operation from its size class, `OP ~2^NB`.
+const SIZED : String = " ~2^"
+
+///|
+/// The least and most bytes of the size class (`size_class`) a latency key
+/// names: None for a key that names none.
+fn class_bytes(key : String) -> (Int64, Int64)? {
+  guard key.split(SIZED).collect() is [_, class] &&
+    class.strip_suffix("B") is Some(digits) else {
+    return None
+  }
+  let n = @string.parse_int(digits) catch { _ => return None }
+  guard n >= 0 && n < 63 else { return None }
+  Some(if n == 0 { (0L, 0L) } else { (1L << (n - 1), (1L << n) - 1L) })
 }
 
 ///|
@@ -181,7 +199,7 @@ fn against_from(kind : String, key : String, base : Int64) -> Int64 {
 /// open on one operation are one notice.
 fn operation_of(kind : String, key : String) -> String? {
   if kind == latency {
-    key.split(" ~2^").next().map(s => s.to_owned())
+    key.split(SIZED).next().map(s => s.to_owned())
   } else if kind == repeated {
     let words : Array[String] = key.split(" ").map(w => w.to_owned()).collect()
     guard words is [program, ..] else { return None }
@@ -247,25 +265,30 @@ fn counts_against(
 }
 
 ///|
-/// What an episode of a condition showed when it opened, for the lead and
-/// for status: with `tally`, what its run cost (docs/adr/0040).
+/// What an episode of a condition showed when it opened, at `at`, for the
+/// lead and for status: a slowdown's own slow calls, which the samples kept
+/// soon roll past (docs/adr/0075); with `tally`, what its run cost
+/// (docs/adr/0040).
 fn observation(
   kind : String,
   key : String,
   samples : Array[Int64],
   base : Int64?,
   tally : Map[String, Json]?,
-) -> Json {
+  at : Int64,
+) -> Map[String, Json] {
   let run = runs(kind).0
   let seen = samples[samples.length() - run:]
   let out : Map[String, Json] = {
     "kind": Json::string(kind),
     "key": Json::string(key),
     "in_a_row": ToJson::to_json(run),
+    "observed_ms": Json::number(at.to_double()),
   }
   if kind == latency {
     out["median_ms"] = Json::number(median(seen).to_double())
     out["baseline_ms"] = Json::number(base.unwrap_or(0L).to_double())
+    out["samples_ms"] = int64_array(seen)
   } else if kind == repeated {
     out["repeats"] = Json::number(median(seen).to_double())
   } else if kind == costlier {
@@ -275,7 +298,25 @@ fn observation(
   if tally is Some(t) {
     out["cost"] = Json::object(t)
   }
-  Json::object(out)
+  out
+}
+
+///|
+/// The newest observation told, of `earlier`, the condition's last: itself
+/// once told, else the one it kept. Never one within another.
+fn last_told(earlier : String?) -> Json? raise {
+  guard earlier is Some(text) && @json.parse(text) is Object(fields) else {
+    return None
+  }
+  guard fields.contains("told_ms") else { return fields.get("last_told") }
+  fields.remove("last_told")
+  Some(Json::object(fields))
+}
+
+///|
+/// `values` as a JSON array.
+fn int64_array(values : ArrayView[Int64]) -> Json {
+  Json::array(values.map(v => Json::number(v.to_double())))
 }
 
 ///|
@@ -322,7 +363,7 @@ fn sample(
 ) -> Unit raise {
   let row = tx
     .query(
-      "SELECT samples,base,opened,offered,episodes,tally FROM signals WHERE id=? AND kind=? AND key=?",
+      "SELECT samples,base,opened,offered,episodes,tally,observed FROM signals WHERE id=? AND kind=? AND key=?",
       [Text(id), Text(kind), Text(key)],
     )
     .get(0)
@@ -371,7 +412,7 @@ fn sample(
       Some(t)
     }
   }
-  let stored = Json::array(samples.map(v => Json::number(v.to_double()))).stringify()
+  let stored = int64_array(samples).stringify()
   tx.execute(
     (
       #|INSERT INTO signals(id,kind,key,samples,base,episodes,tally) VALUES(?,?,?,?,?,0,?)
@@ -402,6 +443,10 @@ fn sample(
           .iter()
           .any(o => operation_of(o.text(0), o.text(1)) == Some(op))
         )
+      let seen = observation(kind, key, samples, base, tally, at)
+      if last_told(row.bind(r => opt_text(r, 6))) is Some(told) {
+        seen["last_told"] = told
+      }
       tx.execute(
         "UPDATE signals SET opened=?,offered=?,episodes=episodes+1,observed=? WHERE id=? AND kind=? AND key=?",
         [
@@ -411,7 +456,7 @@ fn sample(
           } else {
             Null
           },
-          Text(observation(kind, key, samples, base, tally).stringify()),
+          Text(Json::object(seen).stringify()),
           Text(id),
           Text(kind),
           Text(key),
@@ -435,16 +480,18 @@ fn sample(
 ///|
 /// The question turn `number`, due for `why`, has been typed (or may have
 /// been): a measured episode is told, never again, and a question of the
-/// backlog kept as told.
+/// backlog kept as told. What a told episode observed is marked so, and
+/// outlives later ones not told (`last_told`).
 fn told(tx : @db.Tx, id : String, why : String, number : Int32) -> Unit raise {
   told_together(tx, id, number)
   told_requests(tx, id, number)
   told_question(tx, id, why, number)
   prune_told(tx, id)
   guard measured_of(why) is Some((kind, key)) else { return }
+  let at = @jobs.clock(tx)
   tx.execute(
-    "UPDATE signals SET offered=? WHERE id=? AND kind=? AND key=? AND opened IS NOT NULL",
-    [Int64(@jobs.clock(tx)), Text(id), Text(kind), Text(key)],
+    "UPDATE signals SET offered=?,observed=json_set(observed,'$.told_ms',?) WHERE id=? AND kind=? AND key=? AND opened IS NOT NULL",
+    [Int64(at), Int64(at), Text(id), Text(kind), Text(key)],
   )
 }
 
@@ -519,7 +566,7 @@ fn flush(store : @db.Store, meter : Meter) -> Unit {
         if c.failed {
           continue
         }
-        sample(tx, id, latency, "\{c.op} ~2^\{size_class(c.answer)}B", c.ms)
+        sample(tx, id, latency, "\{c.op}\{SIZED}\{size_class(c.answer)}B", c.ms)
         by_work[c.work] = match by_work.get(c.work) {
           None => (c.answer, 0L, true)
           Some((answer, n, same)) =>
@@ -689,10 +736,21 @@ fn measured_lead(
         "Over \{stages} rounds in \{secs} s the runner's `\{op}` took \{a_work} processes a work, against \{at_first} at first for the same work: \{spent("processes")} processes for \{spent("works")} work(s), \{spent("excess")} more. Test whether \{at_first} a work gives the same answers."
       }
     } else if kind == latency {
+      let (ms, before) = (number("median_ms"), number("baseline_ms"))
       if zh {
-        "运行器为这个任务调用 `\{op}`，连续 \{n} 次耗时约 \{number("median_ms")} 毫秒，之前约 \{number("baseline_ms")} 毫秒，答复大小没变：查一下是什么让它变慢。"
+        let sizes = match class_bytes(key) {
+          Some((least, most)) =>
+            "前后的答复都在 \{least} 到 \{most} 字节这一档，档内大小可能不同"
+          None => "没有记录答复大小"
+        }
+        "运行器为这个任务调用 `\{op}`，连续 \{n} 次耗时约 \{ms} 毫秒，最初 \{BASELINE} 次的中位数是 \{before} 毫秒（\{sizes}）：查一下是什么让它变慢，包括工作本身有没有变。"
       } else {
-        "The runner's `\{op}` calls for this mandate took about \{number("median_ms")} ms \{n} times in a row, against \{number("baseline_ms")} ms before for answers of the same size: find what made them slower."
+        let sizes = match class_bytes(key) {
+          Some((least, most)) =>
+            "all answers in one size class, \{least} to \{most} bytes, within which sizes may differ"
+          None => "answer sizes were not kept"
+        }
+        "The runner's `\{op}` calls for this mandate took about \{ms} ms \{n} times in a row, against \{before} ms, the median of the first \{BASELINE} (\{sizes}): find what made them slower, a change in the work itself included."
       }
     } else if kind == repeated {
       if zh {
@@ -718,7 +776,8 @@ fn hundredths(n : Int64) -> String {
 ///|
 /// Mandate `id`'s conditions, as status shows them: each one's samples,
 /// baseline, open episode and whether it was told, and what its run cost;
-/// a cost with nothing against it is left out. The first 10.
+/// a cost with nothing against it is left out. A latency's size class is
+/// given in bytes, read from its key. The first 10.
 fn signals_of(tx : @db.Tx, id : String) -> Array[Json] raise {
   tx
   .query(
@@ -737,6 +796,12 @@ fn signals_of(tx : @db.Tx, id : String) -> Array[Json] raise {
     if !r.is_null(3) {
       let name = if r.text(0) == costlier { "baseline" } else { "baseline_ms" }
       json[name] = Json::number(r.int64(3).to_double())
+    }
+    if r.text(0) == latency && class_bytes(r.text(1)) is Some((least, most)) {
+      json["answer_bytes"] = {
+        "from": Json::number(least.to_double()),
+        "to": Json::number(most.to_double()),
+      }
     }
     if !r.is_null(7) {
       json["observed"] = @json.parse(r.text(7))

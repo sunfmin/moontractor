@@ -1133,7 +1133,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       [Text(id)],
     ) {
     let samples = parse_int64_array(s.text(2))
-    let op = s.text(1).split(" ~2^").next().map_or(s.text(1), w => w.to_owned())
+    let op = s.text(1).split(SIZED).next().map_or(s.text(1), w => w.to_owned())
     if s.text(0) == repeated {
       let most = samples.iter().fold(init=0L, Int64::max)
       if most > 0L {
