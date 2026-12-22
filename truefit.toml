@@ -1581,3 +1581,39 @@ name = "told-needs-new-evidence"
 says = "Once one was told, only new evidence adds another."
 source = "docs/adr/0057-tell-related-leads-together.md:11"
 check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]
+
+[[promise]]
+name = "outcomes-unknown-never-zero"
+says = "With nothing to count among, the count is unknown, never 0."
+source = "docs/adr/0059-show-outcomes-in-order.md:8"
+check = ["test a fixed workload's every outcome and denominator is as counted by hand, each part of handoffs and of directions adding up, and another project's are its own", "test two projects on the shared defaults read apart: three leads in one message, partly then wholly verified once installed, against a direction research declined"]
+
+[[promise]]
+name = "outcomes-direction-once"
+says = "A direction, a problem a turn, a lead or research named, counts once, wherever its evidence leaves it: installed and verified, verified but not seen installed, pending, declined, repeated or unknown."
+source = "docs/adr/0059-show-outcomes-in-order.md:9"
+check = ["test a fixed workload's every outcome and denominator is as counted by hand, each part of handoffs and of directions adding up, and another project's are its own", "test a verification counts once however it is told again: a replay, a renamed problem or a reworded fact adds none, a later run on the installed build completes it, and a problem open again is pending"]
+
+[[promise]]
+name = "outcomes-old-evidence"
+says = "Evidence that verified something in an earlier turn verifies nothing again: the same reference, or its fact reworded."
+source = "docs/adr/0059-show-outcomes-in-order.md:10"
+check = ["test a verification counts once however it is told again: a replay, a renamed problem or a reworded fact adds none, a later run on the installed build completes it, and a problem open again is pending", "test a fixed workload's every outcome and denominator is as counted by hand, each part of handoffs and of directions adding up, and another project's are its own"]
+
+[[promise]]
+name = "outcomes-equal-work"
+says = "A faster result is claimed only of five pairs given as timing work, of equal quality on one reference."
+source = "docs/adr/0059-show-outcomes-in-order.md:11"
+check = ["test a speedup is claimed only for five pairs of measured work of equal quality, and a missed handoff stays first beside it"]
+
+[[promise]]
+name = "outcomes-read-only"
+says = "Nothing is stored, sent, scheduled or migrated."
+source = "docs/adr/0059-show-outcomes-in-order.md:12"
+check = ["test two projects on the shared defaults read apart: three leads in one message, partly then wholly verified once installed, against a direction research declined"]
+
+[[promise]]
+name = "outcomes-unmeasured-unknown"
+says = "CPU, memory and tokens stay unknown: reports give them only in prose."
+source = "docs/adr/0059-show-outcomes-in-order.md:33"
+check = ["test a speedup is claimed only for five pairs of measured work of equal quality, and a missed handoff stays first beside it"]
