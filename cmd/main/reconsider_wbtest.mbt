@@ -466,12 +466,15 @@ async fn Trial::rows(self : Trial, query : String) -> String {
 /// Land the first two of `landings_of_two` in `t`, `together` or each in
 /// its turn, `reversed` or not, name `named` of them in the answer to the
 /// question that shows both, then land the third: the reconsiderations each
-/// step adds, over days of passes, each a process of its own.
+/// step adds, over days of passes, each a process of its own. With `chosen`,
+/// an earlier build had chosen what the answer left open, due in 6 hours,
+/// before this one took the store over.
 async fn narrowed(
   t : Trial,
   named : Array[String],
   together~ : Bool,
   reversed~ : Bool,
+  chosen~ : Bool = false,
 ) -> Unit {
   let t = t.batched()
   let both = landings_of_two[:2].to_owned()
@@ -491,6 +494,12 @@ async fn narrowed(
   let asked = if together { 1 } else { 2 }
   let msg = "named \{named.join(" ")}, together \{together}, reversed \{reversed}"
   assert_eq(listed(t.queued("thread-a")), ["app#1", "fixes#1"], msg~)
+  if chosen {
+    let left = both.filter(l => !named.contains(l.0)).map(l => l.1).join(" ")
+    t.sql(
+      "UPDATE enrollment SET due=\{1000000L + 4L * DAY + 6L * HOUR},phase='explore',why='an exploration of another direction in the mandate''s scope, a question the runner chose: q',wake_kind='chosen',wake_ref='',chosen=(SELECT json_object('source','runner','key',problem,'evidence',substr(evidence,1,instr(evidence,' '))||'\{left}','said',json_object('en','Its last optimization took','zh','')) FROM backlog WHERE problem='runner:reconsider' ORDER BY serial DESC LIMIT 1)",
+    )
+  }
   let before = t.messages()
   // What is left was shown: quiet, restart after restart.
   for day in 5L..<9L {
@@ -524,5 +533,12 @@ async test "two changes landed one after the other, in either order, one named i
     for reversed in [false, true] {
       trial(t => narrowed(t, named, together=false, reversed~))
     }
+  }
+}
+
+///|
+async test "a question an earlier build chose for what a partial answer left open, both changes shown before, is never told; the next landing and the install wait are, once each" {
+  for named in [["app#1"], ["fixes#1"]] {
+    trial(t => narrowed(t, named, together=true, reversed=false, chosen=true))
   }
 }

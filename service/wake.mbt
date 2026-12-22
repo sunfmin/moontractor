@@ -177,6 +177,10 @@ fn reset_to_wait(tx : @db.Tx, id : String, wake : WakeKind) -> Unit raise {
         [Text(id), Text(wk), Text(wr), Text(measured_why(kind, key, ep))],
       )
     }
+    Lead(_) => {
+      let (wk, wr) = wake.columns()
+      ("wake_kind=? AND wake_ref=?", [Text(id), Text(wk), Text(wr)])
+    }
     _ => abort("only speculative wakes reset to wait")
   }
   tx.execute(

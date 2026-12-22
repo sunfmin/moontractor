@@ -1461,6 +1461,20 @@ check = ["test what a build from before told shows its first three commits, whol
 why = "The landings and the told evidence are read whole from the store at each selection, in one transaction: nothing runs at once."
 
 [[promise]]
+name = "chosen-before-judged-when-due"
+says = "A reconsideration an earlier build chose and has not delivered is judged by the same rule once it is due: one that would show only shown changes is withdrawn, untold, and its mandate is selected for in the same pass."
+source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:11"
+check = ["test a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays", "test what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly", "test a question an earlier build chose for what a partial answer left open, both changes shown before, is never told; the next landing and the install wait are, once each"]
+why = "The withdrawal, the selection and the claim are one transaction of the one runner that holds the lease: nothing runs at once."
+
+[[promise]]
+name = "chosen-before-else-stays"
+says = "One with a change not shown, one of a mandate with a turn out, and every other wake stay as they are."
+source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:11"
+check = ["test a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays"]
+why = "The withdrawal, the selection and the claim are one transaction of the one runner that holds the lease: nothing runs at once."
+
+[[promise]]
 name = "cores-afresh"
 says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
 source = "docs/adr/0050-read-the-online-cores-in-process.md:8"
@@ -1505,17 +1519,65 @@ check = ["test after two technical explorations a need that recurred goes before
 [[promise]]
 name = "left-out-is-no-news"
 says = "So one left out is no news when room returns, and one that changed meanwhile is told once then."
-source = "docs/adr/0057-keep-linked-evidence-to-whole-lines.md:9"
+source = "docs/adr/0058-keep-linked-evidence-to-whole-lines.md:9"
 check = ["test an unchanged issue the room for linked evidence leaves out is no news, nor when room returns, from an older build's cut too", "test what changed on an issue left out is told once, at once when it permits action and else as room returns"]
 
 [[promise]]
 name = "whole-lines-in-room"
 says = "Evidence holds whole lines and stays under 3600 characters."
-source = "docs/adr/0057-keep-linked-evidence-to-whole-lines.md:7"
+source = "docs/adr/0058-keep-linked-evidence-to-whole-lines.md:7"
 check = ["test linked evidence keeps whole lines within its room, a topic's newest before its oldest, and names what it leaves out"]
 
 [[promise]]
 name = "older-cut-fragment"
 says = "Its last line counts only if its comments had begun, which the whole state comes before."
-source = "docs/adr/0057-keep-linked-evidence-to-whole-lines.md:10"
+source = "docs/adr/0058-keep-linked-evidence-to-whole-lines.md:10"
 check = ["test an older build's cut leaves its last line out unless its comments had begun"]
+
+[[promise]]
+name = "related-leads-one-message"
+says = "Leads of one mandate that name the same problem go in one message."
+source = "docs/adr/0057-tell-related-leads-together.md:7"
+check = ["test three leads about one problem reach an idle conversation as one message with their common question and all their evidence, none while it is busy, and are never asked one by one after", "test only leads that name the same problem go together: no research, no unnamed one, none on another problem"]
+
+[[promise]]
+name = "together-never-across-mandates"
+says = "Never across mandates."
+source = "docs/adr/0057-tell-related-leads-together.md:7"
+check = ["test two mandates of disjoint scopes in one conversation never share a message, though both name the same problem"]
+
+[[promise]]
+name = "carried-by-a-related-turn"
+says = "A turn that goes out anyway carries them when its next step names the problem in the same words, two or more, or is the ready step of the report that worked on it."
+source = "docs/adr/0057-tell-related-leads-together.md:8"
+check = ["test leads about the problem the next step works on go with that step, no message of their own; an unrelated lead stays queued and an urgent mandate's step goes alone", "test a step works on a problem it names side by side or goes on with, never one its waiting report only happened to name"]
+
+[[promise]]
+name = "maybe-typed-never-again"
+says = "A refused or deferred delivery leaves all queued; one that may have been typed, a killed runner's too, is never sent again."
+source = "docs/adr/0057-tell-related-leads-together.md:10"
+check = ["test a refused or deferred delivery keeps the whole group for the next try, one maybe typed is never sent again, and a switched or closed origin loses none of it", "test a runner killed while it types a group sends none of it again: after a restart and the turn given up by hand, each question stays unanswered with its evidence"]
+
+[[promise]]
+name = "another-question-kept"
+says = "Another question about a queued problem is kept beside it, no longer merged away."
+source = "docs/adr/0057-tell-related-leads-together.md:11"
+check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]
+
+[[promise]]
+name = "answered-by-number"
+says = "A report settles questions by number in `answered`, each on a fact of its own."
+source = "docs/adr/0057-tell-related-leads-together.md:12"
+check = ["test a report settles only its own mandate's questions, by number, each once and on a fact of its own", "test an answer that covers part of a group leaves the rest kept and unasked; new evidence asks that one once more, and an answer that claims what it may not is refused"]
+
+[[promise]]
+name = "unanswered-kept"
+says = "The rest stay unanswered: kept with their evidence, listed in status and later turns' details, asked again once, on new evidence."
+source = "docs/adr/0057-tell-related-leads-together.md:12"
+check = ["test an answer that covers part of a group leaves the rest kept and unasked; new evidence asks that one once more, and an answer that claims what it may not is refused", "test three leads about one problem reach an idle conversation as one message with their common question and all their evidence, none while it is busy, and are never asked one by one after"]
+
+[[promise]]
+name = "told-needs-new-evidence"
+says = "Once one was told, only new evidence adds another."
+source = "docs/adr/0057-tell-related-leads-together.md:11"
+check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]

@@ -1,0 +1,10 @@
+{
+  "tree": "ea258120e61d41713a0470099a9b81178422f3b5+808ad99f0e0d3b2b",
+  "lines": 271,
+  "serves": "moontractor#123",
+  "considered": "Reused the backlog table and its one selection, reset_to_wait, the resolved_problems refusals and the turn details; no new table or migration. Weighed widening the merge by problem in take(), which loses the merged questions, and removed it for leads that can share a turn.",
+  "reviewer": "codex:01a29b33-fac7-7c72-ae70-dc81f487b126:default",
+  "author": "claude-code:12068374-ed9f-5323-891a-6634e7fced92:opus",
+  "cut": "service/combine.mbt: in Turn::together select the first candidate by either predicate once, then build the group with beside once; service/backlog.mbt: in take match same.get(own.unwrap_or(0)) directly and guard the separate-question case there, deleting the intermediate one and another branches; service/update.mbt and service/pass.mbt: remove the forwarding-only Turn::message wrapper and call render_message(self.load_story(...)) at delivery; service/backlog.mbt and service/pass.mbt: share the identical conditional insertion of unanswered questions into the output map.",
+  "answer": "All four cuts made: one candidate search and one group in Turn::together; take matches same.get(own.unwrap_or(0)) with a guard; Turn::message deleted; show_unanswered shared by status and the turn's details."
+}

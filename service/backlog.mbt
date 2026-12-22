@@ -322,22 +322,28 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   }
   let c = if reopened is Some(_) { { ..c, research: reopened, } } else { c }
   let rows = tx.query(
-    "SELECT serial,state,terms,COALESCE(problem,''),evidence,earlier FROM backlog WHERE id=? AND (? OR source='research') ORDER BY state='open' DESC,serial DESC",
+    "SELECT serial,state,terms,COALESCE(problem,''),evidence,earlier,\{unanswered_row},source='agent' AND research IS NULL FROM backlog b WHERE id=? AND (? OR source='research') ORDER BY state='open' DESC,serial DESC",
     [Text(id), Int(if is_exp { 0 } else { 1 })],
   )
   // What every retained row of the question rested on, the open one first:
   // its evidence, then what it took in while queued, the newest last.
   let same = []
+  // The one of them `c` is: worded alike, or, where either cannot share a
+  // turn, about the same problem (docs/adr/0057).
+  let mut own = None
   for r in rows {
-    if (c.problem != "" && r.text(3) == c.problem) ||
-      alike(mine, spaced(r.text(2))) {
+    let reworded = alike(mine, spaced(r.text(2)))
+    if (c.problem != "" && r.text(3) == c.problem) || reworded {
+      if own is None && (reworded || !c.shares() || r.int(7) == 0) {
+        own = Some(same.length())
+      }
       let rested = r
         .text(5)
         .split("\n")
         .filter(e => e != "")
         .map(e => e.to_owned())
         .collect()
-      same.push((r.int64(0), r.text(1), r.text(4), rested))
+      same.push((r.int64(0), r.text(1), r.text(4), rested, r.int(6) == 1))
     }
   }
   let fresh = c.evidence != ""
@@ -356,13 +362,20 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       Text(lead_why(c.question)),
     ])
     .is_empty()
-  let renewed = match same.get(0) {
-    Some((serial, state, evidence, earlier)) => {
-      // New only when no retained row of the question rested on it: a later
-      // observation does not make an earlier one new again (docs/adr/0030).
-      let news = fresh &&
-        !same.iter().any(s => s.2 == c.evidence || s.3.contains(c.evidence))
-      let open = state == "open"
+  // New only when no retained row of the question rested on it: a later
+  // observation does not make an earlier one new again (docs/adr/0030).
+  let news = fresh &&
+    !same.iter().any(s => s.2 == c.evidence || s.3.contains(c.evidence))
+  let told = same.iter().any(s => s.1 != "open")
+  let renewed = match same.get(own.unwrap_or(0)) {
+    // Another question about the problem, on evidence of its own or before
+    // any was told, is kept beside them, to be told together; else it
+    // repeats the first about it.
+    Some(_) if own is None && (news || !told) => resolved || explored || told
+    Some((serial, state, evidence, earlier, left)) => {
+      // One told and not answered takes new evidence in as one queued does,
+      // and is queued again.
+      let open = state == "open" || (left && news)
       // Merged into the one queued, or a repeat of one told: kept once. New
       // evidence replaces the queued one's, which it keeps among the newest
       // `EARLIER_KEPT` it took in.
@@ -374,8 +387,9 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
         }
         let earlier = earlier[(earlier.length() - EARLIER_KEPT).max(0):]
         tx.execute(
-          "UPDATE backlog SET value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END,product=MAX(product,?),research=COALESCE(research,?) WHERE serial=?",
+          "UPDATE backlog SET state=CASE WHEN ? THEN 'open' ELSE state END,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END,product=MAX(product,?),research=COALESCE(research,?) WHERE serial=?",
           [
+            Int(if open { 1 } else { 0 }),
             Int(if open { c.value } else { 0 }),
             Int(if open && news { 1 } else { 0 }),
             Text(c.evidence),
@@ -792,8 +806,8 @@ fn shown_commits(evidence : String) -> Array[String] {
 ///|
 /// Whether each commit the reconsideration on evidence `now` would show was
 /// shown before, by one or another of those told on `told` for the same
-/// optimization (docs/adr/0055). A build before docs/adr/0048 kept a commit
-/// by its first seven digits: they are the commit only while one whole
+/// optimization (docs/adr/0055). A build before docs/adr/0048 kept a commit,
+/// told or chosen, by its first seven digits: they are the commit only while one whole
 /// commit among the landings mandate `id` keeps has them, under however
 /// many issues (docs/adr/0051).
 fn all_shown(
@@ -810,7 +824,7 @@ fn all_shown(
     }
   }
   for sha in shown_commits(now) {
-    if before.contains(sha) {
+    if sha.length() != 7 && before.contains(sha) {
       continue
     }
     guard before.contains(sha[:sha.length().min(7)].to_owned()) &&
@@ -1324,12 +1338,7 @@ fn untold(
 ) -> Array[Candidate] raise {
   let out = []
   for c in grounded {
-    let told = tx
-      .query(
-        "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
-        [Text(b.id), Text(c.problem)],
-      )
-      .map(r => r.text(0))
+    let told = told_on(tx, b.id, c.problem)
     if told.contains(c.evidence) ||
       (c.problem == reconsider_key && all_shown(tx, b.id, told, c.evidence)) {
       continue
@@ -1345,6 +1354,35 @@ fn untold(
     }
   })
   out
+}
+
+///|
+/// The evidence each question told to mandate `id` under `problem` rests on.
+fn told_on(tx : @db.Tx, id : String, problem : String) -> Array[String] raise {
+  tx
+  .query(
+    "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
+    [Text(id), Text(problem)],
+  )
+  .map(r => r.text(0))
+}
+
+///|
+/// Withdraw each reconsideration now due, none of its mandate's turns out,
+/// that would show only changes shown before: one an earlier build chose
+/// (docs/adr/0055). Its mandate waits again and is selected for, its
+/// landings as they were. With none due it reads the enrollments alone.
+fn withdraw_shown(tx : @db.Tx) -> Unit raise {
+  for
+    r in tx.query(
+      "SELECT id,json_extract(chosen,'$.evidence') FROM enrollment e WHERE due<=? AND wake_kind='chosen' AND json_extract(chosen,'$.key')=? AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.id=e.id AND ended IS NULL)",
+      [Int64(@jobs.clock(tx)), Text(reconsider_key)],
+    ) {
+    let id = r.text(0)
+    if all_shown(tx, id, told_on(tx, id, reconsider_key), r.text(1)) {
+      reset_to_wait(tx, id, Chosen)
+    }
+  }
 }
 
 ///|
@@ -1532,6 +1570,15 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
             "question": Json::string(c.question),
             "reason": Json::string(reason),
           }
+          let others = beside(open, c)
+          if !others.is_empty() {
+            shown["reason"] = Json::string(
+              "\{reason}; with \{others.length()} more question(s) about \{quote(false, c.problem)}, in one message",
+            )
+            shown["together"] = Json::array(
+              others.map(o => Json::string(o.question)),
+            )
+          }
           if queued {
             shown["why"] = Json::string(c.why)
           } else {
@@ -1633,8 +1680,9 @@ fn paced(c : Candidate, slowed~ : Bool) -> String {
 /// last turn, that a measured anomaly waits for, or, proactive and
 /// waiting, that a change landed for since it was (docs/adr/0044): as a
 /// pass begins, so that a check's evidence goes first. Every other pass
-/// reads two columns and an index.
+/// reads a few columns and an index.
 fn select_all(tx : @db.Tx) -> Unit raise {
+  withdraw_shown(tx)
   let due = tx.query(
     "SELECT id FROM enrollment e WHERE explore>0 AND ((due IS NULL AND looked IS NULL) OR EXISTS (SELECT 1 FROM signals s WHERE s.id=e.id AND opened IS NOT NULL AND offered IS NULL) OR (explore>=2 AND due IS NULL AND EXISTS (SELECT 1 FROM landings l WHERE l.id=e.id AND l.at>e.looked)))",
     [],
@@ -1713,10 +1761,16 @@ fn told_question(
         ],
       )
     }
-    _ => return
+    _ => ()
   }
+}
+
+///|
+/// Keep of the questions told mandate `id` the newest `TRIED_KEPT`, one not
+/// answered going last.
+fn prune_told(tx : @db.Tx, id : String) -> Unit raise {
   tx.execute(
-    "DELETE FROM backlog WHERE id=? AND state='tried' AND serial NOT IN (SELECT serial FROM backlog WHERE id=? AND state='tried' ORDER BY serial DESC LIMIT ?)",
+    "DELETE FROM backlog WHERE id=? AND state<>'open' AND serial NOT IN (SELECT serial FROM backlog b WHERE id=? AND state<>'open' ORDER BY \{unanswered_row} DESC,serial DESC LIMIT ?)",
     [Text(id), Text(id), Int(TRIED_KEPT)],
   )
 }
@@ -1775,7 +1829,7 @@ fn exploration_of(
 ) -> Json raise {
   let open = open_questions(tx, id)
   let tried = tx.query(
-      "SELECT COUNT(*),COALESCE(SUM(found),0) FROM backlog WHERE id=? AND state='tried'",
+      "SELECT COUNT(*),COALESCE(SUM(found),0) FROM backlog WHERE id=? AND state<>'open'",
       [Text(id)],
     )[0]
   let out : Map[String, Json] = {
@@ -1805,5 +1859,6 @@ fn exploration_of(
     )
     out["queued_count"] = ToJson::to_json(open.length())
   }
+  show_unanswered(tx, id, out)
   Json::object(out)
 }

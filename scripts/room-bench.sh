@@ -1,6 +1,6 @@
 #!/bin/sh
 # Before and after of keeping linked evidence to whole lines
-# (docs/adr/0057), on one fixed workload, against the stand-ins: a
+# (docs/adr/0058), on one fixed workload, against the stand-ins: a
 # disposable store, Rex block and Codex thread, never a real engine,
 # tracker, owner mandate or setting.
 #

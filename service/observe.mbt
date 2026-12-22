@@ -605,7 +605,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     // topic moved on: a risk never vanishes behind a later success. Its
     // state alone; its comments the current line holds (docs/adr/0025). Its
     // topics keep their place ahead of the rest, so that the room never
-    // leaves out what woke it for what did not (docs/adr/0057).
+    // leaves out what woke it for what did not (docs/adr/0058).
     let waiting = tx
       .query(
         "SELECT evidence FROM following WHERE id=? AND wake IS NOT NULL AND evidence IS NOT NULL",
