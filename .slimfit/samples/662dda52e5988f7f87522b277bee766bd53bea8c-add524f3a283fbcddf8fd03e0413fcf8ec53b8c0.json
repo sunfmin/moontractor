@@ -1,0 +1,34 @@
+{
+  "tip": "662dda52e5988f7f87522b277bee766bd53bea8c",
+  "from": "add524f3a283fbcddf8fd03e0413fcf8ec53b8c0",
+  "pool": 111,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "jobs/home.mbt:46:43: replace && with || in while_home [m-5a2505efaad2e46e]",
+        "outcome": "killed",
+        "at": "46:43"
+      },
+      {
+        "name": "service/pass.mbt:257:17: replace && with || in Turn::apply [m-5cee5f2dcf6da445]",
+        "outcome": "killed",
+        "at": "257:17"
+      },
+      {
+        "name": "service/wake.mbt:178:6: replace opt_text(r, 0) is Some(named) with false in told_installation [m-6e7657fecab51890]",
+        "outcome": "unviable",
+        "at": "178:6"
+      },
+      {
+        "name": "service/progress.mbt:27:6: replace json is { \"check\": Number(_, ..), .. } && !b.cites(reference) && earlier.iter().all(e => field(e, \"reference\") != reference) with false in verified_build [m-bcb1f98422a8774d]",
+        "outcome": "killed",
+        "at": "27:6"
+      },
+      {
+        "name": "service/pass.mbt:412:28: replace || with && in Turn::apply [m-d0bf278507300921]",
+        "outcome": "killed",
+        "at": "412:28"
+      }
+    ]
+  }
+}

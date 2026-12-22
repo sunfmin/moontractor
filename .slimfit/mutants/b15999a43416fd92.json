@@ -1,0 +1,40 @@
+{
+  "tree": "662dda52e5988f7f87522b277bee766bd53bea8c+d1fba762150c532c",
+  "picker": "codex:01a29d65-1a76-7311-8402-347dc47fe3d6:default",
+  "author": "claude-code:c23224d8-8369-5da4-854b-0ad6caa2d65c:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:678:47: replace && with || in cover [m-d704d8327189d4dd]",
+        "why": "An ambiguous issue or commit prefix could cover a landing despite a rival outside the newest twenty.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/backlog.mbt:1719:26: replace && with || in refreshed [m-8bb60b310019adb5]",
+        "why": "A deferred question could silently switch to a newer optimization when its evidence changes before delivery.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "service/progress.mbt:29:51: replace != with == in verified_build [m-13713f8bf1a29170]",
+        "why": "A reference reused from an earlier report but absent from the current brief could count as fresh verification.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/pass.mbt:412:46: replace && with || in Turn::apply [m-2674cb637f87b17d]",
+        "why": "A report explicitly marked unchanged could reset stall counts merely by settling a named request.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/requests.mbt:269:27: replace || with && in Turn::settle_requests [m-9b58454dd85613f8]",
+        "why": "Requests would still disappear from the store while their explicit settlement would never count as progress.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 364
+}
