@@ -224,6 +224,7 @@ test "a topic recalled from a store that kept no action stands alike when its li
     material: { "m": { "acme#7": "fp" } },
     action: Map([]),
     evidence: { "m": "m acme#7 open waiting on owner v1.2 — #1 alice: hi" },
+    asked: Map([]),
     recalled: Map([]),
     fetch: @set.Set([]),
     partial: [],

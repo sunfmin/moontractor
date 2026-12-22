@@ -160,6 +160,9 @@ fn append(
         revoke(tx, id, if verb is Steer(..) { "steered" } else { "stopped" })
         |> ignore
       }
+      if verb is (Stop(..) | Finish(..)) {
+        drop_requests(tx, id)
+      }
       // A new direction starts unstalled: the old one's review and stalls
       // would judge, and delay, the new one's first evidence.
       if verb is Steer(..) {

@@ -1,0 +1,10 @@
+{
+  "tree": "c35faf528780a1936d9e470d3f2523edf7adadb3+b0a32856d1861501",
+  "lines": 273,
+  "serves": "moontractor#129",
+  "considered": "observe's baseline arm, the omitted-names line of linked evidence, told_together and the answered list of docs/adr/0057, briefing show",
+  "reviewer": "codex:01a29b53-f631-7661-b599-635da30d5551:default",
+  "author": "claude-code:da60137e-8405-5f15-9466-04682abfe755:opus",
+  "cut": "In service/observe.mbt reuse observe's existing first-read baseline decision when keeping requests instead of recomputing it in resolve. In service/requests.mbt include MAX(serial) in the grouped open_requests query and derive the cutoff from those rows, deleting show_requests' separate query. In service/update.mbt and service/pass.mbt prepare the request text and turn details together in load_story, following the existing along field pattern, so StoryFrame needs only one optional string and deliver can retain its original render_message call.",
+  "answer": "All three made: observe decides a first read once, open_requests answers the last serial, and load_story prepares the text and details through show_requests."
+}

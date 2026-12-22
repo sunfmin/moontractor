@@ -183,6 +183,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // (docs/adr/0029).
   let research = researched(tx, self, json, exploring~)
   let settled = if review { Ok(Map([])) } else { answers(tx, b.id, json) }
+  let handled = if review { Ok(None) } else { handled(json) }
   let refused = if invalid {
     Some(
       if review {
@@ -198,6 +199,8 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else if research is Err(why) {
     Some(why)
   } else if settled is Err(why) {
+    Some(why)
+  } else if handled is Err(why) {
     Some(why)
   } else {
     match self.report(json, key) {
@@ -270,6 +273,9 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let research_found = research is Ok(Some((a, record))) &&
     keep_conclusion(tx, b.id, self.number, a, record)
   settle_answered(tx, settled.unwrap_or(Map([])))
+  if !review {
+    self.settle_requests(tx, handled.unwrap_or(None))
+  }
   // The problem to review, if any.
   let repair = if exploring {
     self.pursue(
@@ -760,6 +766,7 @@ async fn Turn::deliver(
           grant=grant.map(g => (g.serial, g.checkout)),
           retold=!first && o.rules == 0,
           locator="\{short} turn \{id} --turn \{self.number}",
+          read="\{short} requests \{id}",
         ),
       )
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [

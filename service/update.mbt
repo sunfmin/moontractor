@@ -406,6 +406,8 @@ priv struct StoryFrame {
   explores : Bool
   /// What it says of the questions that go with its step (docs/adr/0057).
   along : String?
+  /// What it says of open requests it gives no words of (docs/adr/0060).
+  requests : String?
 }
 
 ///|
@@ -457,6 +459,7 @@ fn Turn::load_story(
   retold~ : Bool,
   locator~ : String,
   together~ : Together?,
+  read~ : String,
 ) -> StoryFrame raise {
   let b = self.plan.brief
   let zh = chinese(b.words + b.outcome + b.next)
@@ -558,8 +561,14 @@ fn Turn::load_story(
     } else {
       None
     },
+    requests: self.show_requests(tx, details, news, zh, read),
   }
 }
+
+///|
+/// How many of the topics that moved a message tells; the rest are in its
+/// details.
+const TOPICS_SAID : Int32 = 3
 
 ///|
 /// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`.
@@ -681,7 +690,7 @@ fn render_message(f : StoryFrame) -> String {
       Linked(topics) => {
         let said = topics
           .iter()
-          .take(3)
+          .take(TOPICS_SAID)
           .map(t => {
             let state = t.state.map_or("", st => {
               match state_said(zh, st) {
@@ -829,6 +838,9 @@ fn render_message(f : StoryFrame) -> String {
     parts.push(t)
   }
   if f.along is Some(text) {
+    parts.push(text)
+  }
+  if f.requests is Some(text) {
     parts.push(text)
   }
   // Not on an exploration: it says only its question (docs/adr/0020).

@@ -1291,7 +1291,6 @@ source = "docs/adr/0049-a-turns-row-is-at-its-planned-revision.md:7"
 check = ["test an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly"]
 why = "The step runs once, in the transaction that opens the store, before any pass: nothing writes beside it."
 
-
 [[promise]]
 name = "landing-coverage-is-kept"
 says = "Each landing keeps its coverage: when a report is kept, each landing of the mandate seen by then that it names, by the rules of ADR 0044, is covered from then on, however many reports follow, across restarts and upgrades."
@@ -1581,6 +1580,30 @@ name = "told-needs-new-evidence"
 says = "Once one was told, only new evidence adds another."
 source = "docs/adr/0057-tell-related-leads-together.md:11"
 check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]
+
+[[promise]]
+name = "request-open-until-settled"
+says = "What a person writes on a followed issue of an enrolled mandate, after that issue's first read, is kept whole in the store as an open request until a report settles it."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:7"
+check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled"]
+
+[[promise]]
+name = "request-named-twice"
+says = "A message names the issues with an open request it gives no words of, in at most two messages each: the one that leaves them out and the next after an answer left them open."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:9"
+check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled"]
+
+[[promise]]
+name = "report-settles-requests"
+says = "With `handled`, a list of issues, it settles exactly those on them, and none seen after its turn was prepared."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:10"
+check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled", "test seven short requests are all shown, and a full answer leaves none open", "test handled settles nothing a person wrote after its turn was prepared"]
+
+[[promise]]
+name = "given-up-settles-none"
+says = "A turn given up or refused settles none; the correction settles what the refused turn showed."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:11"
+check = ["test a request stays open when its turn is given up, its report refused or its tracker gone, and is settled by the corrected report"]
 
 [[promise]]
 name = "outcomes-unknown-never-zero"
