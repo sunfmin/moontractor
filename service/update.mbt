@@ -409,32 +409,7 @@ priv struct StoryFrame {
 }
 
 ///|
-fn Turn::message(
-  self : Turn,
-  tx : @db.Tx,
-  details~ : Map[String, Json],
-  fresh~ : Bool,
-  origin~ : Origin,
-  grant~ : (Int32, String)?,
-  retold~ : Bool,
-  locator~ : String,
-  together~ : Together?,
-) -> String raise {
-  render_message(
-    self.load_story(
-      tx,
-      details~,
-      fresh~,
-      origin~,
-      grant~,
-      retold~,
-      locator~,
-      together~,
-    ),
-  )
-}
-
-///|
+/// What this turn's message is written from (`render_message`).
 fn Turn::load_story(
   self : Turn,
   tx : @db.Tx,

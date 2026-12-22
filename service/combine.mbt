@@ -54,28 +54,28 @@ fn Turn::together(self : Turn, tx : @db.Tx, pending~ : Bool) -> Together? raise 
   let b = self.plan.brief
   let why = self.plan.due_reason
   guard self.plan.explore else { return None }
-  let open = open_questions(tx, b.id)
-  let questions = if lead_of(why) is Some(q) {
-    match open.iter().find_first(c => c.question == q) {
-      Some(c) => [c, ..beside(open, c)]
-      None => []
-    }
-  } else if is_exploration(why) || pending || b.priority == "urgent" {
-    []
-  } else {
-    let last = last_report(tx, b.id).0
-    match
-      open
-      .iter()
-      .find_first(c => c.shares() && works_on(b.next, last, c.problem)) {
-      Some(c) => [c, ..beside(open, c)]
-      None => []
-    }
-  }
-  if questions.is_empty() || (lead_of(why) is Some(_) && questions.length() < 2) {
+  let lead = lead_of(why)
+  if lead is None && (is_exploration(why) || pending || b.priority == "urgent") {
     return None
   }
-  Some({ problem: questions[0].problem, questions, })
+  let last = last_report(tx, b.id).0
+  let open = open_questions(tx, b.id)
+  guard open
+    .iter()
+    .find_first(c => {
+      match lead {
+        Some(q) => c.question == q
+        None => c.shares() && works_on(b.next, last, c.problem)
+      }
+    })
+    is Some(c) else {
+    return None
+  }
+  let questions = [c, ..beside(open, c)]
+  if lead is Some(_) && questions.length() < 2 {
+    return None
+  }
+  Some({ problem: c.problem, questions, })
 }
 
 ///|
@@ -138,10 +138,14 @@ fn kept_questions(tx : @db.Tx, serials : Array[Int64]) -> Array[Json] raise {
 }
 
 ///|
-/// Mandate `id`'s questions told and not answered, the last told first, at
-/// most as many as it keeps open.
-fn unanswered(tx : @db.Tx, id : String) -> Array[Json] raise {
-  kept_questions(
+/// Give `out` mandate `id`'s questions told and not answered, when it has
+/// any: the last told first, at most as many as it keeps open.
+fn show_unanswered(
+  tx : @db.Tx,
+  id : String,
+  out : Map[String, Json],
+) -> Unit raise {
+  let left = kept_questions(
     tx,
     tx
     .query(
@@ -150,6 +154,9 @@ fn unanswered(tx : @db.Tx, id : String) -> Array[Json] raise {
     )
     .map(r => r.int64(0)),
   )
+  if !left.is_empty() {
+    out["unanswered"] = Json::array(left)
+  }
 }
 
 ///|

@@ -745,23 +745,22 @@ async fn Turn::deliver(
       // (docs/adr/0057).
       let together = self.together(tx, pending=details.contains("pending"))
       if self.plan.explore {
-        let left = unanswered(tx, id)
-        if !left.is_empty() {
-          details["unanswered"] = Json::array(left)
-        }
+        show_unanswered(tx, id, details)
       }
       if together is Some(t) {
         details["together"] = t.show(tx)
       }
-      let message = self.message(
-        tx,
-        together~,
-        details~,
-        fresh~,
-        origin=o,
-        grant=grant.map(g => (g.serial, g.checkout)),
-        retold=!first && o.rules == 0,
-        locator="\{short} turn \{id} --turn \{self.number}",
+      let message = render_message(
+        self.load_story(
+          tx,
+          together~,
+          details~,
+          fresh~,
+          origin=o,
+          grant=grant.map(g => (g.serial, g.checkout)),
+          retold=!first && o.rules == 0,
+          locator="\{short} turn \{id} --turn \{self.number}",
+        ),
       )
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
         Text(Json::object(details).stringify()),

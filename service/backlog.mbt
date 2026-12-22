@@ -367,15 +367,12 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let news = fresh &&
     !same.iter().any(s => s.2 == c.evidence || s.3.contains(c.evidence))
   let told = same.iter().any(s => s.1 != "open")
-  // Another question about the problem, on evidence of its own or before
-  // any was told, is kept beside them, to be told together.
-  let another = own is None && !same.is_empty() && (news || !told)
-  // Else a repeat of the first about it.
-  let one = if own is None && !same.is_empty() { Some(0) } else { own }
-  let renewed = match one {
-    Some(_) if another => resolved || explored || told
-    Some(i) => {
-      let (serial, state, evidence, earlier, left) = same[i]
+  let renewed = match same.get(own.unwrap_or(0)) {
+    // Another question about the problem, on evidence of its own or before
+    // any was told, is kept beside them, to be told together; else it
+    // repeats the first about it.
+    Some(_) if own is None && (news || !told) => resolved || explored || told
+    Some((serial, state, evidence, earlier, left)) => {
       // One told and not answered takes new evidence in as one queued does,
       // and is queued again.
       let open = state == "open" || (left && news)
@@ -1837,9 +1834,6 @@ fn exploration_of(
     )
     out["queued_count"] = ToJson::to_json(open.length())
   }
-  let left = unanswered(tx, id)
-  if !left.is_empty() {
-    out["unanswered"] = Json::array(left)
-  }
+  show_unanswered(tx, id, out)
   Json::object(out)
 }

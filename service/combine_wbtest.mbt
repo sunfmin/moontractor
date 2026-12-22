@@ -133,7 +133,9 @@ async test "a report settles only its own mandate's questions, by number, each o
     settle_answered(tx, one)
     assert_eq(open_questions(tx, "m").length(), 0)
     assert_eq(open_questions(tx, "other").length(), 1)
-    assert_eq(unanswered(tx, "m").length(), 0)
+    let shown : Map[String, Json] = Map([])
+    show_unanswered(tx, "m", shown)
+    assert_true(shown.is_empty())
   })
 }
 
