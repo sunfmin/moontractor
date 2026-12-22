@@ -1996,3 +1996,15 @@ name = "due-question-bound-host-only"
 says = "It names the host first, and only on the bound one reads the block's program status, then its title."
 source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:7"
 check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]
+
+[[promise]]
+name = "growth-from-one-megabyte"
+says = "The growth question is asked only of a projection of at least 1048576 bytes a year, the first whole MB it shows."
+source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:7"
+check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
+
+[[promise]]
+name = "growth-below-floor-spends-no-turn"
+says = "Below it nothing is told and no turn is spent: whatever else is eligible, a reconsideration among it, takes that same selection."
+source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:8"
+check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
