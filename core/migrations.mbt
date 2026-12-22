@@ -428,6 +428,28 @@ pub let migrations : Array[String] = [
   // serial is never used again: a turn's report settles none after its last.
   // An upgrade opens none: what was written before it is a baseline.
   "CREATE TABLE requests(serial INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, topic TEXT NOT NULL, place INTEGER NOT NULL, author TEXT NOT NULL, said TEXT NOT NULL, seen INTEGER NOT NULL, turn INTEGER, named INTEGER NOT NULL DEFAULT 0, UNIQUE(id, topic, place));",
+  // Coverage 0.1.49 took back, judging by whole seconds, from a landing
+  // whose number another checkout landed after the report that covered it,
+  // in the same second (docs/adr/0062): docs/adr/0054's step finds only
+  // commits sharing seven digits. Judged again, once, on the same proof, and with
+  // the same withdrawal, as there.
+  (
+    #|UPDATE landings SET covered=NULL WHERE covered=0 AND instr(topic,'#')>0
+    #| AND (SELECT COUNT(*) FROM landings k WHERE k.id=landings.id)<20
+    #| AND EXISTS(
+    #|  SELECT 1 FROM landings o
+    #|  JOIN history h ON h.id=o.id AND h.at=o.at/1000 AND h.brief IS NOT NULL
+    #|  JOIN attempts a ON a.turn=h.turn AND a.id=h.id
+    #|  WHERE o.id=landings.id AND o.topic<>landings.topic
+    #|  AND substr(o.topic,instr(o.topic,'#'))=substr(landings.topic,instr(landings.topic,'#'))
+    #|  AND a.ended>=landings.at AND a.ended<o.at
+    #|  AND json_extract(h.request,'$.verb')='report');
+    #|UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,wake_kind=NULL,wake_ref=NULL,
+    #| why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END
+    #| WHERE wake_kind='chosen' AND json_extract(chosen,'$.key')='runner:reconsider'
+    #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND l.covered IS NULL)
+    #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
+  ),
   // What the conversation was last told it had of the installation it
   // awaits, once a report applied after that told version names the same
   // await again (docs/adr/0061): only a later version wakes it.

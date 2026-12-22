@@ -397,13 +397,84 @@ async test "a store a build from before covered both checkouts by a bare number 
 }
 
 ///|
+/// `landed`'s first two land in one second in `t`, an answer that `says` it
+/// verified the first applied `report` ms into it and the second seen
+/// `landing` ms into it. The store, its coverage then as `judged` left it at
+/// the version before the step whose text has `part`, is upgraded: the next
+/// two questions list `open`, then the third landing too, the history kept
+/// and the install wait told once.
+async fn upgraded(
+  t : Trial,
+  landed : Array[(String, String)],
+  says : String,
+  report : Int64,
+  landing : Int64,
+  judged : String,
+  part : String,
+  open : Array[String],
+) -> Unit {
+  let second = 1000000L + 4L * DAY
+  let t = t.batched()
+  t.clock(second)
+  t.checkouts(1, landed[:1].to_owned())
+  t.reply(merged(tool_waits, { "fact": Json::string(says) }))
+  t.answer_due("self")
+  let lands = async fn() {
+    t.clock(second + landing)
+    t.checkouts(2, landed[:2].to_owned())
+    t.briefing(["tick"]) |> ignore
+  }
+  if landing < report {
+    lands()
+  }
+  t.clock(second + report)
+  t.pass() |> ignore
+  if landing > report {
+    lands()
+  }
+  t.sql(judged)
+  let step = @core.migrations.search_by(m => m.contains(part))
+  // Only a step before docs/adr/0056's has that one to run again; each has
+  // docs/adr/0061's.
+  if step.unwrap() <=
+    @core.migrations.search_by(m => m.contains("left_choices")).unwrap() {
+    for undo in before_rules {
+      t.sql(undo)
+    }
+  } else {
+    t.sql("ALTER TABLE enrollment DROP COLUMN acknowledged")
+  }
+  t.sql("PRAGMA user_version = \{step.unwrap()}")
+  let kept = t.rows("SELECT * FROM history ORDER BY seq")
+  let before = reconsidered(t.queued("thread-a")).length()
+  t.reply(tool_waits)
+  t.through(second + DAY, second + DAY + 45L * MINUTE)
+  let told = t.queued("thread-a")
+  if open.is_empty() {
+    assert_eq(reconsidered(told).length(), before, msg=told.join("\n----\n"))
+  } else {
+    assert_eq(listed(told), open)
+  }
+  t.checkouts(3, landed)
+  t.through(second + 2L * DAY, second + 2L * DAY + 45L * MINUTE)
+  let told = t.queued("thread-a")
+  assert_eq(listed(told), [..open, "fixes#3"])
+  assert_eq(
+    reconsidered(told).length(),
+    before + (if open.is_empty() { 1 } else { 2 }),
+    msg=told.join("\n----\n"),
+  )
+  assert_true(t.rows("SELECT * FROM history ORDER BY seq").has_prefix(kept))
+  t.installed_once()
+}
+
+///|
 async test "a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once" {
   let landed = [
     ("app#1", "abcdef1233333333333333333333333333333333"),
     ("fixes#1", "abcdef1433333333333333333333333333333333"),
     ("fixes#3", "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"),
   ]
-  let second = 1000000L + 4L * DAY
   // (ms of the report, of the second landing, what is asked of)
   for
     case in [
@@ -411,43 +482,51 @@ async test "a store 0.1.48 took a verified landing's coverage from, another comm
       (998L, 999L, ["fixes#1"]),
       (700L, 100L, ["app#1", "fixes#1"]),
     ] {
+    // As 0.1.48 judged them, by whole seconds.
     trial(t => {
-      let t = t.batched()
-      t.clock(second)
-      t.checkouts(1, landed[:1].to_owned())
-      t.reply(merged(tool_waits, { "fact": "Verified abcdef1" }))
-      t.answer_due("self")
-      let lands = async fn() {
-        t.clock(second + case.1)
-        t.checkouts(2, landed[:2].to_owned())
-        t.briefing(["tick"]) |> ignore
-      }
-      if case.1 < case.0 {
-        lands()
-      }
-      t.clock(second + case.0)
-      t.pass() |> ignore
-      if case.1 > case.0 {
-        lands()
-      }
-      // As 0.1.48 judged them, by whole seconds.
-      t.sql("UPDATE landings SET covered=0")
-      let step = @core.migrations.search_by(m => m.contains("a.ended<o.at"))
-      for undo in before_rules {
-        t.sql(undo)
-      }
-      t.sql("PRAGMA user_version = \{step.unwrap()}")
-      let kept = t.rows("SELECT * FROM history ORDER BY seq")
-      t.reply(tool_waits)
-      t.through(second + DAY, second + DAY + 45L * MINUTE)
-      assert_eq(listed(t.queued("thread-a")), case.2)
-      t.checkouts(3, landed)
-      t.through(second + 2L * DAY, second + 2L * DAY + 45L * MINUTE)
-      let told = t.queued("thread-a")
-      assert_eq(listed(told), [..case.2, "fixes#3"])
-      assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
-      assert_true(t.rows("SELECT * FROM history ORDER BY seq").has_prefix(kept))
-      t.installed_once()
+      upgraded(
+        t,
+        landed,
+        "Verified abcdef1",
+        case.0,
+        case.1,
+        "UPDATE landings SET covered=0",
+        "a.ended<o.at",
+        case.2,
+      )
+    })
+  }
+}
+
+///|
+async test "a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once" {
+  // As 0.1.49 judged them, the second verified by its own name or not.
+  let judged = "UPDATE landings SET covered=CASE topic WHEN 'fixes#1' THEN at/1000 ELSE 0 END"
+  // (ms of the report, of the second landing, how judged, the first step to
+  // take, what is asked of)
+  for
+    case in [
+      (100L, 400L, judged, "a.ended<o.at", []),
+      (997L, 998L, judged, "=substr(landings.topic,", []),
+      (
+        400L,
+        100L,
+        "UPDATE landings SET covered=0",
+        "=substr(landings.topic,",
+        ["app#1", "fixes#1"],
+      ),
+    ] {
+    trial(t => {
+      upgraded(
+        t,
+        landings_of_two,
+        "Verified #1",
+        case.0,
+        case.1,
+        case.2,
+        case.3,
+        case.4,
+      )
     })
   }
 }
