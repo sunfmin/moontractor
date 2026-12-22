@@ -44,6 +44,9 @@ priv struct Plan {
   hold : Bool
   /// Why the next call is due, or what it waits for.
   due_reason : String
+  /// The source a chosen reconsideration waits for, last read in part:
+  /// nothing is due until it is read whole (docs/adr/0064).
+  unread : String?
   /// What wakes a mandate that waits, and how to wake it by hand.
   wakes_on : String?
   /// What a waiting mandate awaits, as it was named, and what the runner
@@ -208,7 +211,16 @@ fn plan_row(
   } else {
     None
   }
-  let due = if off is Some(_) {
+  let stored_why = opt_text(r, 13)
+  let unread = if off is None &&
+    !linked &&
+    !changed &&
+    reconsiders(stored_why.unwrap_or(""), opt_text(r, 22)) is Some(_) {
+    opt_text(r, 26)
+  } else {
+    None
+  }
+  let due = if off is Some(_) || unread is Some(_) {
     None
   } else if linked {
     Some(r.int64(11))
@@ -233,7 +245,6 @@ fn plan_row(
     Some(s) => "new evidence from \{s} or an owner update"
     None => "an owner update: no source is followed, so no evidence can wake it"
   }
-  let stored_why = opt_text(r, 13)
   let named = opt_text(r, 17)
   let explore = r.int(20) != 0 && b.mode == "ongoing" && b.order == "validate"
   // A check an exploring mandate keeps waiting for while it goes on.
@@ -263,6 +274,7 @@ fn plan_row(
   }
   let due_reason = match (off, due) {
     (Some(why), _) => why
+    (None, None) if unread is Some(s) => unread_why(s)
     (None, Some(_)) if review =>
       match stored_why {
         Some(w) if keeps_review_reason(w) => w
@@ -285,6 +297,7 @@ fn plan_row(
     due_ms: due,
     hold: hold && due is Some(_) && !linked && !changed,
     due_reason,
+    unread,
     awaits,
     wakes_on: if (off is None && due is None) || open_check {
       Some(
@@ -348,7 +361,8 @@ let enrolled_select : String =
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
-  #| e.explore,e.quiet,e.chosen,e.research,e.rule,e.acknowledged
+  #| e.explore,e.quiet,e.chosen,e.research,e.rule,e.acknowledged,
+  #| (SELECT source FROM following WHERE id=e.id AND retry=1)
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
 

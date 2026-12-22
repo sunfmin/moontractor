@@ -639,6 +639,13 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       b.status is ("ready" | "waiting" | "blocked") &&
       b.order == "validate" &&
       !tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(b.id)]).is_empty()
+    // Read whole again: what was selected without it is selected for now.
+    let passed_over = !tx
+      .query(
+        "SELECT 1 FROM following f JOIN enrollment e ON e.id=f.id WHERE f.id=? AND retry=1 AND explore>=2 AND due IS NULL AND looked IS NULL",
+        [Text(b.id)],
+      )
+      .is_empty()
     tx.execute(
       "UPDATE following SET retry=0,observed=?,material=?,action=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
       [
@@ -651,6 +658,9 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         Text(b.id),
       ],
     )
+    if passed_over {
+      offer(tx, b.id)
+    }
     // A repair read closed twice alike, with no wake left to take, has
     // said what it can: it is followed no more. Its closure stays in the
     // evidence until the turn it woke has read it.

@@ -1490,7 +1490,7 @@ async test "a due reconsideration an earlier build chose that shows only changes
 }
 
 ///|
-async test "a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake" {
+async test "a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, another question or another wake; a source half read since withholds it" {
   // (what holds as it is typed, whether it takes the change in)
   for
     case in [
@@ -1514,13 +1514,23 @@ async test "a claimed reconsideration takes in a change read before it is typed,
         "UPDATE enrollment SET chosen=json_set(chosen,'$.reason','ranked')",
         [],
       )
-      if holds != "" {
+      // A read fails between the claim and the message.
+      let since = holds.contains("following")
+      if holds != "" && !since {
         tx.execute(holds, [])
       }
       let claimed = plan_for(tx, "m").unwrap()
+      if since {
+        tx.execute(holds, [])
+      }
       seen_landed(tx, "m", "app#4", commit_of("app#4"), 2950L)
       let before = wake_kept(tx)
-      let plan = refreshed(tx, claimed)
+      if since {
+        assert_eq(refreshed(tx, claimed).map(p => p.due_reason), Err("app#1"))
+        assert_eq(wake_kept(tx), before)
+        return
+      }
+      let plan = refreshed(tx, claimed).unwrap()
       guard wake_kept(tx) is (kind, due, Some(why), Some(chosen)) else {
         fail("no wake kept")
       }
@@ -1544,7 +1554,7 @@ async test "a claimed reconsideration takes in a change read before it is typed,
         msg=chosen,
       )
       // Typed again after a refusal, with nothing read since: as it is.
-      assert_eq(refreshed(tx, plan).due_reason, plan.due_reason)
+      assert_eq(refreshed(tx, plan).unwrap().due_reason, plan.due_reason)
     })
   }
 }
@@ -1864,6 +1874,56 @@ async test "at upgrade coverage 0.1.54 gave a landing sharing its number or digi
         covered.map_or([], at => [(later.0, at)]),
         msg="case \{i}",
       )
+    })
+  }
+}
+
+///|
+async test "a reconsideration whose source was last read in part is not due and says so, paced or overdue; a measured anomaly still goes before it, and any other wake stays due" {
+  // (what holds, its due ms, whether the question is withheld)
+  for
+    case in [
+      ("", 2900000L, true),
+      ("", 3100000L, true),
+      ("UPDATE following SET retry=0", 2900000L, false),
+      (
+        "UPDATE enrollment SET chosen=json_set(chosen,'$.key','other')", 2900000L,
+        false,
+      ),
+      ("UPDATE enrollment SET why='the agent''s check'", 2900000L, false),
+    ] {
+    let (holds, due, held) = case
+    with_store(tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms','3000000')", [])
+      chosen_before(tx, "1000: " + commit_of("app#3"), due)
+      tx.execute(
+        "INSERT INTO following(id,source,digest,alerts,retry) VALUES('m','app#1',0,0,1)",
+        [],
+      )
+      if holds != "" {
+        tx.execute(holds, [])
+      }
+      let plan = plan_for(tx, "m").unwrap()
+      assert_eq(
+        (plan.due_ms, plan.unread),
+        if held {
+          (None, Some("app#1"))
+        } else {
+          (Some(due), None)
+        },
+        msg=holds,
+      )
+      assert_eq(plan.due_reason == unread_why("app#1"), held, msg=holds)
+      if held {
+        assert_eq(next_due(tx), None)
+        tx.execute(
+          "INSERT INTO signals(id,kind,key,samples,base,opened,offered,episodes) VALUES('m','latency','rex','[900]',10,5,NULL,1)",
+          [],
+        )
+        select_all(tx)
+        assert_eq(plan_for(tx, "m").unwrap().due_ms, Some(3000000L))
+        assert_eq(wake_kept(tx).0, Some("measured"))
+      }
     })
   }
 }
