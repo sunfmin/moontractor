@@ -385,4 +385,26 @@ pub let migrations : Array[String] = [
     #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND l.covered IS NULL)
     #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
   ),
+  // Coverage 0.1.49 took back, judging by whole seconds, from a landing
+  // whose number another checkout landed after the report that covered it,
+  // in the same second (docs/adr/0056): the step before finds only commits
+  // sharing seven digits. Judged again, once, on the same proof, and with
+  // the same withdrawal, as there.
+  (
+    #|UPDATE landings SET covered=NULL WHERE covered=0 AND instr(topic,'#')>0
+    #| AND (SELECT COUNT(*) FROM landings k WHERE k.id=landings.id)<20
+    #| AND EXISTS(
+    #|  SELECT 1 FROM landings o
+    #|  JOIN history h ON h.id=o.id AND h.at=o.at/1000 AND h.brief IS NOT NULL
+    #|  JOIN attempts a ON a.turn=h.turn AND a.id=h.id
+    #|  WHERE o.id=landings.id AND o.topic<>landings.topic
+    #|  AND substr(o.topic,instr(o.topic,'#'))=substr(landings.topic,instr(landings.topic,'#'))
+    #|  AND a.ended>=landings.at AND a.ended<o.at
+    #|  AND json_extract(h.request,'$.verb')='report');
+    #|UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,looked=NULL,wake_kind=NULL,wake_ref=NULL,
+    #| why=CASE WHEN awaits IS NOT NULL THEN 'the agent awaits '||awaits ELSE 'the agent waits for outside evidence' END
+    #| WHERE wake_kind='chosen' AND json_extract(chosen,'$.key')='runner:reconsider'
+    #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND l.covered IS NULL)
+    #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
+  ),
 ]

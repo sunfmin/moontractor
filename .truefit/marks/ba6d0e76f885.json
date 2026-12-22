@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Widening the step of ADR 0054 would miss each store 0.1.50 opened: a released step is never edited.",
+  "source": "docs/adr/0056-recover-a-bare-number-another-checkout-landed-later.md:13"
+}
