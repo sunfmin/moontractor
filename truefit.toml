@@ -2092,6 +2092,19 @@ says = "Only the 3 that ended it and those after are evidence, 5 or more as ever
 source = "docs/adr/0077-ask-nothing-more-of-calls-a-slowdown-was-told-of.md:7"
 check = ["test calls no told slowdown covers still ground a slow-operation question: scattered ones, one recovered untold, later ones, another operation's or size's", "test a slowdown told once grounds no slow-operation question from the calls it was told of, once recovered; its samples stay, and a relapse is told as it opens"]
 
+[[promise]]
+name = "question-delivery-tells-slowdown"
+says = "A slowdown whose fifth slow call is the first after a slow-operation question was typed, one or more of the other four among the calls it was asked of, is told by that question: no alert follows."
+source = "docs/adr/0079-tell-a-slowdown-by-the-question-its-delivery-completes.md:7"
+check = ["test a slowdown the delivery of the question about its calls completes is told by that question, its five calls and baseline kept, and one after recovery is told anew", "test a routine question about four slow calls is the one prompt, whether its own delivery is slow or fast, across restarts, its await kept; five more after recovery are told once; refused, the alert is typed"]
+why = "The count, the question's typing and the slowdown are each written in one transaction of the one runner that holds the lease."
+
+[[promise]]
+name = "question-not-typed-silences-nothing"
+says = "A question refused, or only maybe typed, tells no slowdown: its alert goes out."
+source = "docs/adr/0079-tell-a-slowdown-by-the-question-its-delivery-completes.md:9"
+check = ["test a slow-operation question silences no slowdown it did not reach the origin about: one maybe never typed, one of later calls alone, one its delivery left unfinished, or another size of answer", "test a routine question about four slow calls is the one prompt, whether its own delivery is slow or fast, across restarts, its await kept; five more after recovery are told once; refused, the alert is typed"]
+
 # What wakes a mandate that waits for an installation, in every order the
 # tracker, the installation, Rex and a restart may take (models/Wake.tla).
 [[model]]

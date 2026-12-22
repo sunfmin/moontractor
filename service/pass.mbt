@@ -915,7 +915,7 @@ async fn Turn::deliver(
       }
       // No answer: it may have been typed. Held, never sent again.
       Unknown => {
-        told(tx, id, self.plan.due_reason, self.number)
+        told(tx, id, self.plan.due_reason, self.number, arrived=false)
         self.end(tx, "uncertain")
       }
     }

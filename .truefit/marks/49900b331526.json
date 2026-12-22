@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Muting every slowdown for a time after a question hides later ones.",
+  "source": "docs/adr/0079-tell-a-slowdown-by-the-question-its-delivery-completes.md:14"
+}
