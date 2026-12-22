@@ -2008,3 +2008,9 @@ name = "untold-slowdown-covers-nothing"
 says = "A slowdown that ends before it is told covers nothing."
 source = "docs/adr/0076-ask-nothing-more-of-calls-a-slowdown-was-told-of.md:9"
 check = ["test calls no told slowdown covers still ground a slow-operation question: scattered ones, one recovered untold, later ones, another operation's or size's"]
+
+[[promise]]
+name = "since-slowdown-is-evidence"
+says = "Only the 3 that ended it and those after are evidence, 5 or more as ever."
+source = "docs/adr/0076-ask-nothing-more-of-calls-a-slowdown-was-told-of.md:7"
+check = ["test calls no told slowdown covers still ground a slow-operation question: scattered ones, one recovered untold, later ones, another operation's or size's", "test a slowdown told once grounds no slow-operation question from the calls it was told of, once recovered; its samples stay, and a relapse is told as it opens"]
