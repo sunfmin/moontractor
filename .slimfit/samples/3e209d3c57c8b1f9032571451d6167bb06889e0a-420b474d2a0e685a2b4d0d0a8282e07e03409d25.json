@@ -1,0 +1,34 @@
+{
+  "tip": "3e209d3c57c8b1f9032571451d6167bb06889e0a",
+  "from": "420b474d2a0e685a2b4d0d0a8282e07e03409d25",
+  "pool": 20,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/requests.mbt:196:10: replace l.contains(whole_note(r.int(1), r.text(2), r.text(3))) with false in Turn::show_requests [m-1890d223575798ab]",
+        "outcome": "killed",
+        "at": "196:10"
+      },
+      {
+        "name": "service/await.mbt:148:58: replace true with false in check_awaits [m-3576bbd6af9ce084]",
+        "outcome": "killed",
+        "at": "148:58"
+      },
+      {
+        "name": "service/requests.mbt:196:10: replace l.contains(whole_note(r.int(1), r.text(2), r.text(3))) with true in Turn::show_requests [m-9fbd0444431f4d3e]",
+        "outcome": "killed",
+        "at": "196:10"
+      },
+      {
+        "name": "service/requests.mbt:153:32: replace || with && in Turn::requests_named [m-9318a1e4e9d2c76a]",
+        "outcome": "killed",
+        "at": "153:32"
+      },
+      {
+        "name": "service/pass.mbt:319:17: replace review || finished || told is Some(_) || renewed(plan.due_reason) with true in Turn::apply [m-c5411c443bc9bc56]",
+        "outcome": "killed",
+        "at": "319:17"
+      }
+    ]
+  }
+}
