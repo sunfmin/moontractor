@@ -1,6 +1,6 @@
 {
   "mark": "not",
   "sentence": "The later version was told once in every run, and no model started.",
-  "source": "docs/adr/0068-recount-stalls-when-their-key-changes.md:28",
+  "source": "docs/adr/0070-recount-stalls-when-their-key-changes.md:28",
   "why": "what the measured runs showed"
 }

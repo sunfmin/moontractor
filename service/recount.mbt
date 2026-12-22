@@ -104,7 +104,7 @@ fn stalls_since_progress(
 
 ///|
 /// Count mandate `id`'s stalls anew by what woke each turn, for a store an
-/// earlier build counted by another key (docs/adr/0068). A count that
+/// earlier build counted by another key (docs/adr/0070). A count that
 /// agrees is left as it is, and a mandate with none is given none. An
 /// episode that no source's own count shows is ended, its untold lead
 /// withdrawn; one a source shows is opened under it, as told when the
@@ -200,7 +200,7 @@ fn recount_stalls(tx : @db.Tx, id : String) -> Unit raise {
 
 ///|
 /// Before a pass applies or tells anything: count once the stalls of each
-/// mandate an earlier build left (docs/adr/0068). Every other pass reads
+/// mandate an earlier build left (docs/adr/0070). Every other pass reads
 /// one empty table.
 fn recount(store : @db.Store) -> Unit raise {
   if store.read(tx => tx.query("SELECT 1 FROM recounts LIMIT 1", []).is_empty()) {

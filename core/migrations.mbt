@@ -523,7 +523,7 @@ pub let migrations : Array[String] = [
   // `rules`; one from before holds the text itself and stays as it is.
   "CREATE TABLE turn_rules(serial INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);",
   // The mandates whose stalls an earlier build may have counted by another
-  // key than what woke each turn (docs/adr/0068): counted anew, once, by the
+  // key than what woke each turn (docs/adr/0070): counted anew, once, by the
   // next pass.
   (
     #|CREATE TABLE recounts(id TEXT PRIMARY KEY);

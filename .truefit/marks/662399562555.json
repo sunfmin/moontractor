@@ -1,6 +1,6 @@
 {
   "mark": "not",
   "sentence": "Reading the turns at every sample needs no migration, but costs every turn for a fault of one upgrade.",
-  "source": "docs/adr/0068-recount-stalls-when-their-key-changes.md:15",
+  "source": "docs/adr/0070-recount-stalls-when-their-key-changes.md:15",
   "why": "a considered option, not chosen"
 }

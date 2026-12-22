@@ -1,6 +1,6 @@
 #!/bin/sh
 # Whether the stalls counted by one build are the same ones to the next
-# (docs/adr/0068), against the stand-ins: a disposable store, Rex block,
+# (docs/adr/0070), against the stand-ins: a disposable store, Rex block,
 # Codex thread and tracker, never a real engine, tracker or mandate.
 #
 #   scripts/stall-bench.sh STANDINS BINARY WAKES [BINARY WAKES]...
