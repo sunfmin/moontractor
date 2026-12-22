@@ -531,6 +531,12 @@ async test "job follow prints each step's event as its runner keeps it, then the
 async fn hold_clock(db : String, ms : Int64) -> Unit {
   let store = jobs_store(db)
   defer store.close()
+  set_clock(store, ms)
+}
+
+///|
+/// `hold_clock` on a store already open.
+fn set_clock(store : @db.Store, ms : Int64) -> Unit raise {
   store.write(dry_run=false, tx => {
     tx.execute("INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',?)", [
       Int64(ms),

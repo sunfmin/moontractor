@@ -10,7 +10,7 @@ const DAY : Int64 = 86400000L
 /// `sha`, unless None; two hours after, when `fillers` is above 0, the owner
 /// reports that many waits naming nothing, and it lands again as
 /// abcdef012345, the answer naming nothing. Passes every 15 minutes, each a process of its own, until day 2,
-/// then every 3 hours to day 9. Answers the messages typed to the origin.
+/// then hourly to day 9. Answers the messages typed to the origin.
 async fn Trial::optimized(
   self : Trial,
   reference~ : String = "app bench healthy, 37 turns",
@@ -40,6 +40,8 @@ async fn Trial::optimized(
   )
   t.once("waiting") |> ignore
   t.reply(waits)
+  let store = jobs_store(t.db)
+  defer store.close()
   let mut at = 1000000L + 900000L
   let mut landed = false
   let mut filled = false
@@ -75,13 +77,13 @@ async fn Trial::optimized(
       if fillers > 0 {
         t.reply(waits)
         t.app(3, "landing")
-        t.through(at, at)
+        t.through_on(store, at, at)
         t.app(4, "closed", reason="landed as abcdef012345")
       }
       filled = true
     }
-    t.through(at, at)
-    at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3L * HOUR })
+    t.through_on(store, at, at)
+    at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3600000L })
   }
   assert_false(@fs.exists(t.db + ".launches"))
   t.queued("thread-a")
@@ -95,123 +97,101 @@ fn reconsidered(messages : Array[String]) -> Array[String] {
 
 ///|
 async test "a change that lands after an optimization, present at exhaustion, after a long quiet spell or waking a turn that does not name it, gets one concrete question in nine days" {
-  @async.with_task_group(group => {
-    for
-      case in [
-        (1000000L + HOUR, "installed:tool>1.0.0"),
-        (1000000L + 4L * DAY, "installed:tool>1.0.0"),
-        (1000000L + HOUR, "linked"),
-      ] {
-      group.spawn_bg(() => {
-        trial(t => {
-          let told = t.optimized(landing=case.0, awaited=case.1)
-          let asks = reconsidered(told)
-          assert_eq(asks.length(), 1, msg=told.join("\n----\n"))
-          assert_true(
-            asks[0].contains("app#1 (96ed321)") &&
-            asks[0].contains("the fallback path without rex do") &&
-            asks[0].contains("Rerun the same case"),
-            msg=asks[0],
-          )
-        })
-      })
-    }
-  })
+  trials(
+    [
+      (1000000L + HOUR, "installed:tool>1.0.0"),
+      (1000000L + 4L * DAY, "installed:tool>1.0.0"),
+      (1000000L + HOUR, "linked"),
+    ],
+    (t, case) => {
+      let told = t.optimized(landing=case.0, awaited=case.1)
+      let asks = reconsidered(told)
+      assert_eq(asks.length(), 1, msg=told.join("\n----\n"))
+      assert_true(
+        asks[0].contains("app#1 (96ed321)") &&
+        asks[0].contains("the fallback path without rex do") &&
+        asks[0].contains("Rerun the same case"),
+        msg=asks[0],
+      )
+    },
+  )
 }
 
 ///|
 async test "no landing, a covered one, one in a checkout neither granted nor named, nine days of the same evidence: no question" {
-  @async.with_task_group(group => {
-    group.spawn_bg(() => trial(t => assert_eq(reconsidered(t.optimized()), [])))
-    group.spawn_bg(() => {
-      trial(t => {
-        assert_eq(
-          reconsidered(
-            t.optimized(
-              landing=1000000L + HOUR,
-              awaited="linked",
-              says="checked app#1: 1.4 s still",
-            ),
-          ),
-          [],
-        )
-      })
-    })
-    group.spawn_bg(() => {
-      trial(t => {
-        assert_eq(
-          reconsidered(
-            t.optimized(landing=1000000L + HOUR, reference="web bench healthy"),
-          ),
-          [],
-        )
-      })
-    })
+  // (when it lands, what is awaited, the answer after, the case named)
+  let cases : Array[(Int64?, String, String?, String)] = [
+    (None, "installed:tool>1.0.0", None, "app bench healthy, 37 turns"),
+    (
+      Some(1000000L + HOUR),
+      "linked",
+      Some("checked app#1: 1.4 s still"),
+      "app bench healthy, 37 turns",
+    ),
+    (Some(1000000L + HOUR), "installed:tool>1.0.0", None, "web bench healthy"),
+  ]
+  trials(cases, (t, case) => {
+    let (landing, awaited, says, reference) = case
+    let told = t.optimized(landing?, awaited~, says?, reference~)
+    assert_eq(reconsidered(told), [])
   })
 }
 
 ///|
 async test "an answer naming another issue or a longer hash sharing its digits leaves the landing reconsidered once; its own commit in full covers it" {
-  @async.with_task_group(group => {
-    let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
-    for
-      case in [
-        ("checked app#10, web#1 and #10 with the batch", 1),
-        ("reran on 96ed321feed0f2c97bacc14d4270c0e5f3090ea6", 1),
-        ("reran on \{full}: 1.4 s still", 0),
-      ] {
-      group.spawn_bg(() => {
-        trial(t => {
-          let told = t.optimized(
-            landing=1000000L + HOUR,
-            awaited="linked",
-            says=case.0,
-            sha=full,
-          )
-          let asks = reconsidered(told)
-          assert_eq(asks.length(), case.1, msg=case.0)
-          assert_true(
-            asks
-            .iter()
-            .all(a => a.contains("since then app#1 (96ed321) landed")),
-            msg=asks.join("\n"),
-          )
-        })
-      })
-    }
-  })
+  let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
+  trials(
+    [
+      ("checked app#10, web#1 and #10 with the batch", 1),
+      ("reran on 96ed321feed0f2c97bacc14d4270c0e5f3090ea6", 1),
+      ("reran on \{full}: 1.4 s still", 0),
+    ],
+    (t, case) => {
+      let told = t.optimized(
+        landing=1000000L + HOUR,
+        awaited="linked",
+        says=case.0,
+        sha=full,
+      )
+      let asks = reconsidered(told)
+      assert_eq(asks.length(), case.1, msg=case.0)
+      assert_true(
+        asks.iter().all(a => a.contains("since then app#1 (96ed321) landed")),
+        msg=asks.join("\n"),
+      )
+    },
+  )
 }
 
 ///|
 async test "a landing its answer covered stays covered after 48 to 51 later reports, by name or full commit: only the later commit is asked, once" {
-  @async.with_task_group(group => {
-    let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
-    for says in ["checked app#1: 1.4 s still", "reran on \{full}: 1.4 s still"] {
-      for fillers in [48, 49, 50, 51] {
-        group.spawn_bg(() => {
-          trial(t => {
-            let told = t.optimized(
-              landing=1000000L + HOUR,
-              awaited="linked",
-              says~,
-              sha=full,
-              fillers~,
-            )
-            let asks = reconsidered(told)
-            assert_eq(
-              asks.length(),
-              1,
-              msg="\{fillers} after “\{says}”: " + asks.join("\n"),
-            )
-            assert_true(
-              asks[0].contains("since then app#1 (abcdef0) landed") &&
-              !asks[0].contains("96ed321"),
-              msg="\{fillers}: \{asks[0]}",
-            )
-          })
-        })
-      }
+  let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
+  let cases = []
+  for says in ["checked app#1: 1.4 s still", "reran on \{full}: 1.4 s still"] {
+    for fillers in [48, 49, 50, 51] {
+      cases.push((says, fillers))
     }
+  }
+  trials(cases, (t, case) => {
+    let (says, fillers) = case
+    let told = t.optimized(
+      landing=1000000L + HOUR,
+      awaited="linked",
+      says~,
+      sha=full,
+      fillers~,
+    )
+    let asks = reconsidered(told)
+    assert_eq(
+      asks.length(),
+      1,
+      msg="\{fillers} after “\{says}”: " + asks.join("\n"),
+    )
+    assert_true(
+      asks[0].contains("since then app#1 (abcdef0) landed") &&
+      !asks[0].contains("96ed321"),
+      msg="\{fillers}: \{asks[0]}",
+    )
   })
 }
 
@@ -375,40 +355,36 @@ async fn Trial::installed_once(self : Trial) -> Unit {
 
 ///|
 async test "a bare number two checkouts landed covers neither: the next landing lists all three; a commit named beside it covers its own, an issue covered before still counts; the install wait is told once" {
-  @async.with_task_group(group => {
-    for
-      case in [
-        (
-          "nothing new",
-          "已验证#1，仍是 1.4 秒",
-          ["app#1", "fixes#1", "fixes#3"],
-        ),
-        (
-          "nothing new",
-          "Verified #1 on \{landings_of_two[1].1}",
-          ["app#1", "fixes#3"],
-        ),
-        ("Verified app#1", "Verified #1", ["fixes#1", "fixes#3"]),
-      ] {
-      group.spawn_bg(() => {
-        trial(t => {
-          let t = t.landed_in_two(case.1, first=case.0)
-          let told = t.queued("thread-a")
-          let open = if case.0 == "nothing new" {
-            ["app#1", "fixes#1"]
-          } else {
-            ["fixes#1"]
-          }
-          assert_eq(listed(told), open, msg=told.join("\n----\n"))
-          t.lands(landings_of_two, 3, 9L)
-          let told = t.queued("thread-a")
-          assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
-          assert_eq(listed(told), case.2, msg=case.1)
-          t.installed_once()
-        })
-      })
-    }
-  })
+  trials(
+    [
+      (
+        "nothing new",
+        "已验证#1，仍是 1.4 秒",
+        ["app#1", "fixes#1", "fixes#3"],
+      ),
+      (
+        "nothing new",
+        "Verified #1 on \{landings_of_two[1].1}",
+        ["app#1", "fixes#3"],
+      ),
+      ("Verified app#1", "Verified #1", ["fixes#1", "fixes#3"]),
+    ],
+    (t, case) => {
+      let t = t.landed_in_two(case.1, first=case.0)
+      let told = t.queued("thread-a")
+      let open = if case.0 == "nothing new" {
+        ["app#1", "fixes#1"]
+      } else {
+        ["fixes#1"]
+      }
+      assert_eq(listed(told), open, msg=told.join("\n----\n"))
+      t.lands(landings_of_two, 3, 9L)
+      let told = t.queued("thread-a")
+      assert_eq(reconsidered(told).length(), 3, msg=told.join("\n----\n"))
+      assert_eq(listed(told), case.2, msg=case.1)
+      t.installed_once()
+    },
+  )
 }
 
 ///|
@@ -517,73 +493,65 @@ async fn upgraded(
 
 ///|
 async test "a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once" {
-  @async.with_task_group(group => {
-    let landed = [
-      ("app#1", "abcdef1233333333333333333333333333333333"),
-      ("fixes#1", "abcdef1433333333333333333333333333333333"),
-      ("fixes#3", "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"),
-    ]
-    // (ms of the report, of the second landing, what is asked of)
-    for
-      case in [
-        (100L, 700L, ["fixes#1"]),
-        (998L, 999L, ["fixes#1"]),
-        (700L, 100L, ["app#1", "fixes#1"]),
-      ] {
-      // As 0.1.48 judged them, by whole seconds.
-      group.spawn_bg(() => {
-        trial(t => {
-          upgraded(
-            t,
-            landed,
-            "Verified abcdef1",
-            case.0,
-            case.1,
-            "UPDATE landings SET covered=0",
-            "a.ended<o.at",
-            case.2,
-          )
-        })
-      })
-    }
-  })
+  let landed = [
+    ("app#1", "abcdef1233333333333333333333333333333333"),
+    ("fixes#1", "abcdef1433333333333333333333333333333333"),
+    ("fixes#3", "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"),
+  ]
+  // (ms of the report, of the second landing, what is asked of)
+  // As 0.1.48 judged them, by whole seconds.
+  trials(
+    [
+      (100L, 700L, ["fixes#1"]),
+      (998L, 999L, ["fixes#1"]),
+      (700L, 100L, ["app#1", "fixes#1"]),
+    ],
+    (t, case) => {
+      upgraded(
+        t,
+        landed,
+        "Verified abcdef1",
+        case.0,
+        case.1,
+        "UPDATE landings SET covered=0",
+        "a.ended<o.at",
+        case.2,
+      )
+    },
+  )
 }
 
 ///|
 async test "a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once" {
-  @async.with_task_group(group => {
-    // As 0.1.49 judged them, the second verified by its own name or not.
-    let judged = "UPDATE landings SET covered=CASE topic WHEN 'fixes#1' THEN at/1000 ELSE 0 END"
-    // (ms of the report, of the second landing, how judged, the first step to
-    // take, what is asked of)
-    for
-      case in [
-        (100L, 400L, judged, "a.ended<o.at", []),
-        (997L, 998L, judged, "=substr(landings.topic,", []),
-        (
-          400L,
-          100L,
-          "UPDATE landings SET covered=0",
-          "=substr(landings.topic,",
-          ["app#1", "fixes#1"],
-        ),
-      ] {
-      group.spawn_bg(() => {
-        trial(t => {
-          upgraded(
-            t,
-            landings_of_two,
-            "Verified #1",
-            case.0,
-            case.1,
-            case.2,
-            case.3,
-            case.4,
-          )
-        })
-      })
-    }
-  })
+  // As 0.1.49 judged them, the second verified by its own name or not.
+  let judged = "UPDATE landings SET covered=CASE topic WHEN 'fixes#1' THEN at/1000 ELSE 0 END"
+  // (ms of the report, of the second landing, how judged, the first step to
+  // take, what is asked of)
+  trials(
+    [
+      (100L, 400L, judged, "a.ended<o.at", []),
+      (997L, 998L, judged, "=substr(landings.topic,", []),
+      (
+        400L,
+        100L,
+        "UPDATE landings SET covered=0",
+        "=substr(landings.topic,",
+        ["app#1", "fixes#1"],
+      ),
+    ],
+    (t, case) => {
+      upgraded(
+        t,
+        landings_of_two,
+        "Verified #1",
+        case.0,
+        case.1,
+        case.2,
+        case.3,
+        case.4,
+      )
+    },
+  )
 }
 
 ///|
@@ -656,84 +624,68 @@ async fn narrowed(
 
 ///|
 async test "two changes landed together, one, the other, both or neither named in the answer: no second question for what is left, one for the next landing, the install wait told once" {
-  @async.with_task_group(group => {
-    for named in [["app#1"], ["fixes#1"], ["app#1", "fixes#1"], []] {
-      group.spawn_bg(() => {
-        trial(t => narrowed(t, named, together=true, reversed=false))
-      })
-    }
+  trials([["app#1"], ["fixes#1"], ["app#1", "fixes#1"], []], (t, named) => {
+    narrowed(t, named, together=true, reversed=false)
   })
 }
 
 ///|
 async test "two changes landed one after the other, in either order, one named in the answer: no second question for what is left, one for the next landing, the install wait told once" {
-  @async.with_task_group(group => {
-    for named in [["app#1"], ["fixes#1"]] {
-      for reversed in [false, true] {
-        group.spawn_bg(() => {
-          trial(t => narrowed(t, named, together=false, reversed~))
-        })
-      }
-    }
+  let cases = [
+    (["app#1"], false),
+    (["app#1"], true),
+    (["fixes#1"], false),
+    (["fixes#1"], true),
+  ]
+  trials(cases, (t, case) => {
+    narrowed(t, case.0, together=false, reversed=case.1)
   })
 }
 
 ///|
 async test "a question an earlier build chose for what a partial answer left open, both changes shown before, is never told; the next landing and the install wait are, once each" {
-  @async.with_task_group(group => {
-    for named in [["app#1"], ["fixes#1"]] {
-      group.spawn_bg(() => {
-        trial(t => {
-          narrowed(t, named, together=true, reversed=false, chosen=true)
-        })
-      })
-    }
+  trials([["app#1"], ["fixes#1"]], (t, named) => {
+    narrowed(t, named, together=true, reversed=false, chosen=true)
   })
 }
 
 ///|
 async test "a bare number or digits an older landing shares cover neither among 20 landings or 22, the older one verified: the next landing lists the later one; the install wait is told once" {
-  @async.with_task_group(group => {
-    let twins = [
-      ("app#1", "abcdef1233333333333333333333333333333333"),
-      ("fixes#1", "abcdef1433333333333333333333333333333333"),
-      landings_of_two[2],
-    ]
-    // (what lands, landings beside the first two, the answer)
-    for
-      case in [
-        (landings_of_two, 18, "Verified #1"),
-        (landings_of_two, 20, "已验证#1"),
-        (twins, 20, "Verified abcdef1"),
-      ] {
-      let (landed, others, says) = case
-      group.spawn_bg(() => {
-        trial(t => {
-          let t = t.batched()
-          let lands = async fn(count, finished, n, day) {
-            t.checkouts(n, landed[:count].to_owned(), others~, finished~)
-            let at = 1000000L + day * DAY
-            t.through(at, at + 45L * MINUTE)
-          }
-          lands(0, false, 1, 2L)
-          t.reply(merged(tool_waits, { "fact": "Verified app#1" }))
-          lands(1, false, 2, 3L)
-          t.reply(tool_waits)
-          lands(1, true, 3, 4L)
-          t.reply(merged(tool_waits, { "fact": Json::string(says) }))
-          lands(2, true, 4, 6L)
-          t.reply(tool_waits)
-          lands(3, true, 5, 9L)
-          let told = t.queued("thread-a")
-          assert_eq(
-            listed(told),
-            ["fixes#1", "fixes#3"],
-            msg="\{others}, \{says}\n" + told.join("\n----\n"),
-          )
-          t.installed_once()
-        })
-      })
+  let twins = [
+    ("app#1", "abcdef1233333333333333333333333333333333"),
+    ("fixes#1", "abcdef1433333333333333333333333333333333"),
+    landings_of_two[2],
+  ]
+  // (what lands, landings beside the first two, the answer)
+  let cases = [
+    (landings_of_two, 18, "Verified #1"),
+    (landings_of_two, 20, "已验证#1"),
+    (twins, 20, "Verified abcdef1"),
+  ]
+  trials(cases, (t, case) => {
+    let (landed, others, says) = case
+    let t = t.batched()
+    let lands = async fn(count, finished, n, day) {
+      t.checkouts(n, landed[:count].to_owned(), others~, finished~)
+      let at = 1000000L + day * DAY
+      t.through(at, at + 45L * MINUTE)
     }
+    lands(0, false, 1, 2L)
+    t.reply(merged(tool_waits, { "fact": "Verified app#1" }))
+    lands(1, false, 2, 3L)
+    t.reply(tool_waits)
+    lands(1, true, 3, 4L)
+    t.reply(merged(tool_waits, { "fact": Json::string(says) }))
+    lands(2, true, 4, 6L)
+    t.reply(tool_waits)
+    lands(3, true, 5, 9L)
+    let told = t.queued("thread-a")
+    assert_eq(
+      listed(told),
+      ["fixes#1", "fixes#3"],
+      msg="\{others}, \{says}\n" + told.join("\n----\n"),
+    )
+    t.installed_once()
   })
 }
 
@@ -741,9 +693,9 @@ async test "a bare number or digits an older landing shares cover neither among 
 /// Five issues land together but for `before`, which landed ahead of the
 /// optimization; with `clipped`, their comments leave linked evidence no
 /// room for them all. Checks the one question asked then, answered with the
-/// fact `says`, and answers its
-/// message without the turn it names, the changes its turn says it left
-/// out, read with no tracker at hand, and the Rex and tracker calls so far.
+/// fact `says`, and answers its message without the turn it names, the
+/// changes its turn says it left out, read with no tracker at hand, and the
+/// Rex and tracker calls so far.
 async fn Trial::five(
   self : Trial,
   before : Array[Int32],
@@ -816,86 +768,60 @@ fn as_left_out(i : Int32) -> Json {
 
 ///|
 async test "a question that leaves out qualifying changes says how many, and its turn names each by issue and commit, with no tracker and linked evidence clipped or not; three alone say nothing of more; same calls" {
-  @async.with_task_group(group => {
-    // The three alone, with the fourth, with the fifth, and clipped.
-    let calls = [([3, 4], false), ([4], false), ([3], false), ([4], true)].map(case => {
-      let (before, clipped) = case
-      group.spawn(() => {
-        let cost = Ref((0, 0))
-        trial(t => {
-          let (_, message, named, spent) = t.five(before, clipped~)
-          if before.length() == 2 {
-            assert_eq(named, Json::null())
-            assert_false(message.contains("more such change"), msg=message)
-          } else {
-            let left = 7 - before[0]
-            assert_true(
-              message.contains("1 more such change landed too") &&
-              !message.contains(five_landed[left].0),
-              msg=message,
-            )
-            assert_eq(named, [as_left_out(left)])
-          }
-          cost.val = spent
-        })
-        cost.val
-      })
-    })
-    group.spawn_bg(() => {
-      let alone = calls[0].wait()
-      for c in calls {
-        assert_eq(c.wait(), alone)
-      }
-    })
+  let calls = []
+  // The three alone, with the fourth, with the fifth, and clipped.
+  trials([([3, 4], false), ([4], false), ([3], false), ([4], true)], (t, case) => {
+    let (before, clipped) = case
+    let (_, message, named, spent) = t.five(before, clipped~)
+    if before.length() == 2 {
+      assert_eq(named, Json::null())
+      assert_false(message.contains("more such change"), msg=message)
+    } else {
+      let left = 7 - before[0]
+      assert_true(
+        message.contains("1 more such change landed too") &&
+        !message.contains(five_landed[left].0),
+        msg=message,
+      )
+      assert_eq(named, [as_left_out(left)])
+    }
+    calls.push(spent)
   })
+  assert_eq(calls, Array::make(4, calls[0]))
 }
 
 ///|
 async test "a change left out stays unverified and unasked until an answer leaves it room, then is asked once, across restarts; a fresh landing leaves out what it must; the install wait is told once" {
   // (what the answer verifies, whether that asks the fourth at once)
-  @async.with_task_group(group => {
-    for case in [([], false), ([0], true), ([0, 1, 2], true)] {
-      let (verified, asked) = case
-      group.spawn_bg(() => {
-        trial(t => {
-          let names = verified.map(i => five_landed[i].0)
-          let says = "verified " + names.join(" and ")
-          let (t, _, _, _) = t.five([4], clipped=false, says~)
-          // Only what the answer names is verified, never what its turn listed.
-          let covered = t.rows(
-            "SELECT topic FROM landings WHERE COALESCE(covered,0)>0 ORDER BY topic",
-          )
-          assert_eq(covered.trim(), names.join("\n"))
-          for day in 5L..<9L {
-            let at = 1000000L + day * DAY
-            t.through(at, at + 30L * MINUTE)
-          }
-          let told = reconsidered(t.queued("thread-a"))
-          assert_eq(
-            told.length(),
-            if asked {
-              2
-            } else {
-              1
-            },
-            msg=names.join(" "),
-          )
-          if asked {
-            assert_true(told[1].contains("fixes#101 (3bcdef2)"), msg=told[1])
-            assert_false(told[1].contains("more such change"), msg=told[1])
-          }
-          t.lands([..five_landed, landings_of_two[2]], 3, 9L, others=4)
-          let fresh = reconsidered(t.queued("thread-a"))
-          assert_eq(fresh.length(), told.length() + 1)
-          let more = 2 - verified.length()
-          assert_eq(
-            fresh.last().unwrap().contains("more such change"),
-            more > 0,
-            msg=fresh.last().unwrap(),
-          )
-          t.installed_once()
-        })
-      })
+  trials([([], false), ([0], true), ([0, 1, 2], true)], (t, case) => {
+    let (verified, asked) = case
+    let names = verified.map(i => five_landed[i].0)
+    let says = "verified " + names.join(" and ")
+    let (t, _, _, _) = t.five([4], clipped=false, says~)
+    // Only what the answer names is verified, never what its turn listed.
+    let covered = t.rows(
+      "SELECT topic FROM landings WHERE COALESCE(covered,0)>0 ORDER BY topic",
+    )
+    assert_eq(covered.trim(), names.join("\n"))
+    for day in 5L..<9L {
+      let at = 1000000L + day * DAY
+      t.through(at, at + 30L * MINUTE)
     }
+    let told = reconsidered(t.queued("thread-a"))
+    assert_eq(told.length(), if asked { 2 } else { 1 }, msg=names.join(" "))
+    if asked {
+      assert_true(told[1].contains("fixes#101 (3bcdef2)"), msg=told[1])
+      assert_false(told[1].contains("more such change"), msg=told[1])
+    }
+    t.lands([..five_landed, landings_of_two[2]], 3, 9L, others=4)
+    let fresh = reconsidered(t.queued("thread-a"))
+    assert_eq(fresh.length(), told.length() + 1)
+    let more = 2 - verified.length()
+    assert_eq(
+      fresh.last().unwrap().contains("more such change"),
+      more > 0,
+      msg=fresh.last().unwrap(),
+    )
+    t.installed_once()
   })
 }

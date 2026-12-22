@@ -260,32 +260,28 @@ async test "two checks the agent attested and the owner withdrew ask one questio
 
 ///|
 async test "new checks, ordinary updates, ready progress, the owner's own withdrawals or one withdrawal ask nothing, nor two withdrawals with exploration evidence-only, and the checks and the owner's wait stay" {
-  trial(t => {
-    assert_eq(friction_asks(t.handed([Milestone(1), Milestone(2)])), [])
-    assert_eq(t.kept(), (2, "waiting"))
-  })
-  trial(t => {
-    assert_eq(friction_asks(t.handed([Milestones(1, 2)])), [])
-    assert_eq(t.kept(), (2, "waiting"))
-  })
-  trial(t => assert_eq(friction_asks(t.handed([Plain, Plain])), []))
-  trial(t => {
-    assert_eq(
-      friction_asks(t.handed([Milestone(1), Milestone(2)], ready=true)),
-      [],
-    )
-    assert_eq(t.kept().0, 2)
-  })
-  trial(t => {
-    assert_eq(friction_asks(t.handed([OwnWithdrawn(1), OwnWithdrawn(2)])), [])
-  })
-  trial(t => assert_eq(friction_asks(t.handed([Withdraw(1), Milestone(2)])), []))
-  trial(t => assert_eq(friction_asks(t.handed([Plain])), []))
-  trial(t => {
-    assert_eq(
-      friction_asks(t.handed([Withdraw(1), Withdraw(2)], policy="evidence")),
-      [],
-    )
+  // (what the owner does, ready progress, the policy, the checks and the
+  // status kept, where the case says)
+  let cases : Array[(Array[Hand], Bool, String, Int32?, String?)] = [
+    ([Milestone(1), Milestone(2)], false, "proactive", Some(2), Some("waiting")),
+    ([Milestones(1, 2)], false, "proactive", Some(2), Some("waiting")),
+    ([Plain, Plain], false, "proactive", None, None),
+    ([Milestone(1), Milestone(2)], true, "proactive", Some(2), None),
+    ([OwnWithdrawn(1), OwnWithdrawn(2)], false, "proactive", None, None),
+    ([Withdraw(1), Milestone(2)], false, "proactive", None, None),
+    ([Plain], false, "proactive", None, None),
+    ([Withdraw(1), Withdraw(2)], false, "evidence", None, None),
+  ]
+  trials(cases, (t, case) => {
+    let (hands, ready, policy, checks, status) = case
+    assert_eq(friction_asks(t.handed(hands, ready~, policy~)), [])
+    let kept = t.kept()
+    if checks is Some(n) {
+      assert_eq(kept.0, n)
+    }
+    if status is Some(s) {
+      assert_eq(kept.1, s)
+    }
   })
 }
 
