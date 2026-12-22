@@ -840,6 +840,12 @@ fn shown_commits(evidence : String) -> Array[String] {
 }
 
 ///|
+/// The optimization a reconsideration on `evidence` is of, by its time.
+fn optimization_of(evidence : String) -> String {
+  evidence.split(" ").next().map_or("", w => w.to_owned())
+}
+
+///|
 /// Whether each commit the reconsideration on evidence `now` would show was
 /// shown before, by one or another of those told on `told` for the same
 /// optimization (docs/adr/0055). A build before docs/adr/0048 kept a commit,
@@ -852,7 +858,7 @@ fn all_shown(
   told : Array[String],
   now : String,
 ) -> Bool raise {
-  let optimization = now.split(" ").next().map_or("", w => w.to_owned()) + " "
+  let optimization = optimization_of(now) + " "
   let before = []
   for t in told {
     if t.has_prefix(optimization) {
@@ -1636,9 +1642,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
           if queued {
             shown["why"] = Json::string(c.why)
           } else {
-            shown["key"] = Json::string(c.problem)
-            shown["evidence"] = Json::string(c.evidence)
-            shown["said"] = c.said.unwrap_or(Json::null())
+            c.rests(shown)
           }
           (
             if queued {
@@ -1689,6 +1693,42 @@ fn pace(c : Candidate, slowed~ : Bool) -> Int64 {
   } else {
     LEAD_MS
   }
+}
+
+///|
+/// Keep in `chosen` what question `self`, the runner's own, rests on.
+fn Candidate::rests(self : Candidate, chosen : Map[String, Json]) -> Unit {
+  chosen["key"] = Json::string(self.problem)
+  chosen["evidence"] = Json::string(self.evidence)
+  chosen["said"] = self.said.unwrap_or(Json::null())
+}
+
+///|
+/// Plan `p` as its turn is about to be typed: a reconsideration chosen
+/// before later landings were read is asked of those too, its question,
+/// reason and evidence kept as one, when it was due (docs/adr/0064). Any
+/// other plan as it is; so is one whose last optimization is another since,
+/// or whose landings now ground no question not told. From the store alone,
+/// once a delivery.
+fn refreshed(tx : @db.Tx, p : Plan) -> Plan raise {
+  guard chosen_of(p.due_reason) is Some(_) &&
+    chosen_json(tx, p.brief.id) is Some(Object(chosen)) &&
+    chosen.get("key") == Some(Json::string(reconsider_key)) &&
+    chosen.get("evidence") is Some(String(before)) &&
+    untold(tx, p.brief, reconsideration(tx, p.brief)).get(0) is Some(c) &&
+    c.evidence != before &&
+    optimization_of(c.evidence) == optimization_of(before) else {
+    return p
+  }
+  chosen["question"] = Json::string(c.question)
+  c.rests(chosen)
+  let due_reason = chosen_why(c.question)
+  tx.execute("UPDATE enrollment SET why=?,chosen=? WHERE id=?", [
+    Text(due_reason),
+    Text(Json::object(asking(c, chosen)).stringify()),
+    Text(p.brief.id),
+  ])
+  { ..p, due_reason, }
 }
 
 ///|

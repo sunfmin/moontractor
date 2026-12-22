@@ -56,6 +56,18 @@ says = "While idle, check the cursor and due time every two seconds beside Tide'
 source = "docs/adr/0003-local-runner.md:13"
 check = ["test start watches changes without idle probes and stop preserves enrollment"]
 
+[[promise]]
+name = "runner-ends-with-its-store"
+says = "Every two seconds it looks again, and ends by itself once no file is there or another is."
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:7"
+check = ["test a job run whose store's directory is removed ends by itself, saying so on stderr", "test a runner's work ends once its store's file is gone or another stands in its place"]
+
+[[promise]]
+name = "runner-keeps-a-busy-store"
+says = "one written, locked or busy is the same file"
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:9"
+check = ["test a runner's work goes on while its store is written, locked by another, or not to be looked at"]
+
 [[standin]]
 name = "factorium"
 run = ["tests/standins/factorium"]
@@ -1747,16 +1759,34 @@ source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:10"
 check = ["test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
 
 [[promise]]
-name = "runner-ends-with-its-store"
-says = "Every two seconds it looks again, and ends by itself once no file is there or another is."
-source = "docs/adr/0068-a-runner-ends-with-its-store.md:7"
-check = ["test a job run whose store's directory is removed ends by itself, saying so on stderr", "test a runner's work ends once its store's file is gone or another stands in its place"]
+name = "reconsider-all-read"
+says = "A reconsideration is asked of every eligible change read by the time it is typed, not only those read when it was chosen."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:7"
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
 
 [[promise]]
-name = "runner-keeps-a-busy-store"
-says = "one written, locked or busy is the same file"
-source = "docs/adr/0068-a-runner-ends-with-its-store.md:9"
-check = ["test a runner's work goes on while its store is written, locked by another, or not to be looked at"]
+name = "reconsider-one-record"
+says = "Its message, question, reason and evidence change together, in the transaction that writes the message."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+
+[[promise]]
+name = "reconsider-time-kept"
+says = "Its time and rank stay as chosen."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:9"
+check = ["test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+
+[[promise]]
+name = "reconsider-refresh-room"
+says = "It still shows the newest three; an older one it leaves out stays unseen"
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:10"
+check = ["test of four changes open as a deferred reconsideration is typed, it shows the newest three and leaves the first unseen: asked about once the answer leaves it room"]
+
+[[promise]]
+name = "reconsider-later-asks-again"
+says = "What is read after that is a later question's."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once"]
 
 [[promise]]
 name = "turn-rules-as-delivered"
