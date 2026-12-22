@@ -533,4 +533,11 @@ pub let migrations : Array[String] = [
     #| AND (SELECT COUNT(*) FROM landings l WHERE l.id=enrollment.id)>20
     #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND COALESCE(l.covered,0)=0);
   ),
+  // The mandates whose stalls an earlier build may have counted by another
+  // key than what woke each turn (docs/adr/0070): counted anew, once, by the
+  // next pass.
+  (
+    #|CREATE TABLE recounts(id TEXT PRIMARY KEY);
+    #|INSERT INTO recounts SELECT id FROM enrollment;
+  ),
 ]
