@@ -22,6 +22,9 @@
 # says after the landing (default "checked app#1 with the batch: 1.4 s
 # still"), so a reference to another issue or commit can be tried; SHA the
 # commit the issue lands as (default 96ed321c7cc8).
+# UPGRADE in the environment is the build that takes partial's store over at
+# that answer: with SWITCH=before (default) it applies it, with after it finds it
+# applied and the next question already chosen (docs/adr/0055).
 #
 # The workload: an ongoing mandate, proactive, one criterion, following
 # the stand-in issue, made in the block's conversation; its first turn verifies the
@@ -82,6 +85,8 @@ pass() {
   if [ "$got" = delivered ]; then
     if [ "$case" = partial ] && last | grep -q 'Its last optimization took' && [ "$(told 'Its last optimization took')" = 1 ]; then
       answer "$(printf '%s' "$nothing" | jq -c --arg f "$says" '.fact=$f | .unchanged=false')"
+      [ "${SWITCH:-before}" = after ] && once
+      binary=${UPGRADE:-$binary}
     else
       answer "$reply"
     fi
