@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 16785,
-      "test_lines": 25215,
-      "tests": 496,
+      "prod_lines": 16811,
+      "test_lines": 25557,
+      "tests": 503,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 4060,
+      "covered_lines": 4081,
       "uncovered_lines": 421
     }
   },
@@ -156,14 +156,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "service/runner.mbt",
-      "start": 15,
-      "end": 179,
-      "hash": "36b69c9c6f4b6077",
-      "reason": "run through the built program by cmd/main's tests, which assert what each runner verb answers and does: \"plain enable and grant hold no local quotas, and numbers opt back in\" (its refusals too), \"a pause or a disable ends a delivered turn, and its late answer is refused\", \"mandates sharing an origin take turns, and a lost receipt stays visible until resolved\", \"revoke without a live grant is refused\" and \"start watches changes without idle probes and stop preserves enrollment\""
-    },
-    {
-      "suite": "moonbit",
       "file": "service/tracker.mbt",
       "start": 582,
       "end": 750,
@@ -211,8 +203,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2539,
-      "test_seconds": 657.814
+      "uncovered_lines": 2529,
+      "test_seconds": 566.239
     }
   }
 }

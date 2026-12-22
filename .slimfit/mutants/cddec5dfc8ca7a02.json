@@ -1,0 +1,7 @@
+{
+  "tree": "c4ff7b14fdd87f6025b6828db4529cf1d157fb4b+d1fba762150c532c",
+  "picker": "codex:01a29fc9-43ff-7de3-97ed-d1cd5f96d401:default",
+  "author": "claude-code:14a2e492-3ecd-53be-9754-91f77c34e37c:opus",
+  "none": "The new tests directly assert exact mismatch messages, running-only upgrade membership, both held-answer release outcomes and short-circuit reads, covering every buildable decision listed.",
+  "added_lines": 37
+}
