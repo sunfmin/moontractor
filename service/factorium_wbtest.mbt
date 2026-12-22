@@ -42,12 +42,8 @@ test "factorium source validators, link helpers and gained transitions" {
 
 ///|
 async test "Picture::recall and observe handle baselines, wakes, awaiting_installation and closed repairs" {
-  @scratch.with_dir("factorium-wbtest", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
+  try {
+    let store = migrated()
     defer store.close()
     let raw =
       #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"waiting","next":"n","evidence":[],"rounds":0}
@@ -202,7 +198,7 @@ async test "Picture::recall and observe handle baselines, wakes, awaiting_instal
       )
     })
     |> ignore
-  }) catch {
+  } catch {
     @db.Failed(why) => fail(why)
     e => raise e
   }
