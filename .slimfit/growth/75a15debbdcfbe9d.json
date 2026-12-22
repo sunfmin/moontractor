@@ -1,0 +1,10 @@
+{
+  "tree": "7e18230954fa69ee8e42a18843641560b8f3a43e+27d59c57e2350de8",
+  "lines": 469,
+  "serves": "moontractor#124",
+  "considered": "runner compare's series and verdict (reused, its answer extended in place of a new command); the friction question's withdrawn-check walk (extracted and shared); status exploration counters found and told (reused by the same columns); the problems table (not reused: it keeps only each problem's last turn, not the evidence a replay must be judged by); runner status (rejected: every status would pay the read)",
+  "reviewer": "codex:01a29b43-86fe-7091-b5cc-5119d26335a6:default",
+  "author": "claude-code:0a2cad99-1f71-5916-8bc6-7b3383344fe0:opus",
+  "cut": "In service/outcomes.mbt, derive timed from typed.length() minus explored.length() and asked_again from askings minus asked.length(), and make share generic over serializable turn entries so missed can reuse it with woken. In service/backlog.mbt, return an attestation count instead of collecting attesting turn numbers, since service/outcomes.mbt uses only their length and friction_questions discards them.",
+  "answer": "Made all four cuts; the service, core and CLI suites are green after."
+}

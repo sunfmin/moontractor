@@ -404,25 +404,51 @@ priv struct StoryFrame {
   /// Whether the mandate explores: a turn not itself an exploration then
   /// ends by pointing to the follow-up its result may leave (docs/adr/0039).
   explores : Bool
+  /// What it says of the questions that go with its step (docs/adr/0057).
+  along : String?
+  /// What it says of open requests it gives no words of (docs/adr/0060).
+  requests : String?
 }
 
 ///|
-fn Turn::message(
-  self : Turn,
-  tx : @db.Tx,
-  details~ : Map[String, Json],
-  fresh~ : Bool,
-  origin~ : Origin,
-  grant~ : (Int32, String)?,
-  retold~ : Bool,
-  locator~ : String,
-) -> String raise {
-  render_message(
-    self.load_story(tx, details~, fresh~, origin~, grant~, retold~, locator~),
-  )
+/// What earlier turns last showed of the topics of linked evidence `now`:
+/// each topic's line from the newest turn that showed it whole. A turn that
+/// showed all there was ends the search, since a topic it lacks is new; one
+/// that left topics out does not (docs/adr/0058).
+fn Turn::last_shown(self : Turn, tx : @db.Tx, now : String) -> String raise {
+  let id = self.plan.brief.id
+  let wanted = whole_lines(now).0.map(l => topic(id, l).0)
+  let found : Map[String, String] = Map([])
+  let mut before = self.number
+  turns~: for ;; {
+    let rows = tx.query(
+      "SELECT turn,context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
+      [Text(id), Int(before)],
+    )
+    if rows.is_empty() {
+      break turns~
+    }
+    for r in rows {
+      before = r.int(0)
+      guard linked_text(json_at(r, 1)) is Some(text) else { continue }
+      let (lines, whole) = whole_lines(text)
+      // Of a topic's lines in one turn, the last is the newest.
+      for l in lines.rev() {
+        let link = topic(id, l).0
+        if !found.contains(link) {
+          found[link] = l
+        }
+      }
+      if whole || wanted.iter().all(t => found.contains(t)) {
+        break turns~
+      }
+    }
+  }
+  found.values().collect().join("\n")
 }
 
 ///|
+/// What this turn's message is written from (`render_message`).
 fn Turn::load_story(
   self : Turn,
   tx : @db.Tx,
@@ -432,6 +458,8 @@ fn Turn::load_story(
   grant~ : (Int32, String)?,
   retold~ : Bool,
   locator~ : String,
+  together~ : Together?,
+  read~ : String,
 ) -> StoryFrame raise {
   let b = self.plan.brief
   let zh = chinese(b.words + b.outcome + b.next)
@@ -443,17 +471,9 @@ fn Turn::load_story(
     )
     .get(0)
     .map(r => (json_at(r, 0), r.int64(1), opt_int(r, 2), r.int(3) == 1))
-  let mut shown = None
-  for
-    r in tx.query(
-      "SELECT context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
-      [Text(b.id), Int(self.number)],
-    ) {
-    shown = linked_text(@json.parse(r.text(0)))
-    if shown is Some(_) {
-      break
-    }
-  }
+  let shown = linked_text(Json::object(details)).map(now => {
+    self.last_shown(tx, now)
+  })
   let other = tx
     .query(
       "SELECT a.id FROM attempts a JOIN origins s ON s.serial=a.origin WHERE s.block=? AND s.conversation=? AND a.phase<>'review' AND a.turn<? ORDER BY a.turn DESC LIMIT 1",
@@ -479,6 +499,8 @@ fn Turn::load_story(
     is_exploration(self.plan.due_reason) {
     if asked(tx, b.id, self.plan.due_reason, self.number) is Some(a) {
       Some(research_said(tx, b.id, self.plan.due_reason, a, zh))
+    } else if together is Some(t) {
+      Some(t.asked_alone(zh))
     } else if lead_of(self.plan.due_reason) is Some(lead) {
       let why = lead_rationale(tx, b.id, lead)
       let because = if why == "" { "" } else { " " + sentence(zh, why) }
@@ -534,8 +556,19 @@ fn Turn::load_story(
     locator,
     exploration_text,
     explores: self.plan.explore,
+    along: if exploration_text is None {
+      together.map(t => t.on_the_way(zh))
+    } else {
+      None
+    },
+    requests: self.show_requests(tx, details, news, zh, read),
   }
 }
+
+///|
+/// How many of the topics that moved a message tells; the rest are in its
+/// details.
+const TOPICS_SAID : Int32 = 3
 
 ///|
 /// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`.
@@ -657,7 +690,7 @@ fn render_message(f : StoryFrame) -> String {
       Linked(topics) => {
         let said = topics
           .iter()
-          .take(3)
+          .take(TOPICS_SAID)
           .map(t => {
             let state = t.state.map_or("", st => {
               match state_said(zh, st) {
@@ -803,6 +836,12 @@ fn render_message(f : StoryFrame) -> String {
   }
   if then is Some(t) {
     parts.push(t)
+  }
+  if f.along is Some(text) {
+    parts.push(text)
+  }
+  if f.requests is Some(text) {
+    parts.push(text)
   }
   // Not on an exploration: it says only its question (docs/adr/0020).
   if f.explores && !exploring {

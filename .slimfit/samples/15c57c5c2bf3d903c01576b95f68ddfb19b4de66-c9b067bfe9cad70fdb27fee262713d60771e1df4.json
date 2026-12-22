@@ -1,0 +1,34 @@
+{
+  "tip": "15c57c5c2bf3d903c01576b95f68ddfb19b4de66",
+  "from": "c9b067bfe9cad70fdb27fee262713d60771e1df4",
+  "pool": 8,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:751:8: replace before.contains(sha) with false in all_shown [m-293e6a84c5720289]",
+        "outcome": "killed",
+        "at": "751:8"
+      },
+      {
+        "name": "service/backlog.mbt:743:74: replace + with - in all_shown [m-9449505696e3eeac]",
+        "outcome": "unviable",
+        "at": "743:74"
+      },
+      {
+        "name": "service/backlog.mbt:746:8: replace t.has_prefix(optimization) with false in all_shown [m-bed5f08d2a66f165]",
+        "outcome": "killed",
+        "at": "746:8"
+      },
+      {
+        "name": "service/backlog.mbt:1270:18: replace == with != in untold [m-0f9ca3c2b114f042]",
+        "outcome": "killed",
+        "at": "1270:18"
+      },
+      {
+        "name": "service/backlog.mbt:1269:8: replace told.contains(c.evidence) || (c.problem == reconsider_key && all_shown(tx, b.id, told, c.evidence)) with false in untold [m-bce03a38a36281b6]",
+        "outcome": "killed",
+        "at": "1269:8"
+      }
+    ]
+  }
+}

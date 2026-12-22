@@ -1291,7 +1291,6 @@ source = "docs/adr/0049-a-turns-row-is-at-its-planned-revision.md:7"
 check = ["test an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly"]
 why = "The step runs once, in the transaction that opens the store, before any pass: nothing writes beside it."
 
-
 [[promise]]
 name = "landing-coverage-is-kept"
 says = "Each landing keeps its coverage: when a report is kept, each landing of the mandate seen by then that it names, by the rules of ADR 0044, is covered from then on, however many reports follow, across restarts and upgrades."
@@ -1477,28 +1476,28 @@ why = "The withdrawal, the selection and the claim are one transaction of the on
 [[promise]]
 name = "recover-bare-number-taken-back"
 says = "At upgrade, a landing left open is judged again, once, where a turn's report of the second another checkout landed its number ended before that landing."
-source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:7"
+source = "docs/adr/0062-recover-a-bare-number-another-checkout-landed-later.md:7"
 check = ["test a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
 [[promise]]
 name = "unordered-number-stays-open"
 says = "What nothing kept orders stays open: a number landed before the report or in its very millisecond, a report by hand, a turn not kept, a mandate keeping 20 landings."
-source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:8"
+source = "docs/adr/0062-recover-a-bare-number-another-checkout-landed-later.md:8"
 check = ["test a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test recovering a bare number's coverage leaves the other checkout's own confirmation and a third checkout's ambiguity as they were", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
 [[promise]]
 name = "other-confirmation-kept"
 says = "Coverage kept is not touched, so the other checkout's own confirmation stays with its time, and no report changes."
-source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:9"
+source = "docs/adr/0062-recover-a-bare-number-another-checkout-landed-later.md:9"
 check = ["test recovering a bare number's coverage leaves the other checkout's own confirmation and a third checkout's ambiguity as they were", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
 [[promise]]
 name = "stale-question-withdrawn-with-number"
 says = "A reconsideration chosen and not yet delivered is withdrawn, and chosen again if it still holds."
-source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:9"
+source = "docs/adr/0062-recover-a-bare-number-another-checkout-landed-later.md:9"
 check = ["test a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
@@ -1543,3 +1542,129 @@ name = "product-after-two-technical"
 says = "After two technical explorations in a row, answered, a proactive mandate's next question is one about the product: such a lead, handoff friction, or a choice left open."
 source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:11"
 check = ["test after two technical explorations a need that recurred goes before a third technical lead, whose turn follows; another project's explorations count for none"]
+
+[[promise]]
+name = "left-out-is-no-news"
+says = "So one left out is no news when room returns, and one that changed meanwhile is told once then."
+source = "docs/adr/0058-keep-linked-evidence-to-whole-lines.md:9"
+check = ["test an unchanged issue the room for linked evidence leaves out is no news, nor when room returns, from an older build's cut too", "test what changed on an issue left out is told once, at once when it permits action and else as room returns"]
+
+[[promise]]
+name = "whole-lines-in-room"
+says = "Evidence holds whole lines and stays under 3600 characters."
+source = "docs/adr/0058-keep-linked-evidence-to-whole-lines.md:7"
+check = ["test linked evidence keeps whole lines within its room, a topic's newest before its oldest, and names what it leaves out"]
+
+[[promise]]
+name = "older-cut-fragment"
+says = "Its last line counts only if its comments had begun, which the whole state comes before."
+source = "docs/adr/0058-keep-linked-evidence-to-whole-lines.md:10"
+check = ["test an older build's cut leaves its last line out unless its comments had begun"]
+
+[[promise]]
+name = "related-leads-one-message"
+says = "Leads of one mandate that name the same problem go in one message."
+source = "docs/adr/0057-tell-related-leads-together.md:7"
+check = ["test three leads about one problem reach an idle conversation as one message with their common question and all their evidence, none while it is busy, and are never asked one by one after", "test only leads that name the same problem go together: no research, no unnamed one, none on another problem"]
+
+[[promise]]
+name = "together-never-across-mandates"
+says = "Never across mandates."
+source = "docs/adr/0057-tell-related-leads-together.md:7"
+check = ["test two mandates of disjoint scopes in one conversation never share a message, though both name the same problem"]
+
+[[promise]]
+name = "carried-by-a-related-turn"
+says = "A turn that goes out anyway carries them when its next step names the problem in the same words, two or more, or is the ready step of the report that worked on it."
+source = "docs/adr/0057-tell-related-leads-together.md:8"
+check = ["test leads about the problem the next step works on go with that step, no message of their own; an unrelated lead stays queued and an urgent mandate's step goes alone", "test a step works on a problem it names side by side or goes on with, never one its waiting report only happened to name"]
+
+[[promise]]
+name = "maybe-typed-never-again"
+says = "A refused or deferred delivery leaves all queued; one that may have been typed, a killed runner's too, is never sent again."
+source = "docs/adr/0057-tell-related-leads-together.md:10"
+check = ["test a refused or deferred delivery keeps the whole group for the next try, one maybe typed is never sent again, and a switched or closed origin loses none of it", "test a runner killed while it types a group sends none of it again: after a restart and the turn given up by hand, each question stays unanswered with its evidence"]
+
+[[promise]]
+name = "another-question-kept"
+says = "Another question about a queued problem is kept beside it, no longer merged away."
+source = "docs/adr/0057-tell-related-leads-together.md:11"
+check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]
+
+[[promise]]
+name = "answered-by-number"
+says = "A report settles questions by number in `answered`, each on a fact of its own."
+source = "docs/adr/0057-tell-related-leads-together.md:12"
+check = ["test a report settles only its own mandate's questions, by number, each once and on a fact of its own", "test an answer that covers part of a group leaves the rest kept and unasked; new evidence asks that one once more, and an answer that claims what it may not is refused"]
+
+[[promise]]
+name = "unanswered-kept"
+says = "The rest stay unanswered: kept with their evidence, listed in status and later turns' details, asked again once, on new evidence."
+source = "docs/adr/0057-tell-related-leads-together.md:12"
+check = ["test an answer that covers part of a group leaves the rest kept and unasked; new evidence asks that one once more, and an answer that claims what it may not is refused", "test three leads about one problem reach an idle conversation as one message with their common question and all their evidence, none while it is busy, and are never asked one by one after"]
+
+[[promise]]
+name = "told-needs-new-evidence"
+says = "Once one was told, only new evidence adds another."
+source = "docs/adr/0057-tell-related-leads-together.md:11"
+check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]
+
+[[promise]]
+name = "request-open-until-settled"
+says = "What a person writes on a followed issue of an enrolled mandate, after that issue's first read, is kept whole in the store as an open request until a report settles it."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:7"
+check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled"]
+
+[[promise]]
+name = "request-named-twice"
+says = "A message names the issues with an open request it gives no words of, in at most two messages each: the one that leaves them out and the next after an answer left them open."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:9"
+check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled"]
+
+[[promise]]
+name = "report-settles-requests"
+says = "With `handled`, a list of issues, it settles exactly those on them, and none seen after its turn was prepared."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:10"
+check = ["test after a partial answer only the requests it was not shown stay open, whole and offline, told once more with the installation, and go once handled", "test seven short requests are all shown, and a full answer leaves none open", "test handled settles nothing a person wrote after its turn was prepared"]
+
+[[promise]]
+name = "given-up-settles-none"
+says = "A turn given up or refused settles none; the correction settles what the refused turn showed."
+source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:11"
+check = ["test a request stays open when its turn is given up, its report refused or its tracker gone, and is settled by the corrected report"]
+
+[[promise]]
+name = "outcomes-unknown-never-zero"
+says = "With nothing to count among, the count is unknown, never 0."
+source = "docs/adr/0059-show-outcomes-in-order.md:8"
+check = ["test a fixed workload's every outcome and denominator is as counted by hand, each part of handoffs and of directions adding up, and another project's are its own", "test two projects on the shared defaults read apart: three leads in one message, partly then wholly verified once installed, against a direction research declined"]
+
+[[promise]]
+name = "outcomes-direction-once"
+says = "A direction, a problem a turn, a lead or research named, counts once, wherever its evidence leaves it: installed and verified, verified but not seen installed, pending, declined, repeated or unknown."
+source = "docs/adr/0059-show-outcomes-in-order.md:9"
+check = ["test a fixed workload's every outcome and denominator is as counted by hand, each part of handoffs and of directions adding up, and another project's are its own", "test a verification counts once however it is told again: a replay, a renamed problem or a reworded fact adds none, a later run on the installed build completes it, and a problem open again is pending"]
+
+[[promise]]
+name = "outcomes-old-evidence"
+says = "Evidence that verified something in an earlier turn verifies nothing again: the same reference, or its fact reworded."
+source = "docs/adr/0059-show-outcomes-in-order.md:10"
+check = ["test a verification counts once however it is told again: a replay, a renamed problem or a reworded fact adds none, a later run on the installed build completes it, and a problem open again is pending", "test a fixed workload's every outcome and denominator is as counted by hand, each part of handoffs and of directions adding up, and another project's are its own"]
+
+[[promise]]
+name = "outcomes-equal-work"
+says = "A faster result is claimed only of five pairs given as timing work, of equal quality on one reference."
+source = "docs/adr/0059-show-outcomes-in-order.md:11"
+check = ["test a speedup is claimed only for five pairs of measured work of equal quality, and a missed handoff stays first beside it"]
+
+[[promise]]
+name = "outcomes-read-only"
+says = "Nothing is stored, sent, scheduled or migrated."
+source = "docs/adr/0059-show-outcomes-in-order.md:12"
+check = ["test two projects on the shared defaults read apart: three leads in one message, partly then wholly verified once installed, against a direction research declined"]
+
+[[promise]]
+name = "outcomes-unmeasured-unknown"
+says = "CPU, memory and tokens stay unknown: reports give them only in prose."
+source = "docs/adr/0059-show-outcomes-in-order.md:33"
+check = ["test a speedup is claimed only for five pairs of measured work of equal quality, and a missed handoff stays first beside it"]

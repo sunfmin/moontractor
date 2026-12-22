@@ -3,6 +3,82 @@
 let line_room = 600
 
 ///|
+/// The characters linked evidence stays under (`within_room`). A build
+/// before it cut the text at this many, wherever that fell, so a text this
+/// long may end in a fragment (`whole_lines`).
+let evidence_room = 3600
+
+///|
+/// What begins the last line of linked evidence that leaves topics out.
+let omitted_mark = "…[left out here, in whole or in part: "
+
+///|
+/// Linked evidence within its room: of `topics`, each with its lines, the
+/// newest last, whole lines alone, the first topics before the rest. A
+/// topic too long for the room left loses its oldest lines, and one whose
+/// newest does not fit is left out; a last line names both.
+fn within_room(topics : Map[String, Array[String]]) -> String {
+  let all = topics.values().collect().flatten().join("\n")
+  if all.iter().count() < evidence_room {
+    return all
+  }
+  let route = "; `factorium issue show CHECKOUT N` reads one]"
+  let names_room = 200
+  let mut room = evidence_room -
+    1 -
+    (omitted_mark + route).iter().count() -
+    names_room
+  let kept = []
+  let omitted = []
+  for name, lines in topics {
+    let fit = []
+    for l in lines.rev() {
+      let size = l.iter().count() + 1
+      if size > room {
+        omitted.push(name)
+        break
+      }
+      fit.push(l)
+      room -= size
+    }
+    kept.push_iter(fit.rev().iter())
+  }
+  // As many names as fit, and how many more there are.
+  let mut names = ""
+  for i, name in omitted {
+    let next = if i == 0 { name } else { names + ", " + name }
+    if next.iter().count() > names_room - 20 {
+      names = "\{names} and \{omitted.length() - i} more"
+      break
+    }
+    names = next
+  }
+  kept.push(omitted_mark + names + route)
+  kept.join("\n")
+}
+
+///|
+/// The lines of linked evidence that are whole, and whether they are all it
+/// had to show: not where topics were left out (`within_room`) or an older
+/// build cut the text (`evidence_room`). Its last line is then a fragment
+/// unless its comments had begun, which its whole state comes before.
+fn whole_lines(text : String) -> (Array[String], Bool) {
+  let lines = text
+    .split("\n")
+    .map(l => l.to_owned())
+    .filter(l => !l.trim().is_empty())
+    .collect()
+  let cut = text.iter().count() >= evidence_room
+  match lines.last() {
+    Some(l) if l.has_prefix(omitted_mark) || (cut && !l.contains(" — ")) => {
+      lines.pop() |> ignore
+      (lines, false)
+    }
+    _ => (lines, !cut)
+  }
+}
+
+///|
 /// What ends a comment `noted` kept cut: its tail is on the tracker only.
 let cut_mark = "…[cut]"
 
@@ -288,8 +364,8 @@ fn churn(before : String, after : String) -> Bool {
 
 ///|
 /// What the linked evidence `now` of mandate `id` shows that `before`, the
-/// evidence the conversation was last shown, did not, topic by topic,
-/// wherever it is in the text. Every topic when nothing was shown before.
+/// whole lines the conversation was last shown (`Turn::last_shown`), did
+/// not, topic by topic, wherever it is in the text. Every topic when nothing was shown before.
 fn moved(id : String, now : String, before : String?) -> Array[Moved] {
   let shown : Map[String, (String, (Int32, String, String)?)] = Map([])
   for l in before.map_or([], b => b.split("\n").collect()) {
@@ -297,11 +373,8 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
     shown[link] = (state, comments.last())
   }
   let out = []
-  for l in now.split("\n") {
-    if l.trim() == "" {
-      continue
-    }
-    let (link, state, comments) = topic(id, l.to_owned())
+  for l in whole_lines(now).0 {
+    let (link, state, comments) = topic(id, l)
     let (was, said) = match shown.get(link) {
       Some((w, c)) => (Some(w), c)
       None => (None, None)

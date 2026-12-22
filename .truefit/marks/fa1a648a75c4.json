@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "In `runner status` every read would pay for it.",
+  "source": "docs/adr/0059-show-outcomes-in-order.md:16"
+}

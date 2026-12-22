@@ -13,7 +13,7 @@
 # ends in `m`; the second lands LANDING ms after that second, after the report
 # when the two are equal. SECOND is the second issue and its commit's first
 # eight digits (default "fixes 2 abcdef14"; "app 1 123456ab" is another
-# checkout's of the first one's number, docs/adr/0057). THEN, "MS:TEXT", is a
+# checkout's of the first one's number, docs/adr/0062). THEN, "MS:TEXT", is a
 # later turn's report of it, applied MS after that second. At day 7 the third lands under NEW; at day 8 the tool
 # awaited is installed. Prints one JSON object: what each question NEW told
 # listed, the messages it typed for the installation and for the passes after

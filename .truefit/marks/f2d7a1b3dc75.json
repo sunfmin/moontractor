@@ -1,5 +1,5 @@
 {
   "mark": "not",
   "sentence": "The recovery of ADR 0054 looks only for commits sharing seven digits, so 0.1.50 left the first issue open, and the next question listed it again.",
-  "source": "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:3"
+  "source": "docs/adr/0062-recover-a-bare-number-another-checkout-landed-later.md:3"
 }

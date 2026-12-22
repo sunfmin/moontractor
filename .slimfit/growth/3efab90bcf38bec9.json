@@ -1,0 +1,10 @@
+{
+  "tree": "a270bfed93669e745d366f9867cdb6e41165c3a7+bdc6695a44fa611f",
+  "lines": 73,
+  "serves": "moontractor#128",
+  "considered": "observe's cut of the joined lines and load_story's five-turn search are replaced, not added to; head_of, topic and comments_in are reused; a stored baseline column was rejected, since the turns' records hold what was shown",
+  "reviewer": "codex:01a29b2f-ae61-7802-b0dc-57fd63e6e1d6:default",
+  "author": "claude-code:a867a623-eedb-5eb1-9f5f-28807a495fe1:opus",
+  "cut": "service/update.mbt and service/evidence.mbt: have last_shown build and return moved's shown map directly, eliminating the join, split and second topic parse. In service/update.mbt, return immediately on a complete turn or when all wanted topics are found, eliminating the done flag and remaining-row guards.",
+  "answer": "The done flag and row guards are gone: the search breaks out at once. The baseline stays text: moved's tests give it as the lines a turn kept, and changing its type would rewrite every one of them to save one join and one split."
+}

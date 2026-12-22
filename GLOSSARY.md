@@ -34,6 +34,9 @@ A **mandate** with no **origin**: kept, read and bindable, it runs and queues no
 **Material change**:
 A change of a followed source that permits action: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done (not while an installation is awaited, nor for work only a wait of a goal's member reaches). Workers' comments and decisions, the watch's notes, a wait met, stages of work under way or of a release, factorium's notes at filing and echoes of our own writes are none.
 
+**Open request**:
+What a person wrote on a followed issue of a **mandate** that no report has settled: kept whole in the store, read with no tracker, settled by the report of the turn that showed it or by one that says it handled that issue.
+
 **Repair**:
 An issue a **mandate**'s own tracker write opened while it followed another source: followed beside that source, its first read a baseline, until a turn has read it closed.
 
@@ -47,7 +50,13 @@ What a waiting **mandate** names as the end of its wait: an installed version th
 A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.
 
 **Backlog**:
-An exploring **mandate**'s kept follow-up questions, each with why, benefit, cost and the evidence it rests on: merged by problem or rewording, told one at a time by one selection with no model, and remembered once told so that only new evidence brings one back.
+An exploring **mandate**'s kept follow-up questions, each with why, benefit, cost and the evidence it rests on: a rewording merged, those about one problem **told together**, by one selection with no model, and remembered once told so that only new evidence brings one back.
+
+**Told together**:
+Of a **mandate**'s **backlog**, the leads that name one problem, in one message: carried by a turn whose step works on that problem, else sent once at idle.
+
+**Unanswered question**:
+A question told together with others, or whose turn ended with no report, that no report has answered by its number: kept with its evidence, asked again only on new evidence.
 
 **Exploration policy**:
 How an enrolled ongoing **mandate** explores: proactive, evidence-only or off. Proactive unless its owner chose another, or an earlier build left a restriction with no record of whose it was.
@@ -87,3 +96,9 @@ An **exploration** that asks how others solved a problem the **mandate** has now
 
 **Conclusion**:
 What one **research** turn decided, kept with the **mandate** on its thread with its sources, reason, experiment and what would reopen it: a question it answers is not looked up again until new evidence supersedes it.
+
+**Outcomes**:
+What a **mandate** brought and cost, read on demand from its own evidence: reliability, human time, **directions** verified, comparable performance, then exploration. Issues are activity, never an outcome.
+
+**Direction**:
+A **problem**, or a subject of **research**, that a **mandate**'s turns or leads name, counted once however often or in whatever words it is told.

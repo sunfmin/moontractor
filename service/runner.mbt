@@ -16,6 +16,7 @@ async fn control(
     Compare(id~) => return store.read(tx => compare(tx, id))
     Research(id~, decision~, all~) =>
       return store.read(tx => research_read(tx, id, decision, all))
+    Requests(id~) => return store.read(tx => requests_read(tx, id))
     Status => return store.read(tx => status(tx, build))
     Bind(id~) => return rebind(store, id, true)
     Unbind(id~) => return rebind(store, id, false)
@@ -198,6 +199,7 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
     "sessions": sessions_json(tx),
     "origins": origins_json(tx),
     "reviews": reviews_json(tx),
+    "requests": requests_json(tx),
     "attempts": Json::array(
       rows.map(r => {
         let outcome = if r.text(4) == "external" &&
@@ -335,7 +337,7 @@ let recent : String =
 fn reconcile(tx : @db.Tx) -> Unit raise {
   for
     row in tx.query(
-      "SELECT turn,job,runner,outcome FROM attempts WHERE outcome IN ('checking','external')",
+      "SELECT turn,job,runner,outcome,id FROM attempts WHERE outcome IN ('checking','external')",
       [],
     ) {
     if !@jobs.owns(tx, row.text(1), row.int(2)) {
@@ -343,6 +345,11 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
         "UPDATE attempts SET outcome=CASE WHEN outcome='external' THEN 'uncertain' ELSE 'interrupted' END, ended=CASE WHEN outcome='checking' THEN ? END WHERE turn=?",
         [Int64(@jobs.clock(tx)), Int(row.int(0))],
       )
+      // It may have been typed: what it carried is asked no more.
+      if row.text(3) == "external" {
+        told_together(tx, row.text(4), row.int(0))
+        told_requests(tx, row.text(4), row.int(0))
+      }
     }
   }
 }

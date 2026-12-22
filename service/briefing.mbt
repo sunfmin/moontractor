@@ -54,6 +54,9 @@ priv struct Picture {
   /// where the store kept no action of it (`Picture::recall`), by mandate
   /// and topic.
   recalled : Map[(String, String), Json]
+  /// What people newly wrote on a topic since its last read, each comment
+  /// with its place and author, by mandate and topic (docs/adr/0060).
+  asked : Map[(String, String), Array[(Int32, String, String)]]
   fetch : @set.Set[String]
   partial : Array[String]
   cache : Map[String, Json]
@@ -166,6 +169,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     action,
     evidence,
     recalled: Map([]),
+    asked: Map([]),
     fetch,
     partial: [],
     cache: Map([]),
@@ -318,7 +322,10 @@ fn policy(
         "INSERT INTO following(id,source,digest,alerts) VALUES(?,?,?,?)", flags,
       )
     }
-    Forget(..) => withdraw(tx, id)
+    Forget(..) => {
+      withdraw(tx, id)
+      drop_requests(tx, id)
+    }
     Alert(..) => return prepare_alert(tx, verb, id)
     _ => abort("not a policy operation")
   }

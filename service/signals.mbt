@@ -437,7 +437,10 @@ fn sample(
 /// been): a measured episode is told, never again, and a question of the
 /// backlog kept as told.
 fn told(tx : @db.Tx, id : String, why : String, number : Int32) -> Unit raise {
+  told_together(tx, id, number)
+  told_requests(tx, id, number)
   told_question(tx, id, why, number)
+  prune_told(tx, id)
   guard measured_of(why) is Some((kind, key)) else { return }
   tx.execute(
     "UPDATE signals SET offered=? WHERE id=? AND kind=? AND key=? AND opened IS NOT NULL",

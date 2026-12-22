@@ -340,15 +340,22 @@ async fn resolve(
       done~,
     )
     let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
-    if p.recall(
-        id,
-        link_id,
-        "\{link_id} \{stage} \{why}".trim().to_owned(),
-        unmet,
-        people,
-        l => stages.contains(l),
-      )
-      is Some((same, known, heard)) {
+    let recalled = p.recall(
+      id,
+      link_id,
+      "\{link_id} \{stage} \{why}".trim().to_owned(),
+      unmet,
+      people,
+      l => stages.contains(l),
+    )
+    // What people wrote since the last read (docs/adr/0060).
+    p.asked[(id, link_id)] = match
+      (p.action.get(id).bind(a => a.get(link_id)), recalled) {
+      (Some(was), _) => since_kept(was, action, people)
+      (None, Some((_, _, heard))) => people.filter(c => !heard.contains(c))
+      _ => []
+    }
+    if recalled is Some((same, known, heard)) {
       p.recalled[(id, link_id)] = action_of(
         ask?=asked.filter(_ => same),
         stuck?=stuck_on.filter(_ => same),
@@ -560,15 +567,20 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         Some(a) => a
         None => p.recalled.get((b.id, m.topic)).unwrap_or(Json::null())
       }
+      // A repair's first read is its baseline: filing it, or work on it
+      // under way, wakes nothing; only its closure does (docs/adr/0021).
+      // So is a named issue's, whose closure is news only if it came
+      // since the last pass (docs/adr/0036).
+      let first = before is Some(kept) &&
+        (repairs.contains(m.topic) || tie is Some(Named)) &&
+        !kept.contains(m.topic)
+      if !first && p.asked.get((b.id, m.topic)) is Some(asked) {
+        keep_requests(tx, b.id, m.topic, asked)
+      }
       // Only what permits action is a change; a store from before kept no
       // material baseline, and its whole read stands in once (docs/adr/0014).
       let moved = match (before, previous) {
-        // A repair's first read is its baseline: filing it, or work on it
-        // under way, wakes nothing; only its closure does (docs/adr/0021).
-        // So is a named issue's, whose closure is news only if it came
-        // since the last pass (docs/adr/0036).
-        (Some(kept), _) if (repairs.contains(m.topic) || tie is Some(Named)) &&
-          !kept.contains(m.topic) =>
+        _ if first =>
           p.closed.contains(m.topic) &&
           (repairs.contains(m.topic) || p.stirred.contains(m.topic)) &&
           gained(Json::null(), item.action, progress~)
@@ -603,25 +615,26 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     }
     // While a wake waits for its turn, what woke it stays told though the
     // topic moved on: a risk never vanishes behind a later success. Its
-    // state alone; its comments the current line holds (docs/adr/0025).
-    let heads = [..changed, ..current].map(head_of)
-    let pending = tx
+    // state alone; its comments the current line holds (docs/adr/0025). Its
+    // topics keep their place ahead of the rest, so that the room never
+    // leaves out what woke it for what did not (docs/adr/0058).
+    let waiting = tx
       .query(
         "SELECT evidence FROM following WHERE id=? AND wake IS NOT NULL AND evidence IS NOT NULL",
         [Text(b.id)],
       )
       .get(0)
-      .map_or([], r => {
-        r
-        .text(0)
-        .split("\n")
-        .map(l => head_of(l.to_owned()))
-        .filter(h => h != "" && !heads.contains(h))
-        .collect()
-      })
-    let evidence = String::from_iter(
-      [..changed, ..pending, ..current].join("\n").iter().take(3600),
-    )
+      .map_or([], r => whole_lines(r.text(0)).0)
+    let now = [..changed, ..current]
+    let heads = now.map(head_of)
+    let topics : Map[String, Array[String]] = Map([])
+    for l in [..changed, ..waiting, ..current] {
+      topics[topic(b.id, l).0] = []
+    }
+    for l in [..waiting.map(head_of).filter(h => !heads.contains(h)), ..now] {
+      topics[topic(b.id, l).0].push(l)
+    }
+    let evidence = within_room(topics)
     let wake = !changed.is_empty() &&
       b.status is ("ready" | "waiting" | "blocked") &&
       b.order == "validate" &&
