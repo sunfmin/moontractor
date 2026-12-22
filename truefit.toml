@@ -1911,3 +1911,15 @@ name = "architecture-kind-permits-nothing"
 says = "The kind permits nothing: a follow-up needs a live grant, as ADR 0007 says."
 source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:12"
 check = ["test an architecture follow-up is filed only under a live grant and never twice; its kind grants nothing, and one that waits for the owner's decision writes nothing"]
+
+[[promise]]
+name = "architecture-direction-every-proactive-turn"
+says = "Every turn of a proactive mandate is told, beside its other rules, to notice a change that edits one rule in several places, or behaviour hard to test through its interface, in the code its step touches."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:7"
+check = ["test a proactive mandate's next turn holds the architecture direction, bound long before or new, in two projects, its origin never bound again; evidence-only and off get none"]
+
+[[promise]]
+name = "architecture-lead-ordinary-rides"
+says = "An ordinary one goes only with a turn that works on its problem."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:10"
+check = ["test an ordinary architecture lead goes with the step that works on its problem, in one message, and else asks nothing", "test an ordinary architecture lead is never asked alone and hides no other question; a high one is asked only after every other, queued or grounded"]
