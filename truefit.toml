@@ -56,6 +56,18 @@ says = "While idle, check the cursor and due time every two seconds beside Tide'
 source = "docs/adr/0003-local-runner.md:13"
 check = ["test start watches changes without idle probes and stop preserves enrollment"]
 
+[[promise]]
+name = "runner-ends-with-its-store"
+says = "Every two seconds it looks again, and ends by itself once no file is there or another is."
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:7"
+check = ["test a job run whose store's directory is removed ends by itself, saying so on stderr", "test a runner's work ends once its store's file is gone or another stands in its place"]
+
+[[promise]]
+name = "runner-keeps-a-busy-store"
+says = "one written, locked or busy is the same file"
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:9"
+check = ["test a runner's work goes on while its store is written, locked by another, or not to be looked at"]
+
 [[standin]]
 name = "factorium"
 run = ["tests/standins/factorium"]
