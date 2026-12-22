@@ -234,7 +234,7 @@ fn reported(obj : Map[String, Json]) -> Json {
           for
             k in [
               "question", "why", "value", "cost", "problem", "evidence", "kind",
-              "decides",
+              "decides", "verify",
             ] {
             if entry.get(k) is Some(String(_) as v) {
               kept[k] = v
