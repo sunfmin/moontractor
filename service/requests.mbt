@@ -140,6 +140,7 @@ fn Turn::requests_named(
   let worded = told_topics(news)
     .iter()
     .take(TOPICS_SAID)
+    .filter(t => !t.comments.is_empty())
     .map(t => t.link)
     .collect()
   tx

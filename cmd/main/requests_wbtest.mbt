@@ -248,3 +248,24 @@ async test "handled settles nothing a person wrote after its turn was prepared" 
     assert_eq(t.open_requests(), [("fixes#1", "and one more")])
   })
 }
+
+///|
+async test "an issue told by its state alone still has its open request named" {
+  trial(t => {
+    let t = t.seven_followed()
+    t.owner_asks([1], 20, "n1")
+    guard t.once("delivered") is { "turn": Number(n, ..), .. } else {
+      fail("nothing delivered")
+    }
+    t.runner(["resolve", n.to_int().to_string()]) |> ignore
+    // It lands, no news while the installation is awaited.
+    t.repair_moves(1, "closed", "n2", reason="landed as c0ffee1")
+    t.once("idle") |> ignore
+    @fs.write_text(t.db + ".tool-version", "1.2.0")
+    t.clock(5100000L)
+    t.once("delivered") |> ignore
+    let told = t.last_message()
+    assert_true(told.contains("fixes#1 "), msg=told)
+    assert_true(told.contains("still open on fixes#1;"), msg=told)
+  })
+}
