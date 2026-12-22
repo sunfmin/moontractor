@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The read that finds the job to take ordered every queued job by whether it was the one named, so each claim sorted the whole queue inside its write transaction.",
+  "source": "docs/adr/0073-find-the-job-to-claim-without-sorting.md:3",
+  "why": "What the claim did before this decision."
+}

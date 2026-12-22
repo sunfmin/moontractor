@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The wall of a whole run is the host's more than the claim's: its pairs are split in every case, and with 37 queued its median rose.",
+  "source": "docs/adr/0073-find-the-job-to-claim-without-sorting.md:41",
+  "why": "What the recorded runs measured, not what the code holds."
+}
