@@ -28,9 +28,9 @@ echo "$*" >> "$TRIAL.tracker"
 # write before its effect until it is removed.
 esc() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' | awk '{printf "%s\\n", $0}'; }
 fix() {
-  f="$TRIAL.fixes.$1"
-  printf '{"checkout":"fixes","number":%s,"status":"%s","title":"%s","reason":%s,"waits":[],"body":"%s","comments":[%s]}' \
-    "$1" "$(cat "$f.status")" "$(cat "$f.title")" "$(if [ -e "$f.reason" ]; then printf '"%s"' "$(cat "$f.reason")"; else echo null; fi)" "$(cat "$f.body" 2>/dev/null)" "$(paste -sd, "$f.comments" 2>/dev/null)"
+  f="$TRIAL.${2:-fixes}.$1"
+  printf '{"checkout":"%s","number":%s,"status":"%s","title":"%s","reason":%s,"waits":[],"body":"%s","comments":[%s]}' \
+    "${2:-fixes}" "$1" "$(cat "$f.status")" "$(cat "$f.title")" "$(if [ -e "$f.reason" ]; then printf '"%s"' "$(cat "$f.reason")"; else echo null; fi)" "$(cat "$f.body" 2>/dev/null)" "$(paste -sd, "$f.comments" 2>/dev/null)"
 }
 last() { n=0; while [ -e "$TRIAL.fixes.$((n + 1)).title" ]; do n=$((n + 1)); done; echo "$n"; }
 held() { while [ -e "$TRIAL.slow" ]; do sleep 0.05; done; }
@@ -42,6 +42,8 @@ case "$*" in
   'issue show fixes '*)
     [ -e "$TRIAL.fixes.$4.status" ] || no_issue "$3" "$4"
     fix "$4"; echo; exit ;;
+  # Another checkout kept the same way, first by name, only read.
+  'issue show aaa '*) fix "$4" aaa; echo; exit ;;
   'issue add fixes '*' --body-file -')
     if [ -e "$TRIAL.dup" ]; then
       case "$*" in *' --distinct-from 1: '*) ;; *)

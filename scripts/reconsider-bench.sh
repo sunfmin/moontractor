@@ -174,7 +174,12 @@ steps() {
 # work and the newest 50 reports; since, the landings with their coverage
 # and the last work.
 work_read="SELECT json_extract(request,'\$.verb') FROM history WHERE id='self' AND brief IS NOT NULL AND (json_extract(request,'\$.verb')='steer' OR (json_extract(request,'\$.verb')='report' AND json_extract(request,'\$.timing')='work')) ORDER BY seq DESC LIMIT 1"
-if [ "$(sql "SELECT COUNT(*) FROM pragma_table_info('landings') WHERE name='covered'")" = 1 ]; then
+if [ "$(sql "SELECT COUNT(*) FROM sqlite_master WHERE name='landings_open'")" = 1 ]; then
+  # Since docs/adr/0068 the open landings of the checkouts it may be about.
+  in="substr(topic,1,instr(topic,'#')-1)"
+  reads=$(( $(steps "WITH RECURSIVE c(name) AS (SELECT (SELECT MIN($in) FROM landings WHERE id='self' AND covered=0) UNION ALL SELECT (SELECT MIN($in) FROM landings WHERE id='self' AND covered=0 AND $in>name) FROM c WHERE name IS NOT NULL) SELECT name FROM c WHERE name IS NOT NULL") \
+    + $(steps "SELECT topic,sha FROM landings WHERE id='self' AND covered=0 AND $in='app' AND at>=0 ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") ))
+elif [ "$(sql "SELECT COUNT(*) FROM pragma_table_info('landings') WHERE name='covered'")" = 1 ]; then
   reads=$(( $(steps "SELECT topic,sha,at,covered FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") ))
 else
   reads=$(( $(steps "SELECT topic,sha,at FROM landings WHERE id='self' ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") \
