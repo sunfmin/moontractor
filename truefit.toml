@@ -982,6 +982,18 @@ source = "docs/adr/0027-investigation-backlog.md:9"
 check = ["test one answer's leads are ranked by benefit, cost and novelty, a rewording merged, the winner explained; the queue keeps 12, a better one replacing the lowest, and another mandate's stays its own", "test a question told before or about a resolved problem comes back only with new evidence, renewed and first"]
 
 [[promise]]
+name = "growth-from-one-megabyte"
+says = "The growth question is asked only of a projection of at least 1048576 bytes a year, the first whole MB it shows."
+source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:7"
+check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
+
+[[promise]]
+name = "growth-below-floor-spends-no-turn"
+says = "Below it nothing is told and no turn is spent: whatever else is eligible, a reconsideration among it, takes that same selection."
+source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:8"
+check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
+
+[[promise]]
 name = "research-where"
 says = "New enrollments are public; older ones stay local, which uses no network."
 source = "docs/adr/0029-research-within-exploration.md:9"
@@ -2011,16 +2023,16 @@ source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:7"
 check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]
 
 [[promise]]
-name = "growth-from-one-megabyte"
-says = "The growth question is asked only of a projection of at least 1048576 bytes a year, the first whole MB it shows."
-source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:7"
-check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
+name = "slowdown-says-its-size-class"
+says = "The lead says what was compared, in both languages: the median of the slow calls against the median of the first 5, and the size class in bytes, within which sizes may differ."
+source = "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:7"
+check = ["test a slowdown says the size class its calls shared, never equal sizes, and its evidence outlives recovery, a restart and a later episode not told; another class starts its own baseline", "test a slowdown an earlier version recorded says only what it kept"]
 
 [[promise]]
-name = "growth-below-floor-spends-no-turn"
-says = "Below it nothing is told and no turn is spent: whatever else is eligible, a reconsideration among it, takes that same selection."
-source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:8"
-check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
+name = "told-slowdown-evidence-kept"
+says = "The newest told observation is kept beside a later one, one at most, so an episode that recovers untold never replaces what the conversation was told."
+source = "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:9"
+check = ["test a slowdown says the size class its calls shared, never equal sizes, and its evidence outlives recovery, a restart and a later episode not told; another class starts its own baseline"]
 
 # What wakes a mandate that waits for an installation, in every order the
 # tracker, the installation, Rex and a restart may take (models/Wake.tla).

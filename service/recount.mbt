@@ -174,14 +174,7 @@ fn recount_stalls(tx : @db.Tx, id : String) -> Unit raise {
         #|INSERT INTO signals(id,kind,key,samples,episodes) VALUES(?,?,?,?,0)
         #|ON CONFLICT(id,kind,key) DO UPDATE SET samples=excluded.samples
       ),
-      [
-        Text(id),
-        Text(stalled),
-        Text(key),
-        Text(
-          Json::array(anew.map(v => Json::number(v.to_double()))).stringify(),
-        ),
-      ],
+      [Text(id), Text(stalled), Text(key), Text(int64_array(anew).stringify())],
     )
     if n >= needed && !open {
       let told = alerted && n - since_told.get(key).unwrap_or(0) >= needed
@@ -194,7 +187,9 @@ fn recount_stalls(tx : @db.Tx, id : String) -> Unit raise {
           } else {
             Null
           },
-          Text(observation(stalled, key, anew, None, None).stringify()),
+          Text(
+            Json::object(observation(stalled, key, anew, None, None, at)).stringify(),
+          ),
           Text(id),
           Text(stalled),
           Text(key),

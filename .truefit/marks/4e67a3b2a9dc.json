@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The newest told observation is kept beside a later one, one at most, so an episode that recovers untold never replaces what the conversation was told.",
+  "source": "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:9"
+}
