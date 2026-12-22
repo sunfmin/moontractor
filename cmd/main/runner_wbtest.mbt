@@ -18,15 +18,28 @@ priv struct Trial {
 }
 
 ///|
+/// The file of a new store, migrated, made once per test run: each of the
+/// migrations is a transaction synced to disk, and all of them, for every
+/// trial, would hold up every other test of the process.
+let new_store : @async.Lazy[Bytes] = @async.Lazy(() => {
+  @scratch.with_dir("new-store", async fn(root) {
+    let db = "\{root}/moontractor.db"
+    // Closed, its last connection leaves it whole in the one file.
+    hold_clock(db, 1000000L)
+    @fs.read_binary(db)
+  })
+})
+
+///|
 async fn trial(body : async (Trial) -> Unit) -> Unit {
   with_store(db => {
+    @fs.write_binary(db, new_store.wait())
     let here = @env.current_dir().unwrap()
     let t : Trial = {
       db,
       exe: binary(),
       path: here + "/tests/standins:" + here + "/tests/tripwires:/bin:/usr/bin",
     }
-    t.clock(1000000L)
     body(t)
     // No engine, headless or not, is ever started but a reviewer in Rex
     // (docs/adr/0015): the tripwires and the codex stand-in keep each.
@@ -36,6 +49,17 @@ async fn trial(body : async (Trial) -> Unit) -> Unit {
       msg=if @fs.exists(launches) { @fs.read_text(launches) } else { "" },
     )
   })
+}
+
+///|
+/// A trial of its own for each of `cases`, up to four at once, so a test of
+/// several long simulations does not take their sum.
+async fn[C] trials(cases : Array[C], body : async (Trial, C) -> Unit) -> Unit {
+  @async.all(
+    cases.map(case => () => trial(t => body(t, case))),
+    max_concurrency=4,
+  )
+  |> ignore
 }
 
 ///|
