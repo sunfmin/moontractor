@@ -72,6 +72,30 @@
       "commits_90d": 25,
       "commits_total": 25,
       "reason": "one home for the Rex origin (bind, liveness, showing, close, watch, typing) behind the private Origin type: no other file asks Rex for an origin's state; 24 lines larger than when last kept"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/backlog.mbt",
+      "prod_lines": 1620,
+      "commits_90d": 56,
+      "commits_total": 56,
+      "reason": "one home for what an exploring mandate asks next, behind intake, select_all, refreshed, told_question and exploration_of: ranking, merging, pacing and the evidence each question rests on change together, and its tests go through those. The landings a reconsideration rests on are its one separable part, but files of a MoonBit package share one scope, so moving them would hide nothing more and every branch at work on this file would conflict. Its churn is new kinds of question, each added as one more Candidate source"
+    },
+    {
+      "suite": "moonbit",
+      "file": "core/migrations.mbt",
+      "prod_lines": 321,
+      "commits_90d": 56,
+      "commits_total": 56,
+      "reason": "an append-only list of the store's steps behind one value, migrations: a step that shipped is never edited, so every change of the store's shape is one commit here by design, and its size is the count of those changes. A file a step would need an index kept by hand to hold their order"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "prod_lines": 942,
+      "commits_90d": 17,
+      "commits_total": 17,
+      "reason": "one home for the owner's tracker grant and each write under it, from asked for to settled, behind grant, revoke, context, propose, settle and tracker_status: only it words a write, charges it, sends it once, finds a lost one by its marker and moves actions.status. Outside it, outcomes.mbt counts the writes done, and briefing.mbt, observe.mbt and schedule.mbt read or end the followed mark of a repair. Splitting the grant from the write would spread the one rule that a write goes only under the grant that kept it"
     }
   ],
   "kept_spans": [
@@ -106,6 +130,46 @@
       "end": 431,
       "hash": "58850d2b0b6c198f",
       "reason": "main itself, argv to answer and exit code, run only as the built program by cmd/main/main_wbtest.mbt: \"a command there is not is refused: usage, exit 2\", \"--help answers the manual's index\", \"a job is answered at once, its runner finishes it, and job wait answers its answer\" and \"job follow prints each step's event as its runner keeps it, then the job's answer\"; no test gives it a malformed --jobs, --timeout, --steps or --interval-ms, whose refusals print and exit the process, so no in-process test can assert them"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "start": 10,
+      "end": 412,
+      "hash": "0ac745974f00d5cb",
+      "reason": "run through the built program by cmd/main/action_wbtest.mbt and cmd/main/briefing_wbtest.mbt against the factorium stand-in, which assert what each read wakes and tells: \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\", \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\", \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\" and \"a missed cut is found on refresh and a full change page takes a fresh fence\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "start": 695,
+      "end": 919,
+      "hash": "c2fdca78a5e99440",
+      "reason": "run through the built program by cmd/main/origin_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\" and \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/runner.mbt",
+      "start": 15,
+      "end": 179,
+      "hash": "36b69c9c6f4b6077",
+      "reason": "run through the built program by cmd/main's tests, which assert what each runner verb answers and does: \"plain enable and grant hold no local quotas, and numbers opt back in\" (its refusals too), \"a pause or a disable ends a delivered turn, and its late answer is refused\", \"mandates sharing an origin take turns, and a lost receipt stays visible until resolved\", \"revoke without a live grant is refused\" and \"start watches changes without idle probes and stop preserves enrollment\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 582,
+      "end": 750,
+      "hash": "275b0792da843ac9",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt against the factorium stand-in, which assert what is kept, refused and charged: \"a granted mandate opens one evidence-backed issue and follows it\", \"duplicates, unfollowed issues, other checkouts and leaks are refused and never retried\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\" and \"a reply is judged under the grant its turn was shown, not one made meanwhile\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/update.mbt",
+      "start": 624,
+      "end": 769,
+      "hash": "2525320bfb88956e",
+      "reason": "run through the built program by cmd/main/story_wbtest.mbt, which assert the words of each kind of news in both languages: \"a Chinese conversation tells the story: what is new, why it matters and what it enables, once each\", \"an English conversation tells the same story, with nothing repeated across its updates\" and the two of a wait, \"a Chinese wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes\" and its English twin"
     }
   ],
   "kept_mutants": [

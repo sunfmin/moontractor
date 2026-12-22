@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 38, 8bd1140a1af68c83: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 42, 8bd1140a1af68c83: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The suite's tests, one name per line as `moon test -v` names them: the
 # listing truefit.toml's `[promises] tests` runs, for `truefit check`.
 # MoonBit has no command that lists tests without running them all, so each

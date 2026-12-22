@@ -1,4 +1,4 @@
-// tide-cli skeleton 38, 3bc6b81a5418bd9e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 42, 3bc6b81a5418bd9e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 // What both stores keep the same, `db/` on SQLite and `postgres/` on
 // Postgres (ADR 0014): the retention, a cursor read from `--since`, a change
 // as JSON, and the store contract, the behaviours both stores' tests run

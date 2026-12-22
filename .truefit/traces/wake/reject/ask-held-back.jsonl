@@ -1,0 +1,2 @@
+{"step": 1, "action": "Ask", "state": {"landed": false, "asked": true, "heard": false, "typed": 0, "early": false, "slept": false, "await": "armed", "due": false, "turn": "none", "linked": false, "seen": false}}
+{"step": 2, "action": "Observe", "state": {"landed": false, "asked": true, "heard": true, "typed": 0, "early": false, "slept": true, "await": "armed", "due": false, "turn": "none", "linked": false, "seen": false}}
