@@ -698,6 +698,172 @@ async test "a bare number or digits an older landing shares cover neither among 
 }
 
 ///|
+/// The commits of `landed`, its fourth `checkouts`' first other issue.
+fn commits_of(landed : Array[String]) -> Array[String] {
+  landed.map(topic => {
+    landings_of_two
+    .iter()
+    .find_first(l => l.0 == topic)
+    .map_or("100".repeat(14)[:40].to_owned(), l => l.1)
+  })
+}
+
+///|
+/// The last reconsideration told in `t` shows `shown`, first to last, and
+/// what is kept of it says the same: its message, the question told, the
+/// reason its turn was due, and its evidence, those shown first and then
+/// `unseen`, which its message counts and its turn's details name.
+async fn Trial::told_whole(
+  self : Trial,
+  shown : Array[String],
+  unseen~ : Array[String] = [],
+) -> Unit {
+  let commits = commits_of(shown)
+  let changes = shown
+    .mapi((i, topic) => "\{topic} (\{commits[i][:7]})")
+    .join(", ")
+  let said = "since then \{changes} landed and no report has named it"
+  let message = reconsidered(self.queued("thread-a")).last().unwrap()
+  assert_true(message.contains(said), msg="\{said}\n\{message}")
+  let kept = self.rows(
+    "SELECT b.evidence||'|'||(instr(b.question,'\{said}')>0)||'|'||(instr(a.wake,b.question)>0) FROM backlog b JOIN attempts a ON a.turn=b.turn WHERE problem='runner:reconsider' ORDER BY b.serial DESC LIMIT 1",
+  )
+  let all = [..commits, ..commits_of(unseen)].join(" ")
+  assert_true(kept.trim().has_suffix(": \{all}|1|1"), msg="\{all}\n\{kept}")
+  // What it leaves out is counted, and named by its turn, as of then too.
+  let more = "\{unseen.length()} more such change"
+  assert_eq(message.contains("more such change"), !unseen.is_empty())
+  assert_true(unseen.is_empty() || message.contains(more), msg=message)
+  let left = commits_of(unseen).mapi((i, sha) => {
+    Json::object({
+      "issue": Json::string(unseen[i]),
+      "commit": Json::string(sha),
+    })
+  })
+  assert_eq(
+    left_out(self.runner(["turn", "self", "--turn", named(message)])),
+    if left.is_empty() {
+      Json::null()
+    } else {
+      Json::array(left)
+    },
+  )
+}
+
+///|
+async test "a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once" {
+  let day = 1000000L + 4L * DAY
+  // (what lands beside the first, when each is read in s after the question is
+  // chosen, what the answer says)
+  let cases = [
+    ([], [], "verified app#1"),
+    (["fixes#1"], [120L], "nothing new"),
+    (
+      ["fixes#1", "fixes#3"],
+      [120L, 300L],
+      "verified app#1, fixes#1 and fixes#3",
+    ),
+  ]
+  trials(cases, (t, case) => {
+    let (beside, read, says) = case
+    let msg = "\{beside.join(" ")} read at \{read.map(s => s.to_string()).join(" ")}, \{says}"
+    let t = t.batched()
+    let before = reconsidered(t.queued("thread-a")).length()
+    @fs.write_text(t.db + ".rex-state.block:a", "working")
+    t.clock(day)
+    t.checkouts(1, landings_of_two[:1].to_owned())
+    t.once("deferred") |> ignore
+    assert_eq(t.due_at("self"), day + 300000L, msg~)
+    for i, s in read {
+      t.clock(day + s * 1000L)
+      t.checkouts(i + 2, landings_of_two[:i + 2].to_owned())
+      if s < 300L {
+        t.once("idle") |> ignore
+      }
+    }
+    @fs.write_text(t.db + ".rex-state.block:a", "idle")
+    t.reply(merged(tool_waits, { "fact": Json::string(says) }))
+    t.clock(day + 300000L)
+    t.once("unchanged") |> ignore
+    let told = reconsidered(t.queued("thread-a"))
+    assert_eq(told.length(), before + 1, msg~)
+    t.told_whole([..beside.rev(), "app#1"])
+    t.reply(tool_waits)
+    t.through(day + DAY, day + DAY + 15L * MINUTE)
+    assert_eq(reconsidered(t.queued("thread-a")).length(), before + 1, msg~)
+    if beside.length() < 2 {
+      t.lands(landings_of_two, 8, 6L)
+      assert_eq(reconsidered(t.queued("thread-a")).length(), before + 2, msg~)
+    }
+    assert_false(@fs.exists(t.db + ".launches"))
+    t.installed_once()
+  })
+}
+
+///|
+async test "two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together" {
+  trial(t => {
+    let t = t.batched()
+    let day = 1000000L + 4L * DAY
+    t.clock(day)
+    t.checkouts(1, landings_of_two[:1].to_owned())
+    t.reply(merged(tool_waits, { "fact": "verified app#1" }))
+    t.once("unchanged") |> ignore
+    t.told_whole(["app#1"])
+    let before = t.messages()
+    t.clock(day + 100000L)
+    t.checkouts(2, landings_of_two[:2].to_owned())
+    t.once("idle") |> ignore
+    let due = t.due_at("self")
+    assert_true(due > day + 220000L)
+    t.clock(day + 220000L)
+    t.checkouts(3, landings_of_two)
+    t.once("idle") |> ignore
+    assert_eq(t.due_at("self"), due)
+    t.clock(due - 1L)
+    t.once("idle") |> ignore
+    t.clock(due)
+    t.reply(merged(tool_waits, { "fact": "verified fixes#1 and fixes#3" }))
+    t.once("unchanged") |> ignore
+    assert_eq(t.messages(), before + 1)
+    t.told_whole(["fixes#3", "fixes#1"])
+    t.reply(tool_waits)
+    t.through(due + DAY, due + DAY + 15L * MINUTE)
+    assert_eq(t.messages(), before + 1)
+    t.installed_once()
+  })
+}
+
+///|
+async test "of four changes open as a deferred reconsideration is typed, it shows the newest three and leaves the first unseen: asked about once the answer leaves it room" {
+  trial(t => {
+    let t = t.batched()
+    let day = 1000000L + 4L * DAY
+    t.clock(day - HOUR)
+    t.checkouts(1, [], others=1, finished=false)
+    t.once("idle") |> ignore
+    @fs.write_text(t.db + ".rex-state.block:a", "working")
+    t.clock(day)
+    t.checkouts(2, landings_of_two[:1].to_owned(), others=1, finished=false)
+    t.once("deferred") |> ignore
+    t.clock(day + 120000L)
+    t.checkouts(3, landings_of_two, others=1)
+    t.once("idle") |> ignore
+    @fs.write_text(t.db + ".rex-state.block:a", "idle")
+    t.clock(day + 300000L)
+    t.reply(merged(tool_waits, { "fact": "verified fixes#1" }))
+    t.once("unchanged") |> ignore
+    t.told_whole(["fixes#1", "fixes#100", "fixes#3"], unseen=["app#1"])
+    let before = t.messages()
+    t.reply(tool_waits)
+    t.through(day + DAY, day + DAY + 15L * MINUTE)
+    assert_eq(t.messages(), before + 1)
+    t.told_whole(["fixes#100", "fixes#3", "app#1"])
+    t.installed_once()
+  })
+}
+
+///|
 /// Five issues land together but for `before`, which landed ahead of the
 /// optimization; with `clipped`, their comments leave linked evidence no
 /// room for them all. Checks the one question asked then, answered with the
