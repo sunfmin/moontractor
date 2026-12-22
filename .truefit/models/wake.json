@@ -1,0 +1,36 @@
+{
+  "commit": "bfc2e5c48437368f454e939ad3f3f797115487d9",
+  "date": "2026-12-22",
+  "inputs": "eb195c08d8c5cf8c766ef113a0d7deb4f1747d55c82c24f618a8beb9404320cf",
+  "result": "passes",
+  "traces": {
+    "accept": [
+      {
+        "breaks": null,
+        "file": ".truefit/traces/wake/accept/refused-then-landed.jsonl",
+        "result": "allowed",
+        "step": null
+      }
+    ],
+    "reject": [
+      {
+        "breaks": "ActionWakesAtOnce",
+        "file": ".truefit/traces/wake/reject/ask-held-back.jsonl",
+        "result": "disallowed",
+        "step": 2
+      },
+      {
+        "breaks": "ActionDoneWhereAwaited",
+        "file": ".truefit/traces/wake/reject/landing-wakes-before-the-retry.jsonl",
+        "result": "disallowed",
+        "step": 6
+      },
+      {
+        "breaks": "RestartKeepsDeliveredTurn",
+        "file": ".truefit/traces/wake/reject/restart-types-again.jsonl",
+        "result": "disallowed",
+        "step": 5
+      }
+    ]
+  }
+}

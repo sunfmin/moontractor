@@ -6,11 +6,11 @@
     "take a fence": "agree"
   },
   "date": "2026-12-22",
-  "digest": "7115003b59c1864a5f46cd7767499754af36c906a0b9e6ac32f4b6cbc162a63f",
+  "digest": "d4f5a9d0ada2206d0f57f039ad82565ce016d631d6a7f6cf16564863730bdcc0",
   "inputs": {
-    "tests/standins/factorium": "95c0d85c4df692c19b43eb9d4cf17cdab9434034fff4e7fc8121499e48e919c3",
+    "tests/standins/factorium": "d61783ef48f51bbe9593bcf2bbff5df7b4d89bfa2bb18a81ce3e39b60f9d71ff",
     "truefit.toml [[standin]]": "ba0419dd1be626b462d92e5701c34f73c84b5a4855197d2cdb3ba34aab819108"
   },
   "target": null,
-  "version": "factorium 0.1.433"
+  "version": "factorium 0.1.436"
 }

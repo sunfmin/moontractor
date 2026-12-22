@@ -1,4 +1,4 @@
-# tide-cli skeleton 38, 58d5267627544951: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 42, ceca9cf0dabaa4a2: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The tool this repository builds, for Linux and Windows, published as the
 # repository's GitHub release (tide-cli's ADR 0019). Its name is the last
 # part of moon.mod's `name`, as packaging/release.sh reads it, so tide-cli
@@ -14,8 +14,8 @@
 # a draft a failed cut left is published too. sunfmin/homebrew-tap mirrors them to
 # atomgit once SHA256SUMS is there.
 #
-# macOS arm64 is not here: its signed, notarized build is sunfmin/homebrew-tap's
-# release (ADR 0006). Intel macOS has no moon (ADR 0018).
+# The tap verifies the two Linux archives and adds its signed macOS arm64
+# build to the same formula. Intel macOS has no moon (ADR 0018).
 #
 # A pull request that changes this file or packaging/release.sh builds every
 # target and publishes nothing. workflow_dispatch publishes a tag already on
@@ -109,6 +109,19 @@ jobs:
             tar -czf "dist/$base.tar.gz" -C pkg "$base"
           fi
           ls -l dist
+      - name: Verify the archive layout and run the extracted binary
+        run: |
+          base=$NAME-$VERSION-${{ matrix.os }}-${{ matrix.arch }}
+          mkdir verify
+          exe=$NAME
+          if [ "${{ matrix.os }}" = windows ]; then
+            7z x -bso0 -overify "dist/$base.zip"
+            exe=$NAME.exe
+          else
+            tar -xzf "dist/$base.tar.gz" -C verify
+          fi
+          test -f "verify/$base/README.md"
+          test "$("verify/$base/$exe" --version | tr -d '\r')" = "$NAME $VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}-${{ matrix.arch }}
@@ -140,6 +153,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          [ "$(ls dist | wc -l)" -eq 3 ] || { ls dist; echo "::error::not three archives"; exit 1; }
           packaging/release.sh publish "$TAG" dist
           echo "published https://github.com/$GH_REPO/releases/tag/$TAG"
