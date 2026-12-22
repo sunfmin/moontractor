@@ -205,5 +205,12 @@ async test "at upgrade a legacy exploration of a ready mandate keeps its time as
 /// runs again.
 let before_rules : Array[String] = [
   "ALTER TABLE enrollment DROP COLUMN rule", "ALTER TABLE backlog DROP COLUMN product",
-  "DROP TABLE left_choices", "DROP TABLE requests", "ALTER TABLE enrollment DROP COLUMN acknowledged",
+  "DROP TABLE left_choices", "DROP TABLE requests", ..before_landings_stay,
+]
+
+///|
+/// Takes a store back before docs/adr/0061's step and docs/adr/0063's.
+let before_landings_stay : Array[String] = [
+  "ALTER TABLE enrollment DROP COLUMN acknowledged", "DROP INDEX landings_at", "DROP INDEX landings_number",
+  "DROP INDEX landings_digits",
 ]
