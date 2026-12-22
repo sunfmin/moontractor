@@ -584,14 +584,15 @@ fn last_work(tx : @db.Tx, id : String) -> Work? raise {
 let landed_as : String = "landed as "
 
 ///|
-/// How many landings a mandate keeps, the newest (docs/adr/0044).
-const LANDINGS_KEPT : Int32 = 20
+/// How many landings of a mandate a reconsideration may list and a report
+/// may cover, the newest (docs/adr/0044). The older ones stay kept: they show
+/// a number or digits ambiguous (docs/adr/0063).
+const LANDINGS_LISTED : Int32 = 20
 
 ///|
 /// Keep landing `topic` of mandate `id`, seen landed as `sha` at `at` ms:
 /// no report has named it yet (docs/adr/0048). Those not judged yet are
-/// judged first, while each landing they are read against is still kept
-/// (docs/adr/0053).
+/// judged first, while each may still be listed (docs/adr/0053).
 fn keep_landing(
   tx : @db.Tx,
   id : String,
@@ -603,10 +604,6 @@ fn keep_landing(
   tx.execute(
     "INSERT OR IGNORE INTO landings(id,topic,sha,at,covered) VALUES(?,?,?,?,0)",
     [Text(id), Text(topic), Text(sha), Int64(at)],
-  )
-  tx.execute(
-    "DELETE FROM landings WHERE id=? AND rowid NOT IN (SELECT rowid FROM landings WHERE id=? ORDER BY at DESC LIMIT \{LANDINGS_KEPT})",
-    [Text(id), Text(id)],
   )
 }
 
@@ -632,6 +629,31 @@ fn names_landing(
 }
 
 ///|
+/// Of all mandate `id`'s landings seen by `until` ms, each its topic and
+/// commit (lower case), those that may make a report naming landing `topic`
+/// (`sha`) ambiguous: of its number or its first seven digits, itself among
+/// them. Each by an index, however many are kept (docs/adr/0063).
+fn rivals(
+  tx : @db.Tx,
+  id : String,
+  topic : String,
+  sha : String,
+  until : Int64,
+) -> Array[(String, String)] raise {
+  tx
+  .query(
+    (
+      #|SELECT topic,lower(sha) FROM landings WHERE id=?1 AND +at<=?2
+      #| AND substr(topic,instr(topic,'#'))=substr(?3,instr(?3,'#'))
+      #|UNION SELECT topic,lower(sha) FROM landings WHERE id=?1 AND +at<=?2
+      #| AND lower(substr(sha,1,7))=lower(substr(?4,1,7))
+    ),
+    [Text(id), Int64(until), Text(topic), Text(sha)],
+  )
+  .map(r => (r.text(0), r.text(1)))
+}
+
+///|
 /// Mandate `id`'s report `request`, kept at `at` s: each landing seen by
 /// then that it names is covered from then on, however many reports follow
 /// (docs/adr/0048). With `judging`, only those not judged yet (NULL). Seen
@@ -644,19 +666,16 @@ fn cover(
   until~ : Int64 = at * 1000L + 999L,
   judging~ : Bool = false,
 ) -> Unit raise {
-  let seen = tx
-    .query("SELECT topic,lower(sha) FROM landings WHERE id=? AND at<=?", [
-      Text(id),
-      Int64(until),
-    ])
-    .map(r => (r.text(0), r.text(1)))
   let open = if judging { "covered IS NULL" } else { "COALESCE(covered,0)=0" }
   for
     r in tx.query(
-      "SELECT rowid,topic,sha FROM landings WHERE id=? AND \{open} AND at<=?",
+      "SELECT rowid,topic,sha FROM landings WHERE rowid IN (SELECT rowid FROM landings WHERE id=?1 ORDER BY at DESC,topic LIMIT \{LANDINGS_LISTED}) AND \{open} AND at<=?2",
       [Text(id), Int64(until)],
     ) {
-    if names_landing(request, r.text(1), r.text(2), seen) {
+    let (topic, sha) = (r.text(1), r.text(2))
+    // Most reports name none: its rivals are read only for one that does.
+    if names_landing(request, topic, sha, []) &&
+      names_landing(request, topic, sha, rivals(tx, id, topic, sha, until)) {
       tx.execute("UPDATE landings SET covered=? WHERE rowid=?", [
         Int64(at),
         Int64(r.int64(0)),
@@ -721,7 +740,7 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   // else is read.
   judge_landings(tx, b.id)
   let landed = tx.query(
-    "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_KEPT}",
+    "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_LISTED}",
     [Text(b.id)],
   )
   guard landed.length() > 0 &&

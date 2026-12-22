@@ -421,6 +421,9 @@ async fn Trial::shown_by_0_1_54(
     .search_by(m => m.contains("UPDATE requests SET turn=NULL"))
     .unwrap_or(@core.migrations.length())
   self.sql("UPDATE requests SET turn=\{turn} WHERE topic='\{issue}'")
+  for undo in before_landings_stay {
+    self.sql(undo)
+  }
   self.sql("PRAGMA user_version = \{step}")
 }
 

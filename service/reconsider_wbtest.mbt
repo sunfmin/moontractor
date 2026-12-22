@@ -975,8 +975,7 @@ async test "coverage a bare number gave two checkouts is judged again at upgrade
             3000L + i.to_int64(),
           )
         }
-        // Nineteen push the first out, not what it says of the number.
-        let kept = kept.filter(c => later == 1 || c.0 == "api#1")
+        // Nineteen push the first out of the list, its coverage kept.
         assert_eq(covered_landings(tx), kept, msg="\{msg}, \{later} later")
         assert_eq(history(), before)
       })
@@ -1503,6 +1502,186 @@ async test "what a withdrawn reconsideration kept back is chosen in the same pas
         ["app#1", "app#2", "app#3"].all(t => why.contains("\{t} (")),
         !measured,
         msg=why,
+      )
+    })
+  }
+}
+
+///|
+/// The newest landings a mandate's reconsideration may list, all of them
+/// `web`'s, `n` of them landed one a second from `from` s.
+fn others_land(tx : @db.Tx, n : Int32, from : Int64) -> Unit raise {
+  for i in 0..<n {
+    seen_landed(
+      tx,
+      "m",
+      "web#\{i + 100}",
+      "\{i + 100}".repeat(14)[:40].to_owned(),
+      from + i.to_int64(),
+    )
+  }
+}
+
+///|
+/// Another checkout's landing of the first one's number, sharing no digits.
+let api_one : (String, String) = (
+  "api#1", "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6",
+)
+
+///|
+async test "a number or digits an older landing shares stay ambiguous however many land since, that one covered or open, in English or Chinese, seen together or never; what names one landing covers it" {
+  let twin = ("api#2", shared_digits.1)
+  // (the later landing, what the report says, whether it covers it)
+  for
+    case in [
+      (api_one, "Verified #1", false),
+      (api_one, "已验证#1，仍是 1.4 秒", false),
+      (api_one, "Verified api#1", true),
+      (api_one, "Verified #1 on \{api_one.1}", true),
+      (twin, "Verified abcdef1", false),
+      (twin, "已验证 ABCDEF1，仍是 1.4 秒", false),
+      (twin, "Verified \{twin.1}", true),
+      (twin, "Verified abcdef14", true),
+      (twin, "Verified #2", true),
+      // One whole commit under two issues is no ambiguity.
+      (("api#2", shared_digits.0), "Verified abcdef1", true),
+    ] {
+    let (later, says, covers) = case
+    for older in ["Verified app#1", "nothing new"] {
+      // Landings before the later one and after it: 20, 21 and 22 in all,
+      // then the older pushed out before the later one comes.
+      for others in [(18, 0), (18, 1), (18, 2), (20, 0)] {
+        let msg = "\{later.0}, “\{says}” after “\{older}”, \{others.0} and \{others.1}"
+        with_store("reconsider-evicted", tx => {
+          optimized(tx)
+          // Another mandate's landing makes nothing ambiguous here.
+          seen_landed(tx, "other", "far#2", shared_digits.0, 1500L)
+          seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
+          kept_report(tx, "m", "older", 2100L, older)
+          others_land(tx, others.0, 2200L)
+          seen_landed(tx, "m", later.0, later.1, 2300L)
+          for i in 0..<others.1 {
+            seen_landed(
+              tx,
+              "m",
+              "aux#\{i + 50}",
+              commit_of("aux#\{i + 50}"),
+              2400L,
+            )
+          }
+          kept_report(tx, "m", "said", 2500L, says)
+          assert_eq(
+            covered_landings(tx).contains((later.0, 2500L)),
+            covers,
+            msg~,
+          )
+          if older != "nothing new" {
+            assert_true(covered_landings(tx).contains(("app#1", 2100L)), msg~)
+          }
+        })
+      }
+    }
+  }
+}
+
+///|
+async test "a confirmation made before its number was ambiguous stays, and a reconsideration lists only the newest 20" {
+  with_store("reconsider-window", tx => {
+    optimized(tx)
+    seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
+    kept_report(tx, "m", "said", 2100L, "Verified #1")
+    seen_landed(tx, "m", "app#5", commit_of("app#5"), 2150L)
+    others_land(tx, 20, 2200L)
+    seen_landed(tx, "m", "api#1", api_one.1, 2300L)
+    kept_report(tx, "m", "again", 2400L, "Verified #1 and #5")
+    // The landing pushed out of the list is asked no more, nor marked.
+    assert_eq(covered_landings(tx), [("app#1", 2100L)])
+    tell_grounded(tx, "m")
+    seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
+    let got = reconsiderations(tx)
+    assert_eq(shown_in(got[0], ["app#3", "app#5"]), ["app#3"])
+  })
+}
+
+///|
+/// Keep turn `turn` of mandate `m`, its linked evidence saying `said` of
+/// the first landing between two other lines.
+fn linked_turn(tx : @db.Tx, turn : Int32, said : String) -> Unit raise {
+  let lines = "m goal:7 a \"b\" \\n c:\\\nm app#1 \{said}\nm web#9 working"
+  tx.execute(
+    "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome,context) VALUES(?,'m',1,'',1,'unblock',0,0,1000,'waiting',?)",
+    [
+      Int(turn),
+      Text(
+        Json::object({ "linked": Json::array([Json::string(lines)]) }).stringify(),
+      ),
+    ],
+  )
+}
+
+///|
+async test "at upgrade coverage 0.1.54 gave a landing sharing its number or digits with one it had deleted is judged again where a question or two turns still prove that one; a confirmation of its own stays, as does all else" {
+  let sha = shared_digits.0
+  let landed = "finished in tracker landed as \{sha} — #1 felix: ok"
+  let question = "Its last optimization took “bench” from 2 s to 1.4 s; since then web#9 (1234567), app#1 (abcdef1) landed and no report has named it. Does it hold?"
+  let evidence = "1000: \{"1234567".repeat(6)[:40]} \{sha}"
+  fn asked(tx : @db.Tx) -> Unit raise {
+    tx.execute(
+      "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen) VALUES('m','runner',?,'',?,?,'',1,1,'tried',0)",
+      [Text(question), Text(reconsider_key), Text(evidence)],
+    )
+  }
+  fn turns(tx : @db.Tx) -> Unit raise {
+    linked_turn(tx, 1, "landing")
+    linked_turn(tx, 2, landed)
+  }
+  let twin = ("api#2", shared_digits.1)
+  // (what proves the deleted landing, the later one, what the reports say,
+  // how many landings are kept, when the later one is covered after)
+  let cases : Array[
+    ((@db.Tx) -> Unit raise, (String, String), Array[String], Int32, Int64?),
+  ] = [
+    (asked, api_one, ["Verified #1"], 20, None),
+    (turns, api_one, ["Verified #1"], 20, None),
+    (asked, twin, ["Verified abcdef1"], 20, None),
+    (turns, twin, ["Verified abcdef1"], 20, None),
+    (asked, api_one, ["Verified api#1"], 20, Some(2500L)),
+    (asked, api_one, ["Verified #1", "Verified api#1"], 20, Some(2501L)),
+    (asked, ("api#2", sha), ["Verified abcdef1"], 20, Some(2500L)),
+    // Never seen under way, it was the baseline, no landing of the mandate.
+    (
+      tx => linked_turn(tx, 2, landed),
+      api_one,
+      ["Verified #1"],
+      20,
+      Some(2500L),
+    ),
+    // Nothing was deleted yet, or nothing proves what was.
+    (asked, api_one, ["Verified #1"], 19, Some(2500L)),
+    (_ => (), api_one, ["Verified #1"], 20, Some(2500L)),
+  ]
+  for i, case in cases {
+    let (proof, later, says, kept, covered) = case
+    with_store("reconsider-pruned", tx => {
+      proof(tx)
+      others_land(tx, kept - 1, 2200L)
+      seen_landed(tx, "m", later.0, later.1, 2300L)
+      for j, s in says {
+        kept_report(tx, "m", "said-\{j}", 2500L + j.to_int64(), s)
+      }
+      // As 0.1.54 left it: covered at the first report.
+      tx.execute("UPDATE landings SET covered=2500 WHERE topic=?", [
+        Text(later.0),
+      ])
+      for index in ["at", "number", "digits"] {
+        tx.execute("DROP INDEX landings_\{index}", [])
+      }
+      repair_coverage(tx, part="landings_digits")
+      judge_landings(tx, "m")
+      assert_eq(
+        covered_landings(tx),
+        covered.map_or([], at => [(later.0, at)]),
+        msg="case \{i}",
       )
     })
   }

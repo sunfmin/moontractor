@@ -1,0 +1,10 @@
+{
+  "tree": "4315a3b5e390846a8b8e392da64f2e92d02945ff+636ffc5d38cbcb2e",
+  "lines": 49,
+  "serves": "moontractor#134",
+  "considered": "A larger window (moves the edge); a side table of the numbers and digits pushed out (a second record of the same landings); the judging of ADRs 0048, 0051 and 0053, reused whole for the upgrade; coverage-bench.sh, whose same-second flow holds three landings and cannot push one out.",
+  "reviewer": "codex:01a29bf3-f2b8-7db0-8730-73700b102bbf:default",
+  "author": "claude-code:5be567b0-992f-5772-a53f-a08f7cb037e1:opus",
+  "cut": "core/migrations.mbt: make shown, lines, parts and told CTEs of one INSERT OR IGNORE INTO landings, combining the two evidence sources with UNION instead of creating, populating and dropping proven and told temporary tables. cmd/main/reconsider_wbtest.mbt: move the identical expected list out of all three case tuples into assert_eq.",
+  "answer": "Both done: one INSERT with the evidence as CTEs joined by UNION, and the expected list once in assert_eq."
+}

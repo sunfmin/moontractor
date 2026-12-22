@@ -198,18 +198,30 @@ async test "a landing its answer covered stays covered after 48 to 51 later repo
 ///|
 /// The three issues of `landings_of_two` as the tracker shows them at event
 /// `n`, under way in `goal:7`, but those of `landed` finished, each with the
-/// commit it landed as.
+/// commit it landed as, beside `others` more of `fixes`, numbered from 100
+/// and finished as `finished` says.
 async fn Trial::checkouts(
   self : Trial,
   n : Int32,
   landed : Array[(String, String)],
+  others~ : Int32 = 0,
+  finished~ : Bool = true,
 ) -> Unit {
+  let more = Array::makei(others, i => i + 100)
+  let landed = if finished {
+    [
+      ..landed,
+      ..more.map(i => ("fixes#\{i}", "\{i}".repeat(14)[:40].to_owned())),
+    ]
+  } else {
+    landed
+  }
   let reason = issue => {
     landed.iter().find_first(l => l.0 == issue).map(l => "landed as \{l.1}")
   }
   let status = issue => if reason(issue) is None { "working" } else { "closed" }
   self.app(n, status("app#1"), reason?=reason("app#1"))
-  for i in [1, 3] {
+  for i in [1, 3, ..more] {
     self.repair_moves(
       i,
       status("fixes#\{i}"),
@@ -220,7 +232,7 @@ async fn Trial::checkouts(
   }
   self.goal_of(
     n,
-    ["app#1", "fixes#1", "fixes#3"].map(issue => {
+    ["app#1", "fixes#1", "fixes#3", ..more.map(i => "fixes#\{i}")].map(issue => {
       (issue, if reason(issue) is None { "under_way" } else { "finished" })
     }),
   )
@@ -435,14 +447,15 @@ async fn upgraded(
   t.sql(judged)
   let step = @core.migrations.search_by(m => m.contains(part))
   // Only a step before docs/adr/0056's has that one to run again; each has
-  // docs/adr/0061's.
-  if step.unwrap() <=
+  // docs/adr/0061's and docs/adr/0063's.
+  let undone = if step.unwrap() <=
     @core.migrations.search_by(m => m.contains("left_choices")).unwrap() {
-    for undo in before_rules {
-      t.sql(undo)
-    }
+    before_rules
   } else {
-    t.sql("ALTER TABLE enrollment DROP COLUMN acknowledged")
+    ["ALTER TABLE enrollment DROP COLUMN acknowledged", ..before_landings_stay]
+  }
+  for undo in undone {
+    t.sql(undo)
   }
   t.sql("PRAGMA user_version = \{step.unwrap()}")
   let kept = t.rows("SELECT * FROM history ORDER BY seq")
@@ -619,5 +632,47 @@ async test "two changes landed one after the other, in either order, one named i
 async test "a question an earlier build chose for what a partial answer left open, both changes shown before, is never told; the next landing and the install wait are, once each" {
   for named in [["app#1"], ["fixes#1"]] {
     trial(t => narrowed(t, named, together=true, reversed=false, chosen=true))
+  }
+}
+
+///|
+async test "a bare number or digits an older landing shares cover neither among 20 landings or 22, the older one verified: the next landing lists the later one; the install wait is told once" {
+  let twins = [
+    ("app#1", "abcdef1233333333333333333333333333333333"),
+    ("fixes#1", "abcdef1433333333333333333333333333333333"),
+    landings_of_two[2],
+  ]
+  // (what lands, landings beside the first two, the answer)
+  for
+    case in [
+      (landings_of_two, 18, "Verified #1"),
+      (landings_of_two, 20, "已验证#1"),
+      (twins, 20, "Verified abcdef1"),
+    ] {
+    let (landed, others, says) = case
+    trial(t => {
+      let t = t.batched()
+      let lands = async fn(count, finished, n, day) {
+        t.checkouts(n, landed[:count].to_owned(), others~, finished~)
+        let at = 1000000L + day * DAY
+        t.through(at, at + 45L * MINUTE)
+      }
+      lands(0, false, 1, 2L)
+      t.reply(merged(tool_waits, { "fact": "Verified app#1" }))
+      lands(1, false, 2, 3L)
+      t.reply(tool_waits)
+      lands(1, true, 3, 4L)
+      t.reply(merged(tool_waits, { "fact": Json::string(says) }))
+      lands(2, true, 4, 6L)
+      t.reply(tool_waits)
+      lands(3, true, 5, 9L)
+      let told = t.queued("thread-a")
+      assert_eq(
+        listed(told),
+        ["fixes#1", "fixes#3"],
+        msg="\{others}, \{says}\n" + told.join("\n----\n"),
+      )
+      t.installed_once()
+    })
   }
 }

@@ -469,4 +469,53 @@ pub let migrations : Array[String] = [
     #| AND instr(char(10)||COALESCE(json_extract(a.context,'$.linked[0]'),json_extract(a.context,'$.linked')),
     #|  char(10)||a.id||' '||requests.topic||' ')>0);
   ),
+  // Every landing stays kept (docs/adr/0063), found by its time, its number
+  // or its first seven digits. Of a mandate keeping 20, what 0.1.54 and
+  // before deleted is put back where the store still proves it, one ms
+  // before the oldest kept, as each deleted was seen no later: a landing a
+  // reconsideration showed (its text names the first three, its evidence
+  // their whole commits, in one order), and one a turn's linked evidence
+  // showed landed after an earlier turn's showed it not done. Coverage of a
+  // landing sharing a number with another checkout's put back, or seven
+  // digits with another commit's, is judged again, once, from every report
+  // since it landed (docs/adr/0048). No other coverage changes, nor history.
+  // Evidence is split at its newlines as JSON, no backslash of it left to
+  // break that.
+  (
+    #|CREATE INDEX landings_at ON landings(id,at);
+    #|CREATE INDEX landings_number ON landings(id,substr(topic,instr(topic,'#')));
+    #|CREATE INDEX landings_digits ON landings(id,lower(substr(sha,1,7)));
+    #|CREATE TEMP TABLE pruned AS SELECT id,MIN(at) AS oldest FROM landings GROUP BY id HAVING COUNT(*)>=20;
+    #|WITH RECURSIVE shown(id,topics,commits) AS (
+    #| SELECT b.id,substr(question,instr(question,'since then ')+11,instr(question,' landed and no report')-instr(question,'since then ')-11)||', ',
+    #|  substr(evidence,instr(evidence,' ')+1)||' '
+    #| FROM backlog b JOIN pruned p ON p.id=b.id
+    #| WHERE problem='runner:reconsider' AND instr(question,'since then ')>0
+    #| UNION ALL
+    #| SELECT id,substr(topics,instr(topics,', ')+2),substr(commits,instr(commits,' ')+1) FROM shown
+    #| WHERE instr(topics,', ')>0 AND instr(commits,' ')>0),
+    #|lines(id,turn,line) AS (
+    #| SELECT a.id,a.turn,substr(e.value,length(a.id)+2) FROM attempts a JOIN pruned p ON p.id=a.id,json_each(a.context,'$.linked') l,
+    #|  json_each('['||replace(json_quote(replace(l.value,'\','/')),'\n','","')||']') e
+    #| WHERE a.context IS NOT NULL AND l.type='text' AND substr(e.value,1,length(a.id)+1)=a.id||' '),
+    #|told(id,turn,topic,said) AS (SELECT id,turn,substr(line,1,instr(line,' ')-1),substr(line,instr(line,' ')+1,100)||' ' FROM lines),
+    #|since(id,turn,topic,said,began) AS (
+    #| SELECT id,turn,topic,said,MIN(CASE WHEN said NOT GLOB 'finished in tracker *' AND said NOT GLOB 'closed *' AND said NOT GLOB 'awaiting cut *' THEN turn END)
+    #|  OVER (PARTITION BY id,topic) FROM told),
+    #|proven(id,topic,sha) AS (
+    #| SELECT id,substr(topics,1,instr(topics,' (')-1),substr(commits,1,instr(commits,' ')-1) FROM shown
+    #| WHERE instr(topics,' (')>0 AND substr(topics,instr(topics,' (')+2,8)=substr(commits,1,7)||')'
+    #| UNION
+    #| SELECT id,topic,substr(said,instr(said,'landed as ')+10,instr(substr(said,instr(said,'landed as ')+10),' ')-1) FROM since
+    #| WHERE began<turn AND (said GLOB 'finished in tracker landed as *' OR said GLOB 'closed landed as *' OR said GLOB 'awaiting cut landed as *'))
+    #|INSERT OR IGNORE INTO landings(id,topic,sha,at,covered)
+    #| SELECT n.id,n.topic,lower(n.sha),p.oldest-1,0 FROM proven n JOIN pruned p ON p.id=n.id
+    #| WHERE instr(n.topic,'#')>0 AND length(n.sha)=40 AND n.sha NOT GLOB '*[^0-9a-fA-F]*'
+    #| AND NOT EXISTS(SELECT 1 FROM landings k WHERE k.id=n.id AND k.topic=n.topic AND lower(k.sha)=lower(n.sha));
+    #|UPDATE landings SET covered=NULL WHERE covered>0 AND EXISTS(
+    #| SELECT 1 FROM pruned p JOIN landings o ON o.id=p.id AND o.at<p.oldest WHERE p.id=landings.id
+    #| AND ((o.topic<>landings.topic AND substr(o.topic,instr(o.topic,'#'))=substr(landings.topic,instr(landings.topic,'#')))
+    #|  OR (lower(o.sha)<>lower(landings.sha) AND lower(substr(o.sha,1,7))=lower(substr(landings.sha,1,7)))));
+    #|DROP TABLE pruned;
+  ),
 ]
