@@ -18,6 +18,10 @@ Code decides, with no model. Such a report's outcome is `waiting`, no longer `un
 
 Taking any new fact for progress ends no stall: an agent that found nothing words it anew each time. Taking a raised `await` for it does the same. Asking for another next step makes the agent reword a step that holds. A count for each version never reaches three.
 
+## Measured
+
+The reproducer's cases, isolated, against the Rex stand-in, from the first of three installations to idle: verified, 23 Rex calls, 5 version probes, 3 messages, 1.7 s; stalled, its one lead among them, 29, 6, 4 and 2.0 to 2.1 s. No live conversation was measured.
+
 ## Limits
 
 A build measured with the very numbers of an earlier one is told as progress only by a check with its own reference. A number of 4 digits that measures nothing, such as an epoch time, passes for a measurement.

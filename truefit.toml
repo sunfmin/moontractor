@@ -890,6 +890,12 @@ source = "docs/adr/0067-an-installation-verified-is-progress.md:7"
 check = ["test three installations verified under one unchanged next step stall nothing when each is measured anew or renews its check; no result, the same one or a report's own word of none is one stall, told once", "test a new result ends the count of stalls, and results already told, given again in turn, are three stalls and one lead"]
 
 [[promise]]
+name = "movement-ends-every-stall-count"
+says = "A turn that moves the work ends every count of its mandate, whatever woke it."
+source = "docs/adr/0067-an-installation-verified-is-progress.md:13"
+check = ["test a turn that moves the work ends the stalls counted by every source, and one no evidence woke counts none"]
+
+[[promise]]
 name = "backlog-policy"
 says = "An ongoing validation mandate explores proactive, evidence-only or off."
 source = "docs/adr/0027-investigation-backlog.md:7"

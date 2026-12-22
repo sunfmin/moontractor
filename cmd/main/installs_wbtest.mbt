@@ -100,22 +100,30 @@ async fn Trial::stalled_by(self : Trial) -> Array[(String, Json)] {
 }
 
 ///|
-async test "three installations verified under one unchanged next step stall nothing when each is measured anew or renews its check; no result, the same one or a report's own word of none is one stall, told once" {
-  let nothing_new = (_, _) => {
-    let out : Map[String, Json] = { "fact": "installed, nothing measured" }
-    out
-  }
-  let measured = (k, version) => {
-    let out : Map[String, Json] = { "fact": Json::string(sized(k, version)) }
-    out
-  }
-  let checked = (k : Int32, reference : String) => {
-    let out : Map[String, Json] = {
+/// A report past the version told that measured nothing.
+let idle : Verdict = {
+  raised: true,
+  says: (_, _) => { "fact": "installed, nothing measured" },
+}
+
+///|
+/// A report past the version told whose check 1 rests on what `run` names.
+fn checks_on(run : (Int32) -> String) -> Verdict {
+  {
+    raised: true,
+    says: (k, _) => {
       "fact": "check round \{k} passed",
       "check": 1,
       "validation": "measurement",
-      "reference": Json::string(reference),
-    }
+      "reference": Json::string(run(k)),
+    },
+  }
+}
+
+///|
+async test "three installations verified under one unchanged next step stall nothing when each is measured anew or renews its check; no result, the same one or a report's own word of none is one stall, told once" {
+  let measured = (k, version) => {
+    let out : Map[String, Json] = { "fact": Json::string(sized(k, version)) }
     out
   }
   let also = (key : String, value : Json) => {
@@ -127,11 +135,11 @@ async test "three installations verified under one unchanged next step stall not
   let cases = [
     (raised(measured), false, false, 0),
     (raised(measured), true, false, 0),
-    (raised((k, _) => checked(k, "runs/\{k}")), false, true, 0),
-    (raised((k, _) => checked(k, "runs/\{k}")), true, true, 0),
-    (raised(nothing_new), false, false, 1),
-    (raised(nothing_new), true, false, 1),
-    ({ raised: false, says: nothing_new, }, false, false, 1),
+    (checks_on(k => "runs/\{k}"), false, true, 0),
+    (checks_on(k => "runs/\{k}"), true, true, 0),
+    (idle, false, false, 1),
+    (idle, true, false, 1),
+    ({ ..idle, raised: false, }, false, false, 1),
     // Other words, each naming its version, measure nothing.
     (
       raised((k, version) => {
@@ -150,17 +158,15 @@ async test "three installations verified under one unchanged next step stall not
       false,
       1,
     ),
-    (raised((k, _) => checked(k, "runs/0")), false, true, 1),
+    (checks_on(_ => "runs/0"), false, true, 1),
     (raised(also("unchanged", true)), false, false, 1),
     (raised(also("failed", "the probe failed")), false, false, 1),
     // Measured, but the wait it leaves is the one already met.
     ({ raised: false, says: measured, }, false, false, 1),
   ]
+  // The Rex calls and version probes each made, by its stall leads.
+  let calls : Array[Array[(Int32, Int32)]] = [[], []]
   @async.with_task_group(group => {
-    let given = Array::make(cases.length(), -1)
-    // The Rex calls and version probes each made, by its stall leads.
-    let calls : Array[Array[(Int32, Int32)]] = [[], []]
-    let applied = Ref(0)
     for i, c in cases {
       let (verdict, least, proven, stalls) = c
       group.spawn_bg(() => {
@@ -185,8 +191,12 @@ async test "three installations verified under one unchanged next step stall not
             t.pass() |> ignore
           }
           t.once("idle") |> ignore
-          given[i] = t.naming("a lead the runner measured")
-          assert_eq(t.messages(), before + given[i])
+          assert_eq(
+            t.naming("a lead the runner measured"),
+            stalls,
+            msg="case \{i}",
+          )
+          assert_eq(t.messages(), before + stalls)
           calls[stalls].push(
             (t.rex_lines().length(), t.tool_calls().get("tool").unwrap_or(0)),
           )
@@ -200,53 +210,35 @@ async test "three installations verified under one unchanged next step stall not
           // The wait kept is met by the fourth build, told once.
           t.installs(4, least, raised(measured)) |> ignore
           t.once("idle") |> ignore
-          applied.val += 1
-          if applied.val == cases.length() {
-            assert_eq(given, cases.map(c => c.3))
-            println("CALLS \{ToJson::to_json(calls).stringify()}")
-            assert_true(
-              calls[0].iter().all(n => calls[1].iter().all(m => n.0 < m.0)),
-              msg=ToJson::to_json(calls).stringify(),
-            )
-          }
         })
       })
     }
   })
+  assert_true(
+    calls[0].iter().all(n => calls[1].iter().all(m => n.0 < m.0)),
+    msg=ToJson::to_json(calls).stringify(),
+  )
 }
 
 ///|
 async test "a new result ends the count of stalls, and results already told, given again in turn, are three stalls and one lead" {
   trial(t => {
     let t = t.releases(false, false)
-    let idle = {
-      raised: true,
-      says: (_, _) => { "fact": "installed, nothing measured" },
-    }
-    let run = (name : String) => {
-      raised: true,
-      says: (k, _) => {
-        "fact": "check round \{k} passed",
-        "check": 1,
-        "validation": "test",
-        "reference": Json::string(name),
-      },
-    }
     for
       i, v in [
         idle,
         idle,
-        run("runs/a"),
-        run("runs/b"),
-        run("runs/a"),
-        run("runs/b"),
+        checks_on(_ => "runs/a"),
+        checks_on(_ => "runs/b"),
+        checks_on(_ => "runs/a"),
+        checks_on(_ => "runs/b"),
       ] {
       t.installs(i + 1, false, v) |> ignore
       t.once("idle") |> ignore
     }
     assert_eq(t.stalled_by(), [("installed:tool", [1, 1, 0, 0, 1, 1])])
     assert_eq(t.naming("a lead the runner measured"), 0)
-    t.installs(7, false, run("runs/a")) |> ignore
+    t.installs(7, false, checks_on(_ => "runs/a")) |> ignore
     t.reply(merged(nothing, { "await": Json::string(past(7, false)) }))
     t.once("unchanged") |> ignore
     t.once("idle") |> ignore

@@ -36,13 +36,12 @@ fn verified_build(
     !reaches(build, want, strict) else {
     return false
   }
-  let fact = field(json, "fact")
-  fact_words(fact).iter().any(w => word_version(w) == Some(build)) &&
-  measures(fact, build)
-  .iter()
-  .any(m => {
-    earlier.iter().all(e => !measures(field(e, "fact"), build).contains(m))
-  })
+  let words = fact_words(field(json, "fact"))
+  let told = earlier
+    .map(e => measures(fact_words(field(e, "fact")), build))
+    .flatten()
+  words.iter().any(w => word_version(w) == Some(build)) &&
+  measures(words, build).iter().any(m => !told.contains(m))
 }
 
 ///|
@@ -106,12 +105,11 @@ fn word_version(word : String) -> Array[Int32]? {
 }
 
 ///|
-/// What `fact` measured, as it wrote it: numbers with a unit, a fraction or
+/// What a fact of `words` (`fact_words`) measured, as it wrote it: numbers with a unit, a fraction or
 /// a decimal, a count or checksum of 4 digits or more, a digest. The
 /// installed `build`, any other version, an issue, a clock time, a date, a
 /// commit and a small bare number (a round, a try) are no measurement.
-fn measures(fact : String, build : Array[Int32]) -> Array[String] {
-  let words = fact_words(fact)
+fn measures(words : Array[String], build : Array[Int32]) -> Array[String] {
   let out = []
   for i, w in words {
     let unit = w.trim_start(chars="0123456789.").to_owned()

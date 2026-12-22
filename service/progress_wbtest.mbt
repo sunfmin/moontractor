@@ -17,10 +17,10 @@ test "a fact's measurements are its numbers with a unit, decimals, fractions, co
     ("installed, nothing measured", []),
   ]
   for c in cases {
-    assert_eq(measures(c.0, [1, 1, 0]), c.1, msg=c.0)
+    assert_eq(measures(fact_words(c.0), [1, 1, 0]), c.1, msg=c.0)
   }
   // A build of two numbers is its version, another decimal is not.
-  assert_eq(measures("tool 1.2 answers in 1.4", [1, 2]), ["1.4"])
+  assert_eq(measures(fact_words("tool 1.2 answers in 1.4"), [1, 2]), ["1.4"])
 }
 
 ///|
@@ -38,4 +38,22 @@ test "a stall is counted by the evidence that woke it: linked, or the program in
   assert_eq(stall_source(owner_update_prefix + " at revision 3", told), None)
   assert_eq(stall_source(lead_why("the size"), told), None)
   assert_eq(stall_source(fallback_check_why, None), None)
+}
+
+///|
+async test "a turn that moves the work ends the stalls counted by every source, and one no evidence woke counts none" {
+  with_explorer(store => {
+    let got = store.write(dry_run=false, tx => {
+        for source in ["linked", "installed:tool", "linked", "installed:tool"] {
+          turn_sampled(tx, "m", Some(source), false)
+        }
+        turn_sampled(tx, "m", None, false)
+        turn_sampled(tx, "m", None, true)
+        turn_sampled(tx, "m", Some("linked"), false)
+        tx
+        .query("SELECT key,samples FROM signals WHERE id='m' ORDER BY key", [])
+        .map(r => (r.text(0), r.text(1)))
+      }).0
+    assert_eq(got, [("installed:tool", "[1,1,0]"), ("linked", "[1,1,0,1]")])
+  })
 }
