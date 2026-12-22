@@ -749,3 +749,115 @@ async test "calls no told slowdown covers still ground a slow-operation question
     assert_eq((alerts, asked), ([], [9]))
   })
 }
+
+///|
+/// The slow-operation question grounded now is chosen for `m`, as a pass
+/// selects it.
+fn choose_slow(store : @db.Store) -> String raise {
+  store.write(dry_run=false, tx => {
+    guard grounded_questions(tx, waiting_brief("m")).filter(c => {
+        c.problem.has_prefix("runner:slow:")
+      })
+      is [c, ..] else {
+      fail("no slow-operation question")
+    }
+    let chosen : Map[String, Json] = Map([])
+    c.rests(chosen)
+    tx.execute("UPDATE enrollment SET chosen=? WHERE id='m'", [
+      Text(Json::object(chosen).stringify()),
+    ])
+    chosen_why(c.question)
+  }).0
+}
+
+///|
+/// A slowdown told and recovered, then `before`, the question chosen,
+/// `between`, the question typed (or, not `arrived`, maybe typed), and
+/// `after`, answered `answer`: the calls of `after` an episode was told at.
+fn asked_run(
+  store : @db.Store,
+  before : String,
+  after : String,
+  between~ : String = "",
+  arrived~ : Bool = true,
+  answer~ : String = "{}",
+) -> Array[Int32] raise {
+  assert_eq(run_of(store, "0000011111000" + before).0, [10])
+  let why = choose_slow(store)
+  assert_eq(run_of(store, between).0, [])
+  store.write(dry_run=false, tx => told(tx, "m", why, 2, arrived~)) |> ignore
+  run_of(store, after, answer~).0
+}
+
+///|
+async test "a slowdown the delivery of the question about its calls completes is told by that question, its five calls and baseline kept, and one after recovery is told anew" {
+  for
+    case in [
+      // The delivery's own check is the fifth slow call, then more.
+      ("1111", "", "1", []),
+      ("1111", "", "11", []),
+      ("1111", "", "111111", []),
+      // Asked of one of them, still pending through three more.
+      ("111101", "111", "1", []),
+      // The delivery's check fast, then one more slow.
+      ("1111", "", "0", []),
+      ("1111", "", "01", []),
+      // Recovered, then five slow again: a recurrence.
+      ("1111", "", "100011111", [9]),
+      ("1111", "", "00011111", [8]),
+    ] {
+    let (before, between, after, alerts) = case
+    with_explorer(store => {
+      assert_eq(
+        asked_run(store, before, after, between~),
+        alerts,
+        msg="\{before} \{between} \{after}",
+      )
+    })
+  }
+  with_explorer(store => {
+    asked_run(store, "1111", "1000") |> ignore
+    // Asked of already, though its evidence would now be another size.
+    store.write(dry_run=false, tx => tx.execute("DELETE FROM backlog", []))
+    |> ignore
+    assert_eq(slow_asked(store), [])
+    guard store
+      .read(tx => signals_of(tx, "m"))
+      .iter()
+      .find_first(s => s is { "kind": String("latency"), .. })
+      is Some(
+        {
+          "episodes": Number(2.0, ..),
+          "baseline_ms": Number(80.0, ..),
+          "observed": {
+            "samples_ms": Array(seen),
+            "baseline_ms": Number(80.0, ..),
+            "told_ms": Number(_, ..),
+            "last_told": Object(_),
+            ..
+          },
+          ..
+        },
+      ) else {
+      fail("the evidence is not kept")
+    }
+    assert_eq(seen, Array::make(5, Json::number(717.0)))
+  })
+}
+
+///|
+async test "a slow-operation question silences no slowdown it did not reach the origin about: one maybe never typed, one of later calls alone, one its delivery left unfinished, or another size of answer" {
+  with_explorer(store => {
+    assert_eq(asked_run(store, "1111", "1", arrived=false), [1])
+  })
+  // All four slow calls before the delivery came after it was chosen.
+  with_explorer(store => {
+    assert_eq(asked_run(store, "111101110", "1", between="1111"), [1])
+  })
+  with_explorer(store => assert_eq(asked_run(store, "11110111", "11"), [2]))
+  with_explorer(store => {
+    let large = "x".repeat(5000)
+    run_of(store, "00000", answer=large) |> ignore
+    assert_eq(asked_run(store, "1111", "11111000", answer=large), [5])
+  })
+}

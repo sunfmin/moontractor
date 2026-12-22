@@ -1,13 +1,16 @@
 #!/bin/sh
-# A slowdown told of, then recovered (docs/adr/0077), against the stand-ins:
+# A slowdown told of, then recovered (docs/adr/0077), or completed by the
+# delivery of a question about its calls (docs/adr/0079), against the stand-ins:
 # a disposable store, Rex block and Codex thread, never a real engine,
 # tracker, owner mandate or setting.
 #
 #   scripts/recover-bench.sh BINARY STANDINS CALLS
 #
 # BINARY is a moontractor executable; STANDINS the directory of this
-# revision's stand-ins. CALLS is a word of 0 and 1, a pass each: 1 is a
-# pass whose Rex calls take 0.65 s more.
+# revision's stand-ins. CALLS is a word of 0, 1 and 2, a pass each: 1 is a
+# pass whose Rex calls take 0.65 s more, 2 one whose first does alone, so a
+# delivery's own check is fast. PAD=1 pads the watch's answer into the size
+# class of a delivery's check, so both are samples of one condition.
 #
 # The workload, on a simulated clock, a pass each 600 s, each its own
 # process: an ongoing proactive mandate waits for a tool past 1.0.0, which
@@ -57,6 +60,7 @@ pass() {
 }
 echo block:a > "$db.rex-blocks"
 echo thread-a > "$db.rex-thread.block:a"
+[ -z "${PAD:-}" ] || printf '100%33s' '' > "$db.rex-titled.block:a"
 here mt mandate create self --key open --words "Validate the release" \
   --outcome Validated --scope Samples --criterion "The check passes" \
   --next Start --mode ongoing > /dev/null
@@ -69,7 +73,9 @@ rm -f "$db.rex-calls" "$db.tool-calls"
 n=1
 rest=$calls
 while [ -n "$rest" ]; do
-  case $rest in 1*) echo 0.65 > "$db.rex-slow" ;; *) rm -f "$db.rex-slow" ;; esac
+  rm -f "$db.rex-after-do"
+  case $rest in [12]*) echo 0.65 > "$db.rex-slow" ;; *) rm -f "$db.rex-slow" ;; esac
+  case $rest in 2*) echo 'rm -f "$TRIAL.rex-slow"' > "$db.rex-after-do" ;; esac
   rest=${rest#?}
   pass "$n"
   n=$((n + 1))

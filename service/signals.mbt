@@ -345,6 +345,39 @@ fn parse_int64_array(text : String) -> Array[Int64] raise {
 }
 
 ///|
+/// `said`, a slow-operation question's sentence, with the latency condition
+/// `key` whose calls it is about and how many came `since` it was chosen,
+/// kept with the choice (docs/adr/0079).
+fn asks_of(said : Json, key : String) -> Json {
+  guard said is Object(fields) else { return said }
+  fields["asked_of"] = { "key": Json::string(key), "since": 0 }
+  said
+}
+
+///|
+/// The slow-operation question of mandate `id` due for `why` was typed: the
+/// next call is its own delivery's (`asked_already`).
+fn asked_slow(tx : @db.Tx, id : String, why : String) -> Unit raise {
+  guard chosen_of(why) is Some(_) else { return }
+  tx.execute(
+    "UPDATE enrollment SET chosen=json_set(chosen,'$.said.asked_of.told',json_extract(chosen,'$.said.asked_of.since')) WHERE id=? AND json_extract(chosen,'$.said.asked_of.key') IS NOT NULL",
+    [Text(id)],
+  )
+}
+
+///|
+/// Whether the call just counted, the last of a slowdown of `key`, is that
+/// of the delivery of a question typed about one or more of its others.
+fn asked_already(tx : @db.Tx, id : String, key : String) -> Bool raise {
+  !tx
+  .query(
+    "SELECT 1 FROM enrollment WHERE id=? AND json_extract(chosen,'$.said.asked_of.key')=? AND json_extract(chosen,'$.said.asked_of.since')=json_extract(chosen,'$.said.asked_of.told')+1 AND json_extract(chosen,'$.said.asked_of.since')<?",
+    [Text(id), Text(key), Int(runs(latency).0)],
+  )
+  .is_empty()
+}
+
+///|
 /// Add `value` to mandate `id`'s condition `kind` `key`, and open or end
 /// its episode as the samples now show. A new row is made only for a
 /// sample that counts against it (`value` > 0, or any latency or cost).
@@ -353,7 +386,8 @@ fn parse_int64_array(text : String) -> Array[Int64] raise {
 /// the first such sample until one that is not, or while open until it
 /// ends (docs/adr/0040). An episode that opens on an operation another
 /// open one of the mandate names already, or past its told episodes, is
-/// kept as told.
+/// kept as told; one the delivery of a question about its calls completes
+/// was told by it (docs/adr/0079).
 fn sample(
   tx : @db.Tx,
   id : String,
@@ -431,12 +465,20 @@ fn sample(
       tally.map_or(Null, t => Text(Json::object(t).stringify())),
     ],
   )
+  if kind == latency {
+    tx.execute(
+      "UPDATE enrollment SET chosen=json_set(chosen,'$.said.asked_of.since',json_extract(chosen,'$.said.asked_of.since')+1) WHERE id=? AND json_extract(chosen,'$.said.asked_of.key')=?",
+      [Text(id), Text(key)],
+    )
+  }
   match judged(kind, samples, base, open, key~) {
     Some(true) => {
+      let asked = kind == latency && asked_already(tx, id, key)
       let episode = row.map_or(1, r => r.int(4) + 1)
       // Already said by another open episode on the same operation, or a
       // recurrence past the one told after a recovery: kept, not told.
-      let folded = (cost is Some(_) && episode > TOLD_EPISODES) ||
+      let folded = asked ||
+        (cost is Some(_) && episode > TOLD_EPISODES) ||
         (
           operation_of(kind, key) is Some(op) &&
           tx
@@ -450,6 +492,9 @@ fn sample(
       let seen = observation(kind, key, samples, base, tally, at)
       if last_told(row.bind(r => opt_text(r, 6))) is Some(told) {
         seen["last_told"] = told
+      }
+      if asked {
+        seen["told_ms"] = Json::number(at.to_double())
       }
       tx.execute(
         "UPDATE signals SET opened=?,offered=?,episodes=episodes+1,observed=? WHERE id=? AND kind=? AND key=?",
@@ -489,11 +534,21 @@ fn sample(
 /// The question turn `number`, due for `why`, has been typed (or may have
 /// been): a measured episode is told, never again, and a question of the
 /// backlog kept as told. What a told episode observed is marked so, and
-/// outlives later ones not told (`last_told`).
-fn told(tx : @db.Tx, id : String, why : String, number : Int32) -> Unit raise {
+/// outlives later ones not told (`last_told`). Only one that `arrived`, not
+/// one that may have, tells a slowdown its delivery completes.
+fn told(
+  tx : @db.Tx,
+  id : String,
+  why : String,
+  number : Int32,
+  arrived~ : Bool = true,
+) -> Unit raise {
   told_together(tx, id, number)
   told_requests(tx, id, number)
   told_question(tx, id, why, number)
+  if arrived {
+    asked_slow(tx, id, why)
+  }
   prune_told(tx, id)
   guard measured_of(why) is Some((kind, key)) else { return }
   let at = @jobs.clock(tx)

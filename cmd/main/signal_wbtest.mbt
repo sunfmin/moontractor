@@ -294,3 +294,106 @@ async test "a Rex without do, its probe backed off (docs/adr/0037), fails on too
     assert_eq(t.naming("a lead the runner measured"), 0)
   })
 }
+
+///|
+/// A proactive mandate waiting for a tool, whose last slowdown was told and
+/// recovered, then slow three times: one more slow call grounds a question.
+/// The watch's answer is padded into the size class of the delivery's check.
+async fn Trial::nearly_slow(self : Trial, id : String) -> Unit {
+  self.installed_waiter(id, policy="proactive")
+  @fs.write_text(self.db + ".rex-titled.block:a", "100" + " ".repeat(33))
+  self.sql(
+    "INSERT OR REPLACE INTO signals(id,kind,key,samples,base,episodes,observed) VALUES('\{id}','latency','rex do ~2^8B','[690,691,692,693,38,34,33,686,693,694]',36,1,'{\"told_ms\":1,\"since_told\":6}')",
+  )
+  // Asked already of what else its evidence grounds, it has nothing chosen.
+  self.sql(
+    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn,product) SELECT '\{id}','runner','q','','runner:unevidenced:'||value,'no evidence','',1,1,'tried',0,0,0,0 FROM json_each('[1,2]')",
+  )
+  self.sql(
+    "UPDATE enrollment SET due=NULL,hold=0,chosen=NULL,wake_kind=NULL,wake_ref=NULL,looked=1000000,why='the agent awaits '||awaits WHERE id='\{id}'",
+  )
+  self.clock(1000000L + HOUR)
+}
+
+///|
+/// The episodes, the samples of the last one and its baseline that status
+/// shows of the `rex do` calls `Trial::nearly_slow` slowed.
+async fn Trial::episodes(self : Trial, id : String) -> (Double, Int32) {
+  guard self
+    .signals(id, "latency")
+    .iter()
+    .find_first(s => s is { "key": String("rex do ~2^8B"), .. })
+    is Some({ "episodes": Number(n, ..), "observed": observed, .. }) else {
+    fail(self.plan(id).stringify())
+  }
+  match observed {
+    { "samples_ms": Array(five), "baseline_ms": Number(36.0, ..), .. } =>
+      (n, five.length())
+    _ => (n, 0)
+  }
+}
+
+///|
+async test "a routine question about four slow calls is the one prompt, whether its own delivery is slow or fast, across restarts, its await kept; five more after recovery are told once; refused, the alert is typed" {
+  for delivery in ["slow", "fast", "refused"] {
+    trial(t => {
+      let t = t.with_tool()
+      t.nearly_slow("m")
+      let before = t.messages()
+      @fs.write_text(t.db + ".rex-slow", "0.65")
+      if delivery == "fast" {
+        // Once the watch has answered, before the delivery's check.
+        @fs.write_text(t.db + ".rex-after-do", "rm -f \"$TRIAL.rex-slow\"")
+      }
+      if delivery == "refused" {
+        @fs.write_text(t.db + ".deliver-fail", "")
+        t.once("undelivered") |> ignore
+        @fs.remove(t.db + ".deliver-fail")
+        t.clock(1000000L + HOUR + 60000L)
+        t.reply(nothing)
+        t.once("unchanged") |> ignore
+        assert_eq(t.naming("a lead the runner measured"), 1)
+        assert_eq(t.naming("takes a median"), 0)
+        return
+      }
+      t.reply(nothing)
+      t.once("unchanged") |> ignore
+      // The clock stays within the next question's pace: only what the calls
+      // themselves show may be told. One more slow check, each pass its own process.
+      t.inspecting(1, 1000000L + HOUR, slow="0.65")
+      t.inspecting(1, 1000000L + HOUR)
+      assert_eq(t.messages(), before + 1)
+      assert_eq(t.naming("takes a median"), 1)
+      assert_eq(
+        t.episodes("m"),
+        if delivery == "slow" {
+          (2, 5)
+        } else {
+          (1, 0)
+        },
+      )
+      assert_true(
+        t.plan("m") is { "await_named": "installed:tool>1.0.0", .. },
+        msg=t.plan("m").stringify(),
+      )
+      if delivery == "slow" {
+        // Recovered, then slow again: one new investigation.
+        t.inspecting(3, 1000000L + HOUR)
+        t.inspecting(4, 1000000L + HOUR, slow="0.65")
+        t.reply(nothing)
+        t.once("unchanged") |> ignore
+        assert_eq(t.messages(), before + 2)
+        assert_eq(t.naming("a lead the runner measured"), 1)
+      }
+      // The wait outlived them: the installation is told once.
+      if @fs.exists(t.db + ".rex-slow") {
+        @fs.remove(t.db + ".rex-slow")
+      }
+      @fs.write_text(t.db + ".tool-version", "1.1.0")
+      t.reply(nothing)
+      t.once("unchanged") |> ignore
+      t.inspecting(2, 1000000L + HOUR)
+      assert_eq(t.naming("This host now has tool 1.1.0"), 1)
+    })
+  }
+}

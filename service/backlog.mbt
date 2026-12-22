@@ -158,8 +158,9 @@ priv struct Candidate {
   question : String
   /// Why it matters, as it was given.
   why : String
-  /// The runner's own sentence, in English and Chinese, and the changes a
-  /// reconsideration's leaves out, `left_out`, when it does.
+  /// The runner's own sentence, in English and Chinese, the changes a
+  /// reconsideration's leaves out, `left_out`, when it does, and the calls a
+  /// slow-operation question is about, `asked_of` (`asks_of`).
   said : Json?
   /// The stable name of the problem it is about, or empty.
   problem : String
@@ -1161,16 +1162,15 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       guard fresh.length() >= BASELINE else { continue }
       let m = median(fresh)
       if m >= SLOWER_BY {
-        out.push(
-          grounded(
-            "runner:slow:\{op}",
-            "2^\{magnitude(m)} ms",
-            "`\{line(op, 80)}` takes a median \{m} ms over its last \{fresh.length()} calls for this mandate: can it be avoided or made faster at equal quality?",
-            "`\{line(op, 80)}` 为这个任务最近 \{fresh.length()} 次调用的中位耗时是 \{m} 毫秒：能否省掉或在质量不变时更快？",
-            2,
-            1,
-          ),
+        let c = grounded(
+          "runner:slow:\{op}",
+          "2^\{magnitude(m)} ms",
+          "`\{line(op, 80)}` takes a median \{m} ms over its last \{fresh.length()} calls for this mandate: can it be avoided or made faster at equal quality?",
+          "`\{line(op, 80)}` 为这个任务最近 \{fresh.length()} 次调用的中位耗时是 \{m} 毫秒：能否省掉或在质量不变时更快？",
+          2,
+          1,
         )
+        out.push({ ..c, said: c.said.map(said => asks_of(said, s.text(1))), })
       }
     }
   }
