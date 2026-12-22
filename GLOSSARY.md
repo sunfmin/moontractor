@@ -96,3 +96,9 @@ An **exploration** that asks how others solved a problem the **mandate** has now
 
 **Conclusion**:
 What one **research** turn decided, kept with the **mandate** on its thread with its sources, reason, experiment and what would reopen it: a question it answers is not looked up again until new evidence supersedes it.
+
+**Outcomes**:
+What a **mandate** brought and cost, read on demand from its own evidence: reliability, human time, **directions** verified, comparable performance, then exploration. Issues are activity, never an outcome.
+
+**Direction**:
+A **problem**, or a subject of **research**, that a **mandate**'s turns or leads name, counted once however often or in whatever words it is told.

@@ -90,6 +90,14 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|    moontractor runner compare index | jq .runs | pstack-cli bench compare --runs -
       #|
+      #|Compare also answers outcomes, whether following the mandate was worth it (docs/adr/0059), read on demand from this mandate's rows alone, with no write, message, call or model. Judge its parts in order; none makes up for one before it, and there is no score:
+      #|
+      #|    moontractor runner compare index | jq .outcomes
+      #|
+      #|Each part is a count of how many, per what, with the newest 20 turns it rests on. With none to count among, count is null: unknown, never 0. Reliability: handoffs typed to the conversation, reviews apart, are answered, pending, missed (given up with `runner resolve`, each with what woke it), withdrawn (by a steer, stop or closure) or unknown (maybe typed), which add up; beside them wrong (an attested check the owner withdrew), duplicate (the same wake typed again at one revision), delayed (begun over 60 s after it was first due, failed tries included, explorations apart), undelivered and report_refused. Human_time: extra_actions (handoffs given up or corrected by hand), repeat_questions (asked before, however worded), interruptions (messages typed) and moved_nothing; asked_by_the_owner is null, as Moon Tractor does not see what is said in the conversation. Verified: each direction (a problem a turn, a lead or research named) stands at one of installed_and_verified (reported resolved on a turn an awaited installation woke, which the runner saw), verified_not_seen_installed, pending, declined (research rejected it), repeated or unknown; evidence an earlier turn already verified by, the same reference or its fact reworded, counts as repeated, so name the run in reference, not the tool. A ticket, a landing or an answered question verifies none. Performance claims the verdict only of five pairs or more, all given as timing work and of equal quality on one reference, else says why_unknown; cpu_seconds, memory_bytes and model_tokens are null, as no report gives them in a field: resources_stated_at lists the history rows whose resources say something. Exploration: turns, questions answered and those that found something. Activity counts issues and comments and is no benefit.
+      #|
+      #|Nothing said is quoted: read turn N with `runner turn index --turn N`, history row S with `mandate history index --since S-1`, and why a direction was declined with `runner research index --decision rejected`. The turns of engines before origins, and coordination in other tools, are not counted.
+      #|
       #|Status shows enrollment, remaining turns, wake times, current jobs, origins, running reviews, unresolved external work and recent attempts. For uncertain work check the reported job and external process, reconcile the effects and report findings manually. Only then resolve the attempt by number to release the hold.
       #|
       #|Status names `build`, the version of the binary answering, and each runner job's `build`, the version of the process driving it, which it records as it starts (docs/adr/0019); null for a job a build from before drives. An upgrade installed while a runner watches leaves the old build driving it, its deliveries and await checks that build's. When a running job's build is not the answering binary's, `upgrade` says which, and the way to take this one up. An answer `runner answer` holds for it (`"runner": "held"`) makes the runner take up the installed build on its own: within seconds the binary it was started as drives the same job and applies the answer once, no stop or start. A runner from before that, or one with no answer held, is taken up by runner stop, then runner start; start alone leaves the older job running and stops the new one. A turn delivered before stays delivered, is never typed again, and its answer is applied once by the new runner. Nothing is canceled for it.
@@ -129,7 +137,9 @@ fn runner_help() -> @help.CommandHelp {
           "requests", "Read what people wrote on a mandate's followed issues that no report has settled, whole, with no tracker.",
         ),
         ("resolve", "Confirm an uncertain external attempt is reconciled."),
-        ("compare", "Compare paired timings for one mandate."),
+        (
+          "compare", "Compare paired timings for one mandate, and read what it brought and cost.",
+        ),
         ("status", "Read local state."),
         ("once", "Queue one bounded pass."),
         ("start", "Start watching for due work."),

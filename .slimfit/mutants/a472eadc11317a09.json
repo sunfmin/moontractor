@@ -1,0 +1,28 @@
+{
+  "tree": "15c57c5c2bf3d903c01576b95f68ddfb19b4de66+d1fba762150c532c",
+  "picker": "codex:01a29afd-ef62-79d3-8b7c-6f01dc0e2a72:default",
+  "author": "claude-code:a353cd46-2f5c-5e03-89a9-be81ec5eb7f8:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:746:8: replace t.has_prefix(optimization) with true in all_shown [m-df0036ac978f2a00]",
+        "why": "Checks whether commits shown under a different optimization incorrectly suppress a fresh reconsideration.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/backlog.mbt:754:65: replace && with || in all_shown [m-96889334f6b19b35]",
+        "why": "Checks whether a unique but unseen prefix or a previously shown ambiguous prefix incorrectly counts as shown.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/backlog.mbt:1269:34: replace || with && in untold [m-20be190d070eecd5]",
+        "why": "Checks whether ordinary grounded questions with identical evidence stay suppressed independently of reconsideration history.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 32
+}

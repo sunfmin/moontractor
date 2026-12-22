@@ -74,7 +74,8 @@ pub(all) enum RunnerVerb {
   Requests(id~ : String)
   /// `runner resolve`: Confirm an uncertain external attempt is reconciled.
   Resolve(id~ : String)
-  /// `runner compare`: Compare paired timings for one mandate.
+  /// `runner compare`: Compare paired timings for one mandate, and read what it
+  /// brought and cost.
   Compare(id~ : String)
   /// `runner status`: Read local state.
   Status
