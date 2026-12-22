@@ -826,7 +826,7 @@ async test "a mandate that stops or expires while a check is held is not checked
   trial(t => {
     let t = t.with_tool(names=["tool-a", "tool-s", "tool-t", "tool-x", "tool-y"])
     // The clock moves past deadlines while a pass runs, not past its lease.
-    let store = jobs_store(t.db)
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute(
         "UPDATE store_config SET value = ? WHERE key = 'job_lease_ms'",
@@ -834,7 +834,6 @@ async test "a mandate that stops or expires while a check is held is not checked
       )
     })
     |> ignore
-    store.close()
     @fs.write_text(t.db + ".tool-version", "1.0.0")
     t.awaiting("a", "tool-a", "a")
     t.awaiting("s", "tool-s", "b")
@@ -865,7 +864,7 @@ async test "a mandate that stops or expires while a check is held is not checked
     @fs.write_text(t.db + ".tool-t-version", "1.1.0")
     t.pass_holding("tool-t", async fn() { stop("t") })
     @fs.write_text(t.db + ".tool-y-version", "1.1.0")
-    t.pass_holding("tool-y", async fn() { t.clock(3000000L) })
+    t.pass_holding("tool-y", () => t.clock(3000000L))
     for id in ["s", "t"] {
       assert_eq(t.shown(id), "stopped")
     }

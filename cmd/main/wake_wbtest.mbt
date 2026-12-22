@@ -152,12 +152,11 @@ async test "a store from before the material baseline wakes on its first changed
   trial(t => {
     t.linked_waiter()
     // As a store from before kept it: the stamps read, no material.
-    let store = @db.open(t.db, migrations=@core.migrations)
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute("UPDATE following SET material=NULL", [])
     })
     |> ignore
-    store.close()
     t.comment(1, "build R17 published")
     t.reply({ "fact": "build published", "next": "verify", "status": "waiting" })
     t.once("waiting") |> ignore
@@ -167,7 +166,7 @@ async test "a store from before the material baseline wakes on its first changed
 
 ///|
 async test "a store from before keeps each timed wait as a not-before" {
-  with_store(db => {
+  with_no_store(db => {
     let old = @db.open(db, migrations=@core.migrations[:7].to_owned())
     old.write(dry_run=false, tx => {
       tx.execute(

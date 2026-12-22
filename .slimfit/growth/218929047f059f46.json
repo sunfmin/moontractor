@@ -1,0 +1,10 @@
+{
+  "tree": "84a014599d1838f9ffcc809920d28cc051713baf+7ab7dfa54816878e",
+  "lines": 50,
+  "serves": "moontractor#142",
+  "considered": "The lease beat and the idle cursor loop (both read the open, deleted file, so neither can notice); fs mtime/size (no inode, so a replacement could pass); SQLITE_FCNTL_HAS_MOVED (not offered by the driver); the cores.c stub's pattern, reused.",
+  "reviewer": "codex:01a29d08-4da7-7023-964a-7cf0158ba2e1:default",
+  "author": "claude-code:d66e34d3-d403-5dc3-baef-994d59b6a4ad:opus",
+  "cut": "In service/service.mbt, merge run’s two catch arms, compute refused(error, db) once and guard stderr with error is @jobs.Homeless(_) && answer is Refused(faults~, ..). In jobs/home.mbt, inline 2000 as every’s default and remove the otherwise unused public HOME_CHECK constant from jobs/pkg.generated.mbti.",
+  "answer": "Made both cuts."
+}

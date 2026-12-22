@@ -378,70 +378,64 @@ test "evidence state_said, comments_in, unheard, churn, head_of and linked_text 
 
 ///|
 async test "Turn::awaited and Turn::load_story derive intro, news and awaited fallback from SQLite" {
-  @scratch.with_dir("update-story", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
-    defer store.close()
-    let raw =
-      #|{"id":"m","revision":2,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"n","evidence":[],"rounds":0}
-    let job_id = @jobs.queue(store, Json::object({}))
-    @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
-      store.write(dry_run=false, tx => {
-        tx.execute(
-          "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{\"verb\":\"report\",\"fact\":\"owner update\"}',?)",
-          [Text(raw)],
-        )
-        tx.execute(
-          "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore,why,awaited) VALUES('m',NULL,NULL,1,'unblock',0,1,?, 'mt 1.2')",
-          [Text(came_why("installed:mt>=1.2", "mt 1.2"))],
-        )
-        tx.execute(
-          "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,rules,turns) VALUES('m','unix:///s','h','s1','b1','codex','c1',0,'live',1,0)",
-          [],
-        )
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome,origin,context,detail) VALUES(1,'m',1,'1',1,'act',0,0,10,'progress',1,'{\"linked\":\"m app#1 working\"}','{\"fact\":\"prev\"}')",
-          [],
-        )
-        let plan = plan_for(tx, "m").unwrap()
-        let turn : Turn = { plan, number: 2, job, }
-        assert_eq(turn.awaited(tx, Some({ "await": "owner" })), "owner")
-        assert_eq(turn.awaited(tx, None), "installed:mt>=1.2")
-        let o = bound(tx, "m").unwrap()
-        let f1 = turn.load_story(
-          tx,
-          details={ "linked": "m app#1 closed" },
-          fresh=true,
-          origin=o,
-          grant=None,
-          retold=false,
-          locator="mt runner turn m --turn 2",
-          together=None,
-          read="",
-        )
-        assert_true(f1.intro is Rebound)
-        assert_true(f1.news.iter().any(n => n is Installed(_)))
-        assert_true(f1.news.iter().any(n => n is Reported("owner update")))
-        assert_true(f1.news.iter().any(n => n is Linked(_)))
-        let f2 = turn.load_story(
-          tx,
-          details=Map([]),
-          fresh=false,
-          origin={ ..o, turns: 1, },
-          grant=None,
-          retold=false,
-          locator="mt runner turn m --turn 2",
-          together=None,
-          read="",
-        )
-        assert_true(f2.intro is Continue)
-      })
-      |> ignore
-      Json::null()
+  let store = migrated()
+  defer store.close()
+  let raw =
+    #|{"id":"m","revision":2,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"n","evidence":[],"rounds":0}
+  let job_id = @jobs.queue(store, Json::object({}))
+  @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{\"verb\":\"report\",\"fact\":\"owner update\"}',?)",
+        [Text(raw)],
+      )
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore,why,awaited) VALUES('m',NULL,NULL,1,'unblock',0,1,?, 'mt 1.2')",
+        [Text(came_why("installed:mt>=1.2", "mt 1.2"))],
+      )
+      tx.execute(
+        "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,rules,turns) VALUES('m','unix:///s','h','s1','b1','codex','c1',0,'live',1,0)",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome,origin,context,detail) VALUES(1,'m',1,'1',1,'act',0,0,10,'progress',1,'{\"linked\":\"m app#1 working\"}','{\"fact\":\"prev\"}')",
+        [],
+      )
+      let plan = plan_for(tx, "m").unwrap()
+      let turn : Turn = { plan, number: 2, job, }
+      assert_eq(turn.awaited(tx, Some({ "await": "owner" })), "owner")
+      assert_eq(turn.awaited(tx, None), "installed:mt>=1.2")
+      let o = bound(tx, "m").unwrap()
+      let f1 = turn.load_story(
+        tx,
+        details={ "linked": "m app#1 closed" },
+        fresh=true,
+        origin=o,
+        grant=None,
+        retold=false,
+        locator="mt runner turn m --turn 2",
+        together=None,
+        read="",
+      )
+      assert_true(f1.intro is Rebound)
+      assert_true(f1.news.iter().any(n => n is Installed(_)))
+      assert_true(f1.news.iter().any(n => n is Reported("owner update")))
+      assert_true(f1.news.iter().any(n => n is Linked(_)))
+      let f2 = turn.load_story(
+        tx,
+        details=Map([]),
+        fresh=false,
+        origin={ ..o, turns: 1, },
+        grant=None,
+        retold=false,
+        locator="mt runner turn m --turn 2",
+        together=None,
+        read="",
+      )
+      assert_true(f2.intro is Continue)
     })
     |> ignore
+    Json::null()
   })
+  |> ignore
 }

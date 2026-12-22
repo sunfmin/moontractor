@@ -40,6 +40,8 @@ pub fn state(@db.Store, String) -> State raise
 
 pub let tables : String
 
+pub async fn while_home(String, async () -> Unit, every? : Int32) -> Unit
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror JobError {
@@ -48,6 +50,7 @@ pub(all) suberror JobError {
   Canceled
   Unrepeatable(String)
   Handed
+  Homeless(String)
 }
 
 // Types and methods

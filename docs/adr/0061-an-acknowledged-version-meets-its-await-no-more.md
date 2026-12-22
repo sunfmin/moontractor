@@ -29,12 +29,14 @@ Asking the agent to raise its threshold to the version told works, and costs a c
 | Rex calls | 49 | 25 |
 | wall seconds | 1.2 to 1.4 | 0.9 to 1.0 |
 
+The first notice delivered by 0.1.53: 0.1.58 takes 4 deliveries, 31 Rex calls, 2.5 to 4.2 s; recovering it, 3, 25, 2.2 to 3.9 s.
+
 No live conversation was measured.
 
 ## Reproducer
 
-`moon test --target native cmd/main/acknowledged_wbtest.mbt`: all four fail without this change.
+`moon test --target native cmd/main/acknowledged_wbtest.mbt`: the first four fail without this change.
 
 ## Limits and rollback
 
-A wait armed by an earlier build has no version acknowledged: met already, it is told once more after the upgrade. While the watch is kept, a landing stays quiet, as beside any installation awaited (ADR 0025). A revert keeps the migration (ADR 0014).
+A wait armed by an earlier build has no version acknowledged: met already, it is told once more after the upgrade. A notice it delivered is acknowledged where its turn was due for the very await and version its enrollment still holds; any other is told again. While the watch is kept, a landing stays quiet, as beside any installation awaited (ADR 0025). A revert keeps the migration (ADR 0014).

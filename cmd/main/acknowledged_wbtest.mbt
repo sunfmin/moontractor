@@ -208,3 +208,150 @@ async test "a notice refused by its block is told on the retry, and one whose re
     assert_eq(told, ["1.1.0", "1.2.0", "1.2.0"])
   })
 }
+
+///|
+/// Turn `turn` as a build before `installed` was kept with its details
+/// (0.1.53) left it: what it told is only in why it was due and in the wake
+/// its enrollment still holds.
+async fn Trial::told_by_legacy(self : Trial, turn : Int32) -> Unit {
+  let left = self.rows(
+    "UPDATE attempts SET context=json_remove(context,'$.installed') WHERE turn=\{turn} AND json_extract(context,'$.installed.seen') IS NOT NULL; SELECT changes();",
+  )
+  assert_eq(left.trim(), "1")
+}
+
+///|
+/// The turn that tells mandate m, waiting for `wait`, that 1.1.0 is here,
+/// delivered at minute 1.
+async fn Trial::notice_out(self : Trial, wait : String) -> Int32 {
+  self.awaiting("m", "tool", "a", wait~)
+  self.probed(1L, "1.1.0")
+  guard self.once("delivered") is { "turn": Number(turn, ..), .. } else {
+    fail("nothing delivered")
+  }
+  turn.to_int()
+}
+
+///|
+async test "a notice an older build delivered, answered before the upgrade or after it, is acknowledged as this build's own is: each release told once, one receipt each" {
+  let cases = []
+  for wait in ["installed:tool>1.0.0", "installed:tool>=1.1.0"] {
+    for left in ["delivered", "answered", "fresh"] {
+      for upgraded in [false, true] {
+        cases.push((wait, left, upgraded))
+      }
+    }
+  }
+  trials(cases, (t, case) => {
+    let (wait, left, upgraded) = case
+    let t = t.with_tool()
+    let turn = t.notice_out(wait)
+    if left == "delivered" {
+      t.told_by_legacy(turn)
+    }
+    // A release that comes before the reply is later than what was told.
+    if upgraded {
+      t.probed(2L, "1.2.0")
+      t.once("idle") |> ignore
+    }
+    t.answer_turn("m", turn)
+    if left == "answered" {
+      t.told_by_legacy(turn)
+    }
+    t.once("unchanged") |> ignore
+    if !upgraded {
+      t.check_version(2L, "1.1.0", told=false)
+    }
+    t.check_version(3L, "1.2.0", told=true)
+    t.check_version(4L, "1.2.0", told=false)
+    t.check_version(5L, "1.3.0", told=true)
+    t.check_version(6L, "1.3.0", told=false)
+    assert_eq(t.told_versions("thread-a"), ["1.1.0", "1.2.0", "1.3.0"])
+    // Its creation, its first report, and one receipt a notice.
+    assert_eq(t.rows("SELECT COUNT(*) FROM history WHERE id='m'").trim(), "5")
+    assert_true(t.plan("m") is { "await_named": String(w), .. } && w == wait)
+  })
+}
+
+///|
+async test "an older build's notice acknowledges nothing its own turn does not prove: told once more, then quiet" {
+  let wait = "installed:tool>1.0.0"
+  let cases = [
+    // The enrollment holds another version, condition or kind of wake than
+    // the one the turn was due for, or the turn was due for something else.
+    ("UPDATE enrollment SET awaited='tool 1.1.1'", wait),
+    ("UPDATE enrollment SET wake_ref='installed:tool>1.0.1'", wait),
+    ("UPDATE enrollment SET wake_kind=NULL,wake_ref=NULL", wait),
+    (
+      "UPDATE attempts SET wake='new linked evidence' WHERE outcome='answered'",
+      wait,
+    ),
+    ("UPDATE attempts SET wake=NULL WHERE outcome='answered'", wait),
+    // Nothing amiss, but the report waits for another condition.
+    ("SELECT 1", "installed:tool>=1.1.0"),
+  ]
+  trials(cases, (t, case) => {
+    let (change, named) = case
+    let t = t.with_tool()
+    let turn = t.notice_out(wait)
+    t.told_by_legacy(turn)
+    let first = @json.parse(@fs.read_text(t.db + ".reply"))
+    t.reply(merged(first, { "await": Json::string(named) }))
+    t.answer_turn("m", turn)
+    t.rows(change) |> ignore
+    t.once("unchanged") |> ignore
+    t.check_version(2L, "1.1.0", told=true)
+    t.check_version(3L, "1.1.0", told=false)
+    assert_eq(t.told_versions("thread-a"), ["1.1.0", "1.1.0"])
+  })
+}
+
+///|
+async test "an older build's refused answer is acknowledged by its correction, its undelivered notice by the retry, and a wait it completed is told once more" {
+  trials(["refused", "undelivered", "completed"], (t, left) => {
+    let t = t.with_tool()
+    let again = match left {
+      "refused" => {
+        let turn = t.notice_out("installed:tool>1.0.0")
+        t.told_by_legacy(turn)
+        let echoed = @json.parse(@fs.read_text(t.db + ".reply"))
+        t.reply(merged(echoed, { "await": "nonsense" }))
+        t.answer_turn("m", turn)
+        t.once("rejected") |> ignore
+        t.reply(echoed)
+        t.once("unchanged") |> ignore
+        true
+      }
+      "undelivered" => {
+        t.awaiting("m", "tool", "a")
+        @fs.write_text(t.db + ".deliver-fail", "")
+        t.probed(1L, "1.1.0")
+        guard t.once("undelivered") is { "turn": Number(turn, ..), .. } else {
+          fail("nothing refused")
+        }
+        t.told_by_legacy(turn.to_int())
+        @fs.remove(t.db + ".deliver-fail")
+        t.check_version(2L, "1.1.0", told=true)
+        false
+      }
+      _ => {
+        let turn = t.notice_out("installed:tool>1.0.0")
+        t.answer_turn("m", turn)
+        t.once("unchanged") |> ignore
+        t.told_by_legacy(turn)
+        t.rows("UPDATE enrollment SET acknowledged=NULL") |> ignore
+        t.check_version(2L, "1.1.0", told=true)
+        true
+      }
+    }
+    t.check_version(3L, "1.1.0", told=false)
+    assert_eq(
+      t.told_versions("thread-a"),
+      if again {
+        ["1.1.0", "1.1.0"]
+      } else {
+        ["1.1.0"]
+      },
+    )
+  })
+}

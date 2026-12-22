@@ -73,7 +73,7 @@ async test "choices a store already holds, a spent zero among them, outlive rest
     t.enroll("open")
     // As an earlier version left them: finite numbers, one count spent,
     // and a spent grant.
-    let store = jobs_store(t.db)
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute(
         "UPDATE enrollment SET budget=0, seconds=120 WHERE id='spent'",
@@ -86,7 +86,6 @@ async test "choices a store already holds, a spent zero among them, outlive rest
       )
     })
     |> ignore
-    store.close()
     // A plain enable of another mandate, and passes each in a fresh
     // process, change none of it.
     t.runner(["enable", "open"]) |> ignore

@@ -56,6 +56,18 @@ says = "While idle, check the cursor and due time every two seconds beside Tide'
 source = "docs/adr/0003-local-runner.md:13"
 check = ["test start watches changes without idle probes and stop preserves enrollment"]
 
+[[promise]]
+name = "runner-ends-with-its-store"
+says = "Every two seconds it looks again, and ends by itself once no file is there or another is."
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:7"
+check = ["test a job run whose store's directory is removed ends by itself, saying so on stderr", "test a runner's work ends once its store's file is gone or another stands in its place"]
+
+[[promise]]
+name = "runner-keeps-a-busy-store"
+says = "one written, locked or busy is the same file"
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:9"
+check = ["test a runner's work goes on while its store is written, locked by another, or not to be looked at"]
+
 [[standin]]
 name = "factorium"
 run = ["tests/standins/factorium"]
@@ -1745,6 +1757,12 @@ name = "acknowledged-same-await-only"
 says = "Only the same await, by its text, of the same mandate carries it."
 source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:10"
 check = ["test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
+
+[[promise]]
+name = "acknowledged-from-an-older-build"
+says = "is acknowledged where its turn was due for the very await and version its enrollment still holds"
+source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:42"
+check = ["test a notice an older build delivered, answered before the upgrade or after it, is acknowledged as this build's own is: each release told once, one receipt each", "test an older build's notice acknowledges nothing its own turn does not prove: told once more, then quiet"]
 
 [[promise]]
 name = "reconsider-all-read"

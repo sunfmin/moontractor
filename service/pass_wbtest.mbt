@@ -26,181 +26,173 @@ test "spelled, quoted, absolute and refusal format runner commands and answers" 
 
 ///|
 async test "Turn::report, postpone and apply handle progress, waits, refusals, finish and review" {
-  @scratch.with_dir("pass-wbtest", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
-    defer store.close()
-    let raw =
-      #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"step1","evidence":[],"rounds":0}
-    let job_id = @jobs.queue(store, Json::object({}))
-    @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
-      store.write(dry_run=false, tx => {
-        tx.execute(
-          "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
-          [Text(raw)],
-        )
-        tx.execute(
-          "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore) VALUES('m',NULL,NULL,1,0,'act',0,1)",
-          [],
-        )
-        tx.execute(
-          "INSERT INTO following(id,source,digest,alerts,wake) VALUES('m','app#1',0,0,10)",
-          [],
-        )
-        let plan = plan_for(tx, "m").unwrap()
-        let turn : Turn = { plan, number: 1, job, }
-        // Turn::report rejects non-object / malformed values and strips unknown keys.
-        assert_true(turn.report(Json::null(), "rk1") is None)
-        assert_true(turn.report({ "fact": 1 }, "rk1") is None)
-        assert_true(
-          turn.report(
-            {
-              "fact": "did step1",
-              "next": "step2",
-              "status": "ready",
-              "extra": "ignored",
-            },
-            "rk1",
-          )
-          is Some(_),
-        )
-        // Turn::postpone pushes both enrollment.due and following.wake forward.
-        turn.postpone(tx, 60000L, "deferred test")
-        let wake = tx.query("SELECT wake FROM following WHERE id='m'", [])[0].int64(
-          0,
-        )
-        assert_true(wake >= 60000L)
-        // 1) Progress report advances revision and records progress outcome.
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',1,'1',1,'act',0,0,'external')",
-          [],
-        )
-        let r1 = turn.apply(tx, {
-          report: { "fact": "did step1", "next": "step2", "status": "ready" },
-          usage: Json::null(),
-        })
-        assert_true(r1 is { "runner": "progress", "turn": 1, .. })
-        // 2) Timed waiting report with not_before sets phase='unblock' and hold=1.
-        let p2 = plan_for(tx, "m").unwrap()
-        let t2 : Turn = { plan: p2, number: 2, job, }
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(2,'m',?, '1',1,'act',0,0,'external')",
-          [Int(p2.brief.revision)],
-        )
-        let r2 = t2.apply(tx, {
-          report: {
-            "fact": "waiting on build",
-            "next": "check build",
-            "status": "waiting",
-            "wake_seconds": 120,
-            "not_before": true,
-          },
-          usage: Json::null(),
-        })
-        assert_true(r2 is { "runner": "waiting", .. })
-        assert_eq(
-          tx.query("SELECT phase,hold FROM enrollment WHERE id='m'", [])[0].int(
-            1,
-          ),
-          1,
-        )
-        // 3) Finish refused beside valid kept report triggers correction warning.
-        let p3 = plan_for(tx, "m").unwrap()
-        let t3 : Turn = { plan: p3, number: 3, job, }
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(3,'m',?,'1',1,'act',0,0,'external')",
-          [Int(p3.brief.revision)],
-        )
-        let r3 = t3.apply(tx, {
-          report: {
-            "fact": "tried finish early",
-            "next": "verify",
+  let store = migrated()
+  defer store.close()
+  let raw =
+    #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"step1","evidence":[],"rounds":0}
+  let job_id = @jobs.queue(store, Json::object({}))
+  @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
+        [Text(raw)],
+      )
+      tx.execute(
+        "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore) VALUES('m',NULL,NULL,1,0,'act',0,1)",
+        [],
+      )
+      tx.execute(
+        "INSERT INTO following(id,source,digest,alerts,wake) VALUES('m','app#1',0,0,10)",
+        [],
+      )
+      let plan = plan_for(tx, "m").unwrap()
+      let turn : Turn = { plan, number: 1, job, }
+      // Turn::report rejects non-object / malformed values and strips unknown keys.
+      assert_true(turn.report(Json::null(), "rk1") is None)
+      assert_true(turn.report({ "fact": 1 }, "rk1") is None)
+      assert_true(
+        turn.report(
+          {
+            "fact": "did step1",
+            "next": "step2",
             "status": "ready",
-            "finish": true,
+            "extra": "ignored",
           },
-          usage: Json::null(),
-        })
-        assert_true(r3 is { "runner": "progress", .. })
-        assert_true(
-          tx.query("SELECT pending FROM enrollment WHERE id='m'", [])[0]
-          .text(0)
-          .contains("finish was refused"),
+          "rk1",
         )
-        // 4) Untimed waiting report with await='owner' sets due=NULL and awaits='owner'.
-        let p4 = plan_for(tx, "m").unwrap()
-        let t4 : Turn = { plan: p4, number: 4, job, }
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(4,'m',?,'1',1,'act',0,0,'external')",
-          [Int(p4.brief.revision)],
-        )
-        let r4 = t4.apply(tx, {
-          report: {
-            "fact": "await owner decision",
-            "next": "proceed",
-            "status": "waiting",
-            "await": "owner",
-          },
-          usage: Json::null(),
-        })
-        assert_true(r4 is { "runner": "waiting", .. })
-        assert_eq(
-          tx.query("SELECT awaits FROM enrollment WHERE id='m'", [])[0].text(0),
-          "owner",
-        )
-        // 5) Invalid report refuses and queues correction; second refusal in correct waits visibly.
-        let p5 = plan_for(tx, "m").unwrap()
-        let t5 : Turn = { plan: p5, number: 5, job, }
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(5,'m',?,'1',1,'act',0,0,'external')",
-          [Int(p5.brief.revision)],
-        )
-        let r5 = t5.apply(tx, { report: { "fact": 123 }, usage: Json::null(), })
-        assert_true(r5 is { "runner": "rejected", .. })
-        let p6 = plan_for(tx, "m").unwrap()
-        let t6 : Turn = { plan: { ..p6, phase: "correct", }, number: 6, job, }
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(6,'m',?,'1',1,'correct',0,0,'external')",
-          [Int(p6.brief.revision)],
-        )
-        let r6 = t6.apply(tx, { report: { "fact": 456 }, usage: Json::null(), })
-        assert_true(r6 is { "runner": "rejected", .. })
-        assert_true(
-          tx.query("SELECT due FROM enrollment WHERE id='m'", [])[0].is_null(0),
-        )
-        // 6) Valid review report sets outcome='reviewed', phase='experiment' and pending.independent_review.
-        let p7 = plan_for(tx, "m").unwrap()
-        let t7 : Turn = { plan: { ..p7, phase: "review", }, number: 7, job, }
-        tx.execute(
-          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(7,'m',?,'1',1,'review',0,0,'reviewing')",
-          [Int(p7.brief.revision)],
-        )
-        let r7 = t7.apply(tx, {
-          report: {
-            "fact": "review done",
-            "next": "run exp",
-            "status": "ready",
-            "review": "cause is X",
-            "hypothesis": "try Y",
-            "experiment": "measure Y",
-            "falsifier": "if slower drop Y",
-          },
-          usage: Json::null(),
-        })
-        assert_true(r7 is { "runner": "reviewed", .. })
-        assert_true(
-          tx.query("SELECT pending FROM enrollment WHERE id='m'", [])[0]
-          .text(0)
-          .contains("independent_review"),
-        )
+        is Some(_),
+      )
+      // Turn::postpone pushes both enrollment.due and following.wake forward.
+      turn.postpone(tx, 60000L, "deferred test")
+      let wake = tx.query("SELECT wake FROM following WHERE id='m'", [])[0].int64(
+        0,
+      )
+      assert_true(wake >= 60000L)
+      // 1) Progress report advances revision and records progress outcome.
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',1,'1',1,'act',0,0,'external')",
+        [],
+      )
+      let r1 = turn.apply(tx, {
+        report: { "fact": "did step1", "next": "step2", "status": "ready" },
+        usage: Json::null(),
       })
-      |> ignore
-      Json::null()
+      assert_true(r1 is { "runner": "progress", "turn": 1, .. })
+      // 2) Timed waiting report with not_before sets phase='unblock' and hold=1.
+      let p2 = plan_for(tx, "m").unwrap()
+      let t2 : Turn = { plan: p2, number: 2, job, }
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(2,'m',?, '1',1,'act',0,0,'external')",
+        [Int(p2.brief.revision)],
+      )
+      let r2 = t2.apply(tx, {
+        report: {
+          "fact": "waiting on build",
+          "next": "check build",
+          "status": "waiting",
+          "wake_seconds": 120,
+          "not_before": true,
+        },
+        usage: Json::null(),
+      })
+      assert_true(r2 is { "runner": "waiting", .. })
+      assert_eq(
+        tx.query("SELECT phase,hold FROM enrollment WHERE id='m'", [])[0].int(1),
+        1,
+      )
+      // 3) Finish refused beside valid kept report triggers correction warning.
+      let p3 = plan_for(tx, "m").unwrap()
+      let t3 : Turn = { plan: p3, number: 3, job, }
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(3,'m',?,'1',1,'act',0,0,'external')",
+        [Int(p3.brief.revision)],
+      )
+      let r3 = t3.apply(tx, {
+        report: {
+          "fact": "tried finish early",
+          "next": "verify",
+          "status": "ready",
+          "finish": true,
+        },
+        usage: Json::null(),
+      })
+      assert_true(r3 is { "runner": "progress", .. })
+      assert_true(
+        tx.query("SELECT pending FROM enrollment WHERE id='m'", [])[0]
+        .text(0)
+        .contains("finish was refused"),
+      )
+      // 4) Untimed waiting report with await='owner' sets due=NULL and awaits='owner'.
+      let p4 = plan_for(tx, "m").unwrap()
+      let t4 : Turn = { plan: p4, number: 4, job, }
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(4,'m',?,'1',1,'act',0,0,'external')",
+        [Int(p4.brief.revision)],
+      )
+      let r4 = t4.apply(tx, {
+        report: {
+          "fact": "await owner decision",
+          "next": "proceed",
+          "status": "waiting",
+          "await": "owner",
+        },
+        usage: Json::null(),
+      })
+      assert_true(r4 is { "runner": "waiting", .. })
+      assert_eq(
+        tx.query("SELECT awaits FROM enrollment WHERE id='m'", [])[0].text(0),
+        "owner",
+      )
+      // 5) Invalid report refuses and queues correction; second refusal in correct waits visibly.
+      let p5 = plan_for(tx, "m").unwrap()
+      let t5 : Turn = { plan: p5, number: 5, job, }
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(5,'m',?,'1',1,'act',0,0,'external')",
+        [Int(p5.brief.revision)],
+      )
+      let r5 = t5.apply(tx, { report: { "fact": 123 }, usage: Json::null(), })
+      assert_true(r5 is { "runner": "rejected", .. })
+      let p6 = plan_for(tx, "m").unwrap()
+      let t6 : Turn = { plan: { ..p6, phase: "correct", }, number: 6, job, }
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(6,'m',?,'1',1,'correct',0,0,'external')",
+        [Int(p6.brief.revision)],
+      )
+      let r6 = t6.apply(tx, { report: { "fact": 456 }, usage: Json::null(), })
+      assert_true(r6 is { "runner": "rejected", .. })
+      assert_true(
+        tx.query("SELECT due FROM enrollment WHERE id='m'", [])[0].is_null(0),
+      )
+      // 6) Valid review report sets outcome='reviewed', phase='experiment' and pending.independent_review.
+      let p7 = plan_for(tx, "m").unwrap()
+      let t7 : Turn = { plan: { ..p7, phase: "review", }, number: 7, job, }
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(7,'m',?,'1',1,'review',0,0,'reviewing')",
+        [Int(p7.brief.revision)],
+      )
+      let r7 = t7.apply(tx, {
+        report: {
+          "fact": "review done",
+          "next": "run exp",
+          "status": "ready",
+          "review": "cause is X",
+          "hypothesis": "try Y",
+          "experiment": "measure Y",
+          "falsifier": "if slower drop Y",
+        },
+        usage: Json::null(),
+      })
+      assert_true(r7 is { "runner": "reviewed", .. })
+      assert_true(
+        tx.query("SELECT pending FROM enrollment WHERE id='m'", [])[0]
+        .text(0)
+        .contains("independent_review"),
+      )
     })
     |> ignore
+    Json::null()
   })
+  |> ignore
 }
 
 ///|
@@ -349,141 +341,135 @@ fn owner_report(
 
 ///|
 async test "a turn's answer and finish apply once beside the owner's writes under the keys a turn's would take, which stay the owner's and keep their retries" {
-  @scratch.with_dir("pass-keys", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
-    defer store.close()
-    let raw =
-      #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1","c2"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"step1","evidence":[],"rounds":0}
-    let job_id = @jobs.queue(store, Json::object({}))
-    // A job's error ends it failed, not the test: what it raised is kept.
-    let raised : Ref[String?] = Ref(Some("the job never ran"))
-    @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
-      try {
-        raised.val = None
-        store.write(dry_run=false, tx => {
-          tx.execute(
-            "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
-            [Text(raw)],
-          )
-          tx.execute(
-            "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore) VALUES('m',NULL,NULL,1,0,'act',0,0)",
-            [],
-          )
-          // The owner's writes take the keys turns 1 and 2 would: one
-          // applied, one stale, and the key of turn 2's finish.
-          assert_true(owner_report(tx, "runner-1", 1, "manual") is Handoff(_))
-          assert_true(owner_report(tx, "runner-2", 1, "old") is Handoff(_))
-          assert_true(
-            owner_report(tx, "runner-2-finish", 2, "manual too") is Handoff(_),
-          )
-          let owners = tx.query(
-            "SELECT key,request,brief IS NULL,turn IS NULL FROM history WHERE key LIKE 'runner-%' ORDER BY seq",
-            [],
-          )
-          // Turn 1 answers with check 1.
-          let p1 = plan_for(tx, "m").unwrap()
-          let t1 : Turn = { plan: p1, number: 1, job, }
-          tx.execute(
-            "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',?,'1',1,'act',0,0,'external')",
-            [Int(p1.brief.revision)],
-          )
-          let r1 = t1.apply(tx, {
-            report: {
-              "fact": "check 1 passes",
-              "next": "check 2",
-              "status": "ready",
-              "check": 1,
-              "validation": "test",
-              "reference": "log",
-            },
-            usage: Json::null(),
-          })
-          assert_false(r1 is { "runner": "rejected", .. }, msg=r1.stringify())
-          // Turn 2 answers with check 2 and asks to finish.
-          let p2 = plan_for(tx, "m").unwrap()
-          let t2 : Turn = { plan: p2, number: 2, job, }
-          tx.execute(
-            "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(2,'m',?,'1',1,'act',0,0,'external')",
-            [Int(p2.brief.revision)],
-          )
-          let r2 = t2.apply(tx, {
-            report: {
-              "fact": "check 2 passes",
-              "next": "done",
-              "status": "ready",
-              "check": 2,
-              "validation": "test",
-              "reference": "log",
-              "finish": true,
-            },
-            usage: Json::null(),
-          })
-          assert_false(r2 is { "runner": "rejected", .. }, msg=r2.stringify())
-          // Each check is kept once, by its turn, and the round finished.
-          let turns = tx.query(
-            "SELECT turn,json_extract(request,'$.verb'),json_extract(request,'$.check') FROM history WHERE turn IS NOT NULL ORDER BY seq",
-            [],
-          )
-          assert_eq(turns.map(r => "\{r.int(0)} \{r.text(1)}"), [
-            "1 report", "2 report", "2 finish",
-          ])
-          assert_eq(turns.map(r => if r.is_null(2) { 0 } else { r.int(2) }), [
-            1, 2, 0,
-          ])
-          // A turn takes the next free key after the owner's, and its own
-          // base key when the owner left it free.
-          let keys = tx.query(
-            "SELECT key FROM history WHERE turn IS NOT NULL ORDER BY seq",
-            [],
-          )
-          assert_eq(keys.map(r => r.text(0)), [
-            "runner-1.2", "runner-2.2", "runner-2.2-finish",
-          ])
-          let b = latest(tx, "m", now(tx)).unwrap()
-          assert_eq(b.rounds, 1, msg=b.show().stringify())
-          // The owner's rows are as written, still the owner's.
-          let after = tx.query(
-            "SELECT key,request,brief IS NULL,turn IS NULL FROM history WHERE turn IS NULL AND key LIKE 'runner-%' ORDER BY seq",
-            [],
-          )
-          assert_eq(
-            after.map(r => "\{r.text(0)} \{r.text(1)} \{r.int(2)} \{r.int(3)}"),
-            owners.map(r => "\{r.text(0)} \{r.text(1)} \{r.int(2)} \{r.int(3)}"),
-          )
-          // Their retries still answer unchanged, another request under one
-          // still conflicts.
-          guard owner_report(tx, "runner-2", 1, "old") is Handoff(body~) else {
-            fail("the owner's retry was refused")
-          }
-          assert_true(
-            @json.parse(body) is { "changed": false, "stale": true, .. },
-            msg=body,
-          )
-          guard owner_report(tx, "runner-1", 1, "other") is Refused(error~, ..) else {
-            fail("another request under the owner's key was kept")
-          }
-          assert_eq(error, "key already used")
+  let store = migrated()
+  defer store.close()
+  let raw =
+    #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1","c2"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"step1","evidence":[],"rounds":0}
+  let job_id = @jobs.queue(store, Json::object({}))
+  // A job's error ends it failed, not the test: what it raised is kept.
+  let raised : Ref[String?] = Ref(Some("the job never ran"))
+  @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
+    try {
+      raised.val = None
+      store.write(dry_run=false, tx => {
+        tx.execute(
+          "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
+          [Text(raw)],
+        )
+        tx.execute(
+          "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore) VALUES('m',NULL,NULL,1,0,'act',0,0)",
+          [],
+        )
+        // The owner's writes take the keys turns 1 and 2 would: one
+        // applied, one stale, and the key of turn 2's finish.
+        assert_true(owner_report(tx, "runner-1", 1, "manual") is Handoff(_))
+        assert_true(owner_report(tx, "runner-2", 1, "old") is Handoff(_))
+        assert_true(
+          owner_report(tx, "runner-2-finish", 2, "manual too") is Handoff(_),
+        )
+        let owners = tx.query(
+          "SELECT key,request,brief IS NULL,turn IS NULL FROM history WHERE key LIKE 'runner-%' ORDER BY seq",
+          [],
+        )
+        // Turn 1 answers with check 1.
+        let p1 = plan_for(tx, "m").unwrap()
+        let t1 : Turn = { plan: p1, number: 1, job, }
+        tx.execute(
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',?,'1',1,'act',0,0,'external')",
+          [Int(p1.brief.revision)],
+        )
+        let r1 = t1.apply(tx, {
+          report: {
+            "fact": "check 1 passes",
+            "next": "check 2",
+            "status": "ready",
+            "check": 1,
+            "validation": "test",
+            "reference": "log",
+          },
+          usage: Json::null(),
         })
-        |> ignore
+        assert_false(r1 is { "runner": "rejected", .. }, msg=r1.stringify())
+        // Turn 2 answers with check 2 and asks to finish.
+        let p2 = plan_for(tx, "m").unwrap()
+        let t2 : Turn = { plan: p2, number: 2, job, }
+        tx.execute(
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(2,'m',?,'1',1,'act',0,0,'external')",
+          [Int(p2.brief.revision)],
+        )
+        let r2 = t2.apply(tx, {
+          report: {
+            "fact": "check 2 passes",
+            "next": "done",
+            "status": "ready",
+            "check": 2,
+            "validation": "test",
+            "reference": "log",
+            "finish": true,
+          },
+          usage: Json::null(),
+        })
+        assert_false(r2 is { "runner": "rejected", .. }, msg=r2.stringify())
+        // Each check is kept once, by its turn, and the round finished.
+        let turns = tx.query(
+          "SELECT turn,json_extract(request,'$.verb'),json_extract(request,'$.check') FROM history WHERE turn IS NOT NULL ORDER BY seq",
+          [],
+        )
+        assert_eq(turns.map(r => "\{r.int(0)} \{r.text(1)}"), [
+          "1 report", "2 report", "2 finish",
+        ])
+        assert_eq(turns.map(r => if r.is_null(2) { 0 } else { r.int(2) }), [
+          1, 2, 0,
+        ])
+        // A turn takes the next free key after the owner's, and its own
+        // base key when the owner left it free.
+        let keys = tx.query(
+          "SELECT key FROM history WHERE turn IS NOT NULL ORDER BY seq",
+          [],
+        )
+        assert_eq(keys.map(r => r.text(0)), [
+          "runner-1.2", "runner-2.2", "runner-2.2-finish",
+        ])
+        let b = latest(tx, "m", now(tx)).unwrap()
+        assert_eq(b.rounds, 1, msg=b.show().stringify())
+        // The owner's rows are as written, still the owner's.
+        let after = tx.query(
+          "SELECT key,request,brief IS NULL,turn IS NULL FROM history WHERE turn IS NULL AND key LIKE 'runner-%' ORDER BY seq",
+          [],
+        )
+        assert_eq(
+          after.map(r => "\{r.text(0)} \{r.text(1)} \{r.int(2)} \{r.int(3)}"),
+          owners.map(r => "\{r.text(0)} \{r.text(1)} \{r.int(2)} \{r.int(3)}"),
+        )
+        // Their retries still answer unchanged, another request under one
+        // still conflicts.
+        guard owner_report(tx, "runner-2", 1, "old") is Handoff(body~) else {
+          fail("the owner's retry was refused")
+        }
+        assert_true(
+          @json.parse(body) is { "changed": false, "stale": true, .. },
+          msg=body,
+        )
+        guard owner_report(tx, "runner-1", 1, "other") is Refused(error~, ..) else {
+          fail("another request under the owner's key was kept")
+        }
+        assert_eq(error, "key already used")
+      })
+      |> ignore
+      Json::null()
+    } catch {
+      Failed(why) => {
+        raised.val = Some(why)
         Json::null()
-      } catch {
-        Failed(why) => {
-          raised.val = Some(why)
-          Json::null()
-        }
-        _ => {
-          raised.val = Some("the store refused")
-          Json::null()
-        }
       }
-    })
-    |> ignore
-    assert_eq(raised.val, None)
+      _ => {
+        raised.val = Some("the store refused")
+        Json::null()
+      }
+    }
   })
+  |> ignore
+  assert_eq(raised.val, None)
 }
 
 ///|
@@ -628,11 +614,10 @@ async test "an upgrade names the turn of each row its turn's own application wro
     })
   }
   @scratch.with_dir("pass-keys-upgrade", async fn(root) {
+    let old = image(before, b"", upgrade_fixture)
     // Directly from before history.turn.
     let db = "\{root}/direct.db"
-    let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
-    old.write(dry_run=false, upgrade_fixture) |> ignore
-    old.close()
+    @fs.write_binary(db, old)
     let store = @db.open(db, migrations=@core.migrations, tables~)
     assert_eq(
       turns(store),
@@ -644,9 +629,7 @@ async test "an upgrade names the turn of each row its turn's own application wro
     // Through 0.1.42, which applied turn 2's answer under `runner-2.2` and
     // kept a turn of its own beside the rows it misnamed.
     let db = "\{root}/released.db"
-    let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
-    old.write(dry_run=false, upgrade_fixture) |> ignore
-    old.close()
+    @fs.write_binary(db, old)
     let released = @db.open(
       db,
       migrations=@core.migrations[:before + 1].to_owned(),
@@ -767,6 +750,7 @@ async test "an upgrade keeps a turn's only its own applied report, the owner's o
     "check": 2,
     "reference": "result-2",
   }).stringify()
+  let empty = image(before, b"", _ => ())
   for
     owner in [
       ("same second, differing reference", 1000L, fact, Some(2), "owner test 2"),
@@ -822,14 +806,13 @@ async test "an upgrade keeps a turn's only its own applied report, the owner's o
       )
     }
     let tie = name.has_prefix("same second")
+    let old = image(before, empty, fixture)
     @scratch.with_dir("pass-same-second", async fn(root) {
       // Applied by 0.1.42, then opened by 0.1.43 (which kept both turn
       // 2's when they tie), then by this build; and applied by 0.1.43.
       for at in [before + 1, released] {
         let db = "\{root}/at-\{at}.db"
-        let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
-        old.write(dry_run=false, fixture) |> ignore
-        old.close()
+        @fs.write_binary(db, old)
         let middle = @db.open(db, migrations=@core.migrations[:at].to_owned())
         middle.write(dry_run=false, applied) |> ignore
         middle.close()
@@ -863,9 +846,7 @@ async test "an upgrade keeps a turn's only its own applied report, the owner's o
       // Directly from 0.1.41, which applied turn 2 under `runner-2` beside
       // the owner's under `runner-2-finish`.
       let db = "\{root}/direct.db"
-      let old = @db.open(db, migrations=@core.migrations[:before].to_owned())
-      old.write(dry_run=false, tx => {
-        fixture(tx)
+      let direct = image(before, old, tx => {
         tx.execute(
           "UPDATE history SET key='runner-2-finish' WHERE key='runner-2'",
           [],
@@ -879,8 +860,7 @@ async test "an upgrade keeps a turn's only its own applied report, the owner's o
           [Text(same_second_report(5, fact, Some(2), "result-2"))],
         )
       })
-      |> ignore
-      old.close()
+      @fs.write_binary(db, direct)
       let store = @db.open(db, migrations=@core.migrations, tables~)
       defer store.close()
       assert_eq(turns(store), ["runner-2-finish owner", "runner-2 2"], msg=name)
