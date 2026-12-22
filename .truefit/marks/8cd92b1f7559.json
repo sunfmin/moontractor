@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "With an answer held, the read still passes over every live job in SQLite.",
+  "source": "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:21"
+}

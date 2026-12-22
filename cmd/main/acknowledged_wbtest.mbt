@@ -64,6 +64,13 @@ async test "a started runner whose agent echoes the met await tells each install
       }
     }
     let start = () => queued_id(t.runner(["start"])) |> ignore
+    let mut minute = 0L
+    // The next minute, with `version` installed, its checks counted afresh.
+    let next_minute = async fn(version : String) {
+      minute += 1L
+      @fs.write_text(t.db + ".checked", "")
+      t.probed(minute, version)
+    }
     for
       i, version in [
         "1.1.0", "1.1.0", "1.1.0", "1.2.0", "1.2.0", "1.3.0", "1.3.0",
@@ -73,24 +80,39 @@ async test "a started runner whose agent echoes the met await tells each install
       if started && i > 0 {
         t.runner(["stop"]) |> ignore
       }
-      t.probed(i.to_int64() + 1L, version)
+      next_minute(version)
       if started {
         start()
       }
-      until(
-        "both awaits checked against \{version}",
-        () => checked() >= 2 * (i + 1),
-        () => @async.sleep(20),
-      )
       let expected = [1, 1, 1, 2, 2, 3, 3][i]
+      let news = [0, 3, 5].contains(i)
+      // A version new to them is told both, which then await nothing until
+      // they answer; one they acknowledged is checked again for both.
+      let settled = async fn() {
+        if news {
+          let mut told = true
+          for m in echoing {
+            told = told && t.told_versions(m.1).length() >= expected
+          }
+          told
+        } else {
+          checked() >= 2
+        }
+      }
+      // A check the program answered too late (5 s, on a loaded host) is
+      // made again a minute on, which this held clock reaches only if moved.
+      let mut since = @async.now()
+      until("both awaits checked against \{version}", settled, () => {
+        if @async.now() - since > 10000L {
+          next_minute(version)
+          since = @async.now()
+        }
+        @async.sleep(20)
+      })
       for m in echoing {
         let (id, thread, _) = m
-        until(
-          "\{id} told \{version}",
-          () => t.told_versions(thread).length() >= expected,
-          () => @async.sleep(20),
-        )
-        if [0, 3, 5].contains(i) {
+        assert_eq(t.told_versions(thread).length(), expected)
+        if news {
           let turn = @string.parse_int(named(t.queued(thread).last().unwrap()))
           t.reply(reports[id])
           t.answer_turn(id, turn)
