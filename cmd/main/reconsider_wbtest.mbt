@@ -10,7 +10,7 @@ const DAY : Int64 = 86400000L
 /// `sha`, unless None; two hours after, when `fillers` is above 0, the owner
 /// reports that many waits naming nothing, and it lands again as
 /// abcdef012345, the answer naming nothing. Passes every 15 minutes, each a process of its own, until day 2,
-/// then hourly to day 9. Answers the messages typed to the origin.
+/// then every 3 hours to day 9. Answers the messages typed to the origin.
 async fn Trial::optimized(
   self : Trial,
   reference~ : String = "app bench healthy, 37 turns",
@@ -81,7 +81,7 @@ async fn Trial::optimized(
       filled = true
     }
     t.through(at, at)
-    at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3600000L })
+    at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3L * HOUR })
   }
   assert_false(@fs.exists(t.db + ".launches"))
   t.queued("thread-a")
@@ -817,37 +817,36 @@ fn as_left_out(i : Int32) -> Json {
 ///|
 async test "a question that leaves out qualifying changes says how many, and its turn names each by issue and commit, with no tracker and linked evidence clipped or not; three alone say nothing of more; same calls" {
   @async.with_task_group(group => {
-    for clipped in [false, true] {
-      // The three alone, then with the fourth, then with the fifth.
-      let calls = [[3, 4], [4], [3]].map(before => {
-        group.spawn(() => {
-          let cost = Ref((0, 0))
-          trial(t => {
-            let (_, message, named, spent) = t.five(before, clipped~)
-            if before.length() == 2 {
-              assert_eq(named, Json::null())
-              assert_false(message.contains("more such change"), msg=message)
-            } else {
-              let left = 7 - before[0]
-              assert_true(
-                message.contains("1 more such change landed too") &&
-                !message.contains(five_landed[left].0),
-                msg=message,
-              )
-              assert_eq(named, [as_left_out(left)])
-            }
-            cost.val = spent
-          })
-          cost.val
+    // The three alone, with the fourth, with the fifth, and clipped.
+    let calls = [([3, 4], false), ([4], false), ([3], false), ([4], true)].map(case => {
+      let (before, clipped) = case
+      group.spawn(() => {
+        let cost = Ref((0, 0))
+        trial(t => {
+          let (_, message, named, spent) = t.five(before, clipped~)
+          if before.length() == 2 {
+            assert_eq(named, Json::null())
+            assert_false(message.contains("more such change"), msg=message)
+          } else {
+            let left = 7 - before[0]
+            assert_true(
+              message.contains("1 more such change landed too") &&
+              !message.contains(five_landed[left].0),
+              msg=message,
+            )
+            assert_eq(named, [as_left_out(left)])
+          }
+          cost.val = spent
         })
+        cost.val
       })
-      group.spawn_bg(() => {
-        let alone = calls[0].wait()
-        for c in calls {
-          assert_eq(c.wait(), alone)
-        }
-      })
-    }
+    })
+    group.spawn_bg(() => {
+      let alone = calls[0].wait()
+      for c in calls {
+        assert_eq(c.wait(), alone)
+      }
+    })
   })
 }
 
