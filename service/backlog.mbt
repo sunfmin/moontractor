@@ -1049,10 +1049,15 @@ fn numbers_in(text : String) -> Array[String] {
 }
 
 ///|
+/// The least a year of history must be projected to hold, in bytes, to be
+/// asked about: the first whole MB the question shows (docs/adr/0074).
+const GROWTH_ASKED : Int64 = 1048576L
+
+///|
 /// The questions mandate `b`'s own evidence grounds, each with the numbers
 /// it rests on, and none without them (docs/adr/0027): a criterion with no
 /// evidence, the time its last measured work took, its history's growth over
-/// a year in UTF-8 bytes, a call the runner repeated or the slowest one, reports refused,
+/// a year in UTF-8 bytes from `GROWTH_ASKED` on, a call the runner repeated or the slowest one, reports refused,
 /// an extra step the owner took by hand, repeated.
 /// No model, no baseline the store does not hold, no stock text.
 fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
@@ -1112,8 +1117,8 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     )[0]
   let (rows, bytes) = (r.int(0), r.int64(1))
   let age = if r.is_null(2) { 0L } else { r.int64(3) - r.int64(2) }
-  if rows >= 10 && age >= 3600L && bytes > 0L {
-    let year = bytes * (365L * 86400L) / age
+  let year = if age >= 3600L { bytes * (365L * 86400L) / age } else { 0L }
+  if rows >= 10 && year >= GROWTH_ASKED {
     let kb = bytes / 1024L
     let mb = year / 1048576L
     out.push(

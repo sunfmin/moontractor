@@ -982,6 +982,18 @@ source = "docs/adr/0027-investigation-backlog.md:9"
 check = ["test one answer's leads are ranked by benefit, cost and novelty, a rewording merged, the winner explained; the queue keeps 12, a better one replacing the lowest, and another mandate's stays its own", "test a question told before or about a resolved problem comes back only with new evidence, renewed and first"]
 
 [[promise]]
+name = "growth-from-one-megabyte"
+says = "The growth question is asked only of a projection of at least 1048576 bytes a year, the first whole MB it shows."
+source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:7"
+check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
+
+[[promise]]
+name = "growth-below-floor-spends-no-turn"
+says = "Below it nothing is told and no turn is spent: whatever else is eligible, a reconsideration among it, takes that same selection."
+source = "docs/adr/0074-ask-of-growth-from-one-megabyte-a-year.md:8"
+check = ["test a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first"]
+
+[[promise]]
 name = "research-where"
 says = "New enrollments are public; older ones stay local, which uses no network."
 source = "docs/adr/0029-research-within-exploration.md:9"
