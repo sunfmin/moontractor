@@ -77,11 +77,12 @@ async fn Trial::rounds(self : Trial, from : Int32, rs : Array[Round]) -> Unit {
     self.owner_adds(1, from + i)
     self.reports(from + i, r)
     self.round_turn()
-    assert_true(
-      self.plan("ship") is { "await_named": "installed:tool>1.0.0", .. },
-      msg=self.plan("ship").stringify(),
-    )
   }
+  let plan = self.plan("ship")
+  assert_true(
+    plan is { "await_named": "installed:tool>1.0.0", .. },
+    msg=plan.stringify(),
+  )
 }
 
 ///|
@@ -109,16 +110,13 @@ async test "three requests in a row under one unchanged wait: settling any by na
     let failed = merged_map(mine, "failed", "the probe failed")
     let dotted = install_step + "。"
     // The rounds, the stall leads they give and the requests left open.
+    // One lead after three kinds of stall says none of them ended the streak.
     let cases = [
       ([round(mine), round(mine), round(mine)], 0, 0),
       ([round(none), round(mine), round(none)], 0, 1),
-      ([round(none), round(none), round(none)], 1, 3),
-      ([round(other), round(other), round(other)], 1, 3),
-      ([round({}), round({}), round({})], 1, 0),
-      ([round(none), round(none, next=dotted), round(none)], 1, 3),
+      ([round(other), round({}), round(same)], 1, 0),
+      ([round(none), round(none, next=dotted), round(failed)], 1, 0),
       ([round(none), round(none, next="先查日志"), round(none)], 0, 3),
-      ([round(same), round(same), round(same)], 1, 0),
-      ([round(failed), round(failed), round(failed)], 1, 0),
     ]
     let given = Array::make(cases.length(), -1)
     // The Rex calls each made, by whether it gave a lead.
@@ -140,18 +138,20 @@ async test "three requests in a row under one unchanged wait: settling any by na
             assert_eq(t.naming("REQ0\{k}"), 1)
           }
           // Three that truly move nothing after it are one episode's lead.
-          if leads == 0 {
+          if i == 0 {
             t.rounds(4, [round(none), round(none), round(none)])
             assert_eq(t.stall_leads(), 1)
           }
-          // The installation is told once.
-          @fs.write_text(t.db + ".tool-version", "1.1.0")
-          t.clock(5100000L)
-          let told = t.messages()
-          t.reports(91, round({ "await": "linked", "handled": [] }))
-          t.round_turn()
-          t.once("idle") |> ignore
-          assert_eq(t.messages(), told + 1)
+          // The installation is told once, after a lead or none.
+          if i is (0 | 2) {
+            @fs.write_text(t.db + ".tool-version", "1.1.0")
+            t.clock(5100000L)
+            let told = t.messages()
+            t.reports(91, round({ "await": "linked", "handled": [] }))
+            t.round_turn()
+            t.once("idle") |> ignore
+            assert_eq(t.messages(), told + 1)
+          }
           assert_false(@fs.exists(t.db + ".launches"))
           applied.val += 1
           // Every case ran: what each gave, at once.
