@@ -12,7 +12,7 @@ Extends ADRs 0044 and 0048. A reconsideration shows at most three changes, but w
 
 ## Considered options
 
-Keeping only the shown commits as evidence loses the open ones from status and makes a reverted build ask again. Keeping them in a column of their own says twice what the order says. Covering what was shown would claim a check nobody made.
+Keeping only the shown commits as evidence loses the open ones from status and makes a reverted build ask again. Keeping them in a column of their own says twice what the order says. Covering what was shown would claim a check nobody made. Withdrawing every chosen one by a migration loses an unshown change if a source cannot be read at the next pass.
 
 ## Measured
 
@@ -25,12 +25,13 @@ Keeping only the shown commits as evidence loses the open ones from status and m
 | both | 1→1 | 4→4 | 381→381 | 732→732 | 46.5→46.8 | 9.7→9.6 |
 | neither | 1→1 | 4→4 | 381→381 | 732→732 | 46.7→46.8 | 9.6→9.6 |
 | first or second, upgraded | 1 | 4 | 381 | 732 | 46.4 | 10.6 |
+| first or second, upgraded after it chose the next; 0.1.50 alike; 0.1.51→this | 2→1 | 5→4 | 388→382 | 736→734 | 41.3→46.2 | 9.1→9.3 |
 
 No run started a model itself. Wall and CPU do not differ beyond noise.
 
 ## Reproducer
 
-The command ADR 0054 gives also runs this decision's five tests, which fail without this change.
+The command ADR 0054 gives also runs this decision's eight tests, which fail without this change.
 
 ## Rollback
 
