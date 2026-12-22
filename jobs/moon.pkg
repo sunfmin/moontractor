@@ -7,7 +7,7 @@
 supported_targets = "+native"
 
 options(
-  "native-stub": [ "cores.c" ],
+  "native-stub": [ "cores.c", "home.c" ],
 )
 
 import {
@@ -16,6 +16,7 @@ import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/process",
   "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
 }
 
 import {

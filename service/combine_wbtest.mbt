@@ -62,7 +62,7 @@ test "only leads that name the same problem go together: no research, no unnamed
 
 ///|
 async test "another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands" {
-  with_store("beside", tx => {
+  with_store(tx => {
     let count = () => open_questions(tx, "m").length()
     let first = lead_on("slow status", "whether history is read whole", "")
     let second = lead_on("slow status", "does the parser run per plan", "")
@@ -100,7 +100,7 @@ async test "another question about a queued problem is kept beside it; once one 
 
 ///|
 async test "a report settles only its own mandate's questions, by number, each once and on a fact of its own" {
-  with_store("settles", tx => {
+  with_store(tx => {
     take(tx, "m", lead_on("p q", "whether history is read whole", "a"))
     take(tx, "other", lead_on("p q", "whether history is read whole", "a"))
     let given = (entries : Json) => {

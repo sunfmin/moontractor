@@ -4,15 +4,7 @@
 /// the foreground: one process, where `once --wait` starts five and polls.
 /// A test of the detached pass calls `runner once` itself.
 async fn Trial::pass(self : Trial) -> Json {
-  let store = jobs_store(self.db)
-  defer store.close()
-  self.pass_on(store)
-}
-
-///|
-/// `pass` on the trial's store, already open: a simulation of many passes
-/// opens it once, as each open holds up every test of the process.
-async fn Trial::pass_on(self : Trial, store : @db.Store) -> Json {
+  let store = self.store
   let once : @core.Request = Runner(Once)
   let id = @jobs.queue(store, ToJson::to_json(once))
   let ran = @async.with_timeout(END, () => {
@@ -227,12 +219,11 @@ async test "a bound working turn is never told to stay read-only, and a conversa
     })
     |> ignore
     assert_true(t.pass() is { "runner": "progress", .. })
-    let store = @db.open(t.db, migrations=@core.migrations)
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute("UPDATE origins SET rules=0", [])
     })
     |> ignore
-    store.close()
     assert_true(t.pass() is { "runner": "delivered", .. })
     let told = t.queued("thread-a")[1]
     assert_true(told.contains("no longer holds"), msg=told)
@@ -477,7 +468,7 @@ async test "a review runs while its origin is busy with another mandate's turn, 
 
 ///|
 async test "a store from before retires its engine sessions and capacity, keeps their history, parks an unbound mandate and tells a bound conversation once" {
-  with_store(db => {
+  with_no_store(db => {
     let exe = binary()
     let old = @db.open(
       db,

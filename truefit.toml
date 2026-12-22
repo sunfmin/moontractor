@@ -56,6 +56,18 @@ says = "While idle, check the cursor and due time every two seconds beside Tide'
 source = "docs/adr/0003-local-runner.md:13"
 check = ["test start watches changes without idle probes and stop preserves enrollment"]
 
+[[promise]]
+name = "runner-ends-with-its-store"
+says = "Every two seconds it looks again, and ends by itself once no file is there or another is."
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:7"
+check = ["test a job run whose store's directory is removed ends by itself, saying so on stderr", "test a runner's work ends once its store's file is gone or another stands in its place"]
+
+[[promise]]
+name = "runner-keeps-a-busy-store"
+says = "one written, locked or busy is the same file"
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:9"
+check = ["test a runner's work goes on while its store is written, locked by another, or not to be looked at"]
+
 [[standin]]
 name = "factorium"
 run = ["tests/standins/factorium"]
@@ -1559,7 +1571,7 @@ why = "The step runs once, in the transaction that opens the store at its versio
 name = "every-landing-kept"
 says = "Every landing of a mandate stays kept, with its coverage."
 source = "docs/adr/0063-keep-every-landing-list-the-newest-twenty.md:7"
-check = ["test a confirmation made before its number was ambiguous stays, and a reconsideration lists only the newest 20", "test coverage a bare number gave two checkouts is judged again at upgrade; what a report justified, before the second landed too, stays with its time, and no report changes"]
+check = ["test a confirmation made before its number was ambiguous stays, and a report covers what it names however many landed since", "test coverage a bare number gave two checkouts is judged again at upgrade; what a report justified, before the second landed too, stays with its time, and no report changes"]
 why = "No statement takes a landing away, and each is kept in the transaction of the pass that saw it: nothing runs at once."
 
 [[promise]]
@@ -1571,9 +1583,9 @@ why = "Coverage is written in the same transaction as the report that names it, 
 
 [[promise]]
 name = "newest-twenty-listed"
-says = "A reconsideration still lists, and a report still covers, only among the newest 20: an older one is asked no more."
+says = "A reconsideration still lists only 20, the newest it may be about; a report covers whatever it names (ADR 0069)."
 source = "docs/adr/0063-keep-every-landing-list-the-newest-twenty.md:8"
-check = ["test a confirmation made before its number was ambiguous stays, and a reconsideration lists only the newest 20"]
+check = ["test a confirmation made before its number was ambiguous stays, and a report covers what it names however many landed since", "test a reconsideration lists the newest 20 relevant landings of all it may act on, by time then name"]
 why = "Coverage is written in the same transaction as the report that names it, from the landings read in it: nothing runs at once."
 
 [[promise]]
@@ -1789,6 +1801,12 @@ source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:10"
 check = ["test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
 
 [[promise]]
+name = "acknowledged-from-an-older-build"
+says = "is acknowledged where its turn was due for the very await and version its enrollment still holds"
+source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:42"
+check = ["test a notice an older build delivered, answered before the upgrade or after it, is acknowledged as this build's own is: each release told once, one receipt each", "test an older build's notice acknowledges nothing its own turn does not prove: told once more, then quiet"]
+
+[[promise]]
 name = "reconsider-all-read"
 says = "A reconsideration is asked of every eligible change read by the time it is typed, not only those read when it was chosen."
 source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:7"
@@ -1830,3 +1848,30 @@ says = "`runner turn` puts the text back where the number stands: every byte and
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"
 check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
 why = "The order is that of the fields in one JSON object, not of anything that runs; the text's number is written in the one transaction that delivers the turn, and texts are only added."
+
+[[promise]]
+name = "relevant-landings-listed"
+says = "A reconsideration lists the newest 20 landings it may be about: open, since the measurement, in a checkout granted or named by the optimization."
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:7"
+check = ["test one relevant landing among 20, 21 or 22 is asked about whatever ranks ahead of it, and covered alone when named; unrelated ones and one from before the measurement ask nothing", "test one relevant landing seen with 19 to 21 unrelated ones, wherever listed, named or timed, is asked about once by the first pass, and covered alone; the restarts are quiet, no model runs, and the install wait is told once"]
+why = "The landings are read, and coverage written, in the one transaction of the pass or the report: nothing runs at once."
+
+[[promise]]
+name = "named-landing-covered"
+says = "A report covers each landing it names, however many landed since."
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:8"
+check = ["test a confirmation made before its number was ambiguous stays, and a report covers what it names however many landed since"]
+why = "The landings are read, and coverage written, in the one transaction of the pass or the report: nothing runs at once."
+
+[[promise]]
+name = "landings-found-by-index"
+says = "The open ones are found by checkout: one seek for each checkout, then at most 20 rows of each relevant one."
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:9"
+check = ["test neither a selection nor a report's coverage reads the landings of checkouts it is not about, however many are kept"]
+
+[[promise]]
+name = "passed-over-asked-at-upgrade"
+says = "what was passed over is asked then, once, and not at the next landing."
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:10"
+check = ["test a landing an earlier build never asked about, 20 unrelated ones ranked ahead of it, is asked about once at upgrade"]
+why = "The step runs once, in the transaction that opens the store at its version, before any pass."

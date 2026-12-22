@@ -522,6 +522,17 @@ pub let migrations : Array[String] = [
   // (docs/adr/0066). From here a turn's `context` holds its number in
   // `rules`; one from before holds the text itself and stays as it is.
   "CREATE TABLE turn_rules(serial INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);",
+  // The landings no report has named, by checkout, newest first
+  // (docs/adr/0069): a reconsideration reads those of the checkouts it may
+  // be about alone. A proactive mandate with more landings than builds
+  // before listed, 20, is selected for once more: one it may be about may
+  // have ranked past them, and waited for the next landing.
+  (
+    #|CREATE INDEX landings_open ON landings(id,substr(topic,1,instr(topic,'#')-1),at DESC,topic) WHERE covered=0;
+    #|UPDATE enrollment SET looked=NULL WHERE explore>=2 AND due IS NULL
+    #| AND (SELECT COUNT(*) FROM landings l WHERE l.id=enrollment.id)>20
+    #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND COALESCE(l.covered,0)=0);
+  ),
   // The mandates whose stalls an earlier build may have counted by another
   // key than what woke each turn (docs/adr/0070): counted anew, once, by the
   // next pass.

@@ -40,8 +40,6 @@ async fn Trial::optimized(
   )
   t.once("waiting") |> ignore
   t.reply(waits)
-  let store = jobs_store(t.db)
-  defer store.close()
   let mut at = 1000000L + 900000L
   let mut landed = false
   let mut filled = false
@@ -77,12 +75,12 @@ async fn Trial::optimized(
       if fillers > 0 {
         t.reply(waits)
         t.app(3, "landing")
-        t.through_on(store, at, at)
+        t.through(at, at)
         t.app(4, "closed", reason="landed as abcdef012345")
       }
       filled = true
     }
-    t.through_on(store, at, at)
+    t.through(at, at)
     at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3600000L })
   }
   assert_false(@fs.exists(t.db + ".launches"))
@@ -273,12 +271,21 @@ async fn Trial::batched(
     t.checkouts(1, before, others~, finished=false)
     t.briefing(["tick"]) |> ignore
   }
-  t.reply(
+  t.optimizes("app fixes bench")
+  t
+}
+
+///|
+/// The turn out reports an optimization of the case `reference`, 2.0 s to
+/// 1.4 s, waiting for the tool past 1.0.0; every later answer says nothing
+/// new, for two hours of passes.
+async fn Trial::optimizes(self : Trial, reference : String) -> Unit {
+  self.reply(
     merged(tool_waits, {
       "fact": "batched the reads: 2.0 s to 1.4 s at equal quality",
       "check": 1,
       "validation": "measurement",
-      "reference": "app fixes bench",
+      "reference": Json::string(reference),
       "before": "2.0",
       "after": "1.4",
       "timing": "work",
@@ -286,10 +293,9 @@ async fn Trial::batched(
       "unchanged": false,
     }),
   )
-  t.once("waiting") |> ignore
-  t.reply(tool_waits)
-  t.through(1000000L + 900000L, 1000000L + 2L * HOUR)
-  t
+  self.once("waiting") |> ignore
+  self.reply(tool_waits)
+  self.through(1000000L + 900000L, 1000000L + 2L * HOUR)
 }
 
 ///|
@@ -988,6 +994,162 @@ async test "a change left out stays unverified and unasked until an answer leave
       more > 0,
       msg=fresh.last().unwrap(),
     )
+    t.installed_once()
+  })
+}
+
+///|
+/// Goal 7 at event `n`: the relevant issue, the first of `app`, at `place`
+/// among `total`, the rest of checkout `name`, numbered from 101; the
+/// relevant one landed when `app`, the rest when `others`.
+async fn Trial::crowd(
+  self : Trial,
+  n : Int32,
+  name : String,
+  total : Int32,
+  place : Int32,
+  app~ : Bool,
+  others~ : Bool,
+) -> Unit {
+  let state = landed => if landed { "closed" } else { "working" }
+  let group = landed => if landed { "finished" } else { "under_way" }
+  let members = []
+  for i in 101..<(100 + total) {
+    let issue = "\{self.db}.\{name}.\{i}"
+    @fs.write_text(issue + ".title", "Work \{i}")
+    @fs.write_text(issue + ".status", state(others))
+    if others {
+      let sha = "\{i}b".repeat(10)
+      @fs.write_text(issue + ".reason", "landed as \{sha}")
+    }
+    members.push(("\{name}#\{i}", group(others)))
+  }
+  members.insert(place - 1, ("app#1", group(app)))
+  let (_, sha) = landings_of_two[0]
+  if app {
+    self.app(n, state(app), reason="landed as \{sha}")
+  } else {
+    self.app(n, state(app))
+  }
+  self.goal_of(n, members)
+}
+
+///|
+/// Mandate `self`, following goal 7 as `crowd` shows it, its case naming
+/// `app` alone, two hours after its optimization; with `before`, the relevant issue
+/// landed ahead of that.
+async fn Trial::crowded(
+  self : Trial,
+  name : String,
+  total : Int32,
+  place : Int32,
+  before~ : Bool = false,
+) -> Trial {
+  let t = self.with_tool()
+  t.explorer(
+    "self",
+    policy="proactive",
+    criteria=["The batch is faster"],
+    follow=false,
+  )
+  @fs.write_text(t.db + ".tool-version", "1.0.0")
+  t.crowd(0, name, total, place, app=false, others=false)
+  t.briefing(["follow", "self", "--source", "goal:7", "--revision", "1"])
+  |> ignore
+  t.briefing(["tick"]) |> ignore
+  if before {
+    t.crowd(1, name, total, place, app=true, others=false)
+    t.briefing(["tick"]) |> ignore
+  }
+  t.optimizes("app bench")
+  t
+}
+
+///|
+async test "one relevant landing seen with 19 to 21 unrelated ones, wherever listed, named or timed, is asked about once by the first pass, and covered alone; the restarts are quiet, no model runs, and the install wait is told once" {
+  // (landings in all, the others' checkout, the relevant one's place, seen a second
+  // ahead of the rest)
+  trials(
+    [
+      (20, "aaa", 1, false),
+      (21, "aaa", 1, false),
+      (21, "aaa", 11, false),
+      (22, "aaa", 22, false),
+      (21, "fixes", 21, false),
+      (22, "fixes", 1, true),
+    ],
+    (t, case) => {
+      let (total, name, place, ahead) = case
+      let t = t.crowded(name, total, place)
+      let before = t.messages()
+      let at = 1000000L + 4L * DAY
+      if ahead {
+        t.clock(at - 1000L)
+        t.crowd(1, name, total, place, app=true, others=false)
+        t.briefing(["tick"]) |> ignore
+      }
+      t.crowd(2, name, total, place, app=true, others=true)
+      t.reply(merged(tool_waits, { "fact": "Verified app#1" }))
+      t.through(at, at + 15L * MINUTE)
+      let told = t.queued("thread-a")
+      let msg = "\{total} of \{name}, app#1 at \{place}\n" +
+        told.join("\n----\n")
+      assert_eq(told.length(), before + 1, msg~)
+      let asks = reconsidered(told)
+      assert_eq(asks.length(), 1, msg~)
+      assert_true(
+        asks[0].contains("since then app#1 (abcdef1) landed") &&
+        !asks[0].contains("more such change"),
+        msg~,
+      )
+      assert_eq(
+        t.rows("SELECT topic FROM landings WHERE covered>0").trim(),
+        "app#1",
+      )
+      for day in 5L..<8L {
+        t.through(1000000L + day * DAY, 1000000L + day * DAY + 15L * MINUTE)
+      }
+      assert_eq(t.messages(), before + 1, msg~)
+      t.installed_once()
+      assert_false(@fs.exists(t.db + ".launches"))
+    },
+  )
+}
+
+///|
+async test "21 landings of which none is relevant, or the relevant one came before the measurement, ask nothing; the install wait is told once" {
+  trials([false, true], (t, before) => {
+    let t = t.crowded("aaa", 22, 1, before~)
+    let sent = t.messages()
+    t.crowd(2, "aaa", 22, 1, app=before, others=true)
+    for day in 4L..<7L {
+      t.through(1000000L + day * DAY, 1000000L + day * DAY + 15L * MINUTE)
+    }
+    assert_eq(t.messages(), sent)
+    t.installed_once()
+  })
+}
+
+///|
+async test "a landing an earlier build never asked about, 20 unrelated ones ranked ahead of it, is asked about once at upgrade" {
+  trial(t => {
+    let t = t.crowded("aaa", 21, 1)
+    let at = 1000000L + 4L * DAY
+    t.clock(at)
+    t.crowd(2, "aaa", 21, 1, app=true, others=true)
+    t.briefing(["tick"]) |> ignore
+    // As the build from before left it: looked at since, nothing chosen.
+    t.sql("DROP INDEX landings_open")
+    t.sql("DROP TABLE recounts")
+    t.sql("UPDATE enrollment SET looked=\{at}")
+    let step = @core.migrations
+      .search_by(m => m.contains("landings_open"))
+      .unwrap()
+    t.sql("PRAGMA user_version = \{step}")
+    t.through(at + DAY, at + DAY + 45L * MINUTE)
+    let asks = reconsidered(t.queued("thread-a"))
+    assert_eq(asks.length(), 1)
+    assert_true(asks[0].contains("since then app#1 (abcdef1) landed"))
     t.installed_once()
   })
 }

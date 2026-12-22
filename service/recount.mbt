@@ -19,6 +19,17 @@ priv struct Applied {
 }
 
 ///|
+/// The await that wake `why` says came and the version it came with: what a
+/// turn a build before 0.1.54 delivered keeps of its installation.
+fn came_with(why : String) -> (String, String)? {
+  guard came_of(why) is Some(named) &&
+    why.split_once(" is installed (") is Some((_, seen)) else {
+    return None
+  }
+  Some((named, seen.strip_suffix(")").unwrap_or(seen).to_owned()))
+}
+
+///|
 /// The newest applied working turn of mandate `id` before turn `before`.
 fn applied_before(tx : @db.Tx, id : String, before : Int32) -> Applied? raise {
   tx
@@ -32,7 +43,10 @@ fn applied_before(tx : @db.Tx, id : String, before : Int32) -> Applied? raise {
     outcome: r.text(1),
     wake: r.text(2),
     report: @json.parse(r.text(3)),
-    told: opt_text(r, 4).map(named => (named, r.text(5))),
+    told: match opt_text(r, 4) {
+      Some(named) => Some((named, r.text(5)))
+      None => came_with(r.text(2))
+    },
     brief: opt_text(r, 6).bind(text => Some(brief(text, 0L)) catch { _ => None }),
     requests: @json.parse(r.text(7)),
   })

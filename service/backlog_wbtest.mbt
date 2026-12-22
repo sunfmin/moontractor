@@ -76,12 +76,8 @@ test "a fingerprint changes only when a quantity doubles" {
 
 ///|
 async test "backlog take merges, evicts past capacity and select prioritizes measured over lead over grounded" {
-  @scratch.with_dir("backlog-wbtest", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
+  try {
+    let store = migrated()
     defer store.close()
     let raw =
       #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1"],"order":"validate","priority":"normal","mode":"ongoing","status":"waiting","next":"n","evidence":[],"rounds":0}
@@ -202,7 +198,7 @@ async test "backlog take merges, evicts past capacity and select prioritizes mea
       assert_true(chosen_json(tx, "m") is Some({ "source": "runner", .. }))
     })
     |> ignore
-  }) catch {
+  } catch {
     @db.Failed(why) => fail(why)
     e => raise e
   }
@@ -233,21 +229,15 @@ test "why a question won names a problem already named as such" {
 }
 
 ///|
-/// Runs `f` on a migrated store in a scratch directory.
-async fn with_store(name : String, f : (@db.Tx) -> Unit raise) -> Unit {
-  @scratch.with_dir(name, async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
-    defer store.close()
-    (store.write(dry_run=false, f) catch {
-      Failed(m) => fail(m)
-      e => raise e
-    })
-    |> ignore
+/// Runs `f` on a migrated store of its own.
+async fn with_store(f : (@db.Tx) -> Unit raise) -> Unit {
+  let store = migrated()
+  defer store.close()
+  (store.write(dry_run=false, f) catch {
+    Failed(m) => fail(m)
+    e => raise e
   })
+  |> ignore
 }
 
 ///|
@@ -273,7 +263,7 @@ fn waiting_brief(id : String) -> @core.Brief raise {
 
 ///|
 async test "a question repeated without new evidence is kept once: an open one neither renewed nor raised past what it was, a told one not raised" {
-  with_store("repeat", tx => {
+  with_store(tx => {
     let c = proposed(
         {
           "leads": [
@@ -312,7 +302,7 @@ async test "history's growth over a year is asked only after ten rows over an ho
       (10, 3600L, true),
     ] {
     let (rows, span, asked) = case
-    with_store("growth", tx => {
+    with_store(tx => {
       for i in 0..<rows {
         tx.execute(
           "INSERT INTO history(id,key,at,request) VALUES('m',?,?,'a request')",
@@ -391,7 +381,7 @@ async test "history's growth counts UTF-8 bytes: Chinese, emoji and combining ch
     }
     rows.push((Json::string(text.repeat(4096)).stringify(), None))
     let bytes = utf8_bytes(rows)
-    with_store("growth-utf8", tx => {
+    with_store(tx => {
       grown(tx, rows, a_year)
       let c = growth(tx)
       assert_eq(c.evidence, "2^\{magnitude(bytes)} bytes a year")
@@ -422,7 +412,7 @@ async test "a year's growth changes its band only when its UTF-8 bytes reach the
       ),
     )
     assert_eq(utf8_bytes(rows), 1048576L + off)
-    with_store("growth-band", tx => {
+    with_store(tx => {
       grown(tx, rows, a_year)
       assert_eq(growth(tx).evidence, "2^\{band} bytes a year")
     })
@@ -435,7 +425,7 @@ async test "counting bytes corrects a growth question told on characters once, a
   // bytes, band 2^22, for the mixed one, the same band for ASCII.
   for case in [("中😀e\u{301}", true), ("abcd", false)] {
     let (text, corrected) = case
-    with_store("growth-upgrade", tx => {
+    with_store(tx => {
       let rows : Array[(String, String?)] = Array::make(
         10,
         (Json::string(text.repeat(26000)).stringify(), None),
@@ -489,7 +479,7 @@ async test "counting bytes corrects a growth question told on characters once, a
 
 ///|
 async test "bare explore keeps a proactive mandate proactive" {
-  with_store("bare", tx => {
+  with_store(tx => {
     tx.execute(
       "INSERT INTO history(id,key,at,request,brief) VALUES('m','k',0,'r',?)",
       [Text(ToJson::to_json(waiting_brief("m")).stringify())],
@@ -508,7 +498,7 @@ async test "bare explore keeps a proactive mandate proactive" {
 
 ///|
 async test "a mandate that waits on its await, with no reason kept, is given its best queued question" {
-  with_store("select", tx => {
+  with_store(tx => {
     tx.execute(
       "INSERT INTO history(id,key,at,request,brief) VALUES('m','k',0,'r',?)",
       [Text(ToJson::to_json(waiting_brief("m")).stringify())],
@@ -629,7 +619,7 @@ async test "measured work is the latest work since the latest steer, a second or
       })
     let olds = if decided { [[], [("m", "not json", true)]] } else { [[]] }
     for old in olds {
-      with_store("measured", tx => {
+      with_store(tx => {
         let all = [..old, ..rows]
         for i, row in all {
           tx.execute(

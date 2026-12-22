@@ -179,24 +179,22 @@ async test "an incomplete or conflicting list of resolutions resolves nothing an
       },
     ),
   ]
-  for case in bad {
+  trials(bad, (t, case) => {
     let (what, fields) = case
-    trial(t => {
-      t.three_open("bad")
-      t.clock(t.due_at("bad"))
-      t.reply(merged(merged(nothing, { "unchanged": false }), fields))
-      let out = t.once("rejected")
-      let rows = t.problem_rows("bad")
-      assert_true(
-        rows.values().all(r => r.0 == "open"),
-        msg=what + ": " + out.stringify() + " " + t.plan("bad").stringify(),
-      )
-      assert_true(
-        t.plan("bad") is { "phase": "correct", .. },
-        msg=what + ": " + t.plan("bad").stringify(),
-      )
-    })
-  }
+    t.three_open("bad")
+    t.clock(t.due_at("bad"))
+    t.reply(merged(merged(nothing, { "unchanged": false }), fields))
+    let out = t.once("rejected")
+    let rows = t.problem_rows("bad")
+    assert_true(
+      rows.values().all(r => r.0 == "open"),
+      msg=what + ": " + out.stringify() + " " + t.plan("bad").stringify(),
+    )
+    assert_true(
+      t.plan("bad") is { "phase": "correct", .. },
+      msg=what + ": " + t.plan("bad").stringify(),
+    )
+  })
 }
 
 ///|
@@ -207,8 +205,8 @@ async test "a list resolves beside the report's own problem left open, or its ow
       "fact": Json::string("verified gone after install: \{n}"),
     })
   }
-  // Another problem still open beside the list.
-  trial(t => {
+  let beside = async fn(t : Trial) {
+    // Another problem still open beside the list.
     t.three_open("beside")
     t.clock(t.due_at("beside"))
     t.reply(
@@ -225,9 +223,9 @@ async test "a list resolves beside the report's own problem left open, or its ow
       rows.get("lost cursor") is Some(("open", _)),
       msg=t.plan("beside").stringify(),
     )
-  })
-  // Its own problem resolved, and listed with the others.
-  trial(t => {
+  }
+  let own = async fn(t : Trial) {
+    // Its own problem resolved, and listed with the others.
     t.three_open("own")
     t.clock(t.due_at("own"))
     t.reply(
@@ -246,5 +244,6 @@ async test "a list resolves beside the report's own problem left open, or its ow
       rows.get("config rereads") is Some(("open", _)),
       msg=t.plan("own").stringify(),
     )
-  })
+  }
+  trials([beside, own], (t, body) => body(t))
 }

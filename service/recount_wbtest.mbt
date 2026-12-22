@@ -135,6 +135,13 @@ async test "a recount keeps the stalls since the last progress under what woke e
       linked("[1,1]", false, false),
       [("installed:tool", "[1,1]", false, false)],
     ),
+    // A build before 0.1.54 kept an installation in its wake alone.
+    (
+      "two of an older build",
+      [{ ..i(1), context: {}, }, { ..i(2), context: {}, }],
+      linked("[1,1]", false, false),
+      [("installed:tool", "[1,1]", false, false)],
+    ),
     // What 0.1.59 made of a third wake on that store.
     (
       "and a comment",

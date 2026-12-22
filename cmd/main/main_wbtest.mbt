@@ -116,14 +116,36 @@ test "the manual is whole" {
 
 ///|
 /// A directory of its own for one test, which `body` uses and the test then
-/// removes, given the path of a store in it. Every runner the test spawned
-/// on that store is ended with it, whether the test passes, fails or times
-/// out: a runner is detached, its own session, so a runner that never ends
-/// would otherwise outlive the test and spin on.
-async fn with_store(body : async (String) -> Unit) -> Unit {
+/// removes, given the path of a store in it, not made yet. Every runner the
+/// test spawned on that store is ended with it, whether the test passes,
+/// fails or times out: a runner is detached, its own session, so a runner
+/// that never ends would otherwise outlive the test and spin on.
+async fn with_no_store(body : async (String) -> Unit) -> Unit {
   @scratch.with_dir("db", async fn(root) {
     defer @async.protect_from_cancel(() => end_runners(root))
     body("\{root}/moontractor.db")
+  })
+}
+
+///|
+/// The file of a new store, migrated, made once per test run: each of the
+/// migrations is a transaction synced to disk, and all of them, for every
+/// test, would hold up every other test of the process.
+let new_store : @async.Lazy[Bytes] = @async.Lazy(() => {
+  @scratch.with_dir("new-store", async fn(root) {
+    let db = "\{root}/moontractor.db"
+    // Closed, its last connection leaves it whole in the one file.
+    jobs_store(db).close()
+    @fs.read_binary(db)
+  })
+})
+
+///|
+/// `with_no_store`, its store made: new and migrated.
+async fn with_store(body : async (String) -> Unit) -> Unit {
+  with_no_store(db => {
+    @fs.write_binary(db, new_store.wait())
+    body(db)
   })
 }
 
@@ -644,6 +666,29 @@ async test "a runner killed mid-job leaves it lost, and the next run finishes it
       assert_true(after.contains(i), msg=ToJson::to_json(after).stringify())
     }
     assert_true(after.length() <= 21, msg=ToJson::to_json(after).stringify())
+  })
+}
+
+///|
+async test "a job run whose store's directory is removed ends by itself, saying so on stderr" {
+  with_store(root => {
+    // Its command line still names the test's directory, for `end_runners`.
+    let dir = "\{root}.d"
+    let db = "\{dir}/moontractor.db"
+    let store = jobs_store(db)
+    let command : @core.Request = Monitor(steps=1000000, interval_ms=100)
+    let id = @jobs.queue(store, ToJson::to_json(command))
+    store.close()
+    let (code, err) = streamed(["job", "run", id, "--db", db], (feed, _, _) => {
+      feed.close()
+      until("the job running", () => status(db, id) == "running", () => {
+        @async.sleep(10)
+      })
+      @scratch.remove(dir)
+    })
+    assert_eq(code, 3, msg=err)
+    assert_true(err.contains("the store `\{db}` is gone"), msg=err)
+    assert_false(@fs.exists(dir))
   })
 }
 

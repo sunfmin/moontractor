@@ -5,8 +5,11 @@ fast = "./gate.sh"
 # Set as `tide-cli help gate` says: about twice what `./gate.sh` takes cold,
 # timed at the load this host's gates run at, and never under the floor it
 # gives. Write the load and the times measured here.
-# On 2026-12-22 the green gates took 290 to 447 s, at loads of 29 to 202 (% of
-# the cores); four more passed the 600 s limit of then, no test failed.
+# On 2026-12-22 two cold runs took 361 s, at a load of 230 falling to 196 (% of
+# the cores), and 244 s, at 121 rising to 215: the host was not quiet that day.
+# The slowest green of the landings before them took 741 s, at 261 to 216, its
+# tests still waiting on the disk; two of those passed 900 s. The limit is
+# above twice the slower cold run and above that landing.
 fast_limit = 900
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.

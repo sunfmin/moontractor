@@ -3,19 +3,13 @@
 /// as SQLite plans it on a migrated store: the plan, not a timing, so the
 /// test is the same on any host (docs/adr/0005).
 async fn touches(sql : String, params : Array[@moondb.Value]) -> Array[String] {
-  @scratch.with_dir("plans", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
-    defer store.close()
-    store.read(tx => {
-      tx
-      .query("EXPLAIN QUERY PLAN " + sql, params)
-      .map(row => row.text(3))
-      .filter(step => step.contains(" history") || step.contains(" attempts"))
-    })
+  let store = migrated()
+  defer store.close()
+  store.read(tx => {
+    tx
+    .query("EXPLAIN QUERY PLAN " + sql, params)
+    .map(row => row.text(3))
+    .filter(step => step.contains(" history") || step.contains(" attempts"))
   })
 }
 

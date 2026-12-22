@@ -100,7 +100,7 @@ fn optimized(tx : @db.Tx) -> Unit raise {
 
 ///|
 async test "a change landed after the last optimization, unnamed since, is reconsidered once ordinary questions are told, with its reason and check" {
-  with_store("reconsider-asks", tx => {
+  with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#7", "96ed321c7cc8", 2000L)
     // An ordinary question still to tell goes first.
@@ -136,7 +136,7 @@ async test "a change landed after the last optimization, unnamed since, is recon
 async test "a covered, earlier, irrelevant or unoptimized change, a refused source or a newer measurement asks nothing" {
   // Named by a report since it landed: covered, by its name or its commit.
   for named in ["checked app#7 with the batch", "reran on 96ed321: 1.4 s"] {
-    with_store("reconsider-covered", tx => {
+    with_store(tx => {
       optimized(tx)
       seen_landed(tx, "m", "app#7", "96ed321c7cc8", 2000L)
       kept_report(tx, "m", "runner-2", 3000L, named)
@@ -144,7 +144,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
       assert_eq(reconsiderations(tx).length(), 0)
     })
   }
-  with_store("reconsider-shapes", tx => {
+  with_store(tx => {
     optimized(tx)
     tell_grounded(tx, "m")
     // Landed before the optimization: its measurement had it.
@@ -157,7 +157,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
   })
   // A measurement no faster, or with no named case, is no optimization.
   for shape in [("2.0", "2.0", "bench"), ("2.0", "1.4", "")] {
-    with_store("reconsider-unoptimized", tx => {
+    with_store(tx => {
       kept_report(
         tx,
         "m",
@@ -175,7 +175,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
     })
   }
   // A followed source the last pass could not read whole.
-  with_store("reconsider-unread", tx => {
+  with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#7", "96ed321c7cc8", 2000L)
     tx.execute(
@@ -186,7 +186,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
     assert_eq(reconsiderations(tx).length(), 0)
   })
   // A newer measurement since the landing had the change in place.
-  with_store("reconsider-remeasured", tx => {
+  with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#7", "96ed321c7cc8", 2000L)
     kept_report(
@@ -206,7 +206,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
 
 ///|
 async test "every distinct commit landed since is named once, newest first, beside the quality the optimization kept" {
-  with_store("reconsider-several", tx => {
+  with_store(tx => {
     tx.execute("INSERT INTO grants VALUES('m','app',1,NULL,0,NULL,NULL,1)", [])
     kept_report(
       tx,
@@ -261,7 +261,7 @@ async test "only a report naming the landing itself covers it: its checkout and 
       ("reran on x96ed321c7cc8", 1),
     ] {
     for sha in [full, "96ed321c7cc8"] {
-      with_store("reconsider-names", tx => {
+      with_store(tx => {
         optimized(tx)
         seen_landed(tx, "m", "app#1", sha, 2000L)
         kept_report(tx, "m", "runner-2", 3000L, case.0)
@@ -314,7 +314,7 @@ async test "a landing a report covered stays covered however many reports follow
   let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
   for named in ["verified app#1: 1.4 s still", "reran on \{full}: 1.4 s"] {
     for fillers in [48, 49, 50, 51, 200] {
-      with_store("reconsider-filled", tx => {
+      with_store(tx => {
         let got = covered_then_filled(tx, fillers, named~)
         assert_eq(got.length(), 1, msg="\{fillers} after “\{named}”")
         assert_true(
@@ -341,7 +341,7 @@ async test "controls: no cover, a pre-landing mention, another commit or a simil
       ("reran on 96ed321feed0", 2100L, 1),
       ("nothing new", 2100L, 1),
     ] {
-    with_store("reconsider-controls", tx => {
+    with_store(tx => {
       optimized(tx)
       if case.1 < 2000L {
         kept_report(tx, "m", "early", case.1, case.0)
@@ -364,7 +364,7 @@ async test "controls: no cover, a pre-landing mention, another commit or a simil
 ///|
 async test "a landing kept before coverage was is judged once from every report since it landed, and kept" {
   for case in [("verified app#1: 1.4 s still", 0L, 0), ("nothing new", 0L, 1)] {
-    with_store("reconsider-legacy", tx => {
+    with_store(tx => {
       optimized(tx)
       tx.execute(
         "INSERT INTO landings(id,topic,sha,at) VALUES('m','app#1','96ed321c7cc8',2000000)",
@@ -388,7 +388,7 @@ async test "distinct commits that share their first seven digits are each asked 
   let second = "abcdef14bbbb"
   // One after the other: the first covered by its full commit.
   for again in [second, first] {
-    with_store("reconsider-prefix", tx => {
+    with_store(tx => {
       optimized(tx)
       seen_landed(tx, "m", "app#1", first, 2000L)
       tell_grounded(tx, "m")
@@ -412,7 +412,7 @@ async test "distinct commits that share their first seven digits are each asked 
     })
   }
   // Both open at once: both named.
-  with_store("reconsider-prefix-both", tx => {
+  with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#1", first, 2000L)
     seen_landed(tx, "m", "app#2", second, 3000L)
@@ -429,7 +429,7 @@ async test "distinct commits that share their first seven digits are each asked 
 ///|
 async test "a reconsideration told on seven digits before stays told while one whole commit kept has them, and not when two do" {
   for case in [(false, 0), (true, 1)] {
-    with_store("reconsider-short-evidence", tx => {
+    with_store(tx => {
       optimized(tx)
       seen_landed(tx, "m", "app#1", "abcdef12aaaa", 2000L)
       tell_grounded(tx, "m")
@@ -448,7 +448,7 @@ async test "a reconsideration told on seven digits before stays told while one w
 ///|
 async test "seven digits told before are not now's under another optimization, nor with a commit more" {
   // Another optimization since, its landing the same commit.
-  with_store("reconsider-short-other-optimization", tx => {
+  with_store(tx => {
     optimized(tx)
     tell_grounded(tx, "m")
     // As a build from before kept it, on the first optimization.
@@ -470,7 +470,7 @@ async test "seven digits told before are not now's under another optimization, n
     assert_eq(got[0].evidence, "3000: abcdef12aaaa")
   })
   // The same optimization, the told commit and one more after it.
-  with_store("reconsider-short-longer", tx => {
+  with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#1", "abcdef12aaaa", 2000L)
     tell_grounded(tx, "m")
@@ -485,95 +485,89 @@ async test "seven digits told before are not now's under another optimization, n
 
 ///|
 async test "a kept steer naming a landing leaves it uncovered; a kept report naming it covers it" {
-  @scratch.with_dir("reconsider-steer", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
-    )
-    defer store.close()
-    let covered = () => {
-      store.read(tx => {
-        tx.query("SELECT covered FROM landings WHERE id='m'", [])[0].int64(0)
-      })
-    }
-    assert_true(
-      mandate(
-        store,
-        Create(
-          id="m",
-          key="k1",
-          dry_run=false,
-          words="w",
-          outcome="o",
-          scope="s",
-          criterion=["c1"],
-          priority=None,
-          mode=None,
-          deadline=None,
-          notify_only=false,
-          next="n",
-        ),
-      )
-      is Handoff(..),
-    )
-    store.write(dry_run=false, tx => {
-      keep_landing(tx, "m", "app#1", "96ed321c7cc8", 1000L)
+  let store = migrated()
+  defer store.close()
+  let covered = () => {
+    store.read(tx => {
+      tx.query("SELECT covered FROM landings WHERE id='m'", [])[0].int64(0)
     })
-    |> ignore
-    assert_true(
-      mandate(
-        store,
-        Steer(
-          id="m",
-          key="steer1",
-          revision=1,
-          dry_run=false,
-          words="recheck app#1 with the batch",
-          outcome="o",
-          scope="s",
-          criterion=["c1"],
-          priority=None,
-          mode=None,
-          deadline=None,
-          notify_only=false,
-          allow_validation=false,
-          clear_deadline=false,
-          next="n",
-        ),
-      )
-      is Handoff(..),
+  }
+  assert_true(
+    mandate(
+      store,
+      Create(
+        id="m",
+        key="k1",
+        dry_run=false,
+        words="w",
+        outcome="o",
+        scope="s",
+        criterion=["c1"],
+        priority=None,
+        mode=None,
+        deadline=None,
+        notify_only=false,
+        next="n",
+      ),
     )
-    assert_eq(covered(), 0L)
-    assert_true(
-      mandate(
-        store,
-        Report(
-          id="m",
-          key="r1",
-          revision=2,
-          dry_run=false,
-          next="n",
-          status="ready",
-          fact="checked app#1 with the batch",
-          reference=None,
-          check=None,
-          validation=None,
-          withdraw=None,
-          failed=None,
-          hypothesis=None,
-          before=None,
-          after=None,
-          timing=None,
-          resources=None,
-          quality=None,
-          unknowns=None,
-        ),
-      )
-      is Handoff(..),
-    )
-    assert_true(covered() > 0L)
+    is Handoff(..),
+  )
+  store.write(dry_run=false, tx => {
+    keep_landing(tx, "m", "app#1", "96ed321c7cc8", 1000L)
   })
+  |> ignore
+  assert_true(
+    mandate(
+      store,
+      Steer(
+        id="m",
+        key="steer1",
+        revision=1,
+        dry_run=false,
+        words="recheck app#1 with the batch",
+        outcome="o",
+        scope="s",
+        criterion=["c1"],
+        priority=None,
+        mode=None,
+        deadline=None,
+        notify_only=false,
+        allow_validation=false,
+        clear_deadline=false,
+        next="n",
+      ),
+    )
+    is Handoff(..),
+  )
+  assert_eq(covered(), 0L)
+  assert_true(
+    mandate(
+      store,
+      Report(
+        id="m",
+        key="r1",
+        revision=2,
+        dry_run=false,
+        next="n",
+        status="ready",
+        fact="checked app#1 with the batch",
+        reference=None,
+        check=None,
+        validation=None,
+        withdraw=None,
+        failed=None,
+        hypothesis=None,
+        before=None,
+        after=None,
+        timing=None,
+        resources=None,
+        quality=None,
+        unknowns=None,
+      ),
+    )
+    is Handoff(..),
+  )
+  assert_true(covered() > 0L)
 }
 
 ///|
@@ -591,7 +585,7 @@ async test "seven digits told before hold for one whole commit landed under two 
     ] {
     // The second landing before the build from before stopped, or after.
     for before_upgrade in [true, false] {
-      with_store("reconsider-short-same-commit", tx => {
+      with_store(tx => {
         optimized(tx)
         seen_landed(tx, "m", "app#1", full, 2000L)
         tell_grounded(tx, "m")
@@ -643,7 +637,7 @@ async test "seven digits told before hold for one whole commit landed under two 
   }
   // Mixed: one commit under two issues beside another commit, told on
   // seven digits each.
-  with_store("reconsider-short-mixed", tx => {
+  with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#1", full, 2000L)
     seen_landed(tx, "m", "app#3", "96ed321c7cc8", 2500L)
@@ -683,7 +677,7 @@ async test "a commit a report names covers the landings of only one whole commit
     let msg = "\{case.2} on \{case.0}, \{case.1}"
     // Kept as the answer comes, or judged later from a store from before.
     for judged in [false, true] {
-      with_store("reconsider-cover-distinct", tx => {
+      with_store(tx => {
         optimized(tx)
         seen_landed(tx, "m", "app#1", case.0, 2000L)
         seen_landed(tx, "m", "app#2", case.1, 2500L)
@@ -773,7 +767,7 @@ async test "coverage 0.1.44 and 0.1.45 kept for digits two distinct commits shar
     let (second, old, said, listed, kept) = case
     for fillers in [0, 50] {
       let msg = "\{said.join(" / ")} on \{second}, \{fillers} later"
-      with_store("reconsider-repair", tx => {
+      with_store(tx => {
         optimized(tx)
         seen_landed(tx, "m", "app#1", a, 2000L)
         seen_landed(tx, "m", "app#2", second, 2500L)
@@ -857,7 +851,7 @@ async test "a bare number covers a landing only while one checkout has landed it
     let msg = case.0.map(r => "\{r.0} \{r.1}").join(" / ")
     // Kept as each report comes, or judged later from a store from before.
     for judged in [false, true] {
-      with_store("reconsider-bare-number", tx => {
+      with_store(tx => {
         optimized(tx)
         // Its case names the second checkout; the first is granted.
         tx.execute(
@@ -901,7 +895,7 @@ async test "a bare number covers a landing only while one checkout has landed it
 
 ///|
 async test "a number landed again by the same checkout stays one checkout's: a bare number covers both its landings" {
-  with_store("reconsider-bare-again", tx => {
+  with_store(tx => {
     seen_landed(tx, "m", "app#1", "abcdef123333", 2000L)
     seen_landed(tx, "m", "app#1", "96ed321c7cc8", 2100L)
     seen_landed(tx, "other", "api#1", "123456712345", 2100L)
@@ -945,7 +939,7 @@ async test "coverage a bare number gave two checkouts is judged again at upgrade
     let (said, old, kept) = case
     let msg = said.map(r => "\{r.0} \{r.1}").join(" / ")
     for later in [1, 19] {
-      with_store("reconsider-bare-repair", tx => {
+      with_store(tx => {
         seen_landed(tx, "m", "app#1", "abcdef123333", 2000L)
         seen_landed(tx, "m", "api#1", "abcdef243333", 2500L)
         for r in said {
@@ -985,7 +979,7 @@ async test "coverage a bare number gave two checkouts is judged again at upgrade
 
 ///|
 async test "judging a landing from before leaves one already judged as it is, though the other checkout's that made its number ambiguous is kept no more" {
-  with_store("reconsider-bare-judged", tx => {
+  with_store(tx => {
     seen_landed(tx, "m", "app#1", "abcdef123333", 2000L)
     seen_landed(tx, "m", "api#1", "abcdef243333", 2500L)
     seen_landed(tx, "m", "app#2", "96ed321c7cc8", 2500L)
@@ -1053,7 +1047,7 @@ async test "a report that only narrows the changes already shown asks nothing ag
           named.push(topic)
         }
       }
-      with_store("reconsider-narrowed", tx => {
+      with_store(tx => {
         landed_in_turn(tx, landed)
         told_once(tx, topics, topics.filter(t => landed.contains(t)))
         kept_report(tx, "m", "part", 2500L, "verified " + named.join(", "))
@@ -1075,7 +1069,7 @@ async test "a report that only narrows the changes already shown asks nothing ag
 ///|
 async test "a change listed but never shown gets its first look when a report leaves it room, once; until then it asks nothing" {
   let topics = ["app#1", "app#2", "app#3", "app#4", "app#5"]
-  with_store("reconsider-fourth", tx => {
+  with_store(tx => {
     landed_in_turn(tx, topics)
     // Both languages say how many are left out; what is kept names them.
     guard reconsiderations(tx)[0].said
@@ -1128,7 +1122,7 @@ async test "what a build from before told shows its first three commits, whole o
         (all, "nothing new", 0),
         ("900: " + topics.rev().map(kept).join(" "), "nothing new", 1),
       ] {
-      with_store("reconsider-told-before", tx => {
+      with_store(tx => {
         landed_in_turn(tx, topics)
         tell(tx, "m", grounded(reconsider_key, case.0, "", "", 1, 1))
         kept_report(tx, "m", "part", 2500L, case.1)
@@ -1140,7 +1134,7 @@ async test "what a build from before told shows its first three commits, whole o
       })
     }
   }
-  with_store("reconsider-told-ambiguous", tx => {
+  with_store(tx => {
     landed_in_turn(tx, ["app#1", "app#2"])
     let short = [topics[1], topics[0]].map(t => commit_of(t)[:7].to_owned())
     let told = "1000: " + short.join(" ")
@@ -1202,7 +1196,7 @@ async test "a turn's report is judged again at the millisecond it was applied: d
       ("Verified app#1 and app#2", 2000100L, true, 2000700L, ["app#1"]),
     ] {
     let (says, at, turn, second, covered) = case
-    with_store("reconsider-same-second", tx => {
+    with_store(tx => {
       seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
       keep_landing(tx, "m", "app#2", shared_digits.1, second)
       kept_report(tx, "m", "said", at / 1000L, says)
@@ -1240,7 +1234,7 @@ async fn recovered(
 ) -> Unit {
   let msg = "\{says} at \{at}, turn \{turn}, \{other.0} at \{second}, \{beside} beside"
   let covered = if recovers { ["app#1"] } else { [] }
-  with_store("reconsider-erased", tx => {
+  with_store(tx => {
     seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
     keep_landing(tx, "m", other.0, other.1, second)
     seen_landed(tx, "other", "app#1", shared_digits.0, 2000L)
@@ -1342,7 +1336,7 @@ async test "recovering a bare number's coverage leaves the other checkout's own 
       (false, [("api#1", 2000L), ("app#1", 2000L)]),
       (true, [("api#1", 2000L)]),
     ] {
-    with_store("reconsider-number-beside", tx => {
+    with_store(tx => {
       if case.0 {
         seen_landed(tx, "m", "web#1", "96ed321c7cc8", 1900L)
       }
@@ -1471,7 +1465,7 @@ async test "a due reconsideration an earlier build chose that shows only changes
       ),
     ] {
     let (evidence, due, holds, withdrawn) = case
-    with_store("reconsider-chosen-before", tx => {
+    with_store(tx => {
       tx.execute("INSERT INTO store_config VALUES('job_clock_ms','\{now}')", [])
       chosen_before(tx, evidence, due)
       for statement in holds {
@@ -1512,7 +1506,7 @@ async test "a claimed reconsideration takes in a change read before it is typed,
       ("UPDATE enrollment SET why='the agent''s check'", false),
     ] {
     let (holds, taken) = case
-    with_store("reconsider-refreshed", tx => {
+    with_store(tx => {
       tx.execute("INSERT INTO store_config VALUES('job_clock_ms','3000000')", [])
       chosen_before(tx, "1000: " + commit_of("app#3"), 2900000L)
       seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
@@ -1558,7 +1552,7 @@ async test "a claimed reconsideration takes in a change read before it is typed,
 ///|
 async test "what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly" {
   for measured in [false, true] {
-    with_store("reconsider-chosen-since", tx => {
+    with_store(tx => {
       tx.execute("INSERT INTO store_config VALUES('job_clock_ms','3000000')", [])
       chosen_before(tx, "1000: " + commit_of("app#1"), 2900000L)
       seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
@@ -1630,7 +1624,7 @@ async test "a number or digits an older landing shares stay ambiguous however ma
       // then the older pushed out before the later one comes.
       for others in [(18, 0), (18, 1), (18, 2), (20, 0)] {
         let msg = "\{later.0}, “\{says}” after “\{older}”, \{others.0} and \{others.1}"
-        with_store("reconsider-evicted", tx => {
+        with_store(tx => {
           optimized(tx)
           // Another mandate's landing makes nothing ambiguous here.
           seen_landed(tx, "other", "far#2", shared_digits.0, 1500L)
@@ -1663,21 +1657,130 @@ async test "a number or digits an older landing shares stay ambiguous however ma
 }
 
 ///|
-async test "a confirmation made before its number was ambiguous stays, and a reconsideration lists only the newest 20" {
-  with_store("reconsider-window", tx => {
+async test "a confirmation made before its number was ambiguous stays, and a report covers what it names however many landed since" {
+  with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
     kept_report(tx, "m", "said", 2100L, "Verified #1")
     seen_landed(tx, "m", "app#5", commit_of("app#5"), 2150L)
+    seen_landed(tx, "m", "app#6", commit_of("app#6"), 2160L)
     others_land(tx, 20, 2200L)
     seen_landed(tx, "m", "api#1", api_one.1, 2300L)
     kept_report(tx, "m", "again", 2400L, "Verified #1 and #5")
-    // The landing pushed out of the list is asked no more, nor marked.
-    assert_eq(covered_landings(tx), [("app#1", 2100L)])
+    // The number alone still covers neither checkout's.
+    assert_eq(covered_landings(tx), [("app#1", 2100L), ("app#5", 2400L)])
     tell_grounded(tx, "m")
     seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
     let got = reconsiderations(tx)
-    assert_eq(shown_in(got[0], ["app#3", "app#5"]), ["app#3"])
+    assert_eq(shown_in(got[0], ["app#3", "app#5", "app#6"]), ["app#3", "app#6"])
+  })
+}
+
+///|
+async test "one relevant landing among 20, 21 or 22 is asked about whatever ranks ahead of it, and covered alone when named; unrelated ones and one from before the measurement ask nothing" {
+  // (landings in all, the others' checkout, seconds the relevant issue lands ahead)
+  for total in [20, 21, 22, 400] {
+    for name in ["aaa", "zzz"] {
+      for ahead in [0L, 1L] {
+        // When the relevant issue lands, s: since the measurement, before it or never.
+        for landing in [Some(2000L - ahead), Some(900L), None] {
+          let msg = "\{total} of \{name}, app#1 at \{landing.unwrap_or(0L)}"
+          with_store(tx => {
+            optimized(tx)
+            if landing is Some(at) {
+              seen_landed(tx, "m", "app#1", commit_of("app#1"), at)
+            }
+            for i in 1..<total {
+              let topic = "\{name}#\{i + 100}"
+              seen_landed(tx, "m", topic, commit_of(topic), 2000L)
+            }
+            tell_grounded(tx, "m")
+            let got = reconsiderations(tx)
+            guard landing is Some(at) && at > 1000L else {
+              assert_eq(got.length(), 0, msg~)
+              return
+            }
+            assert_eq(got.length(), 1, msg~)
+            assert_true(
+              got[0].question.contains("since then app#1 (") &&
+              !got[0].question.contains("\{name}#") &&
+              !got[0].question.contains("more such change"),
+              msg=got[0].question,
+            )
+            tell(tx, "m", got[0])
+            kept_report(tx, "m", "said", 2100L, "Verified app#1")
+            assert_eq(covered_landings(tx), [("app#1", 2100L)], msg~)
+            assert_eq(reconsiderations(tx).length(), 0, msg~)
+          })
+        }
+      }
+    }
+  }
+}
+
+///|
+async test "a reconsideration lists the newest 20 relevant landings of all it may act on, by time then name" {
+  with_store(tx => {
+    // Two checkouts' issues of a number land as two commits.
+    fn sha(name : String, i : Int32) {
+      commit_of("app#\{["app", "web", "far"].search(name).unwrap() + 1}\{i}")
+    }
+    optimized(tx)
+    tx.execute(
+      "UPDATE history SET request=json_set(request,'$.reference','web bench') WHERE id='m'",
+      [],
+    )
+    for i in 10..<25 {
+      for name in ["web", "app", "far"] {
+        seen_landed(tx, "m", "\{name}#\{i}", sha(name, i), 2000L + i.to_int64())
+      }
+    }
+    tell_grounded(tx, "m")
+    let got = reconsiderations(tx)
+    let want = []
+    for i in 0..<10 {
+      want.push(sha("app", 24 - i))
+      want.push(sha("web", 24 - i))
+    }
+    assert_eq(got[0].evidence, "1000: " + want.join(" "))
+  })
+}
+
+///|
+async test "neither a selection nor a report's coverage reads the landings of checkouts it is not about, however many are kept" {
+  with_store(tx => {
+    optimized(tx)
+    let one : Array[@moondb.Value] = [Text("m")]
+    for
+      case in [
+        (open_checkouts_query, one),
+        (relevant_query, [..one, Text("[\"app\"]"), Int64(0L)]),
+        (named_query, [..one, Int64(0L), Int(0), Text("[]"), Text("[]")]),
+      ] {
+      let plan = tx
+        .query("EXPLAIN QUERY PLAN " + case.0, case.1)
+        .map(r => r.text(3))
+      let msg = plan.join("\n")
+      let reads = plan.filter(l => l.contains(" USING "))
+      assert_true(!reads.is_empty(), msg~)
+      // By checkout, number, digits or row; the first checkout, a MIN, by
+      // its mandate alone.
+      assert_true(
+        reads
+        .iter()
+        .all(l => {
+          l.contains("(id=? AND <expr>") ||
+          l.contains("INTEGER PRIMARY KEY") ||
+          l.contains("TEMP B-TREE") ||
+          l.has_suffix("landings_open (id=?)")
+        }),
+        msg~,
+      )
+      assert_false(
+        msg.contains("SCAN landings") || msg.contains("SCAN l "),
+        msg~,
+      )
+    }
   })
 }
 
@@ -1740,7 +1843,7 @@ async test "at upgrade coverage 0.1.54 gave a landing sharing its number or digi
   ]
   for i, case in cases {
     let (proof, later, says, kept, covered) = case
-    with_store("reconsider-pruned", tx => {
+    with_store(tx => {
       proof(tx)
       others_land(tx, kept - 1, 2200L)
       seen_landed(tx, "m", later.0, later.1, 2300L)

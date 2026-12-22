@@ -208,7 +208,7 @@ fn app_workload(tx : @db.Tx) -> Unit raise {
 
 ///|
 async test "a fixed workload's every outcome and denominator is as counted by hand, each part of handoffs and of directions adding up, and another project's are its own" {
-  with_store("outcomes", tx => {
+  with_store(tx => {
     app_workload(tx)
     let out = outcomes_of(tx, "app")
     let reliability = (name : String) => counted(out, "reliability", name)
@@ -286,7 +286,7 @@ async test "a fixed workload's every outcome and denominator is as counted by ha
 
 ///|
 async test "a verification counts once however it is told again: a replay, a renamed problem or a reworded fact adds none, a later run on the installed build completes it, and a problem open again is pending" {
-  with_store("outcomes-replay", tx => {
+  with_store(tx => {
     let standing = () => {
       let out = outcomes_of(tx, "m")
       standings
@@ -368,7 +368,7 @@ async test "a verification counts once however it is told again: a replay, a ren
 
 ///|
 async test "the same wake typed twice is a duplicate, a question asked again is repeated however worded, and tries that failed count into the delay" {
-  with_store("outcomes-twice", tx => {
+  with_store(tx => {
     let ask = "whether history is read whole"
     handed_over(tx, "m", 1, tool_came, "resolved", {})
     handed_over(tx, "m", 2, tool_came, "waiting", {}, revision=1)
@@ -408,7 +408,7 @@ async test "a speedup is claimed only for five pairs of measured work of equal q
       (Map([("timing", Json::string("planned"))]), "unknown"),
       (Map([("failed", Json::string("crashed"))]), "unknown"),
     ] {
-    with_store("outcomes-pairs", tx => {
+    with_store(tx => {
       handed_over(tx, "m", 1, tool_came, "resolved", {})
       for i in 1..<5 {
         report_row(tx, "m", "r\{i}", work)
@@ -453,7 +453,7 @@ async test "a speedup is claimed only for five pairs of measured work of equal q
 
 ///|
 async test "a pair is comparable only when it is both measured work and of equal quality" {
-  with_store("outcomes-comparable", tx => {
+  with_store(tx => {
     for i in 1..<=5 {
       report_row(tx, "m", "r\{i}", {
         "before": "3",

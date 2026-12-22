@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "On 0.1.57 21 issues landed in one pass, one of them in the checkout its optimization names: ranked 21st by time and name, that one was never asked about, across restarts, until something else landed.",
+  "source": "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:3"
+}

@@ -1,22 +1,16 @@
 ///|
 /// Run `body` on a fresh store holding exploring mandate `m`, enrolled.
 async fn with_explorer(body : (@db.Store) -> Unit raise) -> Unit {
-  @scratch.with_dir("signals", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
+  let store = migrated()
+  defer store.close()
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'explore',0,1)",
+      [],
     )
-    defer store.close()
-    store.write(dry_run=false, tx => {
-      tx.execute(
-        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'explore',0,1)",
-        [],
-      )
-    })
-    |> ignore
-    body(store)
   })
+  |> ignore
+  body(store)
 }
 
 ///|
@@ -112,37 +106,31 @@ async test "an exact call repeated with the same answer in three stages in a row
 
 ///|
 async test "Meter::for_mandate isolates attribution and with_stage flushes even when body raises" {
-  @scratch.with_dir("signals-meter", async fn(root) {
-    let store = @db.open(
-      "\{root}/moontractor.db",
-      migrations=@core.migrations,
-      tables~,
+  let store = migrated()
+  defer store.close()
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'explore',0,1)",
+      [],
     )
-    defer store.close()
-    store.write(dry_run=false, tx => {
-      tx.execute(
-        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'explore',0,1)",
-        [],
-      )
-    })
-    |> ignore
-    let failed = try {
-      with_stage(store, fn(meter) raise {
-        let scoped = meter.for_mandate(Some("m"))
-        let unattributed = scoped.for_mandate(None)
-        note("rex", ["whoami"], "", true, "1", 10L, meter=unattributed)
-        note("rex", ["whoami"], "", true, "1", 10L, meter=scoped)
-        assert_eq(meter.calls.length(), 1)
-        assert_eq(meter.calls[0].id, "m")
-        fail("boom")
-      })
-      false
-    } catch {
-      _ => true
-    }
-    assert_true(failed)
-    assert_eq(kept(store, latency).length(), 1)
   })
+  |> ignore
+  let failed = try {
+    with_stage(store, fn(meter) raise {
+      let scoped = meter.for_mandate(Some("m"))
+      let unattributed = scoped.for_mandate(None)
+      note("rex", ["whoami"], "", true, "1", 10L, meter=unattributed)
+      note("rex", ["whoami"], "", true, "1", 10L, meter=scoped)
+      assert_eq(meter.calls.length(), 1)
+      assert_eq(meter.calls[0].id, "m")
+      fail("boom")
+    })
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
+  assert_eq(kept(store, latency).length(), 1)
 }
 
 ///|
