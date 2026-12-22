@@ -5,7 +5,9 @@ fast = "./gate.sh"
 # Set as `tide-cli help gate` says: about twice what `./gate.sh` takes cold,
 # timed at the load this host's gates run at, and never under the floor it
 # gives. Write the load and the times measured here.
-fast_limit = 600
+# On 2026-12-22 the green gates took 290 to 447 s, at loads of 29 to 202 (% of
+# the cores); four more passed the 600 s limit of then, no test failed.
+fast_limit = 900
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
 regenerated = [".slimfit/baseline.json", ".docfit/baseline.json", ".truefit/models/*.json"]

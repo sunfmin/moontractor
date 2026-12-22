@@ -20,54 +20,52 @@ async fn Trial::exploration(self : Trial, id : String) -> Json {
 
 ///|
 async test "a healthy proactive mandate with no lead is asked four distinct grounded questions of ordinary benefit 30 minutes apart, then 6 hours on after three found nothing, then none; evidence-only and off are asked none" {
-  for policy in ["proactive", "evidence", "off"] {
-    trial(t => {
-      t.explorer("h", follow=false, policy~, criteria=four_criteria)
-      t.reply(merged(nothing, { "await": "owner" }))
-      t.once("unchanged") |> ignore
-      if policy == "proactive" {
-        let mut at = 1000000L
-        for i, gap in [HOUR / 2L, HOUR / 2L, HOUR / 2L, 6L * HOUR] {
-          assert_eq(t.due_at("h"), at + gap)
-          t.reply(nothing)
-          t.clock(at + gap - 1L)
-          t.once("idle") |> ignore
-          t.clock(at + gap)
-          t.once("unchanged") |> ignore
-          let told = t.queued("thread-a")[i + 1]
-          assert_true(
-            told.contains("a question from this mandate's own evidence") &&
-            told.contains("Criterion \{i + 1}, “\{four_criteria[i]}”") &&
-            told.contains("Choose how to look into it"),
-            msg=told,
-          )
-          at = at + gap
-        }
-        // Every question its evidence grounds is told on that evidence:
-        // nothing more, and no stock text in its place.
+  trials(["proactive", "evidence", "off"], (t, policy) => {
+    t.explorer("h", follow=false, policy~, criteria=four_criteria)
+    t.reply(merged(nothing, { "await": "owner" }))
+    t.once("unchanged") |> ignore
+    if policy == "proactive" {
+      let mut at = 1000000L
+      for i, gap in [HOUR / 2L, HOUR / 2L, HOUR / 2L, 6L * HOUR] {
+        assert_eq(t.due_at("h"), at + gap)
+        t.reply(nothing)
+        t.clock(at + gap - 1L)
+        t.once("idle") |> ignore
+        t.clock(at + gap)
+        t.once("unchanged") |> ignore
+        let told = t.queued("thread-a")[i + 1]
         assert_true(
-          t.exploration("h")
-          is {
-            "policy": "proactive",
-            "quiet": 4,
-            "slowed": true,
-            "told": 4,
-            "found": 0,
-            ..
-          } &&
-          !t.plan("h").stringify().contains("due_ms"),
-          msg=t.plan("h").stringify(),
+          told.contains("a question from this mandate's own evidence") &&
+          told.contains("Criterion \{i + 1}, “\{four_criteria[i]}”") &&
+          told.contains("Choose how to look into it"),
+          msg=told,
         )
-        t.quiet_until(at + 900000L, at + 24L * HOUR)
-        assert_eq(t.messages(), 5)
-      } else {
-        t.quiet_until(1900000L, 1000000L + 13L * HOUR)
-        assert_eq(t.messages(), 1)
+        at = at + gap
       }
-      assert_eq(t.reviewers(), 0)
-      assert_false(@fs.exists(t.db + ".launches"))
-    })
-  }
+      // Every question its evidence grounds is told on that evidence:
+      // nothing more, and no stock text in its place.
+      assert_true(
+        t.exploration("h")
+        is {
+          "policy": "proactive",
+          "quiet": 4,
+          "slowed": true,
+          "told": 4,
+          "found": 0,
+          ..
+        } &&
+        !t.plan("h").stringify().contains("due_ms"),
+        msg=t.plan("h").stringify(),
+      )
+      t.quiet_until(at + 900000L, at + 24L * HOUR)
+      assert_eq(t.messages(), 5)
+    } else {
+      t.quiet_until(1900000L, 1000000L + 13L * HOUR)
+      assert_eq(t.messages(), 1)
+    }
+    assert_eq(t.reviewers(), 0)
+    assert_false(@fs.exists(t.db + ".launches"))
+  })
 }
 
 ///|

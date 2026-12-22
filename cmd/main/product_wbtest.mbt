@@ -320,119 +320,117 @@ async test "a status read, a routine update or a queue left empty with no need a
 
 ///|
 async test "a need's research, local or public, holds its rejection over a replay, reopens once on new evidence, and only a supported local experiment files one follow-up, itself no success" {
-  for research in ["local", "public"] {
-    trial(t => {
-      t.seed(1, "Old work", status="closed")
-      t.explorer("app", follow=false, policy="proactive", criteria=[
-        "People trust the handoff",
-      ])
-      t.runner(["explore", "app", "--research", research]) |> ignore
-      t.runner(["grant", "app", "--checkout", "fixes", "--revision", "1"])
-      |> ignore
-      let wait = merged(nothing, { "await": "owner" })
-      t.reply(merged(wait, { "leads": [need(2)] }))
-      t.once("unchanged") |> ignore
-      let queries = ["alert grouping burst"]
-      let looked = async fn() -> Map[String, Json] {
-        if research == "public" {
-          {
-            "access": "public",
-            "queries": Json::array(queries.map(q => Json::string(q))),
-            "sources": t.researched(queries),
-          }
-        } else {
-          {
-            "access": "local",
-            "unknowns": "how other products show it: no public source was read",
-          }
+  trials(["local", "public"], (t, research) => {
+    t.seed(1, "Old work", status="closed")
+    t.explorer("app", follow=false, policy="proactive", criteria=[
+      "People trust the handoff",
+    ])
+    t.runner(["explore", "app", "--research", research]) |> ignore
+    t.runner(["grant", "app", "--checkout", "fixes", "--revision", "1"])
+    |> ignore
+    let wait = merged(nothing, { "await": "owner" })
+    t.reply(merged(wait, { "leads": [need(2)] }))
+    t.once("unchanged") |> ignore
+    let queries = ["alert grouping burst"]
+    let looked = async fn() -> Map[String, Json] {
+      if research == "public" {
+        {
+          "access": "public",
+          "queries": Json::array(queries.map(q => Json::string(q))),
+          "sources": t.researched(queries),
+        }
+      } else {
+        {
+          "access": "local",
+          "unknowns": "how other products show it: no public source was read",
         }
       }
-      // Rejected, with what would reopen it; the need said again on the
-      // same evidence asks nothing.
-      t.clock(t.due_at("app"))
-      t.reply(
-        merged(wait, {
-          "leads": [need(2)],
-          "research": merged(Json::object(looked()), {
-            "decision": "rejected",
-            "reason": "a heartbeat message interrupts more than it reassures",
-            "reopen_when": "the owner asks again with status in place",
-          }),
+    }
+    // Rejected, with what would reopen it; the need said again on the
+    // same evidence asks nothing.
+    t.clock(t.due_at("app"))
+    t.reply(
+      merged(wait, {
+        "leads": [need(2)],
+        "research": merged(Json::object(looked()), {
+          "decision": "rejected",
+          "reason": "a heartbeat message interrupts more than it reassures",
+          "reopen_when": "the owner asks again with status in place",
         }),
-      )
-      t.once("unchanged") |> ignore
-      assert_eq(t.naming("still followed"), 1)
-      assert_false(t.exploration("app") is { "queued_count": _, .. })
-      // Asked again since: reopened once, and worth a local test.
-      t.clock(t.due_at("app"))
-      t.reply(merged(wait, { "leads": [need(4)] }))
-      t.once("unchanged") |> ignore
-      assert_true(t.winner("app").0.contains("still followed"))
-      t.clock(t.due_at("app"))
-      let file = opening(title="Show in status when a wait was last checked")
-      t.reply(
-        merged(file, {
-          "wake_seconds": Json::null(),
-          "await": "owner",
-          "unchanged": true,
-          "leads": [need(4)],
-          "research": merged(Json::object(looked()), {
-            "decision": "experiment",
-            "reason": "a line read on demand interrupts no one",
-            "experiment": {
-              "hypothesis": "a last-checked line in status answers the question without a message",
-              "counterexample": "a mandate that waits for the owner",
-              "guard": "no message is added",
-              "change": "one line of status, behind a flag",
-            },
-          }),
-        }),
-      )
-      t.once("unchanged") |> ignore
-      assert_eq(t.naming("still followed"), 2)
-      // Untested, it files nothing.
-      assert_eq(t.effects(), "")
-      t.clock(t.due_at("app"))
-      t.reply(
-        merged(file, {
-          "fact": "the line answered every ask of the replayed week",
-          "next": "verify the installed build",
-          "wake_seconds": Json::null(),
-          "await": "owner",
-          "leads": [need(4)],
-          "research": {
-            "decision": "accepted",
-            "reason": "the line answered it",
-            "access": "local",
-            "result": {
-              "outcome": "supported",
-              "before": "4 asks",
-              "after": "0 asks",
-              "observed": "the replayed week, the owner's wait included",
-            },
+      }),
+    )
+    t.once("unchanged") |> ignore
+    assert_eq(t.naming("still followed"), 1)
+    assert_false(t.exploration("app") is { "queued_count": _, .. })
+    // Asked again since: reopened once, and worth a local test.
+    t.clock(t.due_at("app"))
+    t.reply(merged(wait, { "leads": [need(4)] }))
+    t.once("unchanged") |> ignore
+    assert_true(t.winner("app").0.contains("still followed"))
+    t.clock(t.due_at("app"))
+    let file = opening(title="Show in status when a wait was last checked")
+    t.reply(
+      merged(file, {
+        "wake_seconds": Json::null(),
+        "await": "owner",
+        "unchanged": true,
+        "leads": [need(4)],
+        "research": merged(Json::object(looked()), {
+          "decision": "experiment",
+          "reason": "a line read on demand interrupts no one",
+          "experiment": {
+            "hypothesis": "a last-checked line in status answers the question without a message",
+            "counterexample": "a mandate that waits for the owner",
+            "guard": "no message is added",
+            "change": "one line of status, behind a flag",
           },
         }),
-      )
-      t.once("waiting") |> ignore
-      assert_eq(t.effects(), "added 2\n")
-      // The ticket verifies nothing: the criterion has no evidence yet.
-      assert_true(
-        invoke(t.exe, t.db, ["show", "app"])
-        is { "mandate": { "evidence": [], "rounds": 0, .. }, .. },
-      )
-      t.reply(merged(wait, { "leads": [need(4)] }))
-      t.through(1000000L + 6L * HOUR, 1000000L + 30L * HOUR)
-      assert_eq(t.effects(), "added 2\n")
-      assert_eq(t.naming("still followed"), 2)
-      // Nothing private left, and nothing at all under local.
-      assert_eq(
-        t.captured("searches"),
-        if research == "public" {
-          [..queries, ..queries]
-        } else {
-          []
+      }),
+    )
+    t.once("unchanged") |> ignore
+    assert_eq(t.naming("still followed"), 2)
+    // Untested, it files nothing.
+    assert_eq(t.effects(), "")
+    t.clock(t.due_at("app"))
+    t.reply(
+      merged(file, {
+        "fact": "the line answered every ask of the replayed week",
+        "next": "verify the installed build",
+        "wake_seconds": Json::null(),
+        "await": "owner",
+        "leads": [need(4)],
+        "research": {
+          "decision": "accepted",
+          "reason": "the line answered it",
+          "access": "local",
+          "result": {
+            "outcome": "supported",
+            "before": "4 asks",
+            "after": "0 asks",
+            "observed": "the replayed week, the owner's wait included",
+          },
         },
-      )
-    })
-  }
+      }),
+    )
+    t.once("waiting") |> ignore
+    assert_eq(t.effects(), "added 2\n")
+    // The ticket verifies nothing: the criterion has no evidence yet.
+    assert_true(
+      invoke(t.exe, t.db, ["show", "app"])
+      is { "mandate": { "evidence": [], "rounds": 0, .. }, .. },
+    )
+    t.reply(merged(wait, { "leads": [need(4)] }))
+    t.through(1000000L + 6L * HOUR, 1000000L + 30L * HOUR)
+    assert_eq(t.effects(), "added 2\n")
+    assert_eq(t.naming("still followed"), 2)
+    // Nothing private left, and nothing at all under local.
+    assert_eq(
+      t.captured("searches"),
+      if research == "public" {
+        [..queries, ..queries]
+      } else {
+        []
+      },
+    )
+  })
 }
