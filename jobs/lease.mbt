@@ -24,7 +24,7 @@ let live_of : String = "SELECT \{columns_at("?2")} FROM jobs WHERE \{live} AND c
 ///|
 /// The jobs of one command, its JSON given, queued, running or lost as of
 /// `at`, oldest first. Reads given one `at`, a `clock`, judge every lease by
-/// it: SQLite reads its own afresh in each query, and at each row of one.
+/// it, where each query would read SQLite's own afresh.
 pub fn active(tx : @db.Tx, command : Json, at : Int64) -> Array[State] raise {
   tx.query(live_of, [Text(command.stringify()), Int64(at)]).map(state_of)
 }
