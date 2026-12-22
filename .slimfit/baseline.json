@@ -95,7 +95,7 @@
       "prod_lines": 942,
       "commits_90d": 17,
       "commits_total": 17,
-      "reason": "one home for the owner's tracker grant and each write under it, from asked for to settled, behind grant, revoke, context, propose, settle and tracker_status: only it words a write, charges it, sends it once and finds a lost one by its marker, and actions.status is read in one place. Splitting the grant from the write would spread the one rule that a write goes only under the grant that kept it"
+      "reason": "one home for the owner's tracker grant and each write under it, from asked for to settled, behind grant, revoke, context, propose, settle and tracker_status: only it words a write, charges it, sends it once, finds a lost one by its marker and moves actions.status. Outside it, outcomes.mbt counts the writes done, and briefing.mbt, observe.mbt and schedule.mbt read or end the followed mark of a repair. Splitting the grant from the write would spread the one rule that a write goes only under the grant that kept it"
     }
   ],
   "kept_spans": [
