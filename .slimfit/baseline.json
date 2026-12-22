@@ -88,6 +88,14 @@
       "commits_90d": 56,
       "commits_total": 56,
       "reason": "an append-only list of the store's steps behind one value, migrations: a step that shipped is never edited, so every change of the store's shape is one commit here by design, and its size is the count of those changes. A file a step would need an index kept by hand to hold their order"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "prod_lines": 942,
+      "commits_90d": 17,
+      "commits_total": 17,
+      "reason": "one home for the owner's tracker grant and each write under it, from asked for to settled, behind grant, revoke, context, propose, settle and tracker_status: only it words a write, charges it, sends it once and finds a lost one by its marker, and actions.status is read in one place. Splitting the grant from the write would spread the one rule that a write goes only under the grant that kept it"
     }
   ],
   "kept_spans": [
