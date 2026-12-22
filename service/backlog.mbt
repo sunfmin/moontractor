@@ -232,29 +232,23 @@ fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
   .filter(e => clipped(e, "question", 200) != "")
   // Research is asked only tied to the work: why it matters here, the
   // decision a result could change, and the problem or evidence it rests
-  // on (docs/adr/0029). An unrelated trend is none.
-  // A product question rests on a need that recurred, with its evidence,
-  // on a criterion of this mandate; once is no need (docs/adr/0056).
+  // on (docs/adr/0029). An unrelated trend is none. A product question
+  // rests on evidence of a need that recurred, on a criterion of this
+  // mandate; once is no need (docs/adr/0056).
   .filter(e => {
-    field(e, "kind") != "product" ||
-    (
-      field(e, "why") != "" &&
-      field(e, "decides") != "" &&
-      field(e, "evidence") != "" &&
-      e is { "times": Number(times, ..), "criterion": Number(n, ..), .. } &&
-      times >= FRICTION_AT.to_double() &&
-      n >= 1.0 &&
-      n <= criteria.to_double() &&
-      n == n.to_int().to_double()
-    )
-  })
-  .filter(e => {
-    field(e, "kind") != "research" ||
-    (
-      field(e, "why") != "" &&
-      field(e, "decides") != "" &&
-      (field(e, "problem") != "" || field(e, "evidence") != "")
-    )
+    let evidence = field(e, "evidence") != ""
+    let tied = match field(e, "kind") {
+      "research" => field(e, "problem") != "" || evidence
+      "product" =>
+        evidence &&
+        e is { "times": Number(times, ..), "criterion": Number(n, ..), .. } &&
+        times >= FRICTION_AT.to_double() &&
+        n >= 1.0 &&
+        n <= criteria.to_double() &&
+        n == n.to_int().to_double()
+      _ => return true
+    }
+    tied && field(e, "why") != "" && field(e, "decides") != ""
   })
   .map(e => {
     source: "agent",
@@ -1526,33 +1520,37 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
       )
     None =>
       match next_question(tx, p.brief, open, proactive=e.int(0) >= 2, slowed~) {
-        // Queued, it has a row; chosen from the evidence now, none.
-        Some((c, reason)) if c.serial > 0L =>
+        Some((c, reason)) => {
+          // Queued, it has a row; chosen from the evidence now, none.
+          let queued = c.serial > 0L
+          let shown : Map[String, Json] = {
+            "source": if queued {
+              "agent"
+            } else {
+              "runner"
+            },
+            "question": Json::string(c.question),
+            "reason": Json::string(reason),
+          }
+          if queued {
+            shown["why"] = Json::string(c.why)
+          } else {
+            shown["key"] = Json::string(c.problem)
+            shown["evidence"] = Json::string(c.evidence)
+            shown["said"] = c.said.unwrap_or(Json::null())
+          }
           (
-            lead_why(c.question),
-            Some(Lead(c.serial)),
+            if queued {
+              lead_why(c.question)
+            } else {
+              chosen_why(c.question)
+            },
+            Some(if queued { Lead(c.serial) } else { Chosen }),
+            // A question chosen now was seen at 0.
             at.max(base.max(c.seen) + pace(c, slowed~)),
-            asking(c, {
-              "source": "agent",
-              "question": Json::string(c.question),
-              "why": Json::string(c.why),
-              "reason": Json::string(reason),
-            }),
+            asking(c, shown),
           )
-        Some((c, reason)) =>
-          (
-            chosen_why(c.question),
-            Some(Chosen),
-            at.max(base + pace(c, slowed~)),
-            asking(c, {
-              "source": "runner",
-              "question": Json::string(c.question),
-              "key": Json::string(c.problem),
-              "evidence": Json::string(c.evidence),
-              "said": c.said.unwrap_or(Json::null()),
-              "reason": Json::string(reason),
-            }),
-          )
+        }
         None => ("", None, 0L, Map([]))
       }
   }

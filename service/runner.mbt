@@ -85,25 +85,10 @@ async fn control(
         // Newly enrolled, it takes what its owner had chosen before it was
         // disabled, else the default every mandate shares; enabling again
         // changes no enrollment's choice (docs/adr/0056).
-        let left = tx
-          .query("SELECT explore,rule,research FROM left_choices WHERE id=?", [
-            Text(id),
-          ])
-          .get(0)
-        let (explore, rule) = match left {
-          Some(l) if !l.is_null(0) => (l.int(0), l.int(1))
-          _ => (inherited_level(b), 0)
-        }
-        // Its research may use the origin's own public search and reading
-        // tools; every enrollment from before stays local (docs/adr/0029).
-        let research = match left {
-          Some(l) if !l.is_null(2) => l.int(2)
-          _ => if b.mode == "ongoing" { 1 } else { 0 }
-        }
-        tx.execute("DELETE FROM left_choices WHERE id=?", [Text(id)])
         tx.execute(
           (
-            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,rule,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?,?,?)
+            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,rule,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),
+            #| COALESCE((SELECT explore FROM left_choices WHERE id=?1),?),COALESCE((SELECT rule FROM left_choices WHERE id=?1),0),COALESCE((SELECT research FROM left_choices WHERE id=?1),?))
             #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
           ),
           [
@@ -111,11 +96,14 @@ async fn control(
             budget.value(),
             seconds.value(),
             Int64(@jobs.clock(tx)),
-            Int(explore),
-            Int(rule),
-            Int(research),
+            Int(inherited_level(b)),
+            // Its research may use the origin's own public search and
+            // reading tools; every enrollment from before stays local
+            // (docs/adr/0029).
+            Int(if b.mode == "ongoing" { 1 } else { 0 }),
           ],
         )
+        tx.execute("DELETE FROM left_choices WHERE id=?", [Text(id)])
         id
       }
       Explore(id~, off~, policy~, research~) => {

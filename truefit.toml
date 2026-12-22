@@ -1483,3 +1483,21 @@ name = "live-reads-by-index"
 says = "The claim's two reads and `active` add `live` to their terms, the same string, as SQLite uses a partial index only for a query whose terms include the index's own."
 source = "docs/adr/0052-reach-live-jobs-by-a-partial-index.md:8"
 check = ["test a claim and the active runner reach the live jobs by index, never the ended"]
+
+[[promise]]
+name = "proactive-inherited"
+says = "Every ongoing validation mandate inherits proactive, new or upgraded."
+source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:7"
+check = ["test an upgrade gives the shared default to every ongoing mandate nobody restricted, keeps the owner's choices and an unexplained restriction, and status says which rule applied", "test enabled again a mandate keeps its owner's policy and local research and else inherits; a finite one inherits only once steered to ongoing, and finished is asked nothing"]
+
+[[promise]]
+name = "bounded-explores-nothing"
+says = "Finite, time-boxed and notify-only work explores nothing of its own, as before; steered to ongoing it inherits."
+source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:9"
+check = ["test enabled again a mandate keeps its owner's policy and local research and else inherits; a finite one inherits only once steered to ongoing, and finished is asked nothing"]
+
+[[promise]]
+name = "product-after-two-technical"
+says = "After two technical explorations in a row, answered, a proactive mandate's next question is one about the product: such a lead, handoff friction, or a choice left open."
+source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:11"
+check = ["test after two technical explorations a need that recurred goes before a third technical lead, whose turn follows; another project's explorations count for none"]
