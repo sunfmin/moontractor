@@ -571,6 +571,7 @@ fn keep_conclusion(
           "experiment": plan,
         }),
       ),
+      architecture: None,
     })
   }
   if field(record, "access") == "denied" {

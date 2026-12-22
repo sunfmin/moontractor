@@ -118,7 +118,7 @@ fn Together::show(self : Together, tx : @db.Tx) -> Json raise {
 fn kept_questions(tx : @db.Tx, serials : Array[Int64]) -> Array[Json] raise {
   serials.map(s => {
     let r = tx.query(
-        "SELECT question,why,COALESCE(problem,''),evidence,earlier FROM backlog WHERE serial=?",
+        "SELECT question,why,COALESCE(problem,''),evidence,earlier,architecture FROM backlog WHERE serial=?",
         [Int64(s)],
       )[0]
     let out : Map[String, Json] = {
@@ -127,6 +127,9 @@ fn kept_questions(tx : @db.Tx, serials : Array[Int64]) -> Array[Json] raise {
       "why": Json::string(r.text(1)),
       "problem": Json::string(r.text(2)),
       "evidence": Json::string(r.text(3)),
+    }
+    if opt_text(r, 5) is Some(verify) {
+      out["verify"] = Json::string(verify)
     }
     if r.text(4) != "" {
       out["earlier_evidence"] = ToJson::to_json(

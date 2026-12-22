@@ -533,4 +533,7 @@ pub let migrations : Array[String] = [
     #| AND (SELECT COUNT(*) FROM landings l WHERE l.id=enrollment.id)>20
     #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND COALESCE(l.covered,0)=0);
   ),
+  // Of a backlog question about the cost of the code's structure, how to
+  // check it (docs/adr/0071); NULL for every other, those from before too.
+  "ALTER TABLE backlog ADD COLUMN architecture TEXT;",
 ]

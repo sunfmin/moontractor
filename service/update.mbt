@@ -510,7 +510,8 @@ fn Turn::load_story(
       Some(t.asked_alone(zh))
     } else if lead_of(self.plan.due_reason) is Some(lead) {
       let why = lead_rationale(tx, b.id, lead)
-      let because = if why == "" { "" } else { " " + sentence(zh, why) }
+      let because = (if why == "" { "" } else { " " + sentence(zh, why) }) +
+        architecture_said(tx, b.id, lead, zh)
       Some(
         if zh {
           "眼下没有别的现成工作，去查你提到的线索：\{sentence(true, lead)}\{because} 没有发现就用一句话说明。"

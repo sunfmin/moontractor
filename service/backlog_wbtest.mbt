@@ -32,6 +32,7 @@ test "ranking prefers new evidence, then benefit less cost plus novelty, then th
     seen: 100L,
     serial: 5L,
     research: None,
+    architecture: None,
   }
   let all = [
     { ..base, serial: 6L, },
@@ -109,6 +110,7 @@ async test "backlog take merges, evicts past capacity and select prioritizes mea
         seen: 10L,
         serial: 0L,
         research: None,
+        architecture: None,
       }
       take(tx, "m", base)
       // Same problem merges, elevates value, and moves old evidence into earlier.
@@ -221,6 +223,7 @@ test "why a question won names a problem already named as such" {
     seen: 0L,
     serial: 0L,
     research: None,
+    architecture: None,
   }
   assert_eq(
     reason(c, 3, slowed=false),
@@ -682,6 +685,7 @@ test "a runner question's reason is kept as why it was chosen" {
     seen: 0L,
     serial: 0L,
     research: None,
+    architecture: None,
   }
   assert_true(
     asking(c, {})

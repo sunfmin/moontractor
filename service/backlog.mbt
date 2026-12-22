@@ -184,14 +184,24 @@ priv struct Candidate {
   /// could change and the thread it answers (docs/adr/0029); None for any
   /// other.
   research : Json?
+  /// Of a lead about the cost of changing or testing the code, how to check
+  /// it (docs/adr/0071); None for any other.
+  architecture : String?
 }
 
 ///|
-/// How a candidate ranks: new evidence first, then twice its benefit less
-/// its cost plus its novelty, then the one queued first, then the row
-/// first: the same backlog chooses the same question, every time.
-fn Candidate::rank(self : Candidate) -> (Int32, Int32, Int64, Int64) {
+/// How a candidate ranks: one about architecture after every other, so it
+/// takes no other's turn or room (docs/adr/0071); new evidence first, then
+/// twice its benefit less its cost plus its novelty, then the one queued
+/// first, then the row first: the same backlog chooses the same question,
+/// every time.
+fn Candidate::rank(self : Candidate) -> (Int32, Int32, Int32, Int64, Int64) {
   (
+    if self.architecture is None {
+      1
+    } else {
+      0
+    },
     if self.renewed {
       1
     } else {
@@ -214,7 +224,8 @@ let costs : Array[String] = ["low", "medium", "high"]
 /// The questions a report proposes: its one `lead`, rated high, and each
 /// entry of its `leads`, `{question, why, value: high or ordinary, cost:
 /// low, medium or high, problem, evidence}`, the first 10; one of kind
-/// product also rests on one of the mandate's `criteria`.
+/// product also rests on one of the mandate's `criteria`, and one of kind
+/// architecture names its problem, cost, evidence and check.
 fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
   let entries : Array[Json] = []
   // The one lead a report named before leads were rated was explored 15
@@ -247,6 +258,10 @@ fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
         n >= 1.0 &&
         n <= criteria.to_double() &&
         n == n.to_int().to_double()
+      "architecture" =>
+        return ["problem", "why", "evidence", "verify"]
+          .iter()
+          .all(f => field(e, f) != "")
       _ => return true
     }
     tied && field(e, "why") != "" && field(e, "decides") != ""
@@ -270,6 +285,11 @@ fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
       Some(
         Json::object({ "decides": Json::string(clipped(e, "decides", 300)) }),
       )
+    } else {
+      None
+    },
+    architecture: if field(e, "kind") == "architecture" {
+      Some(clipped(e, "verify", 300))
     } else {
       None
     },
@@ -310,6 +330,8 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
     (if is_exp { None } else { concluded(tx, id, c.problem, mine) }) {
     Some((_, before)) if c.evidence == "" || before.contains(c.evidence) =>
       return
+    // An architecture lead stays one: it asks for no research.
+    Some(_) if c.architecture is Some(_) => None
     Some((thread, _)) => {
       // Its research, on the thread it reopens.
       let kept = match c.research {
@@ -365,8 +387,20 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
     .is_empty()
   // New only when no retained row of the question rested on it: a later
   // observation does not make an earlier one new again (docs/adr/0030).
+  // Of an architecture lead, neither does the same evidence reworded or
+  // counted again (docs/adr/0071).
+  let about = terms(c.evidence)
   let news = fresh &&
-    !same.iter().any(s => s.2 == c.evidence || s.3.contains(c.evidence))
+    !same
+    .iter()
+    .any(s => {
+      s.2 == c.evidence ||
+      s.3.contains(c.evidence) ||
+      (
+        c.architecture is Some(_) &&
+        [s.2, ..s.3].iter().any(e => alike(about, terms(e)))
+      )
+    })
   let told = same.iter().any(s => s.1 != "open")
   let renewed = match same.get(own.unwrap_or(0)) {
     // Another question about the problem, on evidence of its own or before
@@ -388,10 +422,17 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
         }
         let earlier = earlier[(earlier.length() - EARLIER_KEPT).max(0):]
         tx.execute(
-          "UPDATE backlog SET state=CASE WHEN ? THEN 'open' ELSE state END,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END,product=MAX(product,?),research=COALESCE(research,?) WHERE serial=?",
+          "UPDATE backlog SET state=CASE WHEN ? THEN 'open' ELSE state END,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END,product=MAX(product,?),research=COALESCE(research,?),architecture=CASE WHEN NOT ? OR (state='open' AND architecture IS NULL) THEN architecture ELSE ? END WHERE serial=?",
           [
             Int(if open { 1 } else { 0 }),
-            Int(if open { c.value } else { 0 }),
+            // Rated again on nothing new, an architecture lead is no more.
+            Int(
+              if open && (news || c.architecture is None) {
+                c.value
+              } else {
+                0
+              },
+            ),
             Int(if open && news { 1 } else { 0 }),
             Text(c.evidence),
             Text(earlier.to_owned().join("\n")),
@@ -403,6 +444,10 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
               Some(r) if open && c.product => Text(r.stringify())
               _ => Null
             },
+            // Queued as another kind, or now asked as one, it goes as that
+            // kind does.
+            Int(if open { 1 } else { 0 }),
+            c.architecture.map_or(Null, v => Text(v)),
             Int64(serial),
           ],
         )
@@ -414,7 +459,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
     None => resolved || explored
   }
   tx.execute(
-    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,renewed,research,product) VALUES(?,?,?,?,?,?,?,?,?,'open',?,?,?,?)",
+    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,renewed,research,product,architecture) VALUES(?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?)",
     [
       Text(id),
       Text(c.source),
@@ -433,6 +478,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       Int(if c.renewed || renewed || reopened is Some(_) { 1 } else { 0 }),
       c.research.map_or(Null, r => Text(r.stringify())),
       Int(if c.product { 1 } else { 0 }),
+      c.architecture.map_or(Null, v => Text(v)),
     ],
   )
   // At capacity the lowest ranked open question gives way, the newcomer
@@ -450,7 +496,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
 fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
   let open = tx
     .query(
-      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research,product FROM backlog b WHERE id=? AND state='open'",
+      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research,product,architecture FROM backlog b WHERE id=? AND state='open'",
       [Text(id)],
     )
     .map(r => {
@@ -472,6 +518,7 @@ fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
       } else {
         Some(@json.parse(r.text(11)))
       },
+      architecture: opt_text(r, 13),
     })
   open.sort_by((a, b) => b.rank().compare(a.rank()))
   open
@@ -515,6 +562,7 @@ fn grounded(
     seen: 0L,
     serial: 0L,
     research: None,
+    architecture: None,
   }
 }
 
@@ -1549,7 +1597,8 @@ fn severe(tx : @db.Tx, id : String, c : Candidate) -> Bool raise {
 /// `proactive`, those its own evidence grounds, with why it won but for its
 /// pace: the best queued, else the best grounded; but proactive, once its
 /// explorations turned inward, the best about the product or its use, queued
-/// first, unless a severe failure leads (docs/adr/0056).
+/// first, unless a severe failure leads (docs/adr/0056). With none of these,
+/// a queued architecture lead, only of high benefit (docs/adr/0071).
 fn next_question(
   tx : @db.Tx,
   b : @core.Brief,
@@ -1557,6 +1606,10 @@ fn next_question(
   proactive~ : Bool,
   slowed~ : Bool,
 ) -> (Candidate, String)? raise {
+  let upkeep = open
+    .iter()
+    .find_first(c => c.architecture is Some(_) && c.value >= 2)
+  let open = open.filter(c => c.architecture is None)
   let inward = proactive && turned_inward(tx, b.id)
   let fresh = if proactive && (open.is_empty() || inward) {
     fresh_questions(tx, b)
@@ -1564,7 +1617,11 @@ fn next_question(
     []
   }
   let pool = if open.is_empty() { fresh } else { open }
-  guard pool.get(0) is Some(top) else { return None }
+  guard pool.get(0) is Some(top) else {
+    return upkeep.map(c => {
+      (c, "nothing else to ask: an architecture lead, " + paced(c, slowed~))
+    })
+  }
   let all = [..open, ..fresh]
   let product = if inward && !top.product {
     all.iter().find_first(c => c.product)
@@ -1960,6 +2017,32 @@ fn chosen_said(tx : @db.Tx, id : String, zh : Bool) -> String? raise {
 }
 
 ///|
+/// What the lone architecture lead `question` of mandate `id` rests on and
+/// how to check it, in the owner's language (`zh`); "" for any other lead.
+fn architecture_said(
+  tx : @db.Tx,
+  id : String,
+  question : String,
+  zh : Bool,
+) -> String raise {
+  tx
+  .query(
+    "SELECT evidence,architecture FROM backlog WHERE id=? AND question=? AND architecture IS NOT NULL ORDER BY serial DESC LIMIT 1",
+    [Text(id), Text(question)],
+  )
+  .get(0)
+  .map_or("", r => {
+    let evidence = sentence(zh, r.text(0))
+    let check = sentence(zh, r.text(1))
+    if zh {
+      "依据：\{evidence}验证办法：\{check}"
+    } else {
+      " Seen: \{evidence} To check it: \{check}"
+    }
+  })
+}
+
+///|
 /// Why the agent named the lead `question`, as its report said, or "".
 fn lead_rationale(tx : @db.Tx, id : String, question : String) -> String raise {
   tx
@@ -2011,6 +2094,13 @@ fn exploration_of(
           "value": Json::string(benefits[c.value.min(2)]),
           "cost": Json::string(costs[c.cost.min(2)]),
           "renewed": Json::boolean(c.renewed),
+          "asked": Json::string(
+            if c.architecture is Some(_) && c.value < 2 {
+              "only with work on its problem"
+            } else {
+              "in its turn"
+            },
+          ),
         })
       }),
     )

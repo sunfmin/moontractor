@@ -16,6 +16,7 @@ fn lead_on(problem : String, question : String, evidence : String) -> Candidate 
     seen: 0L,
     serial: 0L,
     research: None,
+    architecture: None,
   }
 }
 
