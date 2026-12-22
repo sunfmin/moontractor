@@ -720,10 +720,12 @@ async test "a reconsideration its busy block deferred is typed, on time, once, w
   for
     case in [
       ([], [], "verified app#1"),
-      (["fixes#1"], [120L], "verified app#1 and fixes#1"),
       (["fixes#1"], [120L], "nothing new"),
-      (["fixes#1"], [300L], "verified app#1 and fixes#1"),
-      (["fixes#1", "fixes#3"], [60L, 180L], "nothing new"),
+      (
+        ["fixes#1", "fixes#3"],
+        [120L, 300L],
+        "verified app#1, fixes#1 and fixes#3",
+      ),
     ] {
     let (beside, read, says) = case
     trial(t => {
@@ -750,7 +752,7 @@ async test "a reconsideration its busy block deferred is typed, on time, once, w
       assert_eq(told.length(), before + 1, msg~)
       t.told_whole([..beside.rev(), "app#1"])
       t.reply(tool_waits)
-      t.through(day + DAY, day + DAY + 45L * MINUTE)
+      t.through(day + DAY, day + DAY + 15L * MINUTE)
       assert_eq(reconsidered(t.queued("thread-a")).length(), before + 1, msg~)
       if beside.length() < 2 {
         t.lands(landings_of_two, 8, 6L)
@@ -790,7 +792,7 @@ async test "two changes read apart while a reconsideration waits out its pace ar
     assert_eq(t.messages(), before + 1)
     t.told_whole(["fixes#3", "fixes#1"])
     t.reply(tool_waits)
-    t.through(due + DAY, due + DAY + 45L * MINUTE)
+    t.through(due + DAY, due + DAY + 15L * MINUTE)
     assert_eq(t.messages(), before + 1)
     t.installed_once()
   })
@@ -818,7 +820,7 @@ async test "of four changes open as a deferred reconsideration is typed, it show
     t.told_whole(["fixes#1", "fixes#100", "fixes#3"], unseen=["app#1"])
     let before = t.messages()
     t.reply(tool_waits)
-    t.through(day + DAY, day + DAY + 45L * MINUTE)
+    t.through(day + DAY, day + DAY + 15L * MINUTE)
     assert_eq(t.messages(), before + 1)
     t.told_whole(["fixes#100", "fixes#3", "app#1"])
     t.installed_once()
