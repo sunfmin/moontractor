@@ -1753,6 +1753,36 @@ source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:42"
 check = ["test a notice an older build delivered, answered before the upgrade or after it, is acknowledged as this build's own is: each release told once, one receipt each", "test an older build's notice acknowledges nothing its own turn does not prove: told once more, then quiet"]
 
 [[promise]]
+name = "reconsider-all-read"
+says = "A reconsideration is asked of every eligible change read by the time it is typed, not only those read when it was chosen."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:7"
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+
+[[promise]]
+name = "reconsider-one-record"
+says = "Its message, question, reason and evidence change together, in the transaction that writes the message."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+
+[[promise]]
+name = "reconsider-time-kept"
+says = "Its time and rank stay as chosen."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:9"
+check = ["test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+
+[[promise]]
+name = "reconsider-refresh-room"
+says = "It still shows the newest three; an older one it leaves out stays unseen"
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:10"
+check = ["test of four changes open as a deferred reconsideration is typed, it shows the newest three and leaves the first unseen: asked about once the answer leaves it room"]
+
+[[promise]]
+name = "reconsider-later-asks-again"
+says = "What is read after that is a later question's."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once"]
+
+[[promise]]
 name = "turn-rules-as-delivered"
 says = "The text is the kept one, never the one this build, grant or policy would give now."
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"

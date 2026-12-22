@@ -727,6 +727,8 @@ async fn Turn::deliver(
     @env.get_env_vars(),
   )
   let prepared = store.write(dry_run=false, tx => {
+      // From here on, the turn as it is told (docs/adr/0064).
+      let self : Turn = { ..self, plan: refreshed(tx, self.plan), }
       // The grant the turn is shown, by its serial: its issues are read on
       // demand (`runner turn --issues`) and again, fresh, at the write.
       let grant = granted(tx, id)
@@ -822,9 +824,9 @@ async fn Turn::deliver(
           Int(self.number),
         ],
       )
-      Ok(message)
+      Ok((self, message))
     }).0
-  guard prepared is Ok(message) else { return prepared.unwrap_err() }
+  guard prepared is Ok((self, message)) else { return prepared.unwrap_err() }
   let sent = type_in(o, message)
   // Refused: nothing typed. A block gone is closure, as a watch finds it;
   // else a failure that may pass, tried again a few times.
