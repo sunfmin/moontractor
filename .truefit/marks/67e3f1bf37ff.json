@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A claim refused for want of a slot walked the whole queue inside its write transaction, and held every other writer off meanwhile.",
+  "source": "docs/adr/0076-stop-counting-once-the-cap-is-full.md:3"
+}
