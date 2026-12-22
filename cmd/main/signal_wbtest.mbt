@@ -397,3 +397,131 @@ async test "a routine question about four slow calls is the one prompt, whether 
     })
   }
 }
+
+///|
+/// The slow-operation questions typed so far about answers of `sizes`.
+async fn Trial::asked_slow_at(self : Trial, sizes : String) -> Int32 {
+  self
+  .queued("thread-a")
+  .filter(m => m.contains("takes a median") && m.contains("\{sizes} bytes"))
+  .length()
+}
+
+///|
+/// The watch's next Rex calls are slow, answered in the size class of
+/// 2^(`class`-1) bytes and up, and four of that class were slow before, never
+/// five in a row; the delivery's own check is fast.
+async fn Trial::slow_at(self : Trial, class : Int32, at : Int64) -> Unit {
+  let pad = match class {
+    8 => 33
+    9 => 200
+    _ => 500
+  }
+  @fs.write_text(self.db + ".rex-titled.block:a", "100" + " ".repeat(pad))
+  self.sql(
+    "INSERT OR REPLACE INTO signals(id,kind,key,samples,base,episodes) VALUES('m','latency','rex do ~2^\{class}B','[690,691,692,693,38,34,33,686,693,694]',36,0)",
+  )
+  @fs.write_text(self.db + ".rex-slow", "0.65")
+  @fs.write_text(self.db + ".rex-after-do", "rm -f \"$TRIAL.rex-slow\"")
+  self.clock(at)
+  self.reply(nothing)
+}
+
+///|
+/// The store as 0.1.65 left it before docs/adr/0080's step, which runs again
+/// at the next pass.
+fn Trial::before_sizes(self : Trial) -> Unit raise {
+  let step = @core.migrations
+    .search_by(m => m.contains("'runner:slow:*'"))
+    .unwrap()
+  self.sql("PRAGMA user_version = \{step}")
+}
+
+///|
+async test "slow calls at two sizes of answer are each asked about once, in either order, across restarts and an upgrade that knew no size, the await kept and its installation told once" {
+  trials([(8, 9), (9, 8)], (t, order) => {
+    let t = t.with_tool()
+    t.nearly_slow("m")
+    let said = (class : Int32) => {
+      if class == 8 {
+        "128 to 255"
+      } else {
+        "256 to 511"
+      }
+    }
+    let (first, second) = order
+    t.sql("DELETE FROM signals WHERE kind='latency'")
+    t.slow_at(first, 1000000L + HOUR)
+    t.once("unchanged") |> ignore
+    assert_eq(t.asked_slow_at(said(first)), 1)
+    t.slow_at(second, 1000000L + 9L * HOUR)
+    t.once("unchanged") |> ignore
+    assert_eq(t.asked_slow_at(said(second)), 1)
+    // Slow again at both sizes: asked already.
+    for k, class in [first, second] {
+      t.slow_at(class, 1000000L + (17L + 8L * k.to_int64()) * HOUR)
+      t.once("idle") |> ignore
+    }
+    // As 0.1.65 left it: one question told, no size named, the other skipped.
+    t.sql(
+      "DELETE FROM backlog WHERE problem LIKE 'runner:slow:%' AND serial=(SELECT MAX(serial) FROM backlog WHERE problem LIKE 'runner:slow:%')",
+    )
+    t.sql(
+      "UPDATE backlog SET evidence=substr(evidence,1,instr(evidence,' ms')+2) WHERE problem LIKE 'runner:slow:%'",
+    )
+    // A size sampled once, as a delivery's own check does, was never asked of.
+    t.sql(
+      "INSERT INTO signals(id,kind,key,samples,episodes) VALUES('m','latency','rex do ~2^10B','[30]',0)",
+    )
+    t.before_sizes()
+    for k, class in [first, second] {
+      t.slow_at(class, 1000000L + (33L + 8L * k.to_int64()) * HOUR)
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.naming("takes a median"), 2)
+    // That size, slow since, is asked about.
+    t.slow_at(10, 1000000L + 49L * HOUR)
+    t.once("unchanged") |> ignore
+    assert_eq(t.asked_slow_at("512 to 1023"), 1)
+    assert_eq(t.naming("a lead the runner measured"), 0)
+    assert_true(
+      t.plan("m") is { "await_named": "installed:tool>1.0.0", .. },
+      msg=t.plan("m").stringify(),
+    )
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.told_once(1000000L + 60L * HOUR)
+  })
+}
+
+///|
+async test "a slow-operation question chosen and not yet typed at the upgrade is typed once, and not again for its size" {
+  // 0.1.65 kept the condition it is about; 0.1.64 did not.
+  trials([true, false], (t, kept) => {
+    let t = t.with_tool()
+    t.nearly_slow("m")
+    t.slow_at(8, 1000000L + HOUR)
+    @fs.write_text(t.db + ".rex-state.block:a", "working")
+    t.once("deferred") |> ignore
+    t.sql(
+      "UPDATE enrollment SET chosen=json_set(chosen,'$.evidence',substr(json_extract(chosen,'$.evidence'),1,7))",
+    )
+    if !kept {
+      t.sql(
+        "UPDATE enrollment SET chosen=json_remove(chosen,'$.said.asked_of')",
+      )
+    }
+    t.before_sizes()
+    @fs.write_text(t.db + ".rex-state.block:a", "idle")
+    t.clock(1000000L + 2L * HOUR)
+    t.once("unchanged") |> ignore
+    assert_eq(t.naming("takes a median"), 1)
+    t.slow_at(8, 1000000L + 12L * HOUR)
+    t.once("idle") |> ignore
+    assert_eq(t.naming("takes a median"), 1)
+    assert_true(
+      t
+      .rows("SELECT evidence FROM backlog WHERE problem LIKE 'runner:slow:%'")
+      .contains("2^10 ms ~2^8B"),
+    )
+  })
+}

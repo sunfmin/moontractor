@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "`STEP=36000 SIZES=\"234 383\" scripts/recover-bench.sh BINARY tests/standins CALLS`, release builds of 0.1.65 and this change, 40 passes 10 simulated hours apart, each its own process, two bursts of six calls 0.65 s slower, never five in a row; the pass each question was typed at:",
+  "source": "docs/adr/0080-ask-of-slow-calls-by-the-size-of-their-answer.md:22"
+}
