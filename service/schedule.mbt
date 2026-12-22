@@ -215,9 +215,8 @@ fn plan_row(
   let unread = if off is None &&
     !linked &&
     !changed &&
-    !r.is_null(26) &&
     reconsiders(stored_why.unwrap_or(""), opt_text(r, 22)) is Some(_) {
-    Some(r.text(26))
+    opt_text(r, 26)
   } else {
     None
   }

@@ -31,6 +31,17 @@ Refreshing as each landing is read writes a question nobody may be told, and mis
 
 No run started a model.
 
+Point 6: `scripts/unread-bench.sh BINARY tests/standins CASE ANSWER`, release builds, 8115e42→this change, one run each, four at once. One change lands, `goal show` fails before or after the question is chosen, and 10 min on both changes are read.
+
+| fails, answer | questions, at s | turns | Rex | tracker | wall, s |
+|---|---|---|---|---|---|
+| after, confirmed | first at 300, second at 22800→both at 600 | 2→1 | 66→60 | 188→186 | 33.4→32.4 |
+| after, silent | first at 300, both at 22800→both at 600 | 2→1 | 66→60 | 188→186 | 33.5→32.7 |
+| before, confirmed | both at 600, as before | 1→1 | 55→55 | 186→186 | 32.3→31.7 |
+| before, silent | both at 600, as before | 1→1 | 55→55 | 186→186 | 31.8→32.1 |
+
+A source that never reads whole again keeps the question waiting, shown in status, until its mandate follows another.
+
 ## Reproducer
 
 `moon test --target native service/reconsider_wbtest.mbt cmd/main/reconsider_wbtest.mbt` fails at 3a64850.

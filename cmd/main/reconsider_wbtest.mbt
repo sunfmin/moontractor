@@ -1246,7 +1246,7 @@ async test "a reconsideration put off by a busy block or its pace is withheld wh
     t.darkens(what)
     t.withheld([due - 180000L, due, due + 1000L, due + 60000L])
     t.clock(due + 300000L)
-    let landed = (first + seen - 1).min(landings_of_two.length())
+    let landed = first + seen - 1
     t.lights(landings_of_two[:landed].to_owned(), 5)
     let shown = landings_of_two[first - 1:landed].to_owned().map(l => l.0)
     t.reply(
@@ -1257,7 +1257,7 @@ async test "a reconsideration put off by a busy block or its pace is withheld wh
     t.once("unchanged") |> ignore
     assert_eq(t.messages(), before + 1)
     // Newest first; those seen by one pass by name.
-    t.told_whole(if shown.length() == 2 { shown.rev() } else { shown })
+    t.told_whole(shown.rev())
     t.reply(tool_waits)
     t.through(due + HOUR, due + HOUR + 45L * MINUTE)
     assert_eq(t.messages(), before + 1)
