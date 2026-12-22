@@ -1745,3 +1745,4 @@ name = "turn-details-as-delivered"
 says = "`runner turn` puts the text back where the number stands: every byte and the order of the fields are as delivered."
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"
 check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
+why = "The order is that of the fields in one JSON object, not of anything that runs; the text's number is written in the one transaction that delivers the turn, and texts are only added."
