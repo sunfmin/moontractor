@@ -139,21 +139,31 @@ fn set_runner_jobs(tx : @db.Tx, rows : String) -> Unit raise {
 }
 
 ///|
-async test "the upgrade names exactly the jobs listed as running another build, though leases expire as status reads" {
+async test "the upgrade names exactly the jobs listed as running another build, and two of one deadline are listed alike, though leases expire as status reads" {
   let store = migrated()
   defer store.close()
-  // A lease expires every 1 ms for 5 s: whenever status reads, some
+  // A lease of each verb expires every 1 ms for 2.5 s, the watching
+  // runner's the older job of every other two: whenever status reads, some
   // expire between its first read of a job and its last.
   store.write(dry_run=false, tx => {
     set_runner_jobs(
       tx,
-      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000) SELECT 'once' AS verb,'running' AS status,\{@jobs.clock(tx)}+i AS lease,'0.9.0' AS build FROM n",
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000) SELECT CASE WHEN i%4 IN (0,1) THEN 'start' ELSE 'once' END AS verb,'running' AS status,\{@jobs.clock(tx)}+(i+1)/2 AS lease,'0.9.0' AS build FROM n",
     )
   })
   |> ignore
   let (jobs, upgrade) = store.read(tx => builds_json(tx, "1.0.0"))
   guard jobs is Array(jobs) else { fail("no jobs listed") }
   assert_eq(jobs.length(), 5000)
+  let states : Map[Int32, String] = Map([])
+  for job in jobs {
+    guard job is { "job": String(id), "status": String(status), .. } else {
+      fail(job.stringify())
+    }
+    let deadline = (@string.parse_int(id) + 1) / 2
+    assert_eq(states.get(deadline).unwrap_or(status), status)
+    states[deadline] = status
+  }
   let running = jobs.filter_map(job => {
     guard job is { "job": String(id), "status": "running", .. } else { None }
     Some("runner job \{id} runs moontractor 0.9.0")
@@ -168,6 +178,50 @@ async test "the upgrade names exactly the jobs listed as running another build, 
     named == running.join("; "),
     msg="\{running.length()} listed running, \{named.split("; ").count()} named",
   )
+}
+
+///|
+async test "one time decides every runner job's lease, though the clock moves between the reads of start and once" {
+  // The deadlines of start and once, the clock at 1000 as the read begins.
+  let cases : Array[(String, String, Array[String])] = [
+    ("1000", "1000", ["running", "running"]),
+    ("999", "999", ["lost", "lost"]),
+    ("NULL", "NULL", ["running", "running"]),
+    ("999", "1000", ["lost", "running"]),
+    ("1000", "999", ["running", "lost"]),
+  ]
+  for reversed in [false, true] {
+    for deadlines in cases {
+      let (start, once, expected) = deadlines
+      let store = migrated()
+      defer store.close()
+      let (listed, _) = store.write(dry_run=false, tx => {
+        let at = (ms : Int32) => {
+          tx.execute(
+            "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',\{ms})",
+            [],
+          )
+        }
+        let of_start = "SELECT 'start' AS verb,'running' AS status,\{start} AS lease,NULL AS build"
+        let of_once = "SELECT 'once' AS verb,'running' AS status,\{once} AS lease,NULL AS build"
+        set_runner_jobs(
+          tx,
+          if reversed {
+            "\{of_once} UNION ALL \{of_start}"
+          } else {
+            "\{of_start} UNION ALL \{of_once}"
+          },
+        )
+        at(1000)
+        runner_jobs(tx, (tx, command, now) => {
+          let jobs = @jobs.active(tx, command, now)
+          at(1001)
+          jobs
+        })
+      })
+      assert_eq(listed.map(job => job.status), expected)
+    }
+  }
 }
 
 ///|

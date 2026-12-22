@@ -72,7 +72,13 @@ let now : String = "COALESCE((SELECT value FROM store_config WHERE key = 'job_cl
 ///|
 /// A job's status as a reader sees it: a running job past its lease is
 /// `lost`, whether or not anything runs to notice.
-let seen : String = "CASE WHEN status = 'running' AND lease_until < \{now} THEN 'lost' ELSE status END"
+let seen : String = seen_at(now)
+
+///|
+/// `seen` as of `at`, an SQL expression in milliseconds since the epoch.
+fn seen_at(at : String) -> String {
+  "CASE WHEN status = 'running' AND lease_until < \{at} THEN 'lost' ELSE status END"
+}
 
 ///|
 /// A job as the store holds it: its id, its command's JSON, its status
@@ -118,7 +124,13 @@ pub fn pid() -> Int32 {
 
 ///|
 /// The columns `state_of` reads, in its order.
-let columns : String = "id, command, \{seen}, answer, why"
+let columns : String = columns_at(now)
+
+///|
+/// `columns`, the status as of `at` (`seen_at`).
+fn columns_at(at : String) -> String {
+  "id, command, \{seen_at(at)}, answer, why"
+}
 
 ///|
 /// A row of `columns`, as a job's state.
