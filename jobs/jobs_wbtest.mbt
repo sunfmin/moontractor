@@ -262,12 +262,20 @@ async test "spawn returns once its runner is started, and the runner runs" {
 
 ///|
 /// `n` jobs queued, `{"n": i}` each, behind `competitors` jobs another
-/// runner runs under a lease not yet past: their ids, in order.
+/// runner runs: their ids, in order. The store's leases are longer than any
+/// wait of a loaded host, as no one renews the competitors'.
 fn contended(
   store : @db.Store,
   competitors : Int32,
   n : Int32,
 ) -> (Array[String], Array[String]) raise {
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "UPDATE store_config SET value = 1000000000 WHERE key = 'job_lease_ms'",
+      [],
+    )
+  })
+  |> ignore
   let running = []
   for i in 0..<competitors {
     let id = queue(store, { "competitor": Json::number(i.to_double()) })

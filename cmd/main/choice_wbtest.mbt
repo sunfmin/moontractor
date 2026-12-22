@@ -61,48 +61,46 @@ fn choice_asks(messages : Array[String]) -> Array[String] {
 
 ///|
 async test "a choice the work left open on a criterion asks one comparison on the original conversation, naming the decision it could change, and the same evidence after restarts asks none again" {
-  for research in ["public", "local"] {
-    trial(t => {
-      let told = t.handoff(
-        handed_off(resumable({})),
-        handed_off(resumable({})),
-        research~,
-      )
-      let asks = choice_asks(told)
-      assert_eq(asks.length(), 1, msg=told.join("\n----\n"))
-      let m = asks[0]
+  trials(["public", "local"], (t, research) => {
+    let told = t.handoff(
+      handed_off(resumable({})),
+      handed_off(resumable({})),
+      research~,
+    )
+    let asks = choice_asks(told)
+    assert_eq(asks.length(), 1, msg=told.join("\n----\n"))
+    let m = asks[0]
+    assert_true(
+      m.contains("criterion 1, “A new session resumes the work”") &&
+      m.contains(
+        "“a resume command in the handoff message” or “a resumable state in status”",
+      ) &&
+      m.contains("handoff test 3 passed") &&
+      m.contains("How do comparable products handle this choice") &&
+      m.contains("A result could change how a handoff shows"),
+      msg=m,
+    )
+    // Public research uses the origin's own tools; local uses none.
+    if research == "public" {
+      assert_true(m.contains("your own search and reading tools"), msg=m)
+    } else {
       assert_true(
-        m.contains("criterion 1, “A new session resumes the work”") &&
-        m.contains(
-          "“a resume command in the handoff message” or “a resumable state in status”",
-        ) &&
-        m.contains("handoff test 3 passed") &&
-        m.contains("How do comparable products handle this choice") &&
-        m.contains("A result could change how a handoff shows"),
+        m.contains("Research stays local") &&
+        !m.contains("search and reading tools"),
         msg=m,
       )
-      // Public research uses the origin's own tools; local uses none.
-      if research == "public" {
-        assert_true(m.contains("your own search and reading tools"), msg=m)
-      } else {
-        assert_true(
-          m.contains("Research stays local") &&
-          !m.contains("search and reading tools"),
-          msg=m,
-        )
-      }
-      // Only the origin's conversation was told; the runner started nothing.
-      assert_eq(t.queued("thread-b"), [])
-      assert_false(@fs.exists(t.db + ".launches"))
-      assert_eq(t.captured("searches"), [])
-    })
-  }
+    }
+    // Only the origin's conversation was told; the runner started nothing.
+    assert_eq(t.queued("thread-b"), [])
+    assert_false(@fs.exists(t.db + ".launches"))
+    assert_eq(t.captured("searches"), [])
+  })
 }
 
 ///|
 async test "a wish, a choice outside the criteria, one already made and one with no evidence ask nothing" {
-  for
-    choice in [
+  trials(
+    [
       // A wish: one option, or none.
       resumable({ "options": ["make resuming nicer"] }),
       resumable({ "options": [] }),
@@ -119,12 +117,12 @@ async test "a wish, a choice outside the criteria, one already made and one with
       resumable({ "chosen": "a resume command in the handoff message" }),
       // No work exposed it.
       resumable({ "evidence": "" }),
-    ] {
-    trial(t => {
+    ],
+    (t, choice) => {
       let told = t.handoff(handed_off(choice), handed_off(choice))
       assert_eq(choice_asks(told), [], msg=choice.stringify())
-    })
-  }
+    },
+  )
   // Settled by a later turn on new evidence: asked once, never again.
   trial(t => {
     let chosen = resumable({
