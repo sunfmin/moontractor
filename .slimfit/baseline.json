@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 16305,
-      "test_lines": 23379,
-      "tests": 461,
+      "prod_lines": 16732,
+      "test_lines": 24806,
+      "tests": 487,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 3875,
+      "covered_lines": 4028,
       "uncovered_lines": 421
     }
   },
@@ -45,6 +45,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "service/requests.mbt:201:17 (comments.iter().any(...) -> true) is the one survivor, and its expression is gone from proving since 3d96c84, which decides by each told issue's unsettled requests instead: a test for it would guard deleted code"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "service/origin.mbt:531 sight's busy flag beside Unknown is never read: its one caller, Turn::deliver, first gives the state to Turn::reach, which ends the turn on every state but Live, so true there changes nothing observable"
     }
   ],
   "kept": [],
@@ -204,8 +211,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2518,
-      "test_seconds": 1043.078
+      "uncovered_lines": 2541,
+      "test_seconds": 918.113
     }
   }
 }
