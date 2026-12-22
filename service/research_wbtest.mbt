@@ -363,6 +363,7 @@ async test "keep_conclusion routes research experiments through take() without s
         seen: i.to_int64(),
         serial: 0L,
         research: None,
+        architecture: None,
       })
     }
     assert_eq(open_questions(tx, "m").length(), OPEN_KEPT)

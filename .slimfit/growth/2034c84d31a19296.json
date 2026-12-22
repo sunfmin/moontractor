@@ -1,0 +1,10 @@
+{
+  "tree": "08b8e224ca4d350584009a490487b5cdd0f806a6+d1fba762150c532c",
+  "lines": 74,
+  "serves": "moontractor#148",
+  "considered": "proposed, take, open_questions and next_question of the backlog, together and beside for riding work, lead_rationale for the message: all reused, no second queue or selector",
+  "reviewer": "codex:01a29d81-fbd7-7f42-8852-8bab5babd2a5:default",
+  "author": "claude-code:88eb1a3a-0b69-514a-91fa-19a34db52a49:opus",
+  "cut": "service/backlog.mbt and service/update.mbt can extend lead_rationale to fetch and format evidence and architecture alongside why, deleting architecture_said and its separate query. In service/backlog.mbt, use Boolean rank components for architecture is None and renewed instead of converting each to 1 or 0.",
+  "answer": "Both done: architecture_said is gone, lead_rationale gives evidence and check with the why, and rank compares Booleans. 92 lines became 74."
+}

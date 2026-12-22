@@ -60,6 +60,7 @@ async fn Trial::counted_as_linked(self : Trial, told : Bool) -> Unit {
     },
   )
   self.sql("DROP TABLE recounts")
+  self.sql("ALTER TABLE backlog DROP COLUMN architecture")
   let step = @core.migrations.search_by(m => m.contains("TABLE recounts"))
   self.sql("PRAGMA user_version = \{step.unwrap()}")
 }

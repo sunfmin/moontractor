@@ -540,4 +540,7 @@ pub let migrations : Array[String] = [
     #|CREATE TABLE recounts(id TEXT PRIMARY KEY);
     #|INSERT INTO recounts SELECT id FROM enrollment;
   ),
+  // Of a backlog question about the cost of the code's structure, how to
+  // check it (docs/adr/0071); NULL for every other, those from before too.
+  "ALTER TABLE backlog ADD COLUMN architecture TEXT;",
 ]

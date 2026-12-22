@@ -67,6 +67,9 @@ A question the runner itself chooses for a proactive **mandate** whose **backlog
 **Product question**:
 An **exploration** question about the product or its use, not its internals: a need a report names, seen at least twice, **handoff friction**, or a product choice left open. Next after two technical explorations in a row, unless something severe or measured is.
 
+**Architecture lead**:
+A lead about what the code's structure costs a real change or a test, with its problem, cost, evidence and check. An ordinary one goes only with work on its problem; a high one also alone, once, after every other question.
+
 **Reconsideration**:
 The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells. It shows the newest three such changes read by the time it is typed, says how many more it leaves out, each named in its turn's details, waits while the followed source was last read in part, and is asked again only to show one not shown yet.
 

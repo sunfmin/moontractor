@@ -772,7 +772,12 @@ async fn Turn::deliver(
         "\n" +
         report_format +
         (if grant is Some(_) { "\n" + granted_instructions } else { "" }) +
-        (if self.plan.explore { "\n" + exploration_instructions } else { "" }),
+        (if self.plan.explore { "\n" + exploration_instructions } else { "" }) +
+        (if self.plan.explore && proactive(tx, id) {
+          "\n" + architecture_instructions
+        } else {
+          ""
+        }),
       )
       details["answer"] = Json::string(
         "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person, in their language and a sentence or two, what you actually found or did, what it changes for the work and the next step; or, when they must decide, the choice and its real tradeoff. Say what was verified and what risk remains. Do not restate the update or the report: no JSON, no field names, no greeting or sign-off." +

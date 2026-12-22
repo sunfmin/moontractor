@@ -1899,3 +1899,51 @@ says = "what was passed over is asked then, once, and not at the next landing."
 source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:10"
 check = ["test a landing an earlier build never asked about, 20 unrelated ones ranked ahead of it, is asked about once at upgrade"]
 why = "The step runs once, in the transaction that opens the store at its version, before any pass."
+
+[[promise]]
+name = "architecture-direction-reaches-origins"
+says = "An origin bound before reads it on its next turn."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:7"
+check = ["test a proactive mandate's next turn holds the architecture direction, bound long before or new, in two projects, its origin never bound again; evidence-only and off get none"]
+
+[[promise]]
+name = "architecture-lead-whole"
+says = "Without its problem, cost, evidence and check it is dropped."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:8"
+check = ["test an architecture lead without its problem, cost, evidence or check is dropped, whatever its rating"]
+
+[[promise]]
+name = "architecture-lead-last"
+says = "Such a lead ranks after every other question, and is the first to go from a full backlog."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:9"
+check = ["test an ordinary architecture lead is never asked alone and hides no other question; a high one is asked only after every other, queued or grounded", "test a full backlog drops an architecture lead before any other question, however either is rated"]
+
+[[promise]]
+name = "architecture-lead-alone-once"
+says = "A high one is asked alone too, once, when nothing else is queued or grounded, at the usual pace, never in a busy block."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:10"
+check = ["test a high architecture lead is asked alone once, when its block is free and nothing else is queued, with its cost, evidence and check; again only on fresh evidence, and the installation awaited is told once", "test an ordinary architecture lead goes with the step that works on its problem, in one message, and else asks nothing"]
+
+[[promise]]
+name = "architecture-evidence-material"
+says = "The same evidence reworded or counted again brings none back."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:11"
+check = ["test an architecture lead comes back only on materially new evidence: not reworded, counted again or rated higher"]
+
+[[promise]]
+name = "architecture-kind-permits-nothing"
+says = "The kind permits nothing: a follow-up needs a live grant, as ADR 0007 says."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:12"
+check = ["test an architecture follow-up is filed only under a live grant and never twice; its kind grants nothing, and one that waits for the owner's decision writes nothing"]
+
+[[promise]]
+name = "architecture-direction-every-proactive-turn"
+says = "Every turn of a proactive mandate is told, beside its other rules, to notice a change that edits one rule in several places, or behaviour hard to test through its interface, in the code its step touches."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:7"
+check = ["test a proactive mandate's next turn holds the architecture direction, bound long before or new, in two projects, its origin never bound again; evidence-only and off get none"]
+
+[[promise]]
+name = "architecture-lead-ordinary-rides"
+says = "An ordinary one goes only with a turn that works on its problem."
+source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:10"
+check = ["test an ordinary architecture lead goes with the step that works on its problem, in one message, and else asks nothing", "test an ordinary architecture lead is never asked alone and hides no other question; a high one is asked only after every other, queued or grounded"]
