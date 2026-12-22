@@ -464,12 +464,13 @@ pub let migrations : Array[String] = [
   // landing sharing a number with another checkout's put back, or seven
   // digits with another commit's, is judged again, once, from every report
   // since it landed (docs/adr/0048). No other coverage changes, nor history.
+  // Evidence is split at its newlines as JSON, no backslash of it left to
+  // break that.
   (
     #|CREATE INDEX landings_at ON landings(id,at);
     #|CREATE INDEX landings_number ON landings(id,substr(topic,instr(topic,'#')));
     #|CREATE INDEX landings_digits ON landings(id,lower(substr(sha,1,7)));
     #|CREATE TEMP TABLE pruned AS SELECT id,MIN(at) AS oldest FROM landings GROUP BY id HAVING COUNT(*)>=20;
-    #|CREATE TEMP TABLE proven AS
     #|WITH RECURSIVE shown(id,topics,commits) AS (
     #| SELECT b.id,substr(question,instr(question,'since then ')+11,instr(question,' landed and no report')-instr(question,'since then ')-11)||', ',
     #|  substr(evidence,instr(evidence,' ')+1)||' '
@@ -477,31 +478,29 @@ pub let migrations : Array[String] = [
     #| WHERE problem='runner:reconsider' AND instr(question,'since then ')>0
     #| UNION ALL
     #| SELECT id,substr(topics,instr(topics,', ')+2),substr(commits,instr(commits,' ')+1) FROM shown
-    #| WHERE instr(topics,', ')>0 AND instr(commits,' ')>0)
-    #|SELECT id,substr(topics,1,instr(topics,' (')-1) AS topic,substr(commits,1,instr(commits,' ')-1) AS sha FROM shown
-    #|WHERE instr(topics,' (')>0 AND substr(topics,instr(topics,' (')+2,8)=substr(commits,1,7)||')';
-    #|CREATE TEMP TABLE told AS
-    #|WITH RECURSIVE lines(id,turn,line,rest) AS (
-    #| SELECT a.id,a.turn,'',l.value||char(10) FROM attempts a JOIN pruned p ON p.id=a.id,json_each(a.context,'$.linked') l
-    #| WHERE a.context IS NOT NULL AND l.type='text'
-    #| UNION ALL
-    #| SELECT id,turn,substr(rest,1,instr(rest,char(10))-1),substr(rest,instr(rest,char(10))+1) FROM lines WHERE rest<>''),
-    #|parts(id,turn,line) AS (SELECT id,turn,substr(line,length(id)+2) FROM lines WHERE substr(line,1,length(id)+1)=id||' ')
-    #|SELECT id,turn,substr(line,1,instr(line,' ')-1) AS topic,substr(line,instr(line,' ')+1)||' ' AS said FROM parts;
-    #|INSERT INTO proven SELECT id,topic,substr(said,instr(said,'landed as ')+10,instr(substr(said,instr(said,'landed as ')+10),' ')-1) FROM told t
-    #|WHERE (said GLOB 'finished in tracker landed as *' OR said GLOB 'closed landed as *' OR said GLOB 'awaiting cut landed as *')
-    #| AND EXISTS(SELECT 1 FROM told b WHERE b.id=t.id AND b.topic=t.topic AND b.turn<t.turn
-    #|  AND b.said NOT GLOB 'finished in tracker *' AND b.said NOT GLOB 'closed *' AND b.said NOT GLOB 'awaiting cut *');
+    #| WHERE instr(topics,', ')>0 AND instr(commits,' ')>0),
+    #|lines(id,turn,line) AS (
+    #| SELECT a.id,a.turn,substr(e.value,length(a.id)+2) FROM attempts a JOIN pruned p ON p.id=a.id,json_each(a.context,'$.linked') l,
+    #|  json_each('['||replace(json_quote(replace(l.value,'\','/')),'\n','","')||']') e
+    #| WHERE a.context IS NOT NULL AND l.type='text' AND substr(e.value,1,length(a.id)+1)=a.id||' '),
+    #|told(id,turn,topic,said) AS (SELECT id,turn,substr(line,1,instr(line,' ')-1),substr(line,instr(line,' ')+1,100)||' ' FROM lines),
+    #|since(id,turn,topic,said,began) AS (
+    #| SELECT id,turn,topic,said,MIN(CASE WHEN said NOT GLOB 'finished in tracker *' AND said NOT GLOB 'closed *' AND said NOT GLOB 'awaiting cut *' THEN turn END)
+    #|  OVER (PARTITION BY id,topic) FROM told),
+    #|proven(id,topic,sha) AS (
+    #| SELECT id,substr(topics,1,instr(topics,' (')-1),substr(commits,1,instr(commits,' ')-1) FROM shown
+    #| WHERE instr(topics,' (')>0 AND substr(topics,instr(topics,' (')+2,8)=substr(commits,1,7)||')'
+    #| UNION
+    #| SELECT id,topic,substr(said,instr(said,'landed as ')+10,instr(substr(said,instr(said,'landed as ')+10),' ')-1) FROM since
+    #| WHERE began<turn AND (said GLOB 'finished in tracker landed as *' OR said GLOB 'closed landed as *' OR said GLOB 'awaiting cut landed as *'))
     #|INSERT OR IGNORE INTO landings(id,topic,sha,at,covered)
-    #| SELECT DISTINCT n.id,n.topic,lower(n.sha),p.oldest-1,0 FROM proven n JOIN pruned p ON p.id=n.id
+    #| SELECT n.id,n.topic,lower(n.sha),p.oldest-1,0 FROM proven n JOIN pruned p ON p.id=n.id
     #| WHERE instr(n.topic,'#')>0 AND length(n.sha)=40 AND n.sha NOT GLOB '*[^0-9a-fA-F]*'
     #| AND NOT EXISTS(SELECT 1 FROM landings k WHERE k.id=n.id AND k.topic=n.topic AND lower(k.sha)=lower(n.sha));
     #|UPDATE landings SET covered=NULL WHERE covered>0 AND EXISTS(
     #| SELECT 1 FROM pruned p JOIN landings o ON o.id=p.id AND o.at<p.oldest WHERE p.id=landings.id
     #| AND ((o.topic<>landings.topic AND substr(o.topic,instr(o.topic,'#'))=substr(landings.topic,instr(landings.topic,'#')))
     #|  OR (lower(o.sha)<>lower(landings.sha) AND lower(substr(o.sha,1,7))=lower(substr(landings.sha,1,7)))));
-    #|DROP TABLE told;
-    #|DROP TABLE proven;
     #|DROP TABLE pruned;
   ),
 ]

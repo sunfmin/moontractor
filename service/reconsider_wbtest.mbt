@@ -1607,7 +1607,7 @@ async test "a confirmation made before its number was ambiguous stays, and a rec
 /// Keep turn `turn` of mandate `m`, its linked evidence saying `said` of
 /// the first landing between two other lines.
 fn linked_turn(tx : @db.Tx, turn : Int32, said : String) -> Unit raise {
-  let lines = "m goal:7 open\nm app#1 \{said}\nm web#9 working"
+  let lines = "m goal:7 a \"b\" \\n c:\\\nm app#1 \{said}\nm web#9 working"
   tx.execute(
     "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome,context) VALUES(?,'m',1,'',1,'unblock',0,0,1000,'waiting',?)",
     [

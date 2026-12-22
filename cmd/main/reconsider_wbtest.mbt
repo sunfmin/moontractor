@@ -642,14 +642,14 @@ async test "a bare number or digits an older landing shares cover neither among 
     ("fixes#1", "abcdef1433333333333333333333333333333333"),
     landings_of_two[2],
   ]
-  // (what lands, landings beside the first two, the answer, what is listed)
+  // (what lands, landings beside the first two, the answer)
   for
     case in [
-      (landings_of_two, 18, "Verified #1", ["fixes#1", "fixes#3"]),
-      (landings_of_two, 20, "已验证#1", ["fixes#1", "fixes#3"]),
-      (twins, 20, "Verified abcdef1", ["fixes#1", "fixes#3"]),
+      (landings_of_two, 18, "Verified #1"),
+      (landings_of_two, 20, "已验证#1"),
+      (twins, 20, "Verified abcdef1"),
     ] {
-    let (landed, others, says, open) = case
+    let (landed, others, says) = case
     trial(t => {
       let t = t.batched()
       let lands = async fn(count, finished, n, day) {
@@ -669,7 +669,7 @@ async test "a bare number or digits an older landing shares cover neither among 
       let told = t.queued("thread-a")
       assert_eq(
         listed(told),
-        open,
+        ["fixes#1", "fixes#3"],
         msg="\{others}, \{says}\n" + told.join("\n----\n"),
       )
       t.installed_once()
