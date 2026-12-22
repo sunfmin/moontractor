@@ -349,7 +349,14 @@ fn Turn::news(
     } else {
       topics
       .filter(t => t.state is Some(_))
-      .map(t => { ..t, comments: [], unshown: Some(0), cut: false, routine: 0, })
+      .map(t => {
+        ..t,
+        comments: [],
+        places: [],
+        unshown: Some(0),
+        cut: false,
+        routine: 0,
+      })
     }
     if !topics.is_empty() {
       news.push(Linked(topics))

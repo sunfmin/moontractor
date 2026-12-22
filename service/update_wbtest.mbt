@@ -39,6 +39,7 @@ test "a linked change is each topic that moved past churn, and each new comment 
         comments: [("owner", "The fix is in R18.")],
         unshown: Some(0),
         cut: false,
+        places: [0],
         routine: 0,
       },
       {
@@ -47,6 +48,7 @@ test "a linked change is each topic that moved past churn, and each new comment 
         comments: [],
         unshown: Some(0),
         cut: false,
+        places: [],
         routine: 0,
       },
     ],
@@ -61,6 +63,7 @@ test "a linked change is each topic that moved past churn, and each new comment 
         comments: [],
         unshown: Some(0),
         cut: false,
+        places: [],
         routine: 0,
       },
     ],
@@ -102,6 +105,7 @@ test "every comment a topic gained since the conversation's last update is told,
     is [
       {
         comments: [("owner", "two — and more"), ("felix", "three lines")],
+        places: [2, 3],
         unshown: Some(0),
         ..
       },
@@ -134,6 +138,7 @@ test "every comment a topic gained since the conversation's last update is told,
       comments: [("owner", "measure P95")],
       unshown: Some(0),
       cut: true,
+      places: [],
       routine: 0,
     })
   }
@@ -151,6 +156,7 @@ test "every comment a topic gained since the conversation's last update is told,
     comments: [("owner", "a"), ("owner", "b"), ("felix", "c")],
     unshown: Some(2),
     cut: false,
+    places: [],
     routine: 0,
   })
   assert_eq(
