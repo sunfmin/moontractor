@@ -6,6 +6,13 @@
 async fn Trial::pass(self : Trial) -> Json {
   let store = jobs_store(self.db)
   defer store.close()
+  self.pass_on(store)
+}
+
+///|
+/// `pass` on the trial's store, already open: a simulation of many passes
+/// opens it once, as each open holds up every test of the process.
+async fn Trial::pass_on(self : Trial, store : @db.Store) -> Json {
   let once : @core.Request = Runner(Once)
   let id = @jobs.queue(store, ToJson::to_json(once))
   let ran = @async.with_timeout(END, () => {
