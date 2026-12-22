@@ -769,8 +769,15 @@ async fn Turn::deliver(
       )
       // Why this question and not another (docs/adr/0056).
       if speculative(self.plan.due_reason) &&
-        chosen_json(tx, id) is Some({ "reason": reason, .. }) {
+        chosen_json(tx, id) is Some({ "reason": reason, .. } as chosen) {
         details["chosen_because"] = reason
+        // As chosen, with the question it goes with (docs/adr/0065).
+        if chosen is { "said": { "left_out": landed, .. }, .. } {
+          details["changes_left_out"] = {
+            "landed": landed,
+            "note": Json::string(changes_left_out_note),
+          }
+        }
       }
       // The questions that go with this turn, as they stand now
       // (docs/adr/0057).

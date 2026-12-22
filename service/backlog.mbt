@@ -158,7 +158,8 @@ priv struct Candidate {
   question : String
   /// Why it matters, as it was given.
   why : String
-  /// The runner's own sentence, in English and Chinese.
+  /// The runner's own sentence, in English and Chinese, and the changes a
+  /// reconsideration's leaves out, `left_out`, when it does.
   said : Json?
   /// The stable name of the problem it is about, or empty.
   problem : String
@@ -735,6 +736,8 @@ const CHANGES_SHOWN : Int32 = 3
 /// in place; a source the last pass could not read whole is no evidence.
 /// One question showing the newest `CHANGES_SHOWN`, its evidence the
 /// optimization and every open commit, those shown first; with no model, from the store alone.
+/// The question counts those it leaves out, and `said` keeps each for its
+/// turn's details (docs/adr/0065).
 fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   // The newest landings first, those from before judged: none, and nothing
   // else is read.
@@ -779,6 +782,17 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     "\{o.0} (\{o.1[:o.1.length().min(7)]})"
   })
   let changes = shown.join(", ")
+  let left_out = open[shown.length():].map(o => {
+    Json::object({ "issue": Json::string(o.0), "commit": Json::string(o.1) })
+  })
+  let (more, zh_more) = match left_out.length() {
+    0 => ("", "")
+    n =>
+      (
+        " \{n} more such change\{if n == 1 { "" } else { "s" }} landed too: the turn's details name each by issue and commit.",
+        "另有 \{n} 项同样的改动也已合入，这里没有列出：这一轮的细节写明了每一项的票号和提交。",
+      )
+  }
   let evidence = "\{w.at}: " + open.map(o => o.1).join(" ")
   let reference = line(w.reference, 120)
   let quality = if w.quality == "" {
@@ -797,11 +811,14 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   let c = grounded(
     reconsider_key,
     evidence,
-    "Its last optimization took “\{reference}” from \{w.before} s to \{w.after} s\{quality}; since then \{changes} landed and no report has named it.\{untested} Does the optimization still hold with that change in place? Rerun the same case on a build with it and compare: a time past \{w.after} s or another outcome shows the two interact, the same shows they do not.",
-    "最近一次优化把「\{reference}」从 \{w.before} 秒降到 \{w.after} 秒\{quality}；之后 \{changes} 已合入，没有回报提到它。\{zh_untested}带上这项改动，优化还成立吗？用包含它的构建重跑同一用例并对比：超过 \{w.after} 秒或结果不同说明两者相互影响，相同则没有。",
+    "Its last optimization took “\{reference}” from \{w.before} s to \{w.after} s\{quality}; since then \{changes} landed and no report has named it.\{more}\{untested} Does the optimization still hold with that change in place? Rerun the same case on a build with it and compare: a time past \{w.after} s or another outcome shows the two interact, the same shows they do not.",
+    "最近一次优化把「\{reference}」从 \{w.before} 秒降到 \{w.after} 秒\{quality}；之后 \{changes} 已合入，没有回报提到它。\{zh_more}\{zh_untested}带上这项改动，优化还成立吗？用包含它的构建重跑同一用例并对比：超过 \{w.after} 秒或结果不同说明两者相互影响，相同则没有。",
     1,
     1,
   )
+  if c.said is Some(Object(said)) && !left_out.is_empty() {
+    said["left_out"] = Json::array(left_out)
+  }
   [
     {
       ..c,
