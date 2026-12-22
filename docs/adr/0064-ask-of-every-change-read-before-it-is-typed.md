@@ -5,7 +5,7 @@ Extends ADRs 0044 and 0055. A reconsideration kept the text and evidence it was 
 ## Decision
 
 1. A reconsideration is asked of every eligible change read by the time it is typed, not only those read when it was chosen.
-2. Its message, question, reason and evidence change together, in the transaction that writes the message. What is read after that is a later question's; a turn already typed never changes.
+2. Its message, question, reason and evidence change together, in the transaction that writes the message. What is read after that is a later question's.
 3. Its time and rank stay as chosen.
 4. It still shows the newest three; an older one it leaves out stays unseen, and is asked about by ADR 0055.
 5. One of an optimization that is no longer the last, or whose source was last read in part, is typed as chosen.

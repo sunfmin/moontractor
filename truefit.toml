@@ -1757,3 +1757,9 @@ name = "reconsider-refresh-room"
 says = "It still shows the newest three; an older one it leaves out stays unseen"
 source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:10"
 check = ["test of four changes open as a deferred reconsideration is typed, it shows the newest three and leaves the first unseen: asked about once the answer leaves it room"]
+
+[[promise]]
+name = "reconsider-later-asks-again"
+says = "What is read after that is a later question's."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once"]
