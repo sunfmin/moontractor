@@ -169,7 +169,7 @@ async test "an unlimited grant files a 21st write and a finite grant counts agai
 
 ///|
 async test "a store from before unlimited keeps its finite enrollment and grant" {
-  with_store(db => {
+  with_no_store(db => {
     let old = @db.open(db, migrations=@core.migrations[:6].to_owned())
     old.write(dry_run=false, tx => {
       tx.execute(

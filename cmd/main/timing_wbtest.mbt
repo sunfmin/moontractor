@@ -107,14 +107,14 @@ fn elapsed_asks(messages : Array[String]) -> (Array[String], Array[String]) {
 
 ///|
 async test "a planned interval, a simulated clock step, pickup lag or a pair of unstated kind is kept as evidence and asks neither elapsed-work question nor its research" {
-  for
-    p in [
+  trials(
+    [
       pair("7200", "900", timing="planned"),
       pair("7200", "900", timing="simulated"),
       pair("62", "1.5", timing="lag"),
       pair("7200", "900"),
-    ] {
-    trial(t => {
+    ],
+    (t, p) => {
       let report = cadence_report(p)
       let told = t.cadence(report, report)
       let (cut, research) = elapsed_asks(told)
@@ -134,14 +134,14 @@ async test "a planned interval, a simulated clock step, pickup lag or a pair of 
           assert_true(f is { "timing": k, .. } && k == kind, msg=f.stringify())
         None => assert_false(f is { "timing": _, .. }, msg=f.stringify())
       }
-    })
-  }
+    },
+  )
 }
 
 ///|
 async test "measured work, alone or after a planned interval, asks each elapsed-work question once, of the work's time only" {
-  for
-    case in [
+  trials(
+    [
       (
         pair("7200", "900", timing="work"),
         pair("7200", "900", timing="work"),
@@ -157,9 +157,9 @@ async test "measured work, alone or after a planned interval, asks each elapsed-
         pair("7200", "900", timing="planned"),
         "1.248",
       ),
-    ] {
-    let (first, then, after) = case
-    trial(t => {
+    ],
+    (t, case) => {
+      let (first, then, after) = case
       let told = t.cadence(cadence_report(first), cadence_report(then))
       let (cut, research) = elapsed_asks(told)
       assert_eq(cut.length(), 1, msg=told.join("\n----\n"))
@@ -167,8 +167,8 @@ async test "measured work, alone or after a planned interval, asks each elapsed-
       for m in [..cut, ..research] {
         assert_true(m.contains("took \{after} s"), msg=m)
       }
-    })
-  }
+    },
+  )
 }
 
 ///|

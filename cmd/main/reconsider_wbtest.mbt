@@ -40,8 +40,6 @@ async fn Trial::optimized(
   )
   t.once("waiting") |> ignore
   t.reply(waits)
-  let store = jobs_store(t.db)
-  defer store.close()
   let mut at = 1000000L + 900000L
   let mut landed = false
   let mut filled = false
@@ -77,12 +75,12 @@ async fn Trial::optimized(
       if fillers > 0 {
         t.reply(waits)
         t.app(3, "landing")
-        t.through_on(store, at, at)
+        t.through(at, at)
         t.app(4, "closed", reason="landed as abcdef012345")
       }
       filled = true
     }
-    t.through_on(store, at, at)
+    t.through(at, at)
     at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3600000L })
   }
   assert_false(@fs.exists(t.db + ".launches"))

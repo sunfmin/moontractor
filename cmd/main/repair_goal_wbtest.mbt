@@ -92,17 +92,17 @@ async test "a repair beside a goal, open or done, or beside an issue wakes once 
   // Each source with and without work seen before the closure, and each of
   // the two ways to close both with such work and without: no case turns on
   // all three at once.
-  for
-    c in [
+  trials(
+    [
       ("goal:7", false, ["working"], "landed as abc"),
       ("goal:7", false, [], "superseded"),
       ("goal:7", true, ["working"], "superseded"),
       ("goal:7", true, [], "landed as abc"),
       ("app#1", false, ["working"], "landed as abc"),
       ("app#1", false, [], "superseded"),
-    ] {
-    let (source, done, before, reason) = c
-    trial(t => {
+    ],
+    (t, c) => {
+      let (source, done, before, reason) = c
       let here = t.repair_beside(source, done~)
       for status in before {
         t.repair_moves(1, status, "r1")
@@ -121,13 +121,13 @@ async test "a repair beside a goal, open or done, or beside an issue wakes once 
       assert_eq(t.tick_reads(), 0)
       t.once("idle") |> ignore
       assert_eq(t.messages(), 2)
-    })
-  }
+    },
+  )
 }
 
 ///|
 async test "a repair that is a goal's member too is read once a pass and wakes once as it lands, its cut adds nothing, and the goal done with it is one wake" {
-  trial(t => {
+  let landed_first = async fn(t : Trial) {
     let here = t.repair_beside("goal:7")
     t.goal_of(1, [("app#1", "under_way"), ("fixes#1", "under_way")])
     t.repair_moves(1, "working", "r1")
@@ -149,15 +149,16 @@ async test "a repair that is a goal's member too is read once a pass and wakes o
     t.app(4, "closed", reason="landed as abc")
     t.goal_of(4, [("app#1", "finished"), ("fixes#1", "finished")], state="done")
     t.told_of(here, 3, "goal:7")
-  })
-  trial(t => {
+  }
+  let landed_with = async fn(t : Trial) {
     let here = t.repair_beside("goal:7")
     t.app(1, "closed", reason="landed as abc")
     t.goal_of(1, [("app#1", "finished"), ("fixes#1", "finished")], state="done")
     t.repair_moves(1, "closed", "r1", reason="landed as abc")
     assert_eq(t.tick_reads(), 1)
     t.told_of(here, 2, "fixes#1")
-  })
+  }
+  trials([landed_first, landed_with], (t, body) => body(t))
 }
 
 ///|
@@ -182,19 +183,17 @@ async test "beside a followed repair, work only a wait of a goal's member reache
 
 ///|
 async test "while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once" {
-  for done in [false, true] {
-    trial(t => {
-      let t = t.with_tool()
-      @fs.write_text(t.db + ".tool-version", "1.1.0")
-      let here = t.repair_beside("goal:7", done~, awaited="installed:tool>=1.2")
-      t.repair_moves(1, "working", "r1")
-      t.once("idle") |> ignore
-      t.repair_moves(1, "closed", "r2", reason="landed as abc")
-      assert_eq(t.tick_reads(), 1)
-      t.once("idle") |> ignore
-      assert_eq(t.messages(), 1)
-      @fs.write_text(t.db + ".tool-version", "1.2.0")
-      t.told_of(here, 2, "tool 1.2.0")
-    })
-  }
+  trials([false, true], (t, done) => {
+    let t = t.with_tool()
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    let here = t.repair_beside("goal:7", done~, awaited="installed:tool>=1.2")
+    t.repair_moves(1, "working", "r1")
+    t.once("idle") |> ignore
+    t.repair_moves(1, "closed", "r2", reason="landed as abc")
+    assert_eq(t.tick_reads(), 1)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    @fs.write_text(t.db + ".tool-version", "1.2.0")
+    t.told_of(here, 2, "tool 1.2.0")
+  })
 }

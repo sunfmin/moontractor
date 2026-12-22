@@ -13,30 +13,23 @@ async test "a pass without enrollment spends nothing and leaves the cursor alone
 ///|
 priv struct Trial {
   db : String
+  /// The store at `db`, open for the trial's life: each open and each last
+  /// close waits on the disk, which holds up every test of the process.
+  store : @db.Store
   exe : String
   path : String
 }
 
 ///|
-/// The file of a new store, migrated, made once per test run: each of the
-/// migrations is a transaction synced to disk, and all of them, for every
-/// trial, would hold up every other test of the process.
-let new_store : @async.Lazy[Bytes] = @async.Lazy(() => {
-  @scratch.with_dir("new-store", async fn(root) {
-    let db = "\{root}/moontractor.db"
-    // Closed, its last connection leaves it whole in the one file.
-    hold_clock(db, 1000000L)
-    @fs.read_binary(db)
-  })
-})
-
-///|
 async fn trial(body : async (Trial) -> Unit) -> Unit {
   with_store(db => {
-    @fs.write_binary(db, new_store.wait())
+    let store = jobs_store(db)
+    defer store.close()
+    set_clock(store, 1000000L)
     let here = @env.current_dir().unwrap()
     let t : Trial = {
       db,
+      store,
       exe: binary(),
       path: here + "/tests/standins:" + here + "/tests/tripwires:/bin:/usr/bin",
     }
@@ -63,8 +56,8 @@ async fn[C] trials(cases : Array[C], body : async (Trial, C) -> Unit) -> Unit {
 }
 
 ///|
-async fn Trial::clock(self : Trial, ms : Int64) -> Unit {
-  hold_clock(self.db, ms)
+fn Trial::clock(self : Trial, ms : Int64) -> Unit raise {
+  set_clock(self.store, ms)
 }
 
 ///|
@@ -391,8 +384,7 @@ async test "simultaneous runners and loss after an effect never dispatch it twic
   trial(t => {
     let id = t.held()
     t.once("idle") |> ignore
-    let store = jobs_store(t.db)
-    defer store.close()
+    let store = t.store
     let pid = store.read(tx => {
       tx.query("SELECT runner FROM jobs WHERE id=?", [Text(id)])[0].int(0)
     })
