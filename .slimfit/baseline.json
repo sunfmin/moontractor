@@ -122,6 +122,14 @@
       "end": 919,
       "hash": "c2fdca78a5e99440",
       "reason": "run through the built program by cmd/main/origin_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\" and \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/runner.mbt",
+      "start": 15,
+      "end": 179,
+      "hash": "36b69c9c6f4b6077",
+      "reason": "run through the built program by cmd/main's tests, which assert what each runner verb answers and does: \"plain enable and grant hold no local quotas, and numbers opt back in\" (its refusals too), \"a pause or a disable ends a delivered turn, and its late answer is refused\", \"mandates sharing an origin take turns, and a lost receipt stays visible until resolved\", \"revoke without a live grant is refused\" and \"start watches changes without idle probes and stop preserves enrollment\""
     }
   ],
   "kept_mutants": [
