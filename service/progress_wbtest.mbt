@@ -31,6 +31,7 @@ test "a stall is counted by the evidence that woke it: linked, or the program in
   assert_eq(stall_source(linked, told), Some("linked"))
   let came = came_why("installed:tool>=1.2.0", "tool 1.2.0")
   assert_eq(stall_source(came, told), Some("installed:tool"))
+  assert_eq(came_with(came), Some(("installed:tool>=1.2.0", "tool 1.2.0")))
   assert_eq(
     stall_source(correction_why, Some("installed:tool>1.1.0")),
     Some("installed:tool"),

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "They are read newest first, by index, to the last that moved the work, at most 100.",
+  "source": "docs/adr/0070-recount-stalls-when-their-key-changes.md:8"
+}

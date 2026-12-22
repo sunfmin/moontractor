@@ -1140,6 +1140,7 @@ async test "a landing an earlier build never asked about, 20 unrelated ones rank
     t.briefing(["tick"]) |> ignore
     // As the build from before left it: looked at since, nothing chosen.
     t.sql("DROP INDEX landings_open")
+    t.sql("DROP TABLE recounts")
     t.sql("ALTER TABLE backlog DROP COLUMN architecture")
     t.sql("UPDATE enrollment SET looked=\{at}")
     let step = @core.migrations
