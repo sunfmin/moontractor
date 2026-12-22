@@ -450,3 +450,30 @@ async test "a speedup is claimed only for five pairs of measured work of equal q
     })
   }
 }
+
+///|
+async test "a pair is comparable only when it is both measured work and of equal quality" {
+  with_store("outcomes-comparable", tx => {
+    for i in 1..<=5 {
+      report_row(tx, "m", "r\{i}", {
+        "before": "3",
+        "after": "1",
+        "reference": "bench",
+        "quality": if i == 1 {
+          "lower"
+        } else {
+          "equal"
+        },
+        "timing": if i == 2 {
+          "planned"
+        } else {
+          "work"
+        },
+      })
+    }
+    assert_eq(
+      counted(outcomes_of(tx, "m"), "performance", "comparable"),
+      (3, 5),
+    )
+  })
+}

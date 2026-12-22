@@ -21,10 +21,10 @@ Ranking activity rewards tickets. One weighted score lets speed hide a lost hand
 
 | read, history | wall, ms | CPU, ms | peak, MB |
 |---|---|---|---|
-| status, short | 4.7→4.8 | 3.7→3.7 | 6.1→6.2 |
-| status, long | 13.2→13.5 | 11.4→11.5 | 8.3→8.5 |
-| compare, short | 3.5→3.7 | 2.6→2.7 | 4.6→5.1 |
-| compare, long | 11.9→23.3 | 9.3→20.4 | 10.0→10.5 |
+| status, short | 9.3→9.0 | 5.7→5.6 | 6.1→6.2 |
+| status, long | 17.4→17.3 | 13.5→13.6 | 8.5→8.6 |
+| compare, short | 5.9→6.8 | 3.8→4.3 | 4.7→5.2 |
+| compare, long | 13.0→24.3 | 8.9→19.1 | 9.9→10.4 |
 
 Status answers the same number of bytes. No read changed the store or called another program. `scripts/combine-bench.sh BINARY tests/standins step`: 3 messages, 93 Rex calls, no model started, the awaited tool told once, either build.
 

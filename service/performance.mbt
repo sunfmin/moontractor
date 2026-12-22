@@ -42,9 +42,9 @@ fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
       Some(field(report, "reference")) == reference
     if ok {
       equal = equal + 1
-    }
-    if field(report, "timing") == "work" {
-      work = work + 1
+      if field(report, "timing") == "work" {
+        work = work + 1
+      }
     }
     low_a = low_a.min(a)
     high_a = high_a.max(a)

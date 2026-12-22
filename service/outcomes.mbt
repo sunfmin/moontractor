@@ -167,7 +167,7 @@ fn[T] newest(items : Array[T]) -> ArrayView[T] {
 
 ///|
 /// The part `turns` are of `of`, naming them.
-fn share(turns : Array[Int32], of : Int32, per : String) -> Json {
+fn[T : ToJson] share(turns : Array[T], of : Int32, per : String) -> Json {
   part(turns.length(), of, per, more={
     "turns": ToJson::to_json(newest(turns).to_owned()),
   })
@@ -203,8 +203,8 @@ const RETRIED_MS : Int64 = 121000L
 
 ///|
 /// The pairs of a mandate's timing series since its last steer: how many,
-/// how many of equal work and quality on one reference, how many given as
-/// measured work, the ranges before and after, and their verdict.
+/// how many of equal work and quality on one reference, how many of those
+/// given as measured work, the ranges before and after, and their verdict.
 priv struct Series {
   pairs : Int32
   equal : Int32
@@ -248,7 +248,7 @@ fn Series::show(self : Series, resources : Array[Int32]) -> Json {
       },
     ),
     "why_unknown": unknown.map_or(Json::null(), Json::string),
-    "comparable": part(self.equal.min(self.work), n, "timing pairs"),
+    "comparable": part(self.work, n, "timing pairs"),
     "before_seconds": range(self.before),
     "after_seconds": range(self.after),
     "cpu_seconds": null,
@@ -290,8 +290,6 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
   let woken : Array[Json] = []
   let asked : Map[String, Unit] = Map([])
   let mut askings = 0
-  let mut asked_again = 0
-  let mut timed = 0
   let mut worst = 0L
   // The first due time of the tries now being repeated, and when the last
   // of them ended.
@@ -319,7 +317,6 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
       explored.push(turn)
     } else {
       // A question waits for a free block by design: no handoff is late.
-      timed = timed + 1
       let late = r.int64(4) - since
       worst = worst.max(late)
       if late > DELAYED_MS {
@@ -350,9 +347,6 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
     for q in questions {
       let key = direction_key(q)
       askings = askings + 1
-      if asked.contains(key) {
-        asked_again = asked_again + 1
-      }
       asked[key] = ()
     }
     match outcome {
@@ -414,6 +408,7 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
     ),
   )
   let n = typed.length()
+  let timed = n - explored.length()
   let to_all = "handoffs to its conversation"
   let extra = [..missed, ..corrected.filter(t => !missed.contains(t))]
   extra.sort()
@@ -450,10 +445,8 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
   }
   {
     "reliability": {
-      "missed": part(missed.length(), n, to_all, more={
-        "turns": Json::array(newest(woken).to_owned()),
-      }),
-      "wrong": share(corrected, attesting.length(), "turns attesting a check"),
+      "missed": share(woken, n, to_all),
+      "wrong": share(corrected, attesting, "turns attesting a check"),
       "duplicate": share(duplicate, n, to_all),
       "delayed": part(delayed.length(), timed, "handoffs not exploring", more={
         "turns": ToJson::to_json(newest(delayed).to_owned()),
@@ -476,7 +469,11 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
     },
     "human_time": {
       "extra_actions": share(extra, n, to_all),
-      "repeat_questions": part(asked_again, askings, "questions asked"),
+      "repeat_questions": part(
+        askings - asked.length(),
+        askings,
+        "questions asked",
+      ),
       "interruptions": ToJson::to_json(n),
       "moved_nothing": share(
         moved_nothing,

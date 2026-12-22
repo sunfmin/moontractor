@@ -1075,16 +1075,14 @@ let check_columns : String = "turn,COALESCE(json_extract(request,'$.verb'),''),C
 ///|
 /// Of a mandate's kept `writes`, oldest first, each its turn (NULL by hand),
 /// verb, check, whether it attests it, and the check it withdraws: the turns
-/// whose attested check was withdrawn by hand, and those that attested one,
-/// in order (docs/adr/0043).
-fn withdrawn_checks(
-  writes : Array[@moondb.Row],
-) -> (Array[Int32], Array[Int32]) raise {
+/// whose attested check was withdrawn by hand, in order, and how many turns
+/// attested one (docs/adr/0043).
+fn withdrawn_checks(writes : Array[@moondb.Row]) -> (Array[Int32], Int32) raise {
   // Each check's live attestation: the agent's turn that wrote it, or
   // None for the owner's own.
   let attested : Map[Int32, Int32?] = Map([])
   let corrected = []
-  let attesting = []
+  let mut attesting = 0
   for w in writes {
     let turn = opt_int(w, 0)
     let (check, attests, withdraw) = (w.int(2), w.int(3) == 1, w.int(4))
@@ -1097,8 +1095,8 @@ fn withdrawn_checks(
     if check > 0 {
       if attests {
         attested[check] = turn
-        if turn is Some(t) {
-          attesting.push(t)
+        if turn is Some(_) {
+          attesting = attesting + 1
         }
       } else {
         attested.remove(check)
