@@ -58,7 +58,7 @@ async fn Turn::review(
 ) -> Json {
   let id = self.plan.brief.id
   let store = self.job.store
-  if self.reach(o, meter?) is Some(result) {
+  if self.reach(o, showing(o, meter?)) is Some(result) {
     return result
   }
   let label = review_label(id, self.number)

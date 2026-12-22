@@ -82,21 +82,29 @@ async fn displays(
 ) -> String? {
   match o.engine {
     "codex" if !wake => untitled(o, asked?, meter?)
-    "codex" => {
-      guard block_call(o, "program_status", asked?, meter?)
-        is {
-          "records": [
-            { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
-            ..,
-          ],
-          ..
-        } else {
-        return Some("its block does not show codex now. \{go_on(o)}")
+    "codex" =>
+      match codex_in_front(o, block_call(o, "program_status", asked?, meter?)) {
+        Ok(pid) => untitled(o, by=pid, asked?, meter?)
+        Err(why) => Some(why)
       }
-      untitled(o, by=pid, asked?, meter?)
-    }
     "claude-code" | "agy" => in_front(o, asked?, meter?)
     engine => Some("no supported path delivers to a \{engine} conversation")
+  }
+}
+
+///|
+/// The process of codex in front of `o`'s block, by `status`, the block's
+/// program status; else why there is none.
+fn codex_in_front(o : Origin, status : Json) -> Result[Json, String] {
+  match status {
+    {
+      "records": [
+        { "effective_app": "codex", "owner": { "pid": pid, .. }, .. },
+        ..,
+      ],
+      ..
+    } => Ok(pid)
+    _ => Err("its block does not show codex now. \{go_on(o)}")
   }
 }
 

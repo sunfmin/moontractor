@@ -14,12 +14,16 @@
 # kept, a line each, in $TRIAL.rex-calls.
 # A block is in session:trial unless $TRIAL.rex-session.<block> names
 # another (moved there): its title, asked in session:trial, is not found.
-# `do -s SESSION --json -e LUA --args JSON` answers as the runner's one
-# Lua script does, kept as `do ... -e LUA ...`: the server's host_id, and
-# only on the bound host (JSON's "host") the title of JSON's "block" in
-# JSON's "session", or the error that it is not there. $TRIAL.rex-do
-# holding "fail" refuses it as a Rex without it would, "garbage" answers
-# what is no JSON.
+# `do -s SESSION --json -e LUA --args JSON` answers as the runner's two
+# Lua scripts do, the watch's kept as `do ... -e LUA ...` and a question's
+# decision, which names program_status, as `do ... -e LUA:program_status
+# ...`: the server's host_id, and only on the bound host (JSON's "host") the
+# title, after the program status when asked, of JSON's "block" in JSON's
+# "session", or the error that it is not there. $TRIAL.rex-do holding "fail"
+# refuses it as a Rex without it would, "garbage" answers what is no JSON,
+# "partial" the bound host with neither answer. $TRIAL.rex-after-do, a shell
+# script, is run once, after the next `do` answered: what changes between a
+# watch and the decision after it.
 # `run` makes a reviewer's block, block:review-N, labelled as asked, each
 # launch kept in $TRIAL.reviewers; it runs its command at once, with
 # REX_BLOCK and each --env set, and the block closes as it exits, unless
@@ -58,7 +62,9 @@ if [ -z "${TRIAL:-}" ]; then
   exit 2
 fi
 if [ "${1:-}" = do ] && [ "${5:-}" = -e ]; then
-  echo "do $2 $3 $4 -e LUA $7 $8" >> "$TRIAL.rex-calls"
+  lua=LUA
+  case "$6" in *program_status*) lua=LUA:program_status ;; esac
+  echo "do $2 $3 $4 -e $lua $7 $8" >> "$TRIAL.rex-calls"
 else
   echo "$*" >> "$TRIAL.rex-calls"
 fi
@@ -106,6 +112,14 @@ title() {
   fi
   printf '{"title":"%s","owner":{"pid":%s,"name":"codex"}}' "$title" "$titled"
 }
+# The program status of block $1, live.
+status() {
+  app=$(front "$1")
+  state=idle
+  [ -e "$TRIAL.rex-state.$1" ] && state=$(cat "$TRIAL.rex-state.$1")
+  if [ "$app" = none ]; then printf '{"records":[]}'
+  else printf '{"records":[{"state":"%s","app":"%s","effective_app":"%s","owner":{"pid":%s,"name":"%s"}}]}' "$state" "$app" "$app" "$(pid "$1")" "$app"; fi
+}
 host() { if [ -e "$TRIAL.rex-host" ]; then cat "$TRIAL.rex-host"; else echo host-trial; fi; }
 pid() { if [ -e "$TRIAL.rex-pid.$1" ]; then cat "$TRIAL.rex-pid.$1"; else echo 100; fi; }
 case "$*" in
@@ -119,11 +133,7 @@ case "$*" in
     live "$3" || { echo "Error: block target \"$3\" not found" >&2; exit 3; }
     printf '{"session_id":"session:trial","block":{"block_id":"%s"}}\n' "$3" ;;
   'block call -s '*' -b '*' program_status {}')
-    app=$(front "$6")
-    state=idle
-    [ -e "$TRIAL.rex-state.$6" ] && state=$(cat "$TRIAL.rex-state.$6")
-    if [ "$app" = none ]; then echo '{"records":[]}'
-    else printf '{"records":[{"state":"%s","app":"%s","effective_app":"%s","owner":{"pid":%s,"name":"%s"}}]}\n' "$state" "$app" "$app" "$(pid "$6")" "$app"; fi ;;
+    status "$6"; echo ;;
   'block call -s '*' -b '*' process {}')
     app=$(front "$6")
     fg=$(pid "$6")
@@ -133,18 +143,30 @@ case "$*" in
     inside "$4" "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
     title "$6"; echo ;;
   'do -s '*' --json -e '*' --args '*)
-    case "$(cat "$TRIAL.rex-do" 2>/dev/null || true)" in
+    fault=
+    [ -e "$TRIAL.rex-do" ] && fault=$(cat "$TRIAL.rex-do")
+    case "$fault" in
       fail) echo 'Error: unknown command "do" for "rex"' >&2; exit 1 ;;
       garbage) echo 'not json'; exit 0 ;;
+      partial) printf '{"host_id":"%s","program_status":null}\n' "$(host)"; exit 0 ;;
     esac
     given=$8
-    field() { printf '%s' "$given" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
-    if [ "$(field host)" != "$(host)" ]; then
+    # The string field $1 of $given, in $got: by the shell alone, as a
+    # process for each would cost more than the calls one `do` saves.
+    field() { got=${given#*\"$1\":\"}; got=${got%%\"*}; }
+    field host; for_host=$got; field session; in_session=$got; field block; of_block=$got
+    if [ "$for_host" != "$(host)" ]; then
       printf '{"host_id":"%s"}\n' "$(host)"
-    elif inside "$(field session)" "$(field block)"; then
-      printf '{"host_id":"%s","title":%s}\n' "$(host)" "$(title "$(field block)")"
+    elif inside "$in_session" "$of_block"; then
+      asked=
+      [ "$lua" = LUA ] || asked="\"program_status\":$(status "$of_block"),"
+      printf '{"host_id":"%s",%s"title":%s}\n' "$(host)" "$asked" "$(title "$of_block")"
     else
-      printf '{"host_id":"%s","error":"block not found: %s (status=404 code=not_found)"}\n' "$(host)" "$(field block)"
+      printf '{"host_id":"%s","error":"block not found: %s (status=404 code=not_found)"}\n' "$(host)" "$of_block"
+    fi
+    if [ -e "$TRIAL.rex-after-do" ]; then
+      mv "$TRIAL.rex-after-do" "$TRIAL.rex-changed"
+      . "$TRIAL.rex-changed"
     fi ;;
   'block ls -s '*' --json')
     printf '{"blocks":['
