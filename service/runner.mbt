@@ -1,12 +1,15 @@
 ///|
-/// What `read` answers of the runner jobs, those of `runner start` first.
+/// What `read` answers of the runner jobs, those of `runner start` first,
+/// each lease judged at one time: two of the same deadline are both running
+/// or both lost (docs/adr/0078).
 fn[T] runner_jobs(
   tx : @db.Tx,
-  read : (@db.Tx, Json) -> Array[T] raise,
+  read : (@db.Tx, Json, Int64) -> Array[T] raise,
 ) -> Array[T] raise {
+  let at = @jobs.clock(tx)
   [
-    ..read(tx, ToJson::to_json(@core.Request::Runner(Start))),
-    ..read(tx, ToJson::to_json(@core.Request::Runner(Once))),
+    ..read(tx, ToJson::to_json(@core.Request::Runner(Start)), at),
+    ..read(tx, ToJson::to_json(@core.Request::Runner(Once)), at),
   ]
 }
 
@@ -433,7 +436,11 @@ async fn drive(
     let snapshot = job.store.read(tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) else { return None }
       for
-        other in @jobs.active(tx, ToJson::to_json(@core.Request::Runner(Start))) {
+        other in @jobs.active(
+          tx,
+          ToJson::to_json(@core.Request::Runner(Start)),
+          @jobs.clock(tx),
+        ) {
         if other.status == "running" &&
           other.id != job.id &&
           @string.parse_int64(other.id) < @string.parse_int64(job.id) {

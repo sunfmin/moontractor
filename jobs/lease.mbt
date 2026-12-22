@@ -17,25 +17,29 @@ pub fn clock(tx : @db.Tx) -> Int64 raise {
 }
 
 ///|
-/// The jobs of one command, its JSON given, stored queued or running.
-let live_of : String = "SELECT \{columns} FROM jobs WHERE \{live} AND command=? ORDER BY id"
+/// The jobs of one command, its JSON given, stored queued or running, as of
+/// a time given.
+let live_of : String = "SELECT \{columns_at("?2")} FROM jobs WHERE \{live} AND command=?1 ORDER BY id"
 
 ///|
-pub fn active(tx : @db.Tx, command : Json) -> Array[State] raise {
-  tx.query(live_of, [Text(command.stringify())]).map(state_of)
+/// The jobs of one command, its JSON given, queued, running or lost as of
+/// `at`, oldest first. Reads given one `at`, a `clock`, judge every lease by
+/// it, where each query would read SQLite's own afresh.
+pub fn active(tx : @db.Tx, command : Json, at : Int64) -> Array[State] raise {
+  tx.query(live_of, [Text(command.stringify()), Int64(at)]).map(state_of)
 }
 
 ///|
 /// The jobs of `live_of` that run, their lease not past. The stored status
 /// is tested first: it passes over each queued job at least cost.
-let running_of : String = "SELECT id FROM jobs WHERE \{live} AND status='running' AND command=? AND \{seen}='running' ORDER BY id"
+let running_of : String = "SELECT id FROM jobs WHERE \{live} AND status='running' AND command=?1 AND \{seen_at("?2")}='running' ORDER BY id"
 
 ///|
-/// The ids of the jobs of one command, its JSON given, that run, oldest
-/// first: those queued or lost are passed over in the read itself, however
-/// many wait (docs/adr/0078).
-pub fn running(tx : @db.Tx, command : Json) -> Array[String] raise {
+/// The ids of the jobs of one command, its JSON given, that run as of
+/// `at`, oldest first: those queued or lost are passed over in the read
+/// itself, however many wait (docs/adr/0078).
+pub fn running(tx : @db.Tx, command : Json, at : Int64) -> Array[String] raise {
   tx
-  .query(running_of, [Text(command.stringify())])
+  .query(running_of, [Text(command.stringify()), Int64(at)])
   .map(row => row.int64(0).to_string())
 }
