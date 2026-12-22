@@ -46,6 +46,12 @@ pub struct Brief {
 }
 
 ///|
+/// Whether a check of this brief rests on evidence `reference` already.
+pub fn Brief::cites(self : Brief, reference : String) -> Bool {
+  self.evidence.iter().any(e => e.reference == reference)
+}
+
+///|
 fn missing(b : Brief) -> Array[String] {
   let pending = []
   for i, criterion in b.criteria {

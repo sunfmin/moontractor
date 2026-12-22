@@ -449,21 +449,39 @@ fn told(tx : @db.Tx, id : String, why : String, number : Int32) -> Unit raise {
 }
 
 ///|
-/// A turn of exploring mandate `id` ended: one woken by new evidence (a
-/// followed source, an awaited installation) that moved nothing counts
-/// against the work it waits for, one that moved it ends the count. The
-/// turn's own selection follows it.
+/// The evidence that woke a turn due for `why`, as its stalls are counted:
+/// `linked`, or the program whose installation, awaited as `told`, it said,
+/// whatever its version. None when no evidence woke it.
+fn stall_source(why : String, told : String?) -> String? {
+  if why.has_prefix(linked_evidence_prefix) {
+    Some("linked")
+  } else if why.has_prefix(owner_update_prefix) || is_exploration(why) {
+    None
+  } else {
+    told.bind(installed).map(i => installed_prefix + i.0)
+  }
+}
+
+///|
+/// A turn of exploring mandate `id` ended: one woken by new evidence,
+/// `source` (`stall_source`), that moved nothing counts against that
+/// evidence; one that moved the work, whatever woke it, ends every count.
+/// The turn's own selection follows it.
 fn turn_sampled(
   tx : @db.Tx,
   id : String,
-  key : String,
-  woken : String,
+  source : String?,
   moved : Bool,
 ) -> Unit raise {
-  let evidence = evidence_wake(woken)
   if moved {
-    sample(tx, id, stalled, key, 0L)
-  } else if evidence {
+    for
+      r in tx.query("SELECT key FROM signals WHERE id=? AND kind=?", [
+        Text(id),
+        Text(stalled),
+      ]) {
+      sample(tx, id, stalled, r.text(0), 0L)
+    }
+  } else if source is Some(key) {
     sample(tx, id, stalled, key, 1L)
   }
 }

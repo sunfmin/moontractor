@@ -884,6 +884,12 @@ source = "docs/adr/0026-measured-leads.md:19"
 check = ["test a sustained Rex slowdown against its baseline gives one measured lead an episode, none for one slow call, and again after recovery", "test turns woken by evidence three times in a row with no progress give one measured lead; two do not, and progress ends it"]
 
 [[promise]]
+name = "installation-verified-is-progress"
+says = "A turn told of an installation moves its work, its next step the same, when its report verifies that build"
+source = "docs/adr/0067-an-installation-verified-is-progress.md:7"
+check = ["test three installations verified under one unchanged next step stall nothing when each is measured anew or renews its check; no result, the same one or a report's own word of none is one stall, told once", "test a new result ends the count of stalls, and results already told, given again in turn, are three stalls and one lead"]
+
+[[promise]]
 name = "backlog-policy"
 says = "An ongoing validation mandate explores proactive, evidence-only or off."
 source = "docs/adr/0027-investigation-backlog.md:7"
