@@ -660,19 +660,21 @@ async test "a conversation last shown an unnumbered comment is told every new on
 
 ///|
 /// Mandate `id`, made in block `b`'s conversation (with `options`), that
-/// waits for `program` past 1.0.0 once its first turn is answered.
+/// waits for `program` past 1.0.0, or as `wait` names it, once its first
+/// turn is answered.
 async fn Trial::awaiting(
   self : Trial,
   id : String,
   program : String,
   b : String,
   options~ : Array[String] = [],
+  wait~ : String = "installed:\{program}>1.0.0",
 ) -> Unit {
   self.reply({
     "fact": "1.0.0 lacks the fix",
     "next": "verify once the release is installed",
     "status": "waiting",
-    "await": "installed:\{program}>1.0.0",
+    "await": Json::string(wait),
   })
   self.conversation("block:" + b, "thread-" + b)
   self.from(

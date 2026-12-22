@@ -434,12 +434,15 @@ async fn upgraded(
   }
   t.sql(judged)
   let step = @core.migrations.search_by(m => m.contains(part))
-  // Only a step before docs/adr/0056's has that one to run again.
+  // Only a step before docs/adr/0056's has that one to run again; each has
+  // docs/adr/0061's.
   if step.unwrap() <=
     @core.migrations.search_by(m => m.contains("left_choices")).unwrap() {
     for undo in before_rules {
       t.sql(undo)
     }
+  } else {
+    t.sql("ALTER TABLE enrollment DROP COLUMN acknowledged")
   }
   t.sql("PRAGMA user_version = \{step.unwrap()}")
   let kept = t.rows("SELECT * FROM history ORDER BY seq")

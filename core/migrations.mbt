@@ -450,4 +450,8 @@ pub let migrations : Array[String] = [
     #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND l.covered IS NULL)
     #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
   ),
+  // What the conversation was last told it had of the installation it
+  // awaits, once a report applied after that told version names the same
+  // await again (docs/adr/0061): only a later version wakes it.
+  "ALTER TABLE enrollment ADD COLUMN acknowledged TEXT;",
 ]
