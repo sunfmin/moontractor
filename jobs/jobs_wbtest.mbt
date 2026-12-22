@@ -505,6 +505,9 @@ async test "a claim and the active runner reach the live jobs by index, never th
   ])
   // The jobs of one command that are queued or running.
   assert_eq(touches(live_of, [Text("{}")]), ["SCAN jobs USING INDEX jobs_live"])
+  assert_eq(touches(running_of, [Text("{}")]), [
+    "SCAN jobs USING INDEX jobs_live",
+  ])
 }
 
 ///|

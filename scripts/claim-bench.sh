@@ -1,9 +1,9 @@
 #!/bin/sh
-# Contended job claims (docs/adr/0050, 0052, 0073), on one fixed workload, against
+# Contended job claims (docs/adr/0050, 0052, 0073, 0078), on one fixed workload, against
 # the stand-ins: a disposable store and Rex block, never a real engine,
 # tracker, owner mandate or setting.
 #
-#   [MAKER=BINARY] scripts/claim-bench.sh BINARY STANDINS [COMPETITORS [JOBS [LIMIT [ENDED [WAITING]]]]]
+#   [MAKER=BINARY] [LEFT=COMMAND] scripts/claim-bench.sh BINARY STANDINS [COMPETITORS [JOBS [LIMIT [ENDED [WAITING]]]]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
 # factorium-rex, codex and factorium stand-ins of this revision. The
@@ -15,7 +15,8 @@
 # has the run name the last job queued, and WAITING more queued before that
 # one: once JOBS are done a trigger holds the store to one job at a time, so
 # the run ends with the WAITING left as they were (`untouched`). `in_order`
-# says whether it ran the last, then the oldest in turn. MAKER, when set, is
+# says whether it ran the last, then the oldest in turn. LEFT is the JSON
+# command of those left (default that of `runner once`). MAKER, when set, is
 # the executable that makes the store, so the timed run is BINARY's first
 # open of it, as an upgrade's is. Then one `job run`, timed through its exit.
 # Prints one JSON object: the jobs it ran, each done with an answer, those
@@ -32,6 +33,8 @@ limit=${5:-0}
 ended=${6:-0}
 waiting=${7:-}
 maker=${MAKER:-$binary}
+once='{"command":"runner","verb":"once"}'
+left=${LEFT:-$once}
 work=$(mktemp -d "${TMPDIR:-/tmp}/claim-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
@@ -54,14 +57,14 @@ REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" \
 mt runner enable ship > /dev/null
 mt job list > /dev/null
 sql "UPDATE store_config SET value = $limit WHERE key = 'jobs_max'"
-sql "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $ended) INSERT INTO jobs (command, status, answer) SELECT '{\"command\":\"runner\",\"verb\":\"once\"}', 'done', '{}' FROM n WHERE $ended > 0"
+sql "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $ended) INSERT INTO jobs (command, status, answer) SELECT '$once', 'done', '{}' FROM n WHERE $ended > 0"
 i=0
 while [ "$i" -lt "$competitors" ]; do
   sql "INSERT INTO jobs (command, status, runner, lease_until) VALUES ('{\"command\":\"monitor\"}', 'running', $((999990 + i)), 9999999999999)"
   i=$((i + 1))
 done
 first=$(sql "SELECT COALESCE(MAX(id), 0) + 1 FROM jobs")
-sql "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $((jobs + ${waiting:-0}))) INSERT INTO jobs (command, status) SELECT '{\"command\":\"runner\",\"verb\":\"once\"}', 'queued' FROM n WHERE $((jobs + ${waiting:-0})) > 0"
+sql "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $((jobs + ${waiting:-0}))) INSERT INTO jobs (command, status) SELECT CASE WHEN i >= $jobs AND i < $((jobs + ${waiting:-0})) THEN '$left' ELSE '$once' END, 'queued' FROM n WHERE $((jobs + ${waiting:-0})) > 0"
 last=
 if [ -n "$waiting" ]; then
   last=$((first + jobs + waiting - 1))

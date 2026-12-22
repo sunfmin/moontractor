@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A runner recording its build (ADR 0019) listed every runner job queued or running, and read each one's build, inside its write transaction, though no answer was held.",
+  "source": "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:3"
+}

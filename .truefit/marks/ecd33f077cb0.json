@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "The whole `job run` of 37, 0.1.64 and this change, 5 alternating pairs on a busy host, CPU s: none behind 0.56→0.58, `runner once` 1.16→0.56 (lower in 5 of 5), `monitor` 0.60→0.56. Wall s: 1.61→1.71, 2.43→1.64 (5 of 5), 1.46→2.16. Every run: 37 done in order by one runner, 41 Rex calls, 1 message, the 10000 untouched.",
+  "source": "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:28"
+}
