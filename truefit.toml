@@ -856,7 +856,7 @@ why = "Each change is read by fresh processes on a fixed clock, the burst and it
 name = "action-done-where-awaited"
 says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for work only a wait of a goal's member reaches (ADR 0036)."
 source = "docs/adr/0025-wake-on-action.md:10"
-check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once"]
+check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once", "test an installation whose delivery was refused or deferred stays the news to come: the landing before the retry adds no wake"]
 why = "The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
 
 [[promise]]
