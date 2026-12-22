@@ -825,8 +825,7 @@ fn research_said(
   } else {
     sentence(zh, a.question)
   }
-  let because = lead_rationale(tx, id, a.question)
-  let because = if because == "" { "" } else { " " + sentence(zh, because) }
+  let because = lead_rationale(tx, id, a.question, zh)
   let decides = if zh && a.decides_zh != "" { a.decides_zh } else { a.decides }
   let changes = if decides == "" {
     ""

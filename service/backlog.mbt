@@ -195,18 +195,10 @@ priv struct Candidate {
 /// twice its benefit less its cost plus its novelty, then the one queued
 /// first, then the row first: the same backlog chooses the same question,
 /// every time.
-fn Candidate::rank(self : Candidate) -> (Int32, Int32, Int32, Int64, Int64) {
+fn Candidate::rank(self : Candidate) -> (Bool, Bool, Int32, Int64, Int64) {
   (
-    if self.architecture is None {
-      1
-    } else {
-      0
-    },
-    if self.renewed {
-      1
-    } else {
-      0
-    },
+    self.architecture is None,
+    self.renewed,
     2 * self.value - self.cost + (if self.novel { 1 } else { 0 }),
     -self.seen,
     -self.serial,
@@ -2017,9 +2009,10 @@ fn chosen_said(tx : @db.Tx, id : String, zh : Bool) -> String? raise {
 }
 
 ///|
-/// What the lone architecture lead `question` of mandate `id` rests on and
-/// how to check it, in the owner's language (`zh`); "" for any other lead.
-fn architecture_said(
+/// Why the agent named the lead `question`, as its report said, to follow
+/// the question in the owner's language (`zh`), or ""; of an architecture
+/// lead, also what it rests on and how to check it.
+fn lead_rationale(
   tx : @db.Tx,
   id : String,
   question : String,
@@ -2027,31 +2020,21 @@ fn architecture_said(
 ) -> String raise {
   tx
   .query(
-    "SELECT evidence,architecture FROM backlog WHERE id=? AND question=? AND architecture IS NOT NULL ORDER BY serial DESC LIMIT 1",
+    "SELECT why,evidence,architecture FROM backlog WHERE id=? AND source='agent' AND question=? ORDER BY serial DESC LIMIT 1",
     [Text(id), Text(question)],
   )
   .get(0)
   .map_or("", r => {
-    let evidence = sentence(zh, r.text(0))
-    let check = sentence(zh, r.text(1))
-    if zh {
-      "依据：\{evidence}验证办法：\{check}"
+    let said = (i : Int32) => sentence(zh, r.text(i))
+    let why = if r.text(0) == "" { "" } else { " " + said(0) }
+    if r.is_null(2) {
+      why
+    } else if zh {
+      "\{why}依据：\{said(1)}验证办法：\{said(2)}"
     } else {
-      " Seen: \{evidence} To check it: \{check}"
+      "\{why} Seen: \{said(1)} To check it: \{said(2)}"
     }
   })
-}
-
-///|
-/// Why the agent named the lead `question`, as its report said, or "".
-fn lead_rationale(tx : @db.Tx, id : String, question : String) -> String raise {
-  tx
-  .query(
-    "SELECT why FROM backlog WHERE id=? AND source='agent' AND question=? ORDER BY serial DESC LIMIT 1",
-    [Text(id), Text(question)],
-  )
-  .get(0)
-  .map_or("", r => r.text(0))
 }
 
 ///|
