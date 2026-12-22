@@ -130,6 +130,14 @@
       "end": 179,
       "hash": "36b69c9c6f4b6077",
       "reason": "run through the built program by cmd/main's tests, which assert what each runner verb answers and does: \"plain enable and grant hold no local quotas, and numbers opt back in\" (its refusals too), \"a pause or a disable ends a delivered turn, and its late answer is refused\", \"mandates sharing an origin take turns, and a lost receipt stays visible until resolved\", \"revoke without a live grant is refused\" and \"start watches changes without idle probes and stop preserves enrollment\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 582,
+      "end": 750,
+      "hash": "275b0792da843ac9",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt against the factorium stand-in, which assert what is kept, refused and charged: \"a granted mandate opens one evidence-backed issue and follows it\", \"duplicates, unfollowed issues, other checkouts and leaks are refused and never retried\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\" and \"a reply is judged under the grant its turn was shown, not one made meanwhile\""
     }
   ],
   "kept_mutants": [
