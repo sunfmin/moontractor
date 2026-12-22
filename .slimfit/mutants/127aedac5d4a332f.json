@@ -1,0 +1,40 @@
+{
+  "tree": "3e209d3c57c8b1f9032571451d6167bb06889e0a+27ca8a316fc369f7",
+  "picker": "codex:01a29b97-0c59-73b2-b720-e41d635803c7:default",
+  "author": "claude-code:36552bb0-3dbd-5586-86e0-ccf4348d0e28:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:319:24: replace || with && in Turn::apply [m-bb459b88b0ad46ed]",
+        "why": "A review or finished report alone could retain an installation wake that arrived while the turn was outstanding.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/pass.mbt:321:21: replace || with && in Turn::apply [m-c0bc27c90b54d261]",
+        "why": "A renewed turn without an installation notice could mistake an earlier wake for an installation that arrived meanwhile.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/requests.mbt:201:17: replace comments.iter().any(c => c.0 == r.int(1)) with true in Turn::show_requests [m-363f8ce41c322cf4]",
+        "why": "An older request omitted entirely from an issue's evidence could consume a naming allowance when newer comments are shown.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/schedule.mbt:247:15: replace r.is_null(18) with false in plan_row [m-229f82e6987e917f]",
+        "why": "The status assertions after probing may miss the loss of the not-yet-checked indication when an acknowledged await is rearmed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/pass.mbt:785:34: replace == with != in Turn::deliver [m-8e197bce0156f116]",
+        "why": "Repeated installation deliveries may retain the correct version while incorrectly repeating or suppressing instructions according to the origin's rules.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 89
+}

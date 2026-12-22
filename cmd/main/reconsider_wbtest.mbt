@@ -452,7 +452,7 @@ async fn upgraded(
     @core.migrations.search_by(m => m.contains("left_choices")).unwrap() {
     before_rules
   } else {
-    before_landings_stay
+    ["ALTER TABLE enrollment DROP COLUMN acknowledged", ..before_landings_stay]
   }
   for undo in undone {
     t.sql(undo)

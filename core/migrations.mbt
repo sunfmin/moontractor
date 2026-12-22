@@ -454,6 +454,21 @@ pub let migrations : Array[String] = [
   // awaits, once a report applied after that told version names the same
   // await again (docs/adr/0061): only a later version wakes it.
   "ALTER TABLE enrollment ADD COLUMN acknowledged TEXT;",
+  // Builds before 0.1.55 kept a request open from before as the latest
+  // turn's whose evidence gave it whole, so that turn's report would settle
+  // it unseen (docs/adr/0060). Each that an earlier turn's evidence had shown
+  // is no turn's again; of a correction, earlier than the turns it corrects,
+  // whose requests are its own.
+  (
+    #|UPDATE requests SET turn=NULL WHERE turn IS NOT NULL AND EXISTS(
+    #| SELECT 1 FROM attempts a WHERE a.id=requests.id
+    #| AND a.turn<=(SELECT MAX(b.turn) FROM attempts b WHERE b.id=requests.id AND b.turn<requests.turn
+    #|  AND b.origin IS NOT NULL AND b.phase<>'review' AND b.outcome<>'rejected')
+    #| AND a.origin IS NOT NULL AND a.phase<>'review' AND COALESCE(a.ended,requests.seen)>=requests.seen
+    #| AND json_extract(a.context,'$.requests.upto')>=requests.serial
+    #| AND instr(char(10)||COALESCE(json_extract(a.context,'$.linked[0]'),json_extract(a.context,'$.linked')),
+    #|  char(10)||a.id||' '||requests.topic||' ')>0);
+  ),
   // Every landing stays kept (docs/adr/0063), found by its time, its number
   // or its first seven digits. Of a mandate keeping 20, what 0.1.54 and
   // before deleted is put back where the store still proves it, one ms

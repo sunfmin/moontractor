@@ -407,3 +407,102 @@ async test "a correction told a newer request on the same issue settles both, an
     assert_eq(t.open_requests(), [])
   })
 }
+
+///|
+/// The store as 0.1.54 left it with turn `turn` delivered: it kept every
+/// request the turn's evidence gave whole on `issue` as that turn's, an
+/// older one too. This build opens it next.
+async fn Trial::shown_by_0_1_54(
+  self : Trial,
+  turn : Int32,
+  issue : String,
+) -> Unit {
+  let step = @core.migrations
+    .search_by(m => m.contains("UPDATE requests SET turn=NULL"))
+    .unwrap_or(@core.migrations.length())
+  self.sql("UPDATE requests SET turn=\{turn} WHERE topic='\{issue}'")
+  for undo in before_landings_stay {
+    self.sql(undo)
+  }
+  self.sql("PRAGMA user_version = \{step}")
+}
+
+///|
+async test "a turn 0.1.54 delivered, answered after the upgrade, leaves the older request on its issue open, named with the installation" {
+  @async.with_task_group(group => {
+    let none : Map[String, Json] = Map([])
+    // What the answer says it handled, and which of the two it leaves: the
+    // first on the issue the second is on, or on one of its own.
+    for
+      c in [
+        (none, 1, [0]),
+        ({ "handled": [] }, 1, [0, 1]),
+        ({ "handled": ["fixes#1"] }, 1, []),
+        (none, 2, [0]),
+      ] {
+      let (handled, second, left) = c
+      group.spawn_bg(() => {
+        trial(t => {
+          let t = t.seven_followed()
+          t.answers_waiting({ "handled": [] })
+          t.owner_asks([1], 20, "u1")
+          t.once("unchanged") |> ignore
+          t.owner_says(second, "and a second")
+          t.repair_moves(second, "working", "u2")
+          t.briefing(["tick"]) |> ignore
+          guard t.once("delivered") is { "turn": Number(n, ..), .. } else {
+            fail("nothing delivered")
+          }
+          let both = t.open_requests()
+          assert_eq(both.length(), 2)
+          let told = t.messages()
+          t.shown_by_0_1_54(n.to_int(), "fixes#\{second}")
+          t.answers_waiting(handled)
+          t.answer_turn("ship", n.to_int())
+          t.once("unchanged") |> ignore
+          let left = left.map(i => both[i])
+          assert_eq(t.open_requests(), left)
+          t.once("idle") |> ignore
+          assert_eq(t.messages(), told)
+          @fs.write_text(t.db + ".tool-version", "1.2.0")
+          t.clock(5100000L)
+          t.answers_waiting({ "await": "linked", "handled": [] })
+          t.once("unchanged") |> ignore
+          let installed = t.last_message()
+          assert_eq(
+            installed.contains("still open on fixes#1"),
+            !left.is_empty(),
+            msg=installed,
+          )
+          t.once("idle") |> ignore
+          assert_eq(t.messages(), told + 1)
+          assert_eq(t.open_requests(), left)
+        })
+      })
+    }
+  })
+}
+
+///|
+async test "a correction of a turn 0.1.54 delivered settles after the upgrade what that turn was first to show, and leaves the older request" {
+  trial(t => {
+    let t = t.seven_followed()
+    t.answers_waiting({ "handled": [] })
+    t.owner_asks([1], 20, "v1")
+    t.once("unchanged") |> ignore
+    let older = t.open_requests()
+    t.owner_says(1, "and a second")
+    t.repair_moves(1, "working", "v2")
+    t.briefing(["tick"]) |> ignore
+    t.answers_waiting({ "handled": ["the second"] })
+    t.once("rejected") |> ignore
+    guard t.once("delivered") is { "turn": Number(n, ..), .. } else {
+      fail("no correction delivered")
+    }
+    t.shown_by_0_1_54(n.to_int(), "fixes#1")
+    t.answers_waiting({})
+    t.answer_turn("ship", n.to_int())
+    t.once("unchanged") |> ignore
+    assert_eq(t.open_requests(), older)
+  })
+}
