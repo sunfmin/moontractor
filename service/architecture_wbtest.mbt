@@ -65,10 +65,11 @@ async test "an ordinary architecture lead is never asked alone and hides no othe
   // One the mandate's own evidence grounds goes before it too.
   with_store(tx => {
     for i in 0..<10 {
-      tx.execute(
-        "INSERT INTO history(id,key,at,request) VALUES('m',?,?,'a request')",
-        [Text("k\{i}"), Int64(i.to_int64() * 400L)],
-      )
+      tx.execute("INSERT INTO history(id,key,at,request) VALUES('m',?,?,?)", [
+        Text("k\{i}"),
+        Int64(i.to_int64() * 400L),
+        Text("a request".repeat(20)),
+      ])
     }
     take(tx, "m", upkeep_lead("clock seam", "no test sets the hour", value=2))
     let first = asked_next(tx)

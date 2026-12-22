@@ -307,10 +307,11 @@ async test "history's growth over a year is asked only after ten rows over an ho
     let (rows, span, asked) = case
     with_store(tx => {
       for i in 0..<rows {
-        tx.execute(
-          "INSERT INTO history(id,key,at,request) VALUES('m',?,?,'a request')",
-          [Text("k\{i}"), Int64(span * i.to_int64() / (rows - 1).to_int64())],
-        )
+        tx.execute("INSERT INTO history(id,key,at,request) VALUES('m',?,?,?)", [
+          Text("k\{i}"),
+          Int64(span * i.to_int64() / (rows - 1).to_int64()),
+          Text("a request".repeat(20)),
+        ])
       }
       let keys = grounded_questions(tx, waiting_brief("m")).map(c => c.problem)
       assert_eq(keys.contains("runner:growth"), asked, msg=keys.join(","))
@@ -377,12 +378,12 @@ async test "history's growth counts UTF-8 bytes: Chinese, emoji and combining ch
     for _ in 0..<8 {
       rows.push(
         (
-          Json::string(text.repeat(4096)).stringify(),
-          Some(Json::string(text.repeat(1024)).stringify()),
+          Json::string(text.repeat(32768)).stringify(),
+          Some(Json::string(text.repeat(8192)).stringify()),
         ),
       )
     }
-    rows.push((Json::string(text.repeat(4096)).stringify(), None))
+    rows.push((Json::string(text.repeat(32768)).stringify(), None))
     let bytes = utf8_bytes(rows)
     with_store(tx => {
       grown(tx, rows, a_year)
@@ -402,7 +403,7 @@ async test "history's growth counts UTF-8 bytes: Chinese, emoji and combining ch
 async test "a year's growth changes its band only when its UTF-8 bytes reach the next power of two" {
   // Nine rows of 10 bytes in 4 characters each, then ASCII and an empty
   // brief to the total.
-  for case in [(-1L, 20), (0L, 21), (1L, 21)] {
+  for case in [(-1L, 21), (0L, 22), (1L, 22)] {
     let (off, band) = case
     let rows : Array[(String, String?)] = Array::make(
       9,
@@ -410,11 +411,11 @@ async test "a year's growth changes its band only when its UTF-8 bytes reach the
     )
     rows.push(
       (
-        Json::string("x".repeat((1048576L + off - 94L).to_int())).stringify(),
+        Json::string("x".repeat((2097152L + off - 94L).to_int())).stringify(),
         Some("{}"),
       ),
     )
-    assert_eq(utf8_bytes(rows), 1048576L + off)
+    assert_eq(utf8_bytes(rows), 2097152L + off)
     with_store(tx => {
       grown(tx, rows, a_year)
       assert_eq(growth(tx).evidence, "2^\{band} bytes a year")
@@ -423,15 +424,70 @@ async test "a year's growth changes its band only when its UTF-8 bytes reach the
 }
 
 ///|
+async test "a history a year of which is under one MiB grounds no question of its own, so a reconsideration goes at once; from one MiB on each band is asked once, first" {
+  // Nine rows of 10 bytes in 4 characters each, then ASCII to the total: the
+  // bytes over the hours, and the band told of them.
+  for
+    case in [
+      (8537, 500L, None),
+      (131071, 1095L, None),
+      (131072, 1095L, Some(21)),
+      (131073, 1095L, Some(21)),
+      (1310720, 1095L, Some(24)),
+    ] {
+    let (bytes, hours, band) = case
+    with_store(tx => {
+      optimized(tx)
+      seen_landed(tx, "m", "app#7", "96ed321c7cc8", 2000L)
+      tell_grounded(tx, "m")
+      let rest = tx.query(
+        "SELECT SUM(octet_length(request)+octet_length(brief)) FROM history",
+        [],
+      )[0].int(0)
+      for i in 1..<=9 {
+        let request = if i < 9 {
+          "中😀e\u{301}"
+        } else {
+          "x".repeat(bytes - rest - 80)
+        }
+        tx.execute("INSERT INTO history(id,key,at,request) VALUES('m',?,?,?)", [
+          Text("k\{i}"),
+          Int64(1000L + hours * 3600L * i.to_int64() / 9L),
+          Text(request),
+        ])
+      }
+      let next = () => {
+        fresh_questions(tx, waiting_brief("m"))
+        .iter()
+        .find_first(c => c.problem is ("runner:growth" | "runner:reconsider"))
+        .map(c => (c.problem, c))
+      }
+      if band is Some(b) {
+        guard next() is Some(("runner:growth", c)) else {
+          fail("\{bytes} bytes: no growth question first")
+        }
+        assert_eq(c.evidence, "2^\{b} bytes a year")
+        tell(tx, "m", c)
+      }
+      guard next() is Some(("runner:reconsider", c)) else {
+        fail("\{bytes} bytes: no reconsideration next")
+      }
+      tell(tx, "m", c)
+      assert_true(next() is None)
+    })
+  }
+}
+
+///|
 async test "counting bytes corrects a growth question told on characters once, and replays none whose band it keeps" {
-  // 1040020 characters, band 2^20 when characters were counted: 2600020
+  // 1200020 characters, band 2^21 when characters were counted: 3000020
   // bytes, band 2^22, for the mixed one, the same band for ASCII.
   for case in [("中😀e\u{301}", true), ("abcd", false)] {
     let (text, corrected) = case
     with_store(tx => {
       let rows : Array[(String, String?)] = Array::make(
         10,
-        (Json::string(text.repeat(26000)).stringify(), None),
+        (Json::string(text.repeat(30000)).stringify(), None),
       )
       grown(tx, rows, a_year)
       tx.execute(
@@ -447,7 +503,7 @@ async test "counting bytes corrects a growth question told on characters once, a
         [],
       )
       tx.execute(
-        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn) VALUES('m','runner','q','','runner:growth','2^20 bytes a year','',1,1,'tried',0,0,1)",
+        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn) VALUES('m','runner','q','','runner:growth','2^21 bytes a year','',1,1,'tried',0,0,1)",
         [],
       )
       let chosen = () => {
