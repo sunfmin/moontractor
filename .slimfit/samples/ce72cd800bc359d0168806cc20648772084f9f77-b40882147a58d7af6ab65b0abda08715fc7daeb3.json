@@ -1,0 +1,34 @@
+{
+  "tip": "ce72cd800bc359d0168806cc20648772084f9f77",
+  "from": "b40882147a58d7af6ab65b0abda08715fc7daeb3",
+  "pool": 17,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "jobs/jobs.mbt:469:26: replace configured > 0 with true in claim [m-da285e7c464fe25f]",
+        "outcome": "killed",
+        "at": "469:26"
+      },
+      {
+        "name": "service/backlog.mbt:1120:17: replace age >= 3600L with true in grounded_questions [m-3e85be3893ed873e]",
+        "outcome": "killed",
+        "at": "1120:17"
+      },
+      {
+        "name": "service/backlog.mbt:1121:6: replace rows >= 10 && year >= GROWTH_ASKED with false in grounded_questions [m-770691083ae68359]",
+        "outcome": "killed",
+        "at": "1121:6"
+      },
+      {
+        "name": "service/backlog.mbt:1121:11: replace >= with < in grounded_questions [m-444d3d21058cd907]",
+        "outcome": "killed",
+        "at": "1121:11"
+      },
+      {
+        "name": "service/backlog.mbt:1121:6: replace rows >= 10 && year >= GROWTH_ASKED with true in grounded_questions [m-4f1650edec5f01bc]",
+        "outcome": "killed",
+        "at": "1121:6"
+      }
+    ]
+  }
+}
