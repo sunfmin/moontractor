@@ -1747,6 +1747,12 @@ source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:10"
 check = ["test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
 
 [[promise]]
+name = "acknowledged-from-an-older-build"
+says = "is acknowledged where its turn was due for the very await and version its enrollment still holds"
+source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:42"
+check = ["test a notice an older build delivered, answered before the upgrade or after it, is acknowledged as this build's own is: each release told once, one receipt each", "test an older build's notice acknowledges nothing its own turn does not prove: told once more, then quiet"]
+
+[[promise]]
 name = "turn-rules-as-delivered"
 says = "The text is the kept one, never the one this build, grant or policy would give now."
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"

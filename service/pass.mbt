@@ -246,13 +246,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // The installation this turn told, whatever it was due for (a delivery
   // tried again says so instead), and the version it told: what this report
   // acknowledges, not what came since (docs/adr/0061).
-  let told = tx
-    .query(
-      "SELECT json_extract(context,'$.installed.await'),json_extract(context,'$.installed.seen') FROM attempts WHERE turn=?",
-      [Int(self.number)],
-    )
-    .get(0)
-    .bind(r => opt_text(r, 0).map(named => (named, r.text(1))))
+  let told = told_installation(tx, self.number)
   let verified = !review &&
     told is Some((named, seen)) &&
     verified_build(tx, b, json, named, seen, awaited.unwrap_or(None))
