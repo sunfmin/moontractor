@@ -5,7 +5,8 @@
 fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
   let samples : Array[Json] = []
   let mut reference = None
-  let mut comparable = true
+  let mut equal = 0
+  let mut work = 0
   let mut low_a = 0.0
   let mut high_a = 0.0
   let mut low_b = 0.0
@@ -19,7 +20,8 @@ fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
     if report is { "verb": "steer", .. } {
       samples.clear()
       reference = None
-      comparable = true
+      equal = 0
+      work = 0
     }
     guard report
       is { "verb": "report", "before": String(a), "after": String(b), .. } else {
@@ -38,7 +40,12 @@ fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
       field(report, "failed") == "" &&
       field(report, "reference") != "" &&
       Some(field(report, "reference")) == reference
-    comparable = comparable && ok
+    if ok {
+      equal = equal + 1
+    }
+    if field(report, "timing") == "work" {
+      work = work + 1
+    }
     low_a = low_a.min(a)
     high_a = high_a.max(a)
     low_b = low_b.min(b)
@@ -56,7 +63,8 @@ fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
       })
     }
   }
-  let verdict = if !comparable || samples.length() < 10 {
+  let pairs = samples.length() / 2
+  let verdict = if equal < pairs || pairs < 5 {
     "insufficient"
   } else if low_b > high_a {
     "regression"
@@ -76,6 +84,14 @@ fn compare(tx : @db.Tx, id : String) -> @core.Answer raise {
       "better": "lower",
       "samples": Json::array(samples),
     },
+    "outcomes": outcomes(tx, id, {
+      pairs,
+      equal,
+      work,
+      before: (low_a, high_a),
+      after: (low_b, high_b),
+      verdict,
+    }),
   })
 }
 

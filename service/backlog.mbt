@@ -1069,6 +1069,55 @@ fn turns_named(turns : Array[Int32]) -> (String, String) {
 }
 
 ///|
+/// The columns of a kept write `withdrawn_checks` reads.
+let check_columns : String = "turn,COALESCE(json_extract(request,'$.verb'),''),COALESCE(json_extract(request,'$.check'),0),COALESCE(json_extract(request,'$.validation'),'')<>'' AND TRIM(COALESCE(json_extract(request,'$.failed'),''))='',COALESCE(json_extract(request,'$.withdraw'),0)"
+
+///|
+/// Of a mandate's kept `writes`, oldest first, each its turn (NULL by hand),
+/// verb, check, whether it attests it, and the check it withdraws: the turns
+/// whose attested check was withdrawn by hand, and those that attested one,
+/// in order (docs/adr/0043).
+fn withdrawn_checks(
+  writes : Array[@moondb.Row],
+) -> (Array[Int32], Array[Int32]) raise {
+  // Each check's live attestation: the agent's turn that wrote it, or
+  // None for the owner's own.
+  let attested : Map[Int32, Int32?] = Map([])
+  let corrected = []
+  let attesting = []
+  for w in writes {
+    let turn = opt_int(w, 0)
+    let (check, attests, withdraw) = (w.int(2), w.int(3) == 1, w.int(4))
+    if w.text(1) is ("finish" | "steer") {
+      attested.clear()
+    }
+    if w.text(1) != "report" {
+      continue
+    }
+    if check > 0 {
+      if attests {
+        attested[check] = turn
+        if turn is Some(t) {
+          attesting.push(t)
+        }
+      } else {
+        attested.remove(check)
+      }
+    }
+    if withdraw > 0 {
+      if turn is None &&
+        attested.get(withdraw) is Some(Some(t)) &&
+        !corrected.contains(t) {
+        corrected.push(t)
+      }
+      attested.remove(withdraw)
+    }
+  }
+  corrected.sort()
+  (corrected, attesting)
+}
+
+///|
 /// The questions recurring handoff friction grounds (docs/adr/0041): an
 /// extra step the owner took by hand, attributable to the handoff and
 /// repeated since the last steer, each with the step, its count, its cost
@@ -1109,39 +1158,10 @@ fn friction_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   // Kept writes since the last steer, the newest, oldest first: each
   // report's check, whether it attests it, and the check it withdraws.
   let writes = tx.query(
-    "SELECT turn,COALESCE(json_extract(request,'$.verb'),''),COALESCE(json_extract(request,'$.check'),0),COALESCE(json_extract(request,'$.validation'),'')<>'' AND TRIM(COALESCE(json_extract(request,'$.failed'),''))='',COALESCE(json_extract(request,'$.withdraw'),0) FROM (SELECT seq,turn,request FROM history WHERE id=? AND seq>? AND brief IS NOT NULL ORDER BY seq DESC LIMIT \{FRICTION_WRITES}) ORDER BY seq",
+    "SELECT \{check_columns} FROM (SELECT seq,turn,request FROM history WHERE id=? AND seq>? AND brief IS NOT NULL ORDER BY seq DESC LIMIT \{FRICTION_WRITES}) ORDER BY seq",
     [Text(b.id), Int64(steer_seq)],
   )
-  // Each check's live attestation: the agent's turn that wrote it, or
-  // None for the owner's own.
-  let attested : Map[Int32, Int32?] = Map([])
-  let corrected = []
-  for w in writes {
-    let turn = if w.is_null(0) { None } else { Some(w.int(0)) }
-    let (check, attests, withdraw) = (w.int(2), w.int(3) == 1, w.int(4))
-    if w.text(1) == "finish" {
-      attested.clear()
-    }
-    if w.text(1) != "report" {
-      continue
-    }
-    if check > 0 {
-      if attests {
-        attested[check] = turn
-      } else {
-        attested.remove(check)
-      }
-    }
-    if withdraw > 0 {
-      if turn is None &&
-        attested.get(withdraw) is Some(Some(t)) &&
-        !corrected.contains(t) {
-        corrected.push(t)
-      }
-      attested.remove(withdraw)
-    }
-  }
-  corrected.sort()
+  let (corrected, _) = withdrawn_checks(writes)
   let n = corrected.length()
   if n >= FRICTION_AT {
     let (turns, zh_turns) = turns_named(corrected)
