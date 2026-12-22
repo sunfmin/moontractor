@@ -180,6 +180,12 @@ fn refused(error : Error, db : String) -> @core.Answer {
         "the job `\{id}` is \{status}, not lost",
         "resume only a lost job; `\{@core.binary} job wait \{id}` waits for this one",
       )
+    @jobs.Homeless(db) =>
+      @core.Answer::refuse(
+        BadStore,
+        "the store `\{db}` is gone, or another stands in its place: its runner ends",
+        "start the work again on the store there is",
+      )
     @db.Newer(version~, known~) =>
       @core.Answer::refuse(
         StoreNewer,
@@ -341,18 +347,28 @@ async fn watch(
 /// queued or lost, then the next queued, until none is left or as many run
 /// as may (`tide-cli help jobs`). Prints nothing: each job's answer is kept
 /// in the store at `db`. Answers a refusal only when the store cannot be
-/// opened. `build` is this binary's version, which each runner job records
+/// opened, or once it is gone or another stands in its place, which it also
+/// says on stderr (docs/adr/0068). `build` is this binary's version, which each runner job records
 /// as it begins (docs/adr/0019).
 pub async fn run(id : String?, db~ : String, build~ : String) -> @core.Answer? {
   try {
     let store = @db.open(db, migrations=@core.migrations, tables~)
     defer store.close()
-    @jobs.run(store, id, pid=@jobs.pid(), (job, command) => {
-      perform(job, @json.from_json(command), db, build)
+    @jobs.while_home(db, () => {
+      @jobs.run(store, id, pid=@jobs.pid(), (job, command) => {
+        perform(job, @json.from_json(command), db, build)
+      })
+      |> ignore
     })
-    |> ignore
     None
   } catch {
+    @jobs.Homeless(_) as error => {
+      let answer = refused(error, db)
+      if answer is Refused(faults~, ..) {
+        eprintln("\{@core.binary}: \{faults[0].message}")
+      }
+      Some(answer)
+    }
     error => Some(refused(error, db))
   }
 }

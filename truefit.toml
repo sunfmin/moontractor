@@ -1733,3 +1733,15 @@ name = "acknowledged-same-await-only"
 says = "Only the same await, by its text, of the same mandate carries it."
 source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:10"
 check = ["test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
+
+[[promise]]
+name = "runner-ends-with-its-store"
+says = "a runner whose store's file is gone or replaced ends by itself"
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:7"
+check = ["test a job run whose store's directory is removed ends by itself, saying so on stderr", "test a runner's work ends once its store's file is gone or another stands in its place"]
+
+[[promise]]
+name = "runner-keeps-a-busy-store"
+says = "one written, locked or busy is the same file"
+source = "docs/adr/0068-a-runner-ends-with-its-store.md:9"
+check = ["test a runner's work goes on while its store is written, locked by another, or not to be looked at"]
