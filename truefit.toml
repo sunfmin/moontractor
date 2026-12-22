@@ -2133,6 +2133,8 @@ name = "open-by-default"
 says = "Moon Tractor has no permission of its own for Factorium: no grant, revoke, count or prompt, on creation, enabling, a steer, a restart or an upgrade."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:7"
 check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test Factorium stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation", "test a mandate files as many distinct issues as its turns find, with no count", "test a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed"]
+why = "What may write is read from the enrollment and the brief in the one transaction that marks a write sending, under the store's writer lock; there is no permission state a restart or an upgrade could lose or reorder. No order can break it."
+why_forever = true
 
 [[promise]]
 name = "review-same-rights"
@@ -2151,6 +2153,8 @@ name = "several-writes"
 says = "An open, a comment and an answer to a held open may go through its report, several at once, for the duplicate check, the receipt and the follow-up."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:9"
 check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test a mandate files as many distinct issues as its turns find, with no count"]
+why = "The writes of one report are kept in the one transaction that applies it, then sent one after another by the runner holding the lease, each marked sending in its own transaction first; none runs at once."
+why_forever = true
 
 [[promise]]
 name = "checkout-identified"
