@@ -280,14 +280,15 @@ test "a worker's or the watch's note among new comments is counted, never told, 
 }
 
 ///|
-test "render_message formats a StoryFrame in-process without SQLite" {
+/// The first message of a mandate `m` with ready work, in English.
+fn first_frame() -> StoryFrame raise {
   let b : @core.Brief = brief(
     (
       #|{"id":"m","revision":1,"words":"Check latency","direction":"Check latency","outcome":"Latency measured","scope":"Local","criteria":["Measure"],"order":"validate","priority":"normal","mode":"finite","status":"ready","next":"Run benchmark","evidence":[],"rounds":0}
     ),
     0L,
   )
-  let frame : StoryFrame = {
+  {
     brief: b,
     due_reason: ready_work_why,
     await_named: None,
@@ -307,7 +308,11 @@ test "render_message formats a StoryFrame in-process without SQLite" {
     explores: false,
     requests: None,
   }
-  let rendered = render_message(frame)
+}
+
+///|
+test "render_message formats a StoryFrame in-process without SQLite" {
+  let rendered = render_message(first_frame())
   assert_true(rendered.contains("carries mandate m: Latency measured."))
   assert_true(rendered.contains("Start with: Run benchmark."))
   assert_true(rendered.has_suffix("\n\n↳ moontractor runner turn m --turn 1"))
@@ -315,12 +320,6 @@ test "render_message formats a StoryFrame in-process without SQLite" {
 
 ///|
 test "what a review found, did and filed is told in either language, with no word of a permission, and that earlier limits are gone" {
-  let b : @core.Brief = brief(
-    (
-      #|{"id":"m","revision":1,"words":"Check latency","direction":"Check latency","outcome":"Latency measured","scope":"Local","criteria":["Measure"],"order":"validate","priority":"normal","mode":"finite","status":"ready","next":"Run benchmark","evidence":[],"rounds":0}
-    ),
-    0L,
-  )
   let answer : Json = {
     "review": "only warm reads",
     "observation": "a cold read printed 0 rows",
@@ -329,24 +328,10 @@ test "what a review found, did and filed is told in either language, with no wor
   }
   for zh in [false, true] {
     let told = render_message({
-      brief: b,
-      due_reason: ready_work_why,
-      await_named: None,
+      ..first_frame(),
       zh,
-      intro: First,
-      told: false,
-      last: None,
-      outcome: "",
       news: [Review(answer)],
-      given: false,
-      planned: false,
-      awaited: "",
       retold: true,
-      locator: "turn 1",
-      exploration_text: None,
-      along: None,
-      explores: false,
-      requests: None,
     })
     for
       part in [

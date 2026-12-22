@@ -557,55 +557,58 @@ fn Turn::load_story(
 const TOPICS_SAID : Int32 = 3
 
 ///|
-/// What an independent review, `answer`, found and did, in a few sentences.
+/// What an independent review, `answer`, found and did, in a few sentences:
+/// one for each field it gave, and its writes' receipts.
 fn review_said(zh : Bool, answer : Json) -> String {
-  let say = (en : String, cn : String) => if zh { cn } else { en }
-  let given = (k : String) => label(answer, k)
-  let parts = [
-    say(
-      "An independent review judged the evidence afresh: \{quote(zh, given("review"))}.",
-      "一次独立评审重新看了证据：\{quote(zh, given("review"))}。",
-    ),
-  ]
-  if given("hypothesis") != "" {
-    parts.push(
-      say(
-        "Its alternative explanation: \{quote(zh, given("hypothesis"))}.",
-        "它的另一种解释：\{quote(zh, given("hypothesis"))}。",
-      ),
-    )
+  let parts = []
+  let add = (text : String, before : (String, String), after : (String, String)) => {
+    if text != "" {
+      parts.push(
+        if zh {
+          before.1 + text + after.1
+        } else {
+          before.0 + text + after.0
+        },
+      )
+    }
   }
-  if given("experiment") != "" {
-    parts.push(
-      say(
-        "The test that tells them apart: \{quote(zh, given("experiment"))}.",
-        "能区分两者的实验：\{quote(zh, given("experiment"))}。",
+  let end = (".", "。")
+  for
+    said in [
+      (
+        "review",
+        (
+          "An independent review judged the evidence afresh: ", "一次独立评审重新看了证据：",
+        ),
+        end,
       ),
-    )
-  }
-  if given("falsifier") != "" {
-    parts.push(
-      say(
-        "The alternative is wrong if \{quote(zh, given("falsifier"))}.",
-        "若结果是\{quote(zh, given("falsifier"))}，这个解释就不成立。",
+      (
+        "hypothesis",
+        ("Its alternative explanation: ", "它的另一种解释："),
+        end,
       ),
-    )
-  }
-  if given("observation") != "" {
-    parts.push(
-      say(
-        "It saw: \{quote(zh, given("observation"))}.",
-        "它看到的结果：\{quote(zh, given("observation"))}。",
+      (
+        "experiment",
+        ("The test that tells them apart: ", "能区分两者的实验："),
+        end,
       ),
-    )
-  }
-  if given("acted") != "" {
-    parts.push(
-      say(
-        "It has done this itself, not to be done again: \{quote(zh, given("acted"))}.",
-        "它自己已经做了这些，不要重做：\{quote(zh, given("acted"))}。",
+      (
+        "falsifier",
+        ("The alternative is wrong if ", "若结果是"),
+        (".", "，这个解释就不成立。"),
       ),
-    )
+      ("observation", ("It saw: ", "它看到的结果："), end),
+      (
+        "acted",
+        (
+          "It has done this itself, not to be done again: ", "它自己已经做了这些，不要重做：",
+        ),
+        end,
+      ),
+    ] {
+    let (field, before, after) = said
+    let text = label(answer, field)
+    add(if text == "" { "" } else { quote(zh, text) }, before, after)
   }
   let filed = rows(answer, "filed").map(r => {
     let detail = label(r, "detail")
@@ -615,15 +618,12 @@ fn review_said(zh : Bool, answer : Json) -> String {
       detail
     }
   })
-  if !filed.is_empty() {
-    parts.push(
-      say(
-        "On the tracker, for its request: \{filed.join("; ")}.",
-        "它请求的跟踪器写入：\{filed.join("；")}。",
-      ),
-    )
-  }
-  parts.join(say(" ", ""))
+  add(
+    filed.join(if zh { "；" } else { "; " }),
+    ("On the tracker, for its request: ", "它请求的跟踪器写入："),
+    end,
+  )
+  parts.join(if zh { "" } else { " " })
 }
 
 ///|
