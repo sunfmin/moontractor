@@ -301,6 +301,8 @@ test "render_message formats a StoryFrame in-process without SQLite" {
     exploration_text: None,
     along: None,
     explores: false,
+    requests: [],
+    read: "",
   }
   let rendered = render_message(frame)
   assert_true(rendered.contains("carries mandate m: Latency measured."))
@@ -413,6 +415,7 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
           retold=false,
           locator="mt runner turn m --turn 2",
           together=None,
+          read="",
         )
         assert_true(f1.intro is Rebound)
         assert_true(f1.news.iter().any(n => n is Installed(_)))
@@ -427,6 +430,7 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
           retold=false,
           locator="mt runner turn m --turn 2",
           together=None,
+          read="",
         )
         assert_true(f2.intro is Continue)
       })

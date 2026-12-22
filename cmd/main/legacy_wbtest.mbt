@@ -205,5 +205,5 @@ async test "at upgrade a legacy exploration of a ready mandate keeps its time as
 /// runs again.
 let before_rules : Array[String] = [
   "ALTER TABLE enrollment DROP COLUMN rule", "ALTER TABLE backlog DROP COLUMN product",
-  "DROP TABLE left_choices",
+  "DROP TABLE left_choices", "DROP TABLE requests",
 ]

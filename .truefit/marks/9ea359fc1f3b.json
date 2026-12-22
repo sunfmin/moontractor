@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A revert keeps the migration, which only adds the `requests` table: a build without it refuses the newer store.",
+  "source": "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:28"
+}

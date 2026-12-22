@@ -36,6 +36,12 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|A watching runner checks each origin every two seconds, with no model call. Only `rex block inspect` answering "not found", by the block's full id, on the server whose `whoami` names the bound host, is closure; a detached client, a busy or replaced chat, a timeout, a failed lookup or a server down is not. A Codex origin's block is first asked in one `rex do` (the server's host id, then the block's title in its bound session); any other answer than the bound host and a title is asked as above. A `rex do` refused, timed out or garbled while the same pass's whoami names the bound host is not asked of that server for the next 1, then 2, 4, up to 16 passes, kept across restarts; the next probe it answers ends that, and nothing else of the server is kept (docs/adr/0037). A `rex` on the runner's PATH replaced since that refusal (another path, size or time) has the next skipped pass probe once, learning only an answer; the schedule stays (docs/adr/0042). Confirmed closure ends the origin and stops its mandate, if active or paused, as mandate stop does: history kept, the link withdrawn, the grant revoked, outstanding turns superseded; a late answer is refused. It is never resumed, run elsewhere or moved to another origin, and a closure of an origin since rebound stops nothing. A runner started again checks first, so a closure missed while none watched stops the mandate then.
       #|
+      #|## Open requests
+      #|
+      #|What a person writes on a followed issue of an enrolled mandate, after that issue's first read, is an open request until a report settles it (docs/adr/0060): kept whole in this store, across restarts, a turn given up and a tracker that cannot be reached. Requests reads them, oldest first; status names their issues. A message tells the words it has room for and names the other issues with an open request, in at most two messages each; no turn is due for one alone. A report settles those new in its own turn's linked evidence, or, with handled, a list of issues, exactly the ones on these: "handled":["app#6"], or [] for none. Stop, finish and briefing forget drop them.
+      #|
+      #|    moontractor runner requests index
+      #|
       #|## Independent reviews
       #|
       #|After repeated stalls a mandate's next turn is an independent review, the one exception to one conversation. It runs only while its origin is bound and shows its conversation, as a delivered turn needs: a fresh reviewer, Codex in the origin's directory (and its home, for a Codex origin), whatever the origin's engine, ephemeral and read-only (`codex exec --ephemeral --sandbox read-only --no-subagents`), started directly, with no shell, in a new window of the origin's Rex session that takes no focus, labelled `moontractor review ID turn N`. It gets the question and the evidence alone: the brief, why it was due, linked evidence and the last three results; no history and no tracker. It reviews only: no fix, no tracker write, no agent of its own, no finish. Its answer comes back through a file of the runner's, is applied once, and goes to the origin once with the experiment, which the origin runs; the reviewer never becomes the origin. While it runs, status `reviews` and the mandate's due_reason name its terminal and the command that shows it:
@@ -119,6 +125,9 @@ fn runner_help() -> @help.CommandHelp {
         (
           "research", "Read what an exploring mandate's research concluded: each thread's current conclusion, its sources, decision, experiment and what would reopen it.",
         ),
+        (
+          "requests", "Read what people wrote on a mandate's followed issues that no report has settled, whole, with no tracker.",
+        ),
         ("resolve", "Confirm an uncertain external attempt is reconciled."),
         ("compare", "Compare paired timings for one mandate."),
         ("status", "Read local state."),
@@ -139,11 +148,11 @@ fn runner_help() -> @help.CommandHelp {
       @help.Arg::positional(
         "id",
         required=false,
-        help="Mandate ID for enable, explore, research, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
+        help="Mandate ID for enable, explore, research, requests, compare, disable, grant, revoke, bind, unbind, turn or answer, attempt number for resolve.",
         field=Text,
         verbs=[
-          "enable", "explore", "research", "disable", "resolve", "compare", "grant",
-          "revoke", "bind", "unbind", "turn", "answer",
+          "enable", "explore", "research", "requests", "disable", "resolve", "compare",
+          "grant", "revoke", "bind", "unbind", "turn", "answer",
         ],
       ),
       @help.Arg::option(

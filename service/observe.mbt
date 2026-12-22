@@ -340,15 +340,29 @@ async fn resolve(
       done~,
     )
     let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
-    if p.recall(
-        id,
-        link_id,
-        "\{link_id} \{stage} \{why}".trim().to_owned(),
-        unmet,
-        people,
-        l => stages.contains(l),
+    let recalled = p.recall(
+      id,
+      link_id,
+      "\{link_id} \{stage} \{why}".trim().to_owned(),
+      unmet,
+      people,
+      l => stages.contains(l),
+    )
+    // What people wrote since the last read; a first read is a baseline,
+    // as `observe` judges it (docs/adr/0060).
+    let baseline = !(p.material.get(id) is Some(m) && m.contains(link_id)) &&
+      (
+        p.repairs.get(id).unwrap_or([]).contains(link_id) ||
+        p.ties.get((id, link_id)) is Some(Named)
       )
-      is Some((same, known, heard)) {
+    p.asked[(id, link_id)] = match
+      (p.action.get(id).bind(a => a.get(link_id)), recalled) {
+      (Some(was), _) => since_kept(was, action, people)
+      (None, Some((_, _, heard))) if !baseline =>
+        people.filter(c => !heard.contains(c))
+      _ => []
+    }
+    if recalled is Some((same, known, heard)) {
       p.recalled[(id, link_id)] = action_of(
         ask?=asked.filter(_ => same),
         stuck?=stuck_on.filter(_ => same),
@@ -546,6 +560,12 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         continue
       }
       stamps[m.topic] = m.stamp
+      keep_requests(
+        tx,
+        b.id,
+        m.topic,
+        p.asked.get((b.id, m.topic)).unwrap_or([]),
+      )
       materials[m.topic] = item.material
       actions[m.topic] = item.action
       let line = clip(item.text, line_room)
