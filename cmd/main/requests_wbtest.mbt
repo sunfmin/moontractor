@@ -269,3 +269,78 @@ async test "an issue told by its state alone still has its open request named" {
     assert_true(told.contains("still open on fixes#1;"), msg=told)
   })
 }
+
+///|
+/// How long a comment that just fills the line of an issue of `ship` in a
+/// turn's linked evidence is.
+let fits : Int32 = 600 - "ship fixes#4 working — #1 owner: ".length()
+
+///|
+/// `n` characters whose last say what to do.
+fn ending(n : Int32, action : String) -> String {
+  String::make(n - action.length(), 'r') + action
+}
+
+///|
+async test "without handled a report leaves open just the requests its evidence cut, a cut mark their author wrote being no cut" {
+  trial(t => {
+    let t = t.seven_followed()
+    let over = ending(fits + 1, "ACT4")
+    let long = ending(1223, "ACT5")
+    for
+      asked in [
+        (1, "short"),
+        (1, "I saw …[cut]"),
+        (2, ending(300, "ACT2")),
+        (3, ending(fits, "ACT3")),
+        (4, over),
+        (5, long),
+      ] {
+      t.owner_says(asked.0, asked.1)
+    }
+    t.repair_moves(1, "working", "c1")
+    t.briefing(["tick"]) |> ignore
+    assert_eq(t.open_requests().length(), 6)
+    t.once("unchanged") |> ignore
+    let shown = t.last_evidence()
+    assert_true(shown.contains("ACT3"), msg=shown)
+    assert_false(shown.contains("ACT4"), msg=shown)
+    assert_eq(t.open_requests(), [("fixes#4", over), ("fixes#5", long)])
+  })
+}
+
+///|
+async test "a cut request alone is named with the command that reads it, waits for the installation's message, and goes only once handled" {
+  trial(t => {
+    let t = t.seven_followed()
+    let long = ending(1223, "ACT1")
+    t.owner_says(1, long)
+    t.owner_says(2, "short")
+    t.repair_moves(1, "working", "a1")
+    t.briefing(["tick"]) |> ignore
+    t.once("unchanged") |> ignore
+    let named = "still open on fixes#1; `"
+    let first = t.last_message()
+    assert_true(first.contains(named), msg=first)
+    assert_true(first.contains("runner requests ship"), msg=first)
+    assert_eq(t.open_requests(), [("fixes#1", long)])
+    // The tracker read again tells nothing twice, and nothing wakes for it.
+    let told = t.messages()
+    t.briefing(["tick"]) |> ignore
+    t.clock(5000000L)
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), told)
+    @fs.write_text(t.db + ".tool-version", "1.2.0")
+    t.clock(5100000L)
+    t.answers_waiting({ "await": "linked", "handled": [] })
+    t.once("unchanged") |> ignore
+    assert_eq(t.messages(), told + 1)
+    assert_true(t.last_message().contains(named), msg=t.last_message())
+    assert_eq(t.open_requests(), [("fixes#1", long)])
+    t.answers_waiting({ "await": "linked", "handled": ["fixes#1"] })
+    t.owner_asks([2], 20, "a2")
+    t.once("unchanged") |> ignore
+    assert_false(t.last_message().contains(named), msg=t.last_message())
+    assert_eq(t.open_requests().map(r => r.0), ["fixes#2"])
+  })
+}

@@ -79,7 +79,8 @@ fn whole_lines(text : String) -> (Array[String], Bool) {
 }
 
 ///|
-/// What ends a comment `noted` kept cut: its tail is on the tracker only.
+/// What ends a comment `noted` kept cut: its tail is on the tracker, and
+/// in the store while it is an open request.
 let cut_mark = "…[cut]"
 
 ///|
@@ -92,6 +93,13 @@ fn linked_line(
   said : Array[(String, String)],
 ) -> String {
   head + noted(said, line_room - id.iter().count() - 1 - head.iter().count())
+}
+
+///|
+/// Comment `text` of `by`, at `place`, whole, as a topic's line of linked
+/// evidence gives it.
+fn whole_note(place : Int32, by : String, text : String) -> String {
+  " — #\{place} \{by}: " + text.replace_all(old="\n", new=" ")
 }
 
 ///|
@@ -108,7 +116,7 @@ fn noted(said : Array[(String, String)], room : Int32) -> String {
   let mut left = room
   for i = said.length() - 1; i >= 0 && kept.length() < 3; i = i - 1 {
     let (by, text) = said[i]
-    let note = " — #\{i + 1} \{by}: " + text.replace_all(old="\n", new=" ")
+    let note = whole_note(i + 1, by, text)
     let size = note.iter().count()
     if size <= left {
       kept.push(note)

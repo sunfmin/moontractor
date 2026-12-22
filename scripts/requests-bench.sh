@@ -4,13 +4,19 @@
 # disposable store, Rex block and Codex thread, never a real engine,
 # tracker, owner mandate or setting.
 #
-#   scripts/requests-bench.sh BINARY STANDINS CASE
+#   scripts/requests-bench.sh BINARY STANDINS CASE [HANDLED [mixed]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the
 # stand-ins; CASE `five` or `seven`, the issues that get a 550-character
-# request, or `short`, seven with a short one. Prints one JSON object: the
+# request, or `short`, seven with a short one. Or one request, on issue 1,
+# ending in what to do, by how its evidence line takes it: `whole` (20
+# characters), `quoted` (300: cut in the message alone), `fit` (it just fills
+# the line), `over` (one more), `long` (1223) or `mark` (its author wrote the
+# cut mark). HANDLED is then what its answer says it handled: `none` (no
+# list), `empty`, `one` (issue 1) or `all`; `mixed` adds a short request on
+# issue 2. Prints one JSON object: the
 # issues open after the first answer, read with no tracker, the length of
-# their words, those the installation's message names, what is open after it
+# their words, whether issue 1's is exactly what was written, those the installation's message names, what is open after it
 # handled them, messages, Rex and tracker calls, engines started and wall ms.
 #
 # The workload: a mandate follows a goal of seven working issues, 6 and 7
@@ -63,25 +69,53 @@ mt briefing follow ship --source goal:7 --revision 1 > /dev/null
 mt briefing tick > /dev/null
 pass "{$waits,\"await\":\"installed:tool>=1.2\"}"
 size=550
-[ "$case" != short ] || size=20
-for n in 1 2 3 4 5 6 7; do
-  if [ "$n" -lt 6 ] || [ "$case" != five ]; then asks "$n" "REQ0$n" "$size"; fi
-done
+handled=
+wrote=
+ending() { printf "%$(($1 - ${#2}))s%s" '' "$2" | tr ' ' r; }
+line=$((600 - $(printf 'ship fixes#%s working — #1 owner: ' 1 | jq -Rs length)))
+case $case in
+  five | seven) ;;
+  short) size=20 ;;
+  whole) wrote=$(ending 20 ACT1) ;;
+  quoted) wrote=$(ending 300 ACT1) ;;
+  fit) wrote=$(ending "$line" ACT1) ;;
+  over) wrote=$(ending $((line + 1)) ACT1) ;;
+  long) wrote=$(ending 1223 ACT1) ;;
+  mark) wrote='ACT1…[cut]' ;;
+  *) echo "no such case: $case" >&2; exit 2 ;;
+esac
+if [ -n "$wrote" ]; then
+  case ${4:-none} in
+    none) ;;
+    empty) handled=',"handled":[]' ;;
+    one) handled=',"handled":["fixes#1"]' ;;
+    all) handled=',"handled":["fixes#1","fixes#2"]' ;;
+    *) echo "no such report: $4" >&2; exit 2 ;;
+  esac
+  printf '{"by":"owner","text":"%s","at":1}\n' "$wrote" >> "$db.fixes.1.comments"
+  [ "${5:-}" != mixed ] || asks 2 REQ02 20
+else
+  for n in 1 2 3 4 5 6 7; do
+    if [ "$n" -lt 6 ] || [ "$case" != five ]; then asks "$n" "REQ0$n" "$size"; fi
+  done
+fi
 printf '{"changes":[{"kind":"issue","checkout":"fixes","number":1}],"cursor":"r1"}' > "$db.events"
-answer="{$waits,\"await\":\"installed:tool>=1.2\"}"
+answer="{$waits,\"await\":\"installed:tool>=1.2\"$handled}"
 pass "$answer"
 left=$(open)
 words=$(open '[.requests[].text|length]')
+exact=$(open '[.requests[]|select(.issue=="fixes#1").text]' | jq -c --arg wrote "$wrote" 'if . == null or . == [] then null else . == [$wrote] end')
 pass "$answer"; pass "$answer"; pass "$answer"
 quiet=$(grep -c '^-- queued --$' "$db.queued.thread-a")
 echo 1.2.0 > "$db.tool-version"
-answer="{$waits,\"await\":\"linked\",\"handled\":[\"fixes#6\",\"fixes#7\"]}"
+answer="{$waits,\"await\":\"linked\",\"handled\":[\"fixes#1\",\"fixes#2\",\"fixes#6\",\"fixes#7\"]}"
 pass "$answer"
-named=$(last_message | grep -o 'fixes#[0-9]' | sort -u | jq -Rnc '[inputs]')
+named=$(last_message | grep -o 'open on [^;]*'  | grep -o 'fixes#[0-9]' | sort -u | jq -Rnc '[inputs]')
 pass "$answer"; pass "$answer"; pass "$answer"
 end=$(now)
 lines() { cat "$@" 2>/dev/null | wc -l | tr -d ' '; }
-jq -nc --arg case "$case" --argjson open_after_answer "$left" --argjson characters "$words" \
+shift 2
+jq -nc --arg case "$*" --argjson exact "$exact" --argjson open_after_answer "$left" --argjson characters "$words" \
   --argjson installation_names "$named" --argjson open_after_handled "$(open)" \
   --argjson before_installation "$quiet" --argjson messages "$(grep -c '^-- queued --$' "$db.queued.thread-a")" \
   --argjson told_installed "$(grep -c 'This host now has tool' "$db.queued.thread-a" || true)" \

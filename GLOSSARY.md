@@ -35,7 +35,7 @@ A **mandate** with no **origin**: kept, read and bindable, it runs and queues no
 A change of a followed source that permits action: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done (not while an installation is awaited, nor for work only a wait of a goal's member reaches). Workers' comments and decisions, the watch's notes, a wait met, stages of work under way or of a release, factorium's notes at filing and echoes of our own writes are none.
 
 **Open request**:
-What a person wrote on a followed issue of a **mandate** that no report has settled: kept whole in the store, read with no tracker, settled by the report of the turn that showed it or by one that says it handled that issue.
+What a person wrote on a followed issue of a **mandate** that no report has settled: kept whole in the store, read with no tracker, settled by the report of the turn that showed it whole or by one that says it handled that issue.
 
 **Repair**:
 An issue a **mandate**'s own tracker write opened while it followed another source: followed beside that source, its first read a baseline, until a turn has read it closed.
