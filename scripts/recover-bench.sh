@@ -1,6 +1,7 @@
 #!/bin/sh
 # A slowdown told of, then recovered (docs/adr/0077), or completed by the
-# delivery of a question about its calls (docs/adr/0079), against the stand-ins:
+# delivery of a question about its calls (docs/adr/0079), or slow calls of two
+# sizes of answer (docs/adr/0080), against the stand-ins:
 # a disposable store, Rex block and Codex thread, never a real engine,
 # tracker, owner mandate or setting.
 #
@@ -11,8 +12,11 @@
 # pass whose Rex calls take 0.65 s more, 2 one whose first does alone, so a
 # delivery's own check is fast. PAD=1 pads the watch's answer into the size
 # class of a delivery's check, so both are samples of one condition.
+# SIZES="A B" pads that answer to A bytes, and to B in a pass written a (as 0)
+# or b (as 1). A u in CALLS is no pass: from it on the executable is NEXT, an
+# upgrade.
 #
-# The workload, on a simulated clock, a pass each 600 s, each its own
+# The workload, on a simulated clock, a pass each STEP s (600), each its own
 # process: an ongoing proactive mandate waits for a tool past 1.0.0, which
 # comes after CALLS, for two more passes. Every turn is answered unchanged, the
 # next pass applying it. Prints one JSON object: the pass each message was
@@ -39,9 +43,11 @@ mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }
 last() { awk 'BEGIN{RS="\n-- queued --\n"} {m=$0} END{print m}' "$db.queued.thread-a"; }
 lines() { cat "$db.$1" 2>/dev/null | wc -l | tr -d ' '; }
+# The watch's answer is of $1 bytes from here.
+sized() { printf '100%*s' "$(($1 - 97))" '' > "$db.rex-titled.block:a"; }
 nothing='{"fact":"nothing new: the check still waits","next":"run the check once it can","status":"waiting","unchanged":true,"await":"installed:tool>1.0.0"}'
 told=
-clock() { sqlite3 -cmd ".timeout 10000" "$db" "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$((1000000 + $1 * 600000)))"; }
+clock() { sqlite3 -cmd ".timeout 10000" "$db" "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$((1000000 + $1 * ${STEP:-600} * 1000)))"; }
 # Pass $1, at its simulated time, its answer given.
 pass() {
   clock "$1"
@@ -50,7 +56,7 @@ pass() {
   m=$(last)
   case $m in
     *'a lead the runner measured'*) what=alert ;;
-    *'takes a median'*) what=ordinary ;;
+    *'takes a median'*) what=ordinary$(printf '%s\n' "$m" | sed -n 's/.*takes a median.* \([0-9]*\) to \([0-9]*\) bytes.*/:\1-\2B/p') ;;
     *'tool 1.1.0'*) what=installed ;;
     *) what=other ;;
   esac
@@ -74,7 +80,11 @@ n=1
 rest=$calls
 while [ -n "$rest" ]; do
   rm -f "$db.rex-after-do"
-  case $rest in [12]*) echo 0.65 > "$db.rex-slow" ;; *) rm -f "$db.rex-slow" ;; esac
+  case $rest in u*) binary=$NEXT; rest=${rest#?}; continue ;; esac
+  if [ -n "${SIZES:-}" ]; then
+    case $rest in [ab]*) sized "${SIZES#* }" ;; *) sized "${SIZES% *}" ;; esac
+  fi
+  case $rest in [12b]*) echo 0.65 > "$db.rex-slow" ;; *) rm -f "$db.rex-slow" ;; esac
   case $rest in 2*) echo 'rm -f "$TRIAL.rex-slow"' > "$db.rex-after-do" ;; esac
   rest=${rest#?}
   pass "$n"

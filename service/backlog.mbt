@@ -1162,11 +1162,15 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       guard fresh.length() >= BASELINE else { continue }
       let m = median(fresh)
       if m >= SLOWER_BY {
+        // Slow at another size of answer is other work, asked about apart
+        // (docs/adr/0080).
+        let size = s.text(1).strip_prefix(op).unwrap_or("")
+        let (en_sizes, zh_sizes) = sizes_said(s.text(1))
         let c = grounded(
           "runner:slow:\{op}",
-          "2^\{magnitude(m)} ms",
-          "`\{line(op, 80)}` takes a median \{m} ms over its last \{fresh.length()} calls for this mandate: can it be avoided or made faster at equal quality?",
-          "`\{line(op, 80)}` 为这个任务最近 \{fresh.length()} 次调用的中位耗时是 \{m} 毫秒：能否省掉或在质量不变时更快？",
+          "2^\{magnitude(m)} ms\{size}",
+          "`\{line(op, 80)}` takes a median \{m} ms over its last \{fresh.length()} calls for this mandate (\{en_sizes}): can it be avoided or made faster at equal quality?",
+          "`\{line(op, 80)}` 为这个任务最近 \{fresh.length()} 次调用的中位耗时是 \{m} 毫秒（\{zh_sizes}）：能否省掉或在质量不变时更快？",
           2,
           1,
         )
@@ -1510,7 +1514,8 @@ fn untold(
   let out = []
   for c in grounded {
     let told = told_on(tx, b.id, c.problem)
-    if told.contains(c.evidence) ||
+    // One told by a build before docs/adr/0080 rests on a line a size.
+    if told.iter().any(t => t.split("\n").contains(c.evidence)) ||
       (c.problem == reconsider_key && all_shown(tx, b.id, told, c.evidence)) {
       continue
     }
