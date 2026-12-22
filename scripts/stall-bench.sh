@@ -13,6 +13,8 @@
 #   v  a later version is installed, its report measures it
 #   c  a person comments on the followed issue, its report moves nothing
 #   p  a person comments, the report proves the check anew
+# After a letter, `~` has its report await the issue, not a later version, and
+# `.` leaves a lead it opens untold, to the next BINARY.
 # A lead the wakes open is answered as nothing new. Last, one more version
 # is installed, passed over three times and measured. Prints one JSON object:
 # the stalls counted before that version, by source, the leads told and of
@@ -49,26 +51,29 @@ comment() {
 }
 # The report that gives $1, its next step the same, past the version installed.
 report() {
-  printf '{"next":"verify each release as it is installed","status":"waiting","await":"installed:tool>%s",%s}' "$(cat "$db.tool-version")" "$1"
+  printf '{"next":"verify each release as it is installed","status":"waiting","await":"%s",%s}' "${await:-installed:tool>$(cat "$db.tool-version")}" "$1"
 }
-# One pass that delivers, its answer $1 applied by the next.
+# Answers the turn told with $1, applied by the next pass.
+answer() {
+  here mt runner answer self --turn "$(turn)" --report "$(report "$1")" > /dev/null
+  once
+}
+# One pass that delivers, its answer $1.
 wake() {
   once
   if [ "$got" != delivered ]; then echo "wake $k gave $got" >&2; exit 1; fi
-  here mt runner answer self --turn "$(turn)" --report "$(report "$1")" > /dev/null
-  once
+  answer "$1"
 }
 idle='"fact":"nothing measured"'
 measured() { printf '"fact":"tool %s is installed: %s bytes"' "$(cat "$db.tool-version")" $((5183104 + k)); }
 leads() {
   once
   while [ "$got" = delivered ]; do
-    here mt runner answer self --turn "$(turn)" --report "$(report "$idle")" > /dev/null
-    once
+    answer "$idle"
     once
   done
 }
-binary=$1 k=0
+binary=$1 k=0 await= w=
 echo 1.0.0 > "$db.tool-version"
 echo block:a > "$db.rex-blocks"
 echo thread-a > "$db.rex-thread.block:a"
@@ -87,22 +92,26 @@ while [ $# -gt 0 ]; do
   binary=$1 wakes=$2
   shift 2
   ran="$ran $("$binary" --version | sed 's/.* //'):$wakes"
-  for w in $(echo "$wakes" | sed 's/./& /g'); do
+  case $w in *.) leads ;; esac
+  for w in $(echo "$wakes" | sed 's/[a-z][~.]*/& /g'); do
     k=$((k + 1))
     clock "$k"
+    await=
+    case $w in *~*) await=linked ;; esac
     case $w in
-      i | v) echo "1.$k.0" > "$db.tool-version" ;;
+      i* | v*) echo "1.$k.0" > "$db.tool-version" ;;
       *)
         notes="$notes${notes:+,}$(printf '{"by":"owner","text":"any news? %s","at":%s}' "$k" "$k")"
         comment "$k" "$notes"
         mt briefing tick > /dev/null ;;
     esac
     case $w in
-      v) wake "$(measured)" ;;
-      p) wake '"fact":"it works for round '"$k"'","check":1,"validation":"test","reference":"runs/'"$k"'"' ;;
+      v*) wake "$(measured)" ;;
+      p*) wake '"fact":"it works for round '"$k"'","check":1,"validation":"test","reference":"runs/'"$k"'"' ;;
       *) wake "$idle" ;;
     esac
-    leads
+    await=
+    case $w in *.) ;; *) leads ;; esac
   done
 done
 signals=$(mt runner status self | "$jq" -c '[.. | .signals? // empty | .[] | select(.kind=="stalled")] | unique | map({key:.key,value:.samples}) | from_entries')

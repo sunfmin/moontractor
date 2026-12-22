@@ -899,7 +899,7 @@ check = ["test a turn that moves the work ends the stalls counted by every sourc
 name = "stalls-recounted-once"
 says = "The next pass counts the stalls of each anew before it applies or tells anything"
 source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:7"
-check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again", "test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
+check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again; one opened and not told is withdrawn when mixed, told once when true", "test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
 
 [[promise]]
 name = "recount-reads-a-bounded-past"
@@ -911,7 +911,7 @@ check = ["test a recount keeps the stalls since the last progress under what wok
 name = "recount-names-each-once"
 says = "The migration names every enrolled mandate once."
 source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:7"
-check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again"]
+check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again; one opened and not told is withdrawn when mixed, told once when true"]
 
 [[promise]]
 name = "recounted-by-what-woke"
@@ -935,7 +935,7 @@ check = ["test a recount keeps the stalls since the last progress under what wok
 name = "told-once-across-upgrade"
 says = "It is kept as told when the conversation was told of a stall after that source had stalled three times."
 source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:11"
-check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again", "test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
+check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again; one opened and not told is withdrawn when mixed, told once when true", "test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
 
 [[promise]]
 name = "backlog-policy"

@@ -60,23 +60,21 @@ fn Applied::moved(
     return true
   }
   previous.map_or(true, p => field(p.report, "fact") != field(json, "fact")) &&
-  self.told is Some((named, seen)) &&
   self.brief is Some(b) &&
   verified_build(
     tx,
     b,
     self.turn,
     json,
-    named,
-    seen,
+    self.told,
     awaited_of(json, true).unwrap_or(None),
   )
 }
 
 ///|
 /// The stalls mandate `id`'s applied turns since its last progress show, by
-/// `stall_source`, and those of them from before it was last told of a
-/// stall: all, when no applied turn told it.
+/// `stall_source`, and those of them since it was last told of a stall:
+/// none, when no applied turn told it.
 fn stalls_since_progress(
   tx : @db.Tx,
   id : String,
@@ -101,12 +99,7 @@ fn stalls_since_progress(
     }
     at = previous
   }
-  let after = after_told.unwrap_or(Map([]))
-  let before : Map[String, Int32] = Map([])
-  for key, n in counts {
-    before[key] = n - after.get(key).unwrap_or(0)
-  }
-  (counts, before)
+  (counts, after_told.unwrap_or(Map([])))
 }
 
 ///|
@@ -125,7 +118,7 @@ fn recount_stalls(tx : @db.Tx, id : String) -> Unit raise {
     return
   }
   let at = @jobs.clock(tx)
-  let (counts, before) = stalls_since_progress(tx, id)
+  let (counts, since_told) = stalls_since_progress(tx, id)
   let alerted = rows.iter().any(r => r.int(2) == 1 && r.int(3) == 1)
   let needed = runs(stalled).0
   let kept : Map[String, (Array[Int64], Bool, Bool, Int32)] = Map([])
@@ -177,7 +170,7 @@ fn recount_stalls(tx : @db.Tx, id : String) -> Unit raise {
       ],
     )
     if n >= needed && !open {
-      let told = alerted && before.get(key).unwrap_or(0) >= needed
+      let told = alerted && n - since_told.get(key).unwrap_or(0) >= needed
       tx.execute(
         "UPDATE signals SET opened=?,offered=?,episodes=episodes+1,observed=? WHERE id=? AND kind=? AND key=?",
         [

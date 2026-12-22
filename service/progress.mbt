@@ -14,10 +14,10 @@ fn verified_build(
   b : @core.Brief,
   number : Int32,
   json : Json,
-  named : String,
-  seen : String,
+  told : (String, String)?,
   awaits : String?,
 ) -> Bool raise {
+  guard told is Some((named, seen)) else { return false }
   let earlier = tx
     .query(
       "SELECT detail FROM attempts WHERE id=? AND turn<? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT \{RESULTS_COMPARED}",

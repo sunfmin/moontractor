@@ -1,0 +1,10 @@
+{
+  "tree": "f4b2506d93c58da843fbc9e5bf22578888e9f547+dfbe0e7cfbd01b3c",
+  "lines": 185,
+  "serves": "moontractor#147",
+  "considered": "Moving the old samples in SQL, which cannot tell a comment from an installation or a verified build; dropping them, which loses a true stall; reusing sample(), which would open episodes anew for turns already told",
+  "reviewer": "codex:01a29d5d-5a33-7bc3-88fc-e55420d975fc:default",
+  "author": "claude-code:ca1f1d24-dbae-51c9-83f7-2ec12677b1bb:opus",
+  "cut": "Return the after-told counts from stalls_since_progress and subtract only when deciding told; let verified_build take the optional told pair; one answer-and-apply helper in scripts/stall-bench.sh",
+  "answer": "Made all three"
+}

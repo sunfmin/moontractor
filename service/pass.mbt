@@ -255,16 +255,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     .get(0)
     .bind(r => opt_text(r, 0).map(named => (named, r.text(1))))
   let verified = !review &&
-    told is Some((named, seen)) &&
-    verified_build(
-      tx,
-      b,
-      self.number,
-      json,
-      named,
-      seen,
-      awaited.unwrap_or(None),
-    )
+    verified_build(tx, b, self.number, json, told, awaited.unwrap_or(None))
   let stalled = same ||
     said_stalled ||
     (

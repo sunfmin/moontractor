@@ -16,7 +16,7 @@ Moving `linked` samples to the program in SQL cannot tell a comment from an inst
 
 ## Measured
 
-`scripts/stall-bench.sh tests/standins BINARY WAKES [BINARY WAKES]...` with the released 0.1.58 and 0.1.59 and a release build of this change, 5 to 6 runs side by side. `i` is an installation and `c` a comment that moved nothing; `v` is an installation verified. Each run ends with one more version installed. Seconds were taken at uneven loads.
+`scripts/stall-bench.sh tests/standins BINARY WAKES [BINARY WAKES]...` with the released 0.1.58 and 0.1.59 and a release build of this change, 5 to 6 runs side by side. `i` is an installation and `c` a comment that moved nothing; `v` is an installation verified. After `~` the report awaits the issue, and at `.` the lead was opened and not told. Each run ends with one more version installed. Seconds were taken at uneven loads.
 
 | wakes on 0.1.58, then after | leads, 0.1.59→this | messages | Rex calls | seconds |
 |---|---|---|---|---|
@@ -24,6 +24,8 @@ Moving `linked` samples to the program in SQL cannot tell a comment from an inst
 | `ii`, `i` | 0→1 | 5→6 | 34→41 | 2.2→3.5 |
 | `cc`, `c` | 0→1 | 5→6 | 34→41 | 2.3→3.6 |
 | `iii`, `i` | 1→1, before | 7→7 | 49→49 | 2.8→4.7 |
+| `ii~c.`, none | 1 false→0 | 6→5 | 41→34 | 10→3.3 |
+| `c~c~c~c~.`, none | 1→1 | 7→7 | 49→49 | 12→12 |
 
 This build alone gave the first two rows' leads, messages and calls. `iv` then `ii` gave no lead. The later version was told once in every run, and no model started.
 
