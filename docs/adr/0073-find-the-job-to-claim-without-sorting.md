@@ -6,7 +6,7 @@ Amends ADR 0052, whose index keeps ended jobs out of a claim's reads. The read t
 
 1. A claim that names a job reads that job by its primary key. When it is not queued or lost, or no job is named, the claim takes the oldest that is, the first `jobs_live` reaches. Neither read sorts.
 2. Both reads are one rule, `eligible`, with a term of their own.
-3. Unchanged: the count of those running, which still reads every live job; the caps; the lease; the one write transaction, run again whole after the cores are read.
+3. Unchanged: the caps; the lease; the one write transaction, run again whole after the cores are read. The count of those running is ADR 0076's.
 
 ## Considered options
 

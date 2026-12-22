@@ -499,8 +499,10 @@ async test "a claim and the active runner reach the live jobs by index, never th
     "SEARCH jobs USING INTEGER PRIMARY KEY (rowid=?)",
   ])
   assert_eq(touches(oldest, []), ["SCAN jobs USING INDEX jobs_live"])
-  // How many run, counted among the live alone.
-  assert_eq(touches(running_count, []), ["SCAN jobs USING INDEX jobs_live"])
+  // Those running, counted among the live alone.
+  assert_eq(touches(running_up_to, [Int(1)]), [
+    "SCAN jobs USING INDEX jobs_live",
+  ])
   // The jobs of one command that are queued or running.
   assert_eq(touches(live_of, [Text("{}")]), ["SCAN jobs USING INDEX jobs_live"])
 }
@@ -698,6 +700,127 @@ async test "behind a running job, 37 or ten thousand queued, a claim takes the l
     })
     assert_eq(performed, [queued[36], ..queued[0:36]])
   })
+}
+
+///|
+/// Every column of every job, in order: what a refusal leaves as it was.
+fn rows(store : @db.Store) -> Array[String] raise {
+  store.read(tx => {
+    tx
+    .query(
+      "SELECT json_array(id, command, status, runner, lease_until, answer, why) FROM jobs ORDER BY id",
+      [],
+    )
+    .map(row => row.text(0))
+  })
+}
+
+///|
+/// Runs `body` while any read of the status of a job after `first` and
+/// before `last` fails, by a view that hides the table on this connection:
+/// so a claim that answers read none of them.
+fn unread(
+  store : @db.Store,
+  first : Int32,
+  last : Int32,
+  body : () -> Unit raise,
+) -> Unit raise {
+  let set = (sql : String) => {
+    store.write(dry_run=false, tx => tx.execute(sql, [])) |> ignore
+  }
+  set(
+    "CREATE TEMP VIEW jobs AS SELECT id, command, CASE WHEN id > \{first} AND id < \{last} " +
+    "THEN json('read ' || id) ELSE status END AS status, runner, lease_until, answer, why FROM main.jobs",
+  )
+  body()
+  set("DROP VIEW temp.jobs")
+}
+
+///|
+async test "a claim refused reads no job past the one that fills the cap, fixed or automatic, by name or oldest, and changes nothing" {
+  for running in 1..<=2 {
+    with_jobs(store => {
+      contended(store, running, 0) |> ignore
+      waiting(store, 40)
+      let last = running + 40
+      let before = rows(store)
+      unread(store, running + 1, last, () => {
+        for id in [None, Some("\{last}")] {
+          limit(store, running)
+          assert_true(claim(store, id, 1, None) is Nothing)
+          limit(store, 0)
+          assert_true(claim(store, id, 1, None) is Probe)
+          assert_true(claim(store, id, 1, Some(running * 2)) is Nothing)
+          // With a slot free it must read them all, which here fails.
+          limit(store, running + 1)
+          let read = try {
+            claim(store, id, 1, None) |> ignore
+            false
+          } catch {
+            _ => true
+          }
+          assert_true(read)
+        }
+      })
+      assert_eq(rows(store), before)
+    })
+  }
+}
+
+///|
+async test "a full cap frees its slot a millisecond past the lease, never without one, and follows the limit between claims" {
+  with_jobs(store => {
+    // The clock held at 1000 ms, behind one job ended.
+    ended(store, 1)
+    limit(store, 1)
+    let (running, queued) = contended(store, 1, 3)
+    for until in [Some(1000L), None] {
+      leased(store, running[0], until)
+      let before = rows(store)
+      assert_true(claim(store, None, 1, None) is Nothing)
+      assert_true(claim(store, Some(queued[2]), 1, None) is Nothing)
+      assert_eq(rows(store), before)
+    }
+    leased(store, running[0], Some(999L))
+    assert_eq(took(claim(store, None, 1, None)), running[0])
+    assert_true(claim(store, None, 2, None) is Nothing)
+    limit(store, 2)
+    assert_eq(took(claim(store, None, 2, None)), queued[0])
+    // Lowered below those running, none more until fewer run.
+    limit(store, 1)
+    assert_true(claim(store, None, 3, None) is Nothing)
+    finish(store, running[0], 1, "done", None, None)
+    assert_true(claim(store, None, 3, None) is Nothing)
+    finish(store, queued[0], 2, "done", None, None)
+    assert_eq(took(claim(store, None, 3, None)), queued[1])
+  })
+}
+
+///|
+async test "what changed while the cores were read decides the claim after: the limit, the job waiting, the lease" {
+  // What another process does meanwhile, and the job then taken of the one
+  // running and the two queued, on four cores.
+  let meanwhile : Array[(String, (@db.Store) -> Unit raise, String?)] = [
+    ("nothing", _ => (), Some("2")),
+    ("limit lowered", store => limit(store, 1), None),
+    ("limit fixed", store => limit(store, 2), Some("2")),
+    ("canceled", store => cancel(store, "2") |> ignore, Some("3")),
+    ("lost", store => expire(store, "1"), Some("1")),
+    ("taken", store => took(claim(store, None, 2, Some(4))) |> ignore, None),
+  ]
+  for change in meanwhile {
+    let (what, change, expected) = change
+    with_jobs(store => {
+      contended(store, 1, 2) |> ignore
+      assert_true(claim(store, None, 1, None) is Probe)
+      change(store)
+      let taken = match claim(store, None, 1, Some(4)) {
+        Taken(id, _) => Some(id)
+        _ => None
+      }
+      assert_eq(taken, expected, msg=what)
+    })
+  }
 }
 
 ///|

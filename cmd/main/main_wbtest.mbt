@@ -670,6 +670,41 @@ async test "a runner killed mid-job leaves it lost, and the next run finishes it
 }
 
 ///|
+async test "two processes contesting the last slot take one job between them" {
+  with_store(db => {
+    let exe = binary()
+    let store = jobs_store(db)
+    defer store.close()
+    // The held clock keeps the job taken at its first wait, so its slot.
+    set_clock(store, 1000L)
+    @jobs.limit(store, 2)
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO jobs (command, status, runner) VALUES ('{}', 'running', 1)",
+        [],
+      )
+    })
+    |> ignore
+    let command : @core.Request = Monitor(steps=1, interval_ms=100)
+    let ids = [1, 2].map(_ => @jobs.queue(store, ToJson::to_json(command)))
+    let ended = Ref(0)
+    @async.with_task_group(group => {
+      for id in ids {
+        group.spawn_bg(no_wait=true, () => {
+          assert_eq(run(["job", "run", id, "--db", db], exe~).0, 0)
+          ended.val += 1
+        })
+      }
+      // The one refused ends; the other holds the slot.
+      until("one of them refused", () => ended.val > 0, () => @async.sleep(10))
+      let seen = ids.map(id => @jobs.state(store, id).status)
+      seen.sort()
+      assert_eq((seen, ended.val), (["queued", "running"], 1))
+    })
+  })
+}
+
+///|
 async test "a job run whose store's directory is removed ends by itself, saying so on stderr" {
   with_store(root => {
     // Its command line still names the test's directory, for `end_runners`.

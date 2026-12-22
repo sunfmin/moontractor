@@ -1658,10 +1658,23 @@ check = ["test a claim and the active runner reach the live jobs by index, never
 
 [[promise]]
 name = "claim-otherwise-unchanged"
-says = "Unchanged: the count of those running, which still reads every live job; the caps; the lease; the one write transaction, run again whole after the cores are read."
+says = "Unchanged: the caps; the lease; the one write transaction, run again whole after the cores are read."
 source = "docs/adr/0073-find-the-job-to-claim-without-sorting.md:9"
 check = ["test the cores are probed only when they decide: a job waits, another runs and the config holds 0", "test behind ten thousand ended jobs the fixed and the default caps decide, and two drains share one free slot", "test behind a running job, 37 or ten thousand queued, a claim takes the last it names, then the oldest in turn, and leaves the rest as they were"]
 why = "A claim is one SQLite write transaction, which its one write lock runs after or before any other claim, never between; the tests race two drains for one slot."
+
+[[promise]]
+name = "claim-count-ends-at-cap"
+says = "The claim reads the cap first, then counts the running jobs no further than the cap: the read ends at the job that fills it."
+source = "docs/adr/0076-stop-counting-once-the-cap-is-full.md:7"
+check = ["test a claim refused reads no job past the one that fills the cap, fixed or automatic, by name or oldest, and changes nothing", "test a full cap frees its slot a millisecond past the lease, never without one, and follows the limit between claims"]
+
+[[promise]]
+name = "claim-anew-after-cores"
+says = "The claim after them is a whole transaction again: job, config and leases are read anew."
+source = "docs/adr/0076-stop-counting-once-the-cap-is-full.md:8"
+check = ["test what changed while the cores were read decides the claim after: the limit, the job waiting, the lease", "test two processes contesting the last slot take one job between them"]
+why = "A claim is one SQLite write transaction, which its one write lock runs after or before any other claim, never between; the test makes each change between the two claims."
 
 [[promise]]
 name = "proactive-inherited"

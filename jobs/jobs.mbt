@@ -432,8 +432,10 @@ let named : String = "\{eligible} AND id = ?"
 let oldest : String = "\{eligible} ORDER BY id LIMIT 1"
 
 ///|
-/// How many jobs run, their lease not past.
-let running_count : String = "SELECT COUNT(*) FROM jobs WHERE \{live} AND \{seen} = 'running'"
+/// How many jobs run, their lease not past, counted no further than a
+/// number: the read ends at the job that reaches it, however many live jobs
+/// come after (docs/adr/0076).
+let running_up_to : String = "SELECT COUNT(*) FROM (SELECT 1 FROM jobs WHERE \{live} AND \{seen} = 'running' LIMIT ?)"
 
 ///|
 /// Takes a job to run for the runner `pid`: `id` when it is queued or lost,
@@ -458,23 +460,22 @@ fn claim(
     }
     let rows = if asked.is_empty() { tx.query(oldest, []) } else { asked }
     guard rows.get(0) is Some(row) else { return Nothing }
-    let running = tx.query(running_count, [])[0].int(0)
     let configured = tx.query(
       "SELECT value FROM store_config WHERE key = 'jobs_max'",
       [],
     )[0].int(0)
-    let max = if configured > 0 {
-      configured
+    // How many may run, and what a claim finds once as many do: with the
+    // cores unread, one may whatever they are, and past it they decide.
+    let (max, full) = if configured > 0 {
+      (configured, Nothing)
     } else {
       match cores {
-        Some(cores) => half(cores)
-        // At least one may run, whatever the cores.
-        None if running == 0 => 1
-        None => return Probe
+        Some(cores) => (half(cores), Nothing)
+        None => (1, Probe)
       }
     }
-    if running >= max {
-      return Nothing
+    if tx.query(running_up_to, [Int(max)])[0].int(0) >= max {
+      return full
     }
     let id = row.int64(0)
     tx.execute(
