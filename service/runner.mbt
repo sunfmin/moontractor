@@ -1,8 +1,12 @@
 ///|
-fn active(tx : @db.Tx) -> Array[@jobs.State] raise {
+/// What `read` answers of the runner jobs, those of `runner start` first.
+fn[T] runner_jobs(
+  tx : @db.Tx,
+  read : (@db.Tx, Json) -> Array[T] raise,
+) -> Array[T] raise {
   [
-    ..@jobs.active(tx, ToJson::to_json(@core.Request::Runner(Start))),
-    ..@jobs.active(tx, ToJson::to_json(@core.Request::Runner(Once))),
+    ..read(tx, ToJson::to_json(@core.Request::Runner(Start))),
+    ..read(tx, ToJson::to_json(@core.Request::Runner(Once))),
   ]
 }
 
@@ -231,13 +235,13 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
 
 ///|
 /// The running runner jobs a build other than `build` drives, each named
-/// with its build (docs/adr/0019).
+/// with its build (docs/adr/0019). No build of a job not running is read.
 fn behind(tx : @db.Tx, build : String) -> Array[String] raise {
-  active(tx).filter_map(job => {
-    let driving = driving(tx, job.id)
-    guard job.status == "running" && driving != Some(build) else { None }
+  runner_jobs(tx, @jobs.running).filter_map(job => {
+    let driving = driving(tx, job)
+    guard driving != Some(build) else { None }
     Some(
-      "runner job \{job.id} runs " +
+      "runner job \{job} runs " +
       (match driving {
         Some(b) => "\{@core.binary} \{b}"
         None => "a build from before runners recorded theirs"
@@ -266,7 +270,7 @@ let restart : String = "\{@core.binary} runner stop, then \{@core.binary} runner
 /// answering: why, each answer held for it, and how (docs/adr/0019,
 /// 0035). Nothing is canceled for it.
 fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
-  let jobs = active(tx).map(job => {
+  let jobs = runner_jobs(tx, @jobs.active).map(job => {
     let json = ToJson::to_json(job)
     if json is Object(fields) {
       fields["build"] = driving(tx, job.id).map_or(Json::null(), Json::string)
@@ -355,6 +359,14 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
 }
 
 ///|
+/// Whether any answer is held, read by the index on outcome.
+fn any_held(tx : @db.Tx) -> Bool raise {
+  !tx
+  .query("SELECT 1 FROM attempts WHERE outcome='held' LIMIT 1", [])
+  .is_empty()
+}
+
+///|
 /// Records `build` as the build driving the job `id`, for status to set
 /// beside its own (docs/adr/0019): a job resumed by another build is that
 /// build's now, and the answers held for it are released to its pass.
@@ -368,8 +380,9 @@ fn stamp(store : @db.Store, id : String, build : String) -> Unit raise {
         [Text(id), Text(build)],
       )
       // An answer held while another build drove the runner is this
-      // build's to apply, once, when no other build still runs.
-      if behind(tx, build).is_empty() {
+      // build's to apply, once, when no other build still runs. With none
+      // held, no other job is read (docs/adr/0078).
+      if any_held(tx) && behind(tx, build).is_empty() {
         tx.execute(
           "UPDATE attempts SET outcome='answered' WHERE outcome='held'",
           [],

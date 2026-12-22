@@ -198,3 +198,155 @@ async test "runner status, builds_json, reviews_json, sessions_json and reconcil
   })
   |> ignore
 }
+
+///|
+/// A lease no test outlives.
+let unending : Int64 = 9223372036854775807L
+
+///|
+/// A job of `verb` stored `running` for another process till `until`, or
+/// queued when it is `None`, `build` recorded as driving it: its id.
+fn runner_job(
+  store : @db.Store,
+  verb : @core.RunnerVerb,
+  until : Int64?,
+  build : String?,
+) -> String raise {
+  let id = @jobs.queue(store, ToJson::to_json(@core.Request::Runner(verb)))
+  store.write(dry_run=false, tx => {
+    if until is Some(until) {
+      tx.execute(
+        "UPDATE jobs SET status='running', runner=?, lease_until=? WHERE id=?",
+        [Int(@jobs.pid() + 1), Int64(until), Text(id)],
+      )
+    }
+    if build is Some(build) {
+      tx.execute("INSERT INTO runner_builds(job,build) VALUES(?,?)", [
+        Text(id),
+        Text(build),
+      ])
+    }
+  })
+  |> ignore
+  id
+}
+
+///|
+/// A job of `runner once` this process runs, for `stamp` to stamp.
+fn own_job(store : @db.Store) -> String raise {
+  let id = runner_job(store, Once, Some(unending), None)
+  store.write(dry_run=false, tx => {
+    tx.execute("UPDATE jobs SET runner=? WHERE id=?", [
+      Int(@jobs.pid()),
+      Text(id),
+    ])
+  })
+  |> ignore
+  id
+}
+
+///|
+/// Turn 1 of the mandate `m`, its answer held.
+fn hold(store : @db.Store) -> Unit raise {
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "INSERT OR REPLACE INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',1,'1',1,'act',0,0,'held')",
+      [],
+    )
+  })
+  |> ignore
+}
+
+///|
+/// The outcome of turn 1.
+fn held_outcome(store : @db.Store) -> String raise {
+  store.read(tx => {
+    tx.query("SELECT outcome FROM attempts WHERE turn=1", [])[0].text(0)
+  })
+}
+
+///|
+async test "a stamp with no answer held reads no other job" {
+  let store = migrated()
+  defer store.close()
+  let own = own_job(store)
+  runner_job(store, Start, Some(unending), Some("0.9.0")) |> ignore
+  runner_job(store, Once, None, None) |> ignore
+  // On this connection, reading the status of any job but its own fails.
+  let set = (sql : String) => {
+    store.write(dry_run=false, tx => tx.execute(sql, [])) |> ignore
+  }
+  set(
+    "CREATE TEMP VIEW jobs AS SELECT id, command, CASE WHEN id <> \{own} THEN json('read ' || id) ELSE status END AS status, runner, lease_until, answer, why FROM main.jobs",
+  )
+  stamp(store, own, "1.0.0")
+  assert_eq(stamped(store, own), Some("1.0.0"))
+  // Held, it must read them, which here fails: nothing of it is kept.
+  hold(store)
+  let read = try {
+    stamp(store, own, "2.0.0")
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(read)
+  assert_eq(stamped(store, own), Some("1.0.0"))
+  assert_eq(held_outcome(store), "held")
+}
+
+///|
+async test "which builds are behind is told with no build of a queued or lost job read" {
+  let store = migrated()
+  defer store.close()
+  let once = runner_job(store, Once, Some(unending), Some("0.9.0"))
+  let same = runner_job(store, Once, Some(unending), Some("1.0.0"))
+  let start = runner_job(store, Start, Some(unending), None)
+  runner_job(store, Start, None, Some("0.8.0")) |> ignore
+  runner_job(store, Once, None, Some("0.8.0")) |> ignore
+  runner_job(store, Once, Some(0L), Some("0.8.0")) |> ignore
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "CREATE TEMP VIEW runner_builds AS SELECT job, CASE WHEN job IN (\{once},\{same},\{start}) THEN build ELSE json('read ' || job) END AS build FROM main.runner_builds",
+      [],
+    )
+    // The watching runner first, then the single passes.
+    assert_eq(behind(tx, "1.0.0"), [
+      "runner job \{start} runs a build from before runners recorded theirs",
+      "runner job \{once} runs \{@core.binary} 0.9.0",
+    ])
+  })
+  |> ignore
+}
+
+///|
+async test "a stamp releases a held answer unless a running runner job is another build's or an unknown one's" {
+  // The other job: its lease, `None` when queued, and its build.
+  let others : Array[(String, Int64?, String?, String)] = [
+    ("queued", None, None, "answered"),
+    ("queued, handed over by an older build", None, Some("0.9.0"), "answered"),
+    ("lost", Some(0L), Some("0.9.0"), "answered"),
+    ("lost, unknown", Some(0L), None, "answered"),
+    ("same build", Some(unending), Some("1.0.0"), "answered"),
+    ("older", Some(unending), Some("0.9.0"), "held"),
+    ("unknown", Some(unending), None, "held"),
+  ]
+  for verb in ([Start, Once] : Array[@core.RunnerVerb]) {
+    for other in others {
+      let (what, until, build, expected) = other
+      let store = migrated()
+      defer store.close()
+      let id = runner_job(store, verb, until, build)
+      // Compatible jobs beside it release nothing on its behalf.
+      runner_job(store, Once, Some(unending), Some("1.0.0")) |> ignore
+      let own = own_job(store)
+      hold(store)
+      stamp(store, own, "1.0.0")
+      assert_eq(held_outcome(store), expected, msg=what)
+      assert_eq(stamped(store, own), Some("1.0.0"))
+      // Once that job ends, the next stamp releases it.
+      @jobs.cancel(store, id) |> ignore
+      stamp(store, own, "1.0.0")
+      assert_eq(held_outcome(store), "answered", msg=what)
+    }
+  }
+}

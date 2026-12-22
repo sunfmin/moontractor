@@ -34,6 +34,8 @@ pub fn requeue_lost(@db.Store) -> Array[String] raise
 
 pub async fn run(@db.Store, String?, pid~ : Int32, async (Job, @json.Json) -> @json.Json) -> Array[String]
 
+pub fn running(@db.Tx, @json.Json) -> Array[String] raise
+
 pub async fn spawn(String, Array[String]) -> Unit
 
 pub fn state(@db.Store, String) -> State raise

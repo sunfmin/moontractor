@@ -1677,6 +1677,26 @@ check = ["test what changed while the cores were read decides the claim after: t
 why = "A claim is one SQLite write transaction, which its one write lock runs after or before any other claim, never between; the test makes each change between the two claims."
 
 [[promise]]
+name = "stamp-reads-none-unheld"
+says = "With none held it reads no other job."
+source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:7"
+check = ["test a stamp with no answer held reads no other job"]
+
+[[promise]]
+name = "held-reads-running-builds-only"
+says = "With one held, the running jobs alone are listed, by the read itself: no build of a queued or lost job is read."
+source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:8"
+check = ["test which builds are behind is told with no build of a queued or lost job read"]
+why = "It is about which rows one read reaches, in one transaction; the test fails any read of the others' builds."
+
+[[promise]]
+name = "release-as-before"
+says = "Unchanged: ownership, the record and the release are one write transaction; a lost job holds nothing back; a running job whose build is unknown does; and what status prints."
+source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:9"
+check = ["test a stamp releases a held answer unless a running runner job is another build's or an unknown one's", "test a stamp with no answer held reads no other job", "test a runner stamps its build only on a job it owns: one another process took over keeps that one's stamp", "test status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once"]
+why = "A stamp is one SQLite write transaction, which its one write lock runs after or before any other's, never between; the tests make each state the release may find."
+
+[[promise]]
 name = "proactive-inherited"
 says = "Every ongoing validation mandate inherits proactive, new or upgraded."
 source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:7"
