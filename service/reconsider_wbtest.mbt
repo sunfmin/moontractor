@@ -1657,21 +1657,130 @@ async test "a number or digits an older landing shares stay ambiguous however ma
 }
 
 ///|
-async test "a confirmation made before its number was ambiguous stays, and a reconsideration lists only the newest 20" {
+async test "a confirmation made before its number was ambiguous stays, and a report covers what it names however many landed since" {
   with_store(tx => {
     optimized(tx)
     seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
     kept_report(tx, "m", "said", 2100L, "Verified #1")
     seen_landed(tx, "m", "app#5", commit_of("app#5"), 2150L)
+    seen_landed(tx, "m", "app#6", commit_of("app#6"), 2160L)
     others_land(tx, 20, 2200L)
     seen_landed(tx, "m", "api#1", api_one.1, 2300L)
     kept_report(tx, "m", "again", 2400L, "Verified #1 and #5")
-    // The landing pushed out of the list is asked no more, nor marked.
-    assert_eq(covered_landings(tx), [("app#1", 2100L)])
+    // The number alone still covers neither checkout's.
+    assert_eq(covered_landings(tx), [("app#1", 2100L), ("app#5", 2400L)])
     tell_grounded(tx, "m")
     seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
     let got = reconsiderations(tx)
-    assert_eq(shown_in(got[0], ["app#3", "app#5"]), ["app#3"])
+    assert_eq(shown_in(got[0], ["app#3", "app#5", "app#6"]), ["app#3", "app#6"])
+  })
+}
+
+///|
+async test "one relevant landing among 20, 21 or 22 is asked about whatever ranks ahead of it, and covered alone when named; unrelated ones and one from before the measurement ask nothing" {
+  // (landings in all, the others' checkout, seconds the relevant issue lands ahead)
+  for total in [20, 21, 22, 400] {
+    for name in ["aaa", "zzz"] {
+      for ahead in [0L, 1L] {
+        // When the relevant issue lands, s: since the measurement, before it or never.
+        for landing in [Some(2000L - ahead), Some(900L), None] {
+          let msg = "\{total} of \{name}, app#1 at \{landing.unwrap_or(0L)}"
+          with_store(tx => {
+            optimized(tx)
+            if landing is Some(at) {
+              seen_landed(tx, "m", "app#1", commit_of("app#1"), at)
+            }
+            for i in 1..<total {
+              let topic = "\{name}#\{i + 100}"
+              seen_landed(tx, "m", topic, commit_of(topic), 2000L)
+            }
+            tell_grounded(tx, "m")
+            let got = reconsiderations(tx)
+            guard landing is Some(at) && at > 1000L else {
+              assert_eq(got.length(), 0, msg~)
+              return
+            }
+            assert_eq(got.length(), 1, msg~)
+            assert_true(
+              got[0].question.contains("since then app#1 (") &&
+              !got[0].question.contains("\{name}#") &&
+              !got[0].question.contains("more such change"),
+              msg=got[0].question,
+            )
+            tell(tx, "m", got[0])
+            kept_report(tx, "m", "said", 2100L, "Verified app#1")
+            assert_eq(covered_landings(tx), [("app#1", 2100L)], msg~)
+            assert_eq(reconsiderations(tx).length(), 0, msg~)
+          })
+        }
+      }
+    }
+  }
+}
+
+///|
+async test "a reconsideration lists the newest 20 relevant landings of all it may act on, by time then name" {
+  with_store(tx => {
+    // Two checkouts' issues of a number land as two commits.
+    fn sha(name : String, i : Int32) {
+      commit_of("app#\{["app", "web", "far"].search(name).unwrap() + 1}\{i}")
+    }
+    optimized(tx)
+    tx.execute(
+      "UPDATE history SET request=json_set(request,'$.reference','web bench') WHERE id='m'",
+      [],
+    )
+    for i in 10..<25 {
+      for name in ["web", "app", "far"] {
+        seen_landed(tx, "m", "\{name}#\{i}", sha(name, i), 2000L + i.to_int64())
+      }
+    }
+    tell_grounded(tx, "m")
+    let got = reconsiderations(tx)
+    let want = []
+    for i in 0..<10 {
+      want.push(sha("app", 24 - i))
+      want.push(sha("web", 24 - i))
+    }
+    assert_eq(got[0].evidence, "1000: " + want.join(" "))
+  })
+}
+
+///|
+async test "neither a selection nor a report's coverage reads the landings of checkouts it is not about, however many are kept" {
+  with_store(tx => {
+    optimized(tx)
+    let one : Array[@moondb.Value] = [Text("m")]
+    for
+      case in [
+        (open_checkouts_query, one),
+        (relevant_query, [..one, Text("[\"app\"]"), Int64(0L)]),
+        (named_query, [..one, Int64(0L), Int(0), Text("[]"), Text("[]")]),
+      ] {
+      let plan = tx
+        .query("EXPLAIN QUERY PLAN " + case.0, case.1)
+        .map(r => r.text(3))
+      let msg = plan.join("\n")
+      let reads = plan.filter(l => l.contains(" USING "))
+      assert_true(!reads.is_empty(), msg~)
+      // By checkout, number, digits or row; the first checkout, a MIN, by
+      // its mandate alone.
+      assert_true(
+        reads
+        .iter()
+        .all(l => {
+          l.contains("(id=? AND <expr>") ||
+          l.contains("INTEGER PRIMARY KEY") ||
+          l.contains("TEMP B-TREE") ||
+          l.has_suffix("landings_open (id=?)")
+        }),
+        msg~,
+      )
+      assert_false(
+        msg.contains("SCAN landings") || msg.contains("SCAN l "),
+        msg~,
+      )
+    }
   })
 }
 

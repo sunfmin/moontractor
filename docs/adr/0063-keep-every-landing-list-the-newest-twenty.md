@@ -5,7 +5,7 @@ Extends ADRs 0044, 0051 and 0053. A mandate kept its newest 20 landings, and bot
 ## Decision
 
 1. Every landing of a mandate stays kept, with its coverage. A number or digits are ambiguous by all of those seen by the time of the report, seen together or never.
-2. A reconsideration still lists, and a report still covers, only among the newest 20: an older one is asked no more.
+2. A reconsideration still lists only 20, the newest it may be about; a report covers whatever it names (ADR 0069).
 3. A report that names a listed landing reads the landings of its number and of its first seven digits, each by an index: no pass reads the whole record, nor any report.
 4. At upgrade, a mandate keeping 20 landings gets back each deleted one the store still proves, as seen before the oldest kept: one a kept reconsideration showed, or one a turn's linked evidence showed landed after an earlier turn's showed it not done. Coverage of a landing sharing a number with another checkout's put back, or seven digits with another commit's, is judged again, once, by ADRs 0051 and 0053. A confirmation of its own stays; no report changes.
 

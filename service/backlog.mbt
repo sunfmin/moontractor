@@ -585,9 +585,9 @@ fn last_work(tx : @db.Tx, id : String) -> Work? raise {
 let landed_as : String = "landed as "
 
 ///|
-/// How many landings of a mandate a reconsideration may list and a report
-/// may cover, the newest (docs/adr/0044). The older ones stay kept: they show
-/// a number or digits ambiguous (docs/adr/0063).
+/// How many landings a reconsideration may list: the newest of those it may
+/// be about, whatever else landed (docs/adr/0069). The others stay kept: they
+/// show a number or digits ambiguous (docs/adr/0063).
 const LANDINGS_LISTED : Int32 = 20
 
 ///|
@@ -655,10 +655,24 @@ fn rivals(
 }
 
 ///|
+/// Of mandate ?1's landings seen by ?2 ms and uncovered, or not judged yet
+/// when ?3 is 1, those of a number in ?4 or first seven digits in ?5, JSON
+/// arrays: each by an index.
+let named_query : String =
+  #|SELECT rowid,topic,sha FROM landings WHERE id=?1 AND +at<=?2
+  #| AND CASE ?3 WHEN 1 THEN covered IS NULL ELSE COALESCE(covered,0)=0 END
+  #| AND substr(topic,instr(topic,'#')) IN (SELECT value FROM json_each(?4))
+  #|UNION SELECT rowid,topic,sha FROM landings WHERE id=?1 AND +at<=?2
+  #| AND CASE ?3 WHEN 1 THEN covered IS NULL ELSE COALESCE(covered,0)=0 END
+  #| AND lower(substr(sha,1,7)) IN (SELECT value FROM json_each(?5))
+
+///|
 /// Mandate `id`'s report `request`, kept at `at` s: each landing seen by
 /// then that it names is covered from then on, however many reports follow
 /// (docs/adr/0048). With `judging`, only those not judged yet (NULL). Seen
-/// by then is kept by `until` ms, by default the end of that second.
+/// by then is kept by `until` ms, by default the end of that second. Only
+/// landings of a number or first seven digits the report holds are read,
+/// however many are kept (docs/adr/0069).
 fn cover(
   tx : @db.Tx,
   id : String,
@@ -667,14 +681,22 @@ fn cover(
   until~ : Int64 = at * 1000L + 999L,
   judging~ : Bool = false,
 ) -> Unit raise {
-  let open = if judging { "covered IS NULL" } else { "COALESCE(covered,0)=0" }
+  fn keys(all : Array[String]) -> @moondb.Value {
+    Text(Json::array(all.map(Json::string)).stringify())
+  }
+
+  let numbers = keys(numbers_in(request))
+  let digits = keys(hashes_in(request).map(w => w[:7].to_owned()))
   for
-    r in tx.query(
-      "SELECT rowid,topic,sha FROM landings WHERE rowid IN (SELECT rowid FROM landings WHERE id=?1 ORDER BY at DESC,topic LIMIT \{LANDINGS_LISTED}) AND \{open} AND at<=?2",
-      [Text(id), Int64(until)],
-    ) {
+    r in tx.query(named_query, [
+      Text(id),
+      Int64(until),
+      Int(if judging { 1 } else { 0 }),
+      numbers,
+      digits,
+    ]) {
     let (topic, sha) = (r.text(1), r.text(2))
-    // Most reports name none: its rivals are read only for one that does.
+    // Its rivals are read only for one the report may name.
     if names_landing(request, topic, sha, []) &&
       names_landing(request, topic, sha, rivals(tx, id, topic, sha, until)) {
       tx.execute("UPDATE landings SET covered=? WHERE rowid=?", [
@@ -726,6 +748,26 @@ let reconsider_key : String = "runner:reconsider"
 const CHANGES_SHOWN : Int32 = 3
 
 ///|
+/// Each checkout mandate ?1 has an open landing of, one seek of an index a
+/// checkout, however many landings are kept.
+let open_checkouts_query : String =
+  #|WITH RECURSIVE c(name) AS (
+  #| SELECT (SELECT MIN(substr(topic,1,instr(topic,'#')-1)) FROM landings WHERE id=?1 AND covered=0)
+  #| UNION ALL SELECT (SELECT MIN(substr(topic,1,instr(topic,'#')-1)) FROM landings
+  #|  WHERE id=?1 AND covered=0 AND substr(topic,1,instr(topic,'#')-1)>name) FROM c WHERE name IS NOT NULL)
+  #|SELECT name FROM c WHERE name IS NOT NULL
+
+///|
+/// Mandate ?1's newest open landings since ?3 ms in the checkouts ?2, a JSON
+/// array: no more than are listed read of each (docs/adr/0069).
+let relevant_query : String =
+  $|SELECT l.topic,l.sha FROM json_each(?2) c CROSS JOIN landings l ON l.rowid IN (
+  $| SELECT rowid FROM landings WHERE id=?1 AND covered=0
+  $| AND substr(topic,1,instr(topic,'#')-1)=c.value AND at>=?3
+  $| ORDER BY at DESC,topic LIMIT \{LANDINGS_LISTED})
+  $|ORDER BY l.at DESC,l.topic LIMIT \{LANDINGS_LISTED}
+
+///|
 /// The reconsideration mandate `b`'s evidence grounds once every ordinary
 /// question is told (docs/adr/0044): its last optimization (measured work
 /// since the last steer, faster after than before, on a case it names)
@@ -739,14 +781,13 @@ const CHANGES_SHOWN : Int32 = 3
 /// The question counts those it leaves out, and `said` keeps each for its
 /// turn's details (docs/adr/0065).
 fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
-  // The newest landings first, those from before judged: none, and nothing
-  // else is read.
+  // The checkouts with an open landing first, those from before judged:
+  // none, and nothing else is read.
   judge_landings(tx, b.id)
-  let landed = tx.query(
-    "SELECT topic,sha,at,covered FROM landings WHERE id=? ORDER BY at DESC,topic LIMIT \{LANDINGS_LISTED}",
-    [Text(b.id)],
-  )
-  guard landed.length() > 0 &&
+  let checkouts = tx
+    .query(open_checkouts_query, [Text(b.id)])
+    .map(r => r.text(0))
+  guard !checkouts.is_empty() &&
     last_work(tx, b.id) is Some(w) &&
     w.after > 0.0 &&
     w.after < w.before &&
@@ -762,19 +803,21 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     ])
     .map(r => r.text(0))
   let optimized = "\{w.reference} \{w.unknowns}"
+  let relevant = checkouts.filter(c => {
+    granted.contains(c) || names_word(optimized, c)
+  })
   // Each open change by its whole commit: two that share their first
   // digits are two changes.
   let open : Array[(String, String)] = []
-  for r in landed {
-    let (topic, sha, at) = (r.text(0), r.text(1).to_lower(), r.int64(2))
-    if at / 1000L <= w.at {
-      continue
-    }
-    let checkout = topic.split("#").next().map_or("", c => c.to_owned())
-    if (granted.contains(checkout) || names_word(optimized, checkout)) &&
-      !open.iter().any(o => o.1 == sha) &&
-      r.int64(3) == 0L {
-      open.push((topic, sha))
+  for
+    r in tx.query(relevant_query, [
+      Text(b.id),
+      Text(Json::array(relevant.map(Json::string)).stringify()),
+      Int64((w.at + 1L) * 1000L),
+    ]) {
+    let sha = r.text(1).to_lower()
+    if !open.iter().any(o => o.1 == sha) {
+      open.push((r.text(0), sha))
     }
   }
   guard open.length() > 0 else { return [] }
@@ -924,6 +967,16 @@ fn names_commit(text : String, sha : String, seen : Array[String]) -> Bool {
   fn matches(w : String, s : String) {
     s.has_prefix(w) || w.has_prefix(s)
   }
+  hashes_in(text)
+  .iter()
+  .any(w => matches(w, sha) && seen.iter().all(s => s == sha || !matches(w, s)))
+}
+
+///|
+/// The words of `text`, in lower case, that may name a commit: seven hex
+/// digits or more.
+fn hashes_in(text : String) -> Array[String] {
+  let words = []
   let word = StringBuilder()
   let mut hex = true
   for c in text.to_lower() + " " {
@@ -933,16 +986,26 @@ fn names_commit(text : String, sha : String, seen : Array[String]) -> Bool {
       continue
     }
     let w = word.to_string()
-    if hex &&
-      w.length() >= 7 &&
-      matches(w, sha) &&
-      seen.iter().all(s => s == sha || !matches(w, s)) {
-      return true
+    if hex && w.length() >= 7 {
+      words.push(w)
     }
     word.reset()
     hex = true
   }
-  false
+  words
+}
+
+///|
+/// The issue numbers `text` holds, each as "#N", whatever stands before or
+/// after it: `names_word` says whether one is named.
+fn numbers_in(text : String) -> Array[String] {
+  text
+  .split("#")
+  .drop(1)
+  .map(rest => {
+    "#" + String::from_iter(rest.iter().take_while(c => c.is_ascii_digit()))
+  })
+  .collect()
 }
 
 ///|

@@ -1,16 +1,16 @@
 {
-  "by": "truefit 0.1.55",
+  "by": "truefit 0.1.56",
   "cases": {
     "an issue that does not exist": "agree",
     "rejected cursor": "agree",
     "take a fence": "agree"
   },
-  "date": "2026-12-20",
-  "digest": "31da3a1a4f2937c12e4eb62e784488d392ea17bdc0c6ecd624c4e5c04259a8d4",
+  "date": "2026-12-22",
+  "digest": "7115003b59c1864a5f46cd7767499754af36c906a0b9e6ac32f4b6cbc162a63f",
   "inputs": {
-    "tests/standins/factorium": "c63b63fc66102b8520c48d3895e7a3fc9356a42f51b3488349ec9fc2c7aef3b7",
+    "tests/standins/factorium": "95c0d85c4df692c19b43eb9d4cf17cdab9434034fff4e7fc8121499e48e919c3",
     "truefit.toml [[standin]]": "ba0419dd1be626b462d92e5701c34f73c84b5a4855197d2cdb3ba34aab819108"
   },
   "target": null,
-  "version": "factorium 0.1.418"
+  "version": "factorium 0.1.433"
 }
