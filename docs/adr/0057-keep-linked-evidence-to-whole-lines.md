@@ -17,7 +17,7 @@ Keeping the evidence whole has no bound: a goal may have hundreds of members. A 
 
 ## Measured
 
-`scripts/room-bench.sh BINARY tests/standins AT`: an owner's comment on an open issue moves the line of a finished, unchanged one across the room, short ones move it back, then that issue gets a comment. Release builds, one run each, six at once, load about 90. Messages naming the unchanged issue, by where 3600 characters end in its line:
+`scripts/room-bench.sh BINARY tests/standins AT`: an owner's comment on an open issue moves the line of a finished, unchanged one across the room, short ones move it back, then that issue gets a comment. Release builds, one run each, up to twelve at once, load about 90. Messages naming the unchanged issue, by where 3600 characters end in its line:
 
 | cut in | 0.1.51 | this change | 0.1.51, then this change |
 |---|---|---|---|
@@ -28,7 +28,7 @@ Keeping the evidence whole has no bound: a goal may have hundreds of members. A 
 | its end (3600) | 0 | 0 | 0 |
 | one under (3599) | 0 | 0 | 0 |
 
-The 1 of the last column is the message 0.1.51 typed before it was replaced. Every run typed 4 messages, told the comment once, made 33 Rex and 117 tracker calls, started no model and took 3 to 5 s.
+The 1 of the last column is the message 0.1.51 typed before it was replaced. Every run typed 4 messages, told the comment once, made 33 Rex and 117 tracker calls, started no model and took 3 to 8 s, by how many ran at once.
 
 ## Reproducer
 

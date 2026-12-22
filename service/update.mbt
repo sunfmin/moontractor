@@ -432,15 +432,17 @@ fn Turn::last_shown(self : Turn, tx : @db.Tx, now : String) -> String raise {
   let wanted = whole_lines(now).0.map(l => topic(id, l).0)
   let found : Map[String, String] = Map([])
   let mut before = self.number
-  for ;; {
+  turns~: for ;; {
     let rows = tx.query(
       "SELECT turn,context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
       [Text(id), Int(before)],
     )
-    let mut done = rows.is_empty()
+    if rows.is_empty() {
+      break turns~
+    }
     for r in rows {
       before = r.int(0)
-      guard !done && linked_text(json_at(r, 1)) is Some(text) else { continue }
+      guard linked_text(json_at(r, 1)) is Some(text) else { continue }
       let (lines, whole) = whole_lines(text)
       // Of a topic's lines in one turn, the last is the newest.
       for l in lines.rev() {
@@ -449,12 +451,12 @@ fn Turn::last_shown(self : Turn, tx : @db.Tx, now : String) -> String raise {
           found[link] = l
         }
       }
-      done = whole || wanted.iter().all(t => found.contains(t))
-    }
-    if done {
-      return found.values().collect().join("\n")
+      if whole || wanted.iter().all(t => found.contains(t)) {
+        break turns~
+      }
     }
   }
+  found.values().collect().join("\n")
 }
 
 ///|
