@@ -1768,19 +1768,19 @@ check = ["test a notice an older build delivered, answered before the upgrade or
 name = "reconsider-all-read"
 says = "A reconsideration is asked of every eligible change read by the time it is typed, not only those read when it was chosen."
 source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:7"
-check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, another question or another wake; a source half read since withholds it"]
 
 [[promise]]
 name = "reconsider-one-record"
 says = "Its message, question, reason and evidence change together, in the transaction that writes the message."
 source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
-check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, another question or another wake; a source half read since withholds it"]
 
 [[promise]]
 name = "reconsider-time-kept"
 says = "Its time and rank stay as chosen."
 source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:9"
-check = ["test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake"]
+check = ["test two changes read apart while a reconsideration waits out its pace are typed in one message when the first was due, and confirmed together", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, another question or another wake; a source half read since withholds it"]
 
 [[promise]]
 name = "reconsider-refresh-room"
@@ -1793,6 +1793,30 @@ name = "reconsider-later-asks-again"
 says = "What is read after that is a later question's."
 source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
 check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once"]
+
+[[promise]]
+name = "reconsider-withheld-unread"
+says = "One whose source was last read in part, or not at all, is not typed"
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:12"
+check = ["test a reconsideration put off by a busy block or its pace is withheld while its source is read in part or not at all, across restarts, status saying why; the next whole read has it typed once, with each change read by then; a later landing asks once more, the install wait is told once", "test a reconsideration whose source was last read in part is not due and says so, paced or overdue; a measured anomaly still goes before it, and any other wake stays due", "test a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, another question or another wake; a source half read since withholds it"]
+
+[[promise]]
+name = "reconsider-unread-others-go-on"
+says = "What the mandate is otherwise woken for goes on."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:12"
+check = ["test a reconsideration whose source was last read in part is not due and says so, paced or overdue; a measured anomaly still goes before it, and any other wake stays due", "test a source gone dark before a reconsideration is chosen, or while one is withheld, loses none: an installation is told once meanwhile, and the next whole read has the change asked about once"]
+
+[[promise]]
+name = "reconsider-selected-once-whole"
+says = "A selection made while the source is read in part, that finds nothing else, is made again at the next whole read."
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:13"
+check = ["test a source gone dark before a reconsideration is chosen, or while one is withheld, loses none: an installation is told once meanwhile, and the next whole read has the change asked about once"]
+
+[[promise]]
+name = "reconsider-unread-in-status"
+says = "while it waits for a whole read, `unread` names the source and `due_reason` says so"
+source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:15"
+check = ["test a reconsideration put off by a busy block or its pace is withheld while its source is read in part or not at all, across restarts, status saying why; the next whole read has it typed once, with each change read by then; a later landing asks once more, the install wait is told once", "test a reconsideration whose source was last read in part is not due and says so, paced or overdue; a measured anomaly still goes before it, and any other wake stays due"]
 
 [[promise]]
 name = "turn-rules-as-delivered"

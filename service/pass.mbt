@@ -728,7 +728,18 @@ async fn Turn::deliver(
   )
   let prepared = store.write(dry_run=false, tx => {
       // From here on, the turn as it is told (docs/adr/0064).
-      let self : Turn = { ..self, plan: refreshed(tx, self.plan), }
+      let plan = match refreshed(tx, self.plan) {
+        Ok(plan) => plan
+        Err(source) => {
+          // Its wake stays as it was: the plan withholds it until then.
+          let result = self.end(tx, "deferred")
+          if result is Object(fields) {
+            fields["deferred"] = Json::string(unread_why(source))
+          }
+          return Err(result)
+        }
+      }
+      let self : Turn = { ..self, plan, }
       // The grant the turn is shown, by its serial: its issues are read on
       // demand (`runner turn --issues`) and again, fresh, at the write.
       let grant = granted(tx, id)

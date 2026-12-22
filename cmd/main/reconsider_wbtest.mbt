@@ -1152,3 +1152,159 @@ async test "a landing an earlier build never asked about, 20 unrelated ones rank
     t.installed_once()
   })
 }
+
+///|
+/// The tracker stops showing goal 7 whole, as `what` says: one `member` is
+/// unreadable, the `goal` is, or `all` of the tracker is down.
+async fn Trial::darkens(self : Trial, what : String) -> Unit {
+  match what {
+    "member" => @fs.remove(self.db + ".fixes.3.status")
+    "goal" => @fs.remove(self.db + ".goal")
+    _ => {
+      let down = self.db + ".bin/factorium"
+      @fs.write_text(
+        down, "#!/bin/sh\necho \"$*\" >> \"$TRIAL.tracker\"\nexit 1\n",
+      )
+      @process.run("chmod", ["+x", down]) |> ignore
+    }
+  }
+}
+
+///|
+/// The tracker shows goal 7 whole again, as event `n`, `landed` finished.
+async fn Trial::lights(
+  self : Trial,
+  landed : Array[(String, String)],
+  n : Int32,
+) -> Unit {
+  let down = self.db + ".bin/factorium"
+  if @fs.exists(down) {
+    @fs.remove(down)
+  }
+  self.checkouts(n, landed)
+}
+
+///|
+/// Passes at each of `at`, each a process of its own, tell nothing and mark
+/// nothing told while the source is dark, each reading the tracker as often
+/// as the first; status says what the question waits for.
+async fn Trial::withheld(self : Trial, at : Array[Int64]) -> Unit {
+  let told = "SELECT COUNT(*) FROM backlog WHERE state='tried'"
+  let (sent, tried) = (self.messages(), self.rows(told))
+  let reads = []
+  for ms in at {
+    self.clock(ms)
+    let calls = @fs.read_text(self.db + ".tracker").split("\n").count()
+    self.once("idle") |> ignore
+    reads.push(@fs.read_text(self.db + ".tracker").split("\n").count() - calls)
+    let plan = self.plan("self")
+    assert_true(
+      plan is { "unread": "goal:7", "due_reason": String(why), .. } &&
+      why.contains("until goal:7 is read whole") &&
+      !(plan is { "due_ms": _, .. }),
+      msg=plan.stringify(),
+    )
+  }
+  assert_eq((self.messages(), self.rows(told)), (sent, tried))
+  assert_eq(reads, Array::make(at.length(), reads[0]))
+}
+
+///|
+async test "a reconsideration put off by a busy block or its pace is withheld while its source is read in part or not at all, across restarts, status saying why; the next whole read has it typed once, with each change read by then; a later landing asks once more, the install wait is told once" {
+  // (what goes dark, whether it was put off by its pace, what is seen landed
+  // once it is whole)
+  let cases = []
+  for what in ["member", "goal", "all"] {
+    for paced in [false, true] {
+      for seen in [1, 2] {
+        cases.push((what, paced, seen))
+      }
+    }
+  }
+  trials(cases, (t, case) => {
+    let (what, paced, seen) = case
+    let t = t.batched()
+    let day = 1000000L + 4L * DAY
+    t.clock(day)
+    let first = if paced { 2 } else { 1 }
+    if paced {
+      // Its first question answered, the next waits out its pace.
+      t.checkouts(1, landings_of_two[:1].to_owned())
+      t.reply(merged(tool_waits, { "fact": "verified app#1" }))
+      t.once("unchanged") |> ignore
+      t.clock(day + 60000L)
+      t.checkouts(2, landings_of_two[:2].to_owned())
+      t.once("idle") |> ignore
+    } else {
+      @fs.write_text(t.db + ".rex-state.block:a", "working")
+      t.checkouts(1, landings_of_two[:1].to_owned())
+      t.once("deferred") |> ignore
+      @fs.write_text(t.db + ".rex-state.block:a", "idle")
+    }
+    let due = t.due_at("self")
+    let before = t.messages()
+    t.darkens(what)
+    t.withheld([due - 180000L, due, due + 1000L, due + 60000L])
+    t.clock(due + 300000L)
+    let landed = (first + seen - 1).min(landings_of_two.length())
+    t.lights(landings_of_two[:landed].to_owned(), 5)
+    let shown = landings_of_two[first - 1:landed].to_owned().map(l => l.0)
+    t.reply(
+      merged(tool_waits, {
+        "fact": Json::string("verified " + shown.join(" and ")),
+      }),
+    )
+    t.once("unchanged") |> ignore
+    assert_eq(t.messages(), before + 1)
+    // Newest first; those seen by one pass by name.
+    t.told_whole(if shown.length() == 2 { shown.rev() } else { shown })
+    t.reply(tool_waits)
+    t.through(due + HOUR, due + HOUR + 45L * MINUTE)
+    assert_eq(t.messages(), before + 1)
+    if landed < landings_of_two.length() {
+      t.lands(landings_of_two, 8, 6L)
+      assert_eq(t.messages(), before + 2)
+    }
+    t.installed_once()
+  })
+}
+
+///|
+async test "a source gone dark before a reconsideration is chosen, or while one is withheld, loses none: an installation is told once meanwhile, and the next whole read has the change asked about once" {
+  // (whether it was chosen before, whether the tool is installed meanwhile)
+  trials([(false, false), (false, true), (true, true)], (t, case) => {
+    let (chosen, installs) = case
+    let t = t.batched()
+    let day = 1000000L + 4L * DAY
+    t.clock(day)
+    t.checkouts(1, landings_of_two[:1].to_owned())
+    if chosen {
+      @fs.write_text(t.db + ".rex-state.block:a", "working")
+      t.once("deferred") |> ignore
+      @fs.write_text(t.db + ".rex-state.block:a", "idle")
+    } else {
+      t.briefing(["tick"]) |> ignore
+    }
+    let before = t.messages()
+    t.darkens("goal")
+    t.clock(day + 300000L)
+    t.once("idle") |> ignore
+    if installs {
+      @fs.write_text(t.db + ".tool-version", "1.1.0")
+      t.reply(merged(nothing, { "await": "installed:tool>1.1.0" }))
+      t.once("unchanged") |> ignore
+      assert_true(t.queued("thread-a").last().unwrap().contains("tool 1.1.0"))
+    }
+    let sent = before + (if installs { 1 } else { 0 })
+    for s in [600L, 3600L, 7200L] {
+      t.clock(day + s * 1000L)
+      t.once("idle") |> ignore
+    }
+    assert_eq(t.messages(), sent)
+    t.lights(landings_of_two[:1].to_owned(), 2)
+    t.reply(merged(nothing, { "await": "installed:tool>1.1.0" }))
+    t.through(day + 3L * HOUR, day + 4L * HOUR)
+    assert_eq(t.messages(), sent + 1)
+    t.told_whole(["app#1"])
+  })
+}

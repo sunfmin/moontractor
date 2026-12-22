@@ -8,9 +8,13 @@ Extends ADRs 0044, 0055 and 0065. A reconsideration kept the text and evidence i
 2. Its message, question, reason and evidence change together, in the transaction that writes the message. What is read after that is a later question's.
 3. Its time and rank stay as chosen.
 4. It still shows the newest three; an older one it leaves out stays unseen, is counted and named as of then (ADR 0065), and is asked about by ADR 0055.
-5. One of an optimization that is no longer the last, or whose source was last read in part, is typed as chosen.
+5. One of an optimization that is no longer the last is typed as chosen.
+6. One whose source was last read in part, or not at all, is not typed: nothing is due until the reads each minute, no more of them than before, find it whole. Then 1 to 4 hold. What the mandate is otherwise woken for goes on.
+7. A selection made while the source is read in part, that finds nothing else, is made again at the next whole read.
 
-Until it is typed, `runner status` shows it as chosen.
+Until it is typed, `runner status` shows it as chosen; while it waits for a whole read, `unread` names the source and `due_reason` says so.
+
+Point 6 replaces typing it as chosen, which asked again of a change already asked about: a landing the failed read hid came as a second question.
 
 ## Considered options
 

@@ -1645,7 +1645,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     is_waiting_wake(why)
   // A speculative wake not yet told gives way to a measured anomaly.
   let replaced = e.int(3) == 0 &&
-    p.due_ms is Some(_) &&
+    (p.due_ms is Some(_) || p.unread is Some(_)) &&
     untold is Some(_) &&
     (lead_of(why) is Some(_) || chosen_of(why) is Some(_))
   guard waits || replaced else { return }
@@ -1723,8 +1723,10 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
       }
   }
   guard kind_meta is Some(k) else {
+    // A source read in part may hide what a reconsideration rests on: not
+    // looked at, it is selected for again once read whole (docs/adr/0064).
     tx.execute(
-      "UPDATE enrollment SET looked=?,chosen=NULL,wake_kind=NULL,wake_ref=NULL WHERE id=?",
+      "UPDATE enrollment SET looked=CASE WHEN NOT EXISTS (SELECT 1 FROM following f WHERE f.id=enrollment.id AND retry=1) THEN ? END,chosen=NULL,wake_kind=NULL,wake_ref=NULL WHERE id=?",
       [Int64(at), Text(id)],
     )
     return
@@ -1771,17 +1773,26 @@ fn Candidate::rests(self : Candidate, chosen : Map[String, Json]) -> Unit {
 /// before later landings were read is asked of those too, its question,
 /// reason and evidence kept as one, when it was due (docs/adr/0064). Any
 /// other plan as it is; so is one whose last optimization is another since,
-/// or whose landings now ground no question not told. From the store alone,
-/// once a delivery.
-fn refreshed(tx : @db.Tx, p : Plan) -> Plan raise {
-  guard chosen_of(p.due_reason) is Some(_) &&
-    chosen_json(tx, p.brief.id) is Some(Object(chosen)) &&
-    chosen.get("key") == Some(Json::string(reconsider_key)) &&
-    chosen.get("evidence") is Some(String(before)) &&
+/// or whose landings now ground no question not told. Err names the source
+/// it waits for, read in part since the turn was claimed. From the store
+/// alone, once a delivery.
+fn refreshed(tx : @db.Tx, p : Plan) -> Result[Plan, String] raise {
+  let kept = tx.query(
+    "SELECT chosen,(SELECT source FROM following f WHERE f.id=e.id AND retry=1) FROM enrollment e WHERE id=?",
+    [Text(p.brief.id)],
+  )
+  guard kept.get(0) is Some(r) &&
+    reconsiders(p.due_reason, opt_text(r, 0)) is Some(chosen) else {
+    return Ok(p)
+  }
+  if opt_text(r, 1) is Some(source) {
+    return Err(source)
+  }
+  guard chosen.get("evidence") is Some(String(before)) &&
     untold(tx, p.brief, reconsideration(tx, p.brief)).get(0) is Some(c) &&
     c.evidence != before &&
     optimization_of(c.evidence) == optimization_of(before) else {
-    return p
+    return Ok(p)
   }
   chosen["question"] = Json::string(c.question)
   c.rests(chosen)
@@ -1791,7 +1802,26 @@ fn refreshed(tx : @db.Tx, p : Plan) -> Plan raise {
     Text(Json::object(asking(c, chosen)).stringify()),
     Text(p.brief.id),
   ])
-  { ..p, due_reason, }
+  Ok({ ..p, due_reason, })
+}
+
+///|
+/// The choice kept as `chosen` when a wake due for `why` is a
+/// reconsideration's.
+fn reconsiders(why : String, chosen : String?) -> Map[String, Json]? raise {
+  guard chosen_of(why) is Some(_) &&
+    chosen is Some(text) &&
+    @json.parse(text) is Object(fields) &&
+    fields.get("key") == Some(Json::string(reconsider_key)) else {
+    return None
+  }
+  Some(fields)
+}
+
+///|
+/// Why a reconsideration waits for `source`, for status.
+fn unread_why(source : String) -> String {
+  "a reconsideration waits until \{source} is read whole, its last read incomplete: it is then asked of every change read by then"
 }
 
 ///|
