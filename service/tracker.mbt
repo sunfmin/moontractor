@@ -86,7 +86,13 @@ fn known_checkouts(tx : @db.Tx, id : String) -> Array[String] raise {
     ]) {
     let named = match issue_ref(r.text(0)) {
       Some((repo, _)) => [repo]
-      None => words_of(opt_text(r, 1).unwrap_or(""))
+      None =>
+        opt_text(r, 1)
+        .unwrap_or("")
+        .split(" ")
+        .filter(w => w != "")
+        .map(w => w.to_owned())
+        .collect()
     }
     for c in named {
       if !known.contains(c) {
@@ -95,12 +101,6 @@ fn known_checkouts(tx : @db.Tx, id : String) -> Array[String] raise {
     }
   }
   known
-}
-
-///|
-/// The words of `s`, apart by one space each.
-fn words_of(s : String) -> Array[String] {
-  s.split(" ").filter(w => !w.is_empty()).map(w => w.to_owned()).collect()
 }
 
 ///|
