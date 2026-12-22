@@ -28,6 +28,7 @@ test "ranking prefers new evidence, then benefit less cost plus novelty, then th
     cost: 1,
     renewed: false,
     novel: true,
+    product: false,
     seen: 100L,
     serial: 5L,
     research: None,
@@ -58,12 +59,12 @@ test "a report's lead is rated high and its leads are kept to ten, rated as said
     })
     .collect(),
   )
-  let got = proposed({ "lead": "the one lead", "leads": leads }, 7L)
+  let got = proposed({ "lead": "the one lead", "leads": leads }, 7L, 1)
   assert_eq(got.length(), 11)
   assert_eq((got[0].value, got[0].cost), (2, 1))
   assert_eq((got[1].value, got[1].cost), (2, 0))
   assert_eq((got[2].value, got[2].cost), (1, 1))
-  assert_eq(proposed({ "lead": "  " }, 7L).length(), 0)
+  assert_eq(proposed({ "lead": "  " }, 7L, 1).length(), 0)
 }
 
 ///|
@@ -108,6 +109,7 @@ async test "backlog take merges, evicts past capacity and select prioritizes mea
         cost: 1,
         renewed: false,
         novel: true,
+        product: false,
         seen: 10L,
         serial: 0L,
         research: None,
@@ -219,6 +221,7 @@ test "why a question won names a problem already named as such" {
     cost: 0,
     renewed: false,
     novel: false,
+    product: false,
     seen: 0L,
     serial: 0L,
     research: None,
@@ -281,6 +284,7 @@ async test "a question repeated without new evidence is kept once: an open one n
           ],
         },
         0L,
+        1,
       )[0]
     let row = () => {
       let r = tx.query(
@@ -517,7 +521,9 @@ async test "a mandate that waits on its await, with no reason kept, is given its
       "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound) VALUES('m','s','h','r','b','codex','c',0)",
       [],
     )
-    intake(tx, "m", { "lead": "whether status reads the whole history" })
+    intake(tx, waiting_brief("m"), {
+      "lead": "whether status reads the whole history",
+    })
     offer(tx, "m")
     let why = tx.query("SELECT why FROM enrollment WHERE id='m'", [])[0]
     assert_false(why.is_null(0))
@@ -682,6 +688,7 @@ test "a runner question's reason is kept as why it was chosen" {
     cost: 1,
     renewed: false,
     novel: true,
+    product: false,
     seen: 0L,
     serial: 0L,
     research: None,

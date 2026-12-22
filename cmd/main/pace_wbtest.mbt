@@ -119,6 +119,9 @@ async fn Trial::chosen_two_hours(
   self.sql("DROP TABLE fast_checks")
   self.sql("DROP TABLE landings")
   self.sql("ALTER TABLE history DROP COLUMN turn")
+  for undo in before_rules {
+    self.sql(undo)
+  }
   self.sql("ALTER TABLE signals DROP COLUMN tally")
   self.sql("PRAGMA user_version = \{step}")
 }

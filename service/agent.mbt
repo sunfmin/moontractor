@@ -198,7 +198,7 @@ fn reported(obj : Map[String, Json]) -> Json {
     fields[choice_field] = Json::object(kept)
   }
   // The follow-up questions it proposes, each kept to its flat strings
-  // (docs/adr/0027).
+  // and numbers (docs/adr/0027).
   if obj.get(leads_field) is Some(Array(entries)) {
     fields[leads_field] = Json::array(
       entries.map(e => {
@@ -211,6 +211,12 @@ fn reported(obj : Map[String, Json]) -> Json {
             ] {
             if entry.get(k) is Some(String(_) as v) {
               kept[k] = v
+            }
+          }
+          // What a product question rests on (docs/adr/0056).
+          for k in ["times", "criterion"] {
+            if entry.get(k) is Some(Number(_, ..) as n) {
+              kept[k] = n
             }
           }
         }

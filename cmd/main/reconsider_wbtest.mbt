@@ -376,6 +376,9 @@ async test "a store a build from before covered both checkouts by a bare number 
     let step = @core.migrations
       .search_by(m => m.contains("o.covered BETWEEN 1"))
       .unwrap()
+    for undo in before_rules {
+      t.sql(undo)
+    }
     t.sql("PRAGMA user_version = \{step}")
     let kept = t.rows("SELECT * FROM history ORDER BY seq")
     let before = t.messages()
@@ -430,6 +433,9 @@ async test "a store 0.1.48 took a verified landing's coverage from, another comm
       // As 0.1.48 judged them, by whole seconds.
       t.sql("UPDATE landings SET covered=0")
       let step = @core.migrations.search_by(m => m.contains("a.ended<o.at"))
+      for undo in before_rules {
+        t.sql(undo)
+      }
       t.sql("PRAGMA user_version = \{step.unwrap()}")
       let kept = t.rows("SELECT * FROM history ORDER BY seq")
       t.reply(tool_waits)
