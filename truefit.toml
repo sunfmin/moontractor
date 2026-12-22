@@ -1637,6 +1637,7 @@ name = "claim-otherwise-unchanged"
 says = "Unchanged: the count of those running, which still reads every live job; the caps; the lease; the one write transaction, run again whole after the cores are read."
 source = "docs/adr/0073-find-the-job-to-claim-without-sorting.md:9"
 check = ["test the cores are probed only when they decide: a job waits, another runs and the config holds 0", "test behind ten thousand ended jobs the fixed and the default caps decide, and two drains share one free slot", "test behind a running job, 37 or ten thousand queued, a claim takes the last it names, then the oldest in turn, and leaves the rest as they were"]
+why = "A claim is one SQLite write transaction, which its one write lock runs after or before any other claim, never between; the tests race two drains for one slot."
 
 [[promise]]
 name = "proactive-inherited"
