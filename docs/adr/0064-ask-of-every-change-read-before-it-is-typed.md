@@ -14,7 +14,7 @@ Extends ADRs 0044, 0055 and 0065. A reconsideration kept the text and evidence i
 
 Until it is typed, `runner status` shows it as chosen; while it waits for a whole read, `unread` names the source and `due_reason` says so.
 
-Point 6 replaces typing it as chosen, which asked again of a change already asked about: a landing the failed read hid came as a second question.
+Typed as chosen, as before point 6, it asked twice: the landing the failed read hid came later, beside the first again.
 
 ## Considered options
 
@@ -31,16 +31,12 @@ Refreshing as each landing is read writes a question nobody may be told, and mis
 
 No run started a model.
 
-Point 6: `scripts/unread-bench.sh BINARY tests/standins CASE ANSWER`, release builds, 8115e42→this change, one run each, four at once. One change lands, `goal show` fails before or after the question is chosen, and 10 min on both changes are read.
+Point 6: `scripts/unread-bench.sh BINARY tests/standins CASE ANSWER`, release builds, 8115e42→this change, one run each. A change lands, the tracker fails before or after the question is chosen, and 10 min on a second is read too.
 
-| fails, answer | questions, at s | turns | Rex | tracker | wall, s |
+| fails, answer | asked at, s | turns | Rex | tracker | wall, s |
 |---|---|---|---|---|---|
-| after, confirmed | first at 300, second at 22800→both at 600 | 2→1 | 66→60 | 188→186 | 33.4→32.4 |
-| after, silent | first at 300, both at 22800→both at 600 | 2→1 | 66→60 | 188→186 | 33.5→32.7 |
-| before, confirmed | both at 600, as before | 1→1 | 55→55 | 186→186 | 32.3→31.7 |
-| before, silent | both at 600, as before | 1→1 | 55→55 | 186→186 | 31.8→32.1 |
-
-A source that never reads whole again keeps the question waiting, shown in status, until its mandate follows another.
+| after, either | 300, 22800→600 | 2→1 | 66→60 | 188→186 | 33→33 |
+| before, either | 600→600 | 1→1 | 55→55 | 186→186 | 32→32 |
 
 ## Reproducer
 

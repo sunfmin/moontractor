@@ -5,7 +5,7 @@
 #
 #   scripts/unread-bench.sh BINARY STANDINS CASE [ANSWER]
 #
-# Goal 7 holds fixes#100 and fixes#101. At day 4 the first lands. CASE says
+# The followed goal holds two issues of the stand-in checkout. At day 4 the first lands. CASE says
 # when `goal show` starts failing: before the question is chosen, or after,
 # the busy block having put it off 5 min. Both have landed when it answers
 # again, 10 min after the landing. A pass a minute, each a process, for 20
