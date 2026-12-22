@@ -21,7 +21,18 @@ Recurring scans of the project to seed the queue need a second scheduler and int
 
 ## Measured
 
-MEASURED
+`scripts/architecture-bench.sh BINARY tests/standins CASE`: one lead, 12 simulated hours, release builds, 8115e42→this change, one run each, six at once.
+
+| case | messages | rule named | Rex | CPU, s |
+|---|---|---|---|---|
+| ordinary, related step | 3→3 | 1→1 | 93→93 | 2.63→2.62 |
+| ordinary, idle | 3→2 | 1→0 | 93→87 | 2.60→2.56 |
+| high, idle | 3→3 | 1→1 | 93→93 | 2.63→2.64 |
+| high, reworded each answer | 4→3 | 2→1 | 99→93 | 2.67→2.64 |
+| high, fresh evidence | 4→4 | 2→2 | 99→99 | 2.70→2.70 |
+| no evidence or check | 3→2 | 1→0 | 93→87 | 2.68→2.61 |
+
+Beside an ordinary question the high lead went first; now second. No model or tracker call; the installation was told once.
 
 ## Limits
 
