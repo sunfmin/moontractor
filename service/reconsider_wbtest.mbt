@@ -1506,7 +1506,7 @@ async test "a claimed reconsideration takes in a change read before it is typed,
       ("UPDATE enrollment SET why='the agent''s check'", false),
     ] {
     let (holds, taken) = case
-    with_store("reconsider-refreshed", tx => {
+    with_store(tx => {
       tx.execute("INSERT INTO store_config VALUES('job_clock_ms','3000000')", [])
       chosen_before(tx, "1000: " + commit_of("app#3"), 2900000L)
       seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
