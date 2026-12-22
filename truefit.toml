@@ -1291,7 +1291,6 @@ source = "docs/adr/0049-a-turns-row-is-at-its-planned-revision.md:7"
 check = ["test an upgrade keeps a turn's only its own applied report, the owner's of the same second, fact, check and reference the owner's, through 0.1.42, a store 0.1.43 opened and directly"]
 why = "The step runs once, in the transaction that opens the store, before any pass: nothing writes beside it."
 
-
 [[promise]]
 name = "landing-coverage-is-kept"
 says = "Each landing keeps its coverage: when a report is kept, each landing of the mandate seen by then that it names, by the rules of ADR 0044, is covered from then on, however many reports follow, across restarts and upgrades."
@@ -1606,6 +1605,7 @@ says = "A turn given up or refused settles none; the correction settles what the
 source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:11"
 check = ["test a request stays open when its turn is given up, its report refused or its tracker gone, and is settled by the corrected report"]
 
+[[promise]]
 name = "outcomes-unknown-never-zero"
 says = "With nothing to count among, the count is unknown, never 0."
 source = "docs/adr/0059-show-outcomes-in-order.md:8"
