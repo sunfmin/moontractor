@@ -72,6 +72,14 @@
       "commits_90d": 25,
       "commits_total": 25,
       "reason": "one home for the Rex origin (bind, liveness, showing, close, watch, typing) behind the private Origin type: no other file asks Rex for an origin's state; 24 lines larger than when last kept"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/backlog.mbt",
+      "prod_lines": 1620,
+      "commits_90d": 56,
+      "commits_total": 56,
+      "reason": "one home for what an exploring mandate asks next, behind intake, select_all, refreshed, told_question and exploration_of: ranking, merging, pacing and the evidence each question rests on change together, and its tests go through those. The landings a reconsideration rests on are its one separable part, but files of a MoonBit package share one scope, so moving them would hide nothing more and every branch at work on this file would conflict. Its churn is new kinds of question, each added as one more Candidate source"
     }
   ],
   "kept_spans": [
