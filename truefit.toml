@@ -896,6 +896,48 @@ source = "docs/adr/0067-an-installation-verified-is-progress.md:13"
 check = ["test a turn that moves the work ends the stalls counted by every source, and one no evidence woke counts none"]
 
 [[promise]]
+name = "stalls-recounted-once"
+says = "The next pass counts the stalls of each anew before it applies or tells anything"
+source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:7"
+check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again", "test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
+
+[[promise]]
+name = "recount-reads-a-bounded-past"
+says = "They are read newest first, by index, to the last that moved the work, at most 100."
+source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:8"
+check = ["test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
+
+[[promise]]
+name = "recount-names-each-once"
+says = "The migration names every enrolled mandate once."
+source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:7"
+check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again"]
+
+[[promise]]
+name = "recounted-by-what-woke"
+says = "Each stall goes under what woke its turn"
+source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:8"
+check = ["test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told", "test a recount takes for progress an installation an earlier build called unchanged though its report verified it, and a named request it settled"]
+
+[[promise]]
+name = "unseen-wake-counts-for-none"
+says = "A turn whose row does not show what woke it counts for no source."
+source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:9"
+check = ["test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
+
+[[promise]]
+name = "unshown-episode-ends"
+says = "An episode no source's count shows ends."
+source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:10"
+check = ["test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told", "test an untold lead of a stall no source shows is withdrawn, the wait it stood before kept"]
+
+[[promise]]
+name = "told-once-across-upgrade"
+says = "It is kept as told when the conversation was told of a stall after that source had stalled three times."
+source = "docs/adr/0068-recount-stalls-when-their-key-changes.md:11"
+check = ["test stalls an earlier build counted as linked go on under what woke them: a comment after two installations is told of none, a third installation once, and an episode told before the upgrade never again", "test a recount keeps the stalls since the last progress under what woke each, told only where a source had stalled enough when the conversation was told"]
+
+[[promise]]
 name = "backlog-policy"
 says = "An ongoing validation mandate explores proactive, evidence-only or off."
 source = "docs/adr/0027-investigation-backlog.md:7"

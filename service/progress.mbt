@@ -4,7 +4,7 @@
 const RESULTS_COMPARED : Int32 = 20
 
 ///|
-/// Whether report `json` of mandate `b`, as its turn was given it, which
+/// Whether report `json` of turn `number` of mandate `b`, as it was given it, which
 /// told that `seen` was installed as `named` awaited, shows that build
 /// verified: a check given a reference no recent report gave, or a result
 /// measured on that build beside `awaits`, a wait for a later one of the
@@ -12,6 +12,7 @@ const RESULTS_COMPARED : Int32 = 20
 fn verified_build(
   tx : @db.Tx,
   b : @core.Brief,
+  number : Int32,
   json : Json,
   named : String,
   seen : String,
@@ -19,8 +20,8 @@ fn verified_build(
 ) -> Bool raise {
   let earlier = tx
     .query(
-      "SELECT detail FROM attempts WHERE id=? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT \{RESULTS_COMPARED}",
-      [Text(b.id)],
+      "SELECT detail FROM attempts WHERE id=? AND turn<? AND detail IS NOT NULL AND outcome NOT IN ('reviewed','rejected') ORDER BY turn DESC LIMIT \{RESULTS_COMPARED}",
+      [Text(b.id), Int(number)],
     )
     .map(r => @json.parse(r.text(0)))
   let reference = field(json, "reference")

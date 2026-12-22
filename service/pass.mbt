@@ -46,6 +46,7 @@ fn Turn::end(
 async fn pass(job : @jobs.Job, db : String) -> @core.Answer {
   let meter = Meter::new()
   defer flush(job.store, meter)
+  recount(job.store)
   settle(job)
   if receive_answers(job) is Some(result) {
     return handoff(result)
@@ -255,7 +256,15 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     .bind(r => opt_text(r, 0).map(named => (named, r.text(1))))
   let verified = !review &&
     told is Some((named, seen)) &&
-    verified_build(tx, b, json, named, seen, awaited.unwrap_or(None))
+    verified_build(
+      tx,
+      b,
+      self.number,
+      json,
+      named,
+      seen,
+      awaited.unwrap_or(None),
+    )
   let stalled = same ||
     said_stalled ||
     (

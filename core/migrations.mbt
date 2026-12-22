@@ -522,4 +522,11 @@ pub let migrations : Array[String] = [
   // (docs/adr/0066). From here a turn's `context` holds its number in
   // `rules`; one from before holds the text itself and stays as it is.
   "CREATE TABLE turn_rules(serial INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);",
+  // The mandates whose stalls an earlier build may have counted by another
+  // key than what woke each turn (docs/adr/0068): counted anew, once, by the
+  // next pass.
+  (
+    #|CREATE TABLE recounts(id TEXT PRIMARY KEY);
+    #|INSERT INTO recounts SELECT id FROM enrollment;
+  ),
 ]
