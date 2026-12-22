@@ -39,6 +39,17 @@ async fn trial(body : async (Trial) -> Unit) -> Unit {
 }
 
 ///|
+/// A trial of its own for each of `cases`, up to four at once, so a test of
+/// several long simulations does not take their sum.
+async fn[C] trials(cases : Array[C], body : async (Trial, C) -> Unit) -> Unit {
+  @async.all(
+    cases.map(case => () => trial(t => body(t, case))),
+    max_concurrency=4,
+  )
+  |> ignore
+}
+
+///|
 async fn Trial::clock(self : Trial, ms : Int64) -> Unit {
   hold_clock(self.db, ms)
 }
