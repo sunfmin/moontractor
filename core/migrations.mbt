@@ -543,6 +543,22 @@ pub let migrations : Array[String] = [
   // Of a backlog question about the cost of the code's structure, how to
   // check it (docs/adr/0071); NULL for every other, those from before too.
   "ALTER TABLE backlog ADD COLUMN architecture TEXT;",
+  // A slow-operation question names the size class of the answers it is about
+  // (docs/adr/0080). One told before names none: it stands for each size its
+  // operation has the 5 samples a question needs of, a line each, so none is
+  // asked again.
+  // One chosen and not yet typed is of the condition it keeps, when it does.
+  (
+    #|UPDATE backlog SET evidence=evidence||COALESCE((
+    #| SELECT group_concat(char(10)||backlog.evidence||substr(s.key,length(backlog.problem)-11),'') FROM signals s
+    #| WHERE s.id=backlog.id AND s.kind='latency' AND json_array_length(s.samples)>=5 AND substr(s.key,1,length(backlog.problem)-8)=substr(backlog.problem,13)||' ~2^'),'')
+    #| WHERE problem GLOB 'runner:slow:*' AND evidence GLOB '2^* ms';
+    #|UPDATE enrollment SET chosen=json_set(chosen,'$.evidence',json_extract(chosen,'$.evidence')||COALESCE(
+    #| substr(json_extract(chosen,'$.said.asked_of.key'),length(json_extract(chosen,'$.key'))-11),
+    #| (SELECT group_concat(char(10)||json_extract(chosen,'$.evidence')||substr(s.key,length(json_extract(chosen,'$.key'))-11),'') FROM signals s
+    #|  WHERE s.id=enrollment.id AND s.kind='latency' AND json_array_length(s.samples)>=5 AND substr(s.key,1,length(json_extract(chosen,'$.key'))-8)=substr(json_extract(chosen,'$.key'),13)||' ~2^'),''))
+    #| WHERE json_extract(chosen,'$.key') GLOB 'runner:slow:*' AND json_extract(chosen,'$.evidence') GLOB '2^* ms';
+  ),
   // No permission of Moon Tractor's own (docs/adr/0081). Which checkout each
   // origin works in, once looked up ("" for none), and those of a followed
   // goal's members, read again once for it. What a grant named stays as the

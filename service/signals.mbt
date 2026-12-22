@@ -112,6 +112,20 @@ fn class_bytes(key : String) -> (Int64, Int64)? {
 }
 
 ///|
+/// The size class of the answers a latency key's calls gave, said in English
+/// and Chinese.
+fn sizes_said(key : String) -> (String, String) {
+  match class_bytes(key) {
+    Some((least, most)) =>
+      (
+        "all answers in one size class, \{least} to \{most} bytes, within which sizes may differ",
+        "前后的答复都在 \{least} 到 \{most} 字节这一档，档内大小可能不同",
+      )
+    None => ("answer sizes were not kept", "没有记录答复大小")
+  }
+}
+
+///|
 /// How many samples of one condition a store keeps: the newest.
 const KEPT : Int32 = 10
 
@@ -800,20 +814,11 @@ fn measured_lead(
       }
     } else if kind == latency {
       let (ms, before) = (number("median_ms"), number("baseline_ms"))
+      let (en_sizes, zh_sizes) = sizes_said(key)
       if zh {
-        let sizes = match class_bytes(key) {
-          Some((least, most)) =>
-            "前后的答复都在 \{least} 到 \{most} 字节这一档，档内大小可能不同"
-          None => "没有记录答复大小"
-        }
-        "运行器为这个任务调用 `\{op}`，连续 \{n} 次耗时约 \{ms} 毫秒，最初 \{BASELINE} 次的中位数是 \{before} 毫秒（\{sizes}）：查一下是什么让它变慢，包括工作本身有没有变。"
+        "运行器为这个任务调用 `\{op}`，连续 \{n} 次耗时约 \{ms} 毫秒，最初 \{BASELINE} 次的中位数是 \{before} 毫秒（\{zh_sizes}）：查一下是什么让它变慢，包括工作本身有没有变。"
       } else {
-        let sizes = match class_bytes(key) {
-          Some((least, most)) =>
-            "all answers in one size class, \{least} to \{most} bytes, within which sizes may differ"
-          None => "answer sizes were not kept"
-        }
-        "The runner's `\{op}` calls for this mandate took about \{ms} ms \{n} times in a row, against \{before} ms, the median of the first \{BASELINE} (\{sizes}): find what made them slower, a change in the work itself included."
+        "The runner's `\{op}` calls for this mandate took about \{ms} ms \{n} times in a row, against \{before} ms, the median of the first \{BASELINE} (\{en_sizes}): find what made them slower, a change in the work itself included."
       }
     } else if kind == repeated {
       if zh {

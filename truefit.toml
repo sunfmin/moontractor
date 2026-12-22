@@ -2070,6 +2070,30 @@ says = "A question refused, or only maybe typed, tells no slowdown: its alert go
 source = "docs/adr/0079-tell-a-slowdown-by-the-question-its-delivery-completes.md:9"
 check = ["test a slow-operation question silences no slowdown it did not reach the origin about: one maybe never typed, one of later calls alone, one its delivery left unfinished, or another size of answer", "test a routine question about four slow calls is the one prompt, whether its own delivery is slow or fast, across restarts, its await kept; five more after recovery are told once; refused, the alert is typed"]
 
+[[promise]]
+name = "slow-question-once-a-size"
+says = "Each pair is asked of once; the same pair again, or another length within the class, asks nothing more."
+source = "docs/adr/0080-ask-of-slow-calls-by-the-size-of-their-answer.md:7"
+check = ["test a slow operation is asked about once for each size class of its answers and each band of its median, saying the class in both languages", "test a slow operation told of at one size is asked about again at another band of its median, and another operation for itself; in Chinese too the size class is said", "test slow calls at two sizes of answer are each asked about once, in either order, across restarts and an upgrade that knew no size, the await kept and its installation told once"]
+
+[[promise]]
+name = "slow-question-names-its-size-class"
+says = "The question names the size class in both languages, in the words a slowdown uses: the bytes it spans, within which sizes may differ."
+source = "docs/adr/0080-ask-of-slow-calls-by-the-size-of-their-answer.md:8"
+check = ["test a slow operation is asked about once for each size class of its answers and each band of its median, saying the class in both languages", "test a slow operation told of at one size is asked about again at another band of its median, and another operation for itself; in Chinese too the size class is said"]
+
+[[promise]]
+name = "told-before-sizes-not-asked-again"
+says = "At upgrade it stands for each size its operation has 5 samples of by then, the fewest a question needs, so none is asked again; any other size is asked of."
+source = "docs/adr/0080-ask-of-slow-calls-by-the-size-of-their-answer.md:9"
+check = ["test slow calls at two sizes of answer are each asked about once, in either order, across restarts and an upgrade that knew no size, the await kept and its installation told once"]
+
+[[promise]]
+name = "pending-slow-question-at-upgrade"
+says = "One chosen and not yet typed at the upgrade is of the condition it kept, or, from a build that kept none, of each of those sizes."
+source = "docs/adr/0080-ask-of-slow-calls-by-the-size-of-their-answer.md:10"
+check = ["test a slow-operation question chosen and not yet typed at the upgrade is typed once, and not again for its size"]
+
 # What wakes a mandate that waits for an installation, in every order the
 # tracker, the installation, Rex and a restart may take (models/Wake.tla).
 [[model]]

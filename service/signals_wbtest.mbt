@@ -861,3 +861,87 @@ async test "a slow-operation question silences no slowdown it did not reach the 
     assert_eq(asked_run(store, "1111", "11111000", answer=large), [5])
   })
 }
+
+///|
+/// The slow-operation questions `m` is asked as four slow calls of `op`,
+/// scattered and `ms` long, follow five healthy ones, each answered by
+/// `bytes` bytes, and each question is typed as it is chosen.
+fn slow_burst(
+  store : @db.Store,
+  bytes : Int32,
+  ms~ : Int64 = 700L,
+  op~ : String = "do",
+) -> Array[String] raise {
+  let asked = []
+  for slow in "000001110111" {
+    let meter = Meter::new(target="m")
+    let took = if slow == '1' { ms } else { 40L }
+    note("rex", [op], "", true, "x".repeat(bytes), took, meter~)
+    flush(store, meter)
+    store.write(dry_run=false, tx => {
+      for c in untold(tx, waiting_brief("m"), slow_grounded(tx)) {
+        asked.push(c.question)
+        let chosen : Map[String, Json] = Map([])
+        c.rests(chosen)
+        tx.execute("UPDATE enrollment SET chosen=? WHERE id='m'", [
+          Text(Json::object(chosen).stringify()),
+        ])
+        told(tx, "m", chosen_why(c.question), 2)
+      }
+    })
+    |> ignore
+  }
+  asked
+}
+
+///|
+/// The slow-operation questions `m`'s evidence grounds, told or not.
+fn slow_grounded(tx : @db.Tx) -> Array[Candidate] raise {
+  grounded_questions(tx, waiting_brief("m")).filter(c => {
+    c.problem.has_prefix("runner:slow:")
+  })
+}
+
+///|
+async test "a slow operation is asked about once for each size class of its answers and each band of its median, saying the class in both languages" {
+  for sizes in [(234, "128 to 255"), (383, "256 to 511")] {
+    let (first, first_said) = sizes
+    let (second, second_said) = if first == 234 {
+      (383, "256 to 511")
+    } else {
+      (234, "128 to 255")
+    }
+    with_explorer(store => {
+      let one = slow_burst(store, first)
+      assert_eq(one.length(), 1)
+      assert_true(one[0].contains("\{first_said} bytes"), msg=one[0])
+      // The same class again, and another length within it: asked already.
+      assert_eq(slow_burst(store, first), [])
+      assert_eq(slow_burst(store, first - 54), [])
+      let two = slow_burst(store, second)
+      assert_eq(two.length(), 1)
+      assert_true(two[0].contains("\{second_said} bytes"), msg=two[0])
+      assert_eq(slow_burst(store, first), [])
+      assert_eq(slow_burst(store, second), [])
+    })
+  }
+}
+
+///|
+async test "a slow operation told of at one size is asked about again at another band of its median, and another operation for itself; in Chinese too the size class is said" {
+  with_explorer(store => {
+    assert_eq(slow_burst(store, 234).length(), 1)
+    assert_eq(slow_burst(store, 234, ms=3000L).length(), 1)
+    assert_eq(slow_burst(store, 234, op="ls").length(), 1)
+    let said = store.read(tx => slow_grounded(tx).map(c => c.said))
+    assert_true(
+      said.length() == 2 &&
+      said
+      .iter()
+      .all(s => {
+        s is Some({ "zh": String(zh), .. }) && zh.contains("128 到 255 字节")
+      }),
+      msg=Json::array(said.map(s => s.unwrap_or(Json::null()))).stringify(),
+    )
+  })
+}
