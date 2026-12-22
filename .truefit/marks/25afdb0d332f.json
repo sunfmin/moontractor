@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every turn's details were equal between the builds but for the paths of binary and store, and equal when read again by a new process.",
+  "source": "docs/adr/0066-store-a-turns-rules-once.md:30",
+  "why": "A measurement of one run"
+}

@@ -1077,6 +1077,24 @@ async test "a change listed but never shown gets its first look when a report le
   let topics = ["app#1", "app#2", "app#3", "app#4", "app#5"]
   with_store("reconsider-fourth", tx => {
     landed_in_turn(tx, topics)
+    // Both languages say how many are left out; what is kept names them.
+    guard reconsiderations(tx)[0].said
+      is Some({ "en": String(en), "zh": String(zh), "left_out": left, .. }) else {
+      fail("nothing kept of what is left out")
+    }
+    assert_true(en.contains("2 more such changes landed too"), msg=en)
+    assert_true(zh.contains("另有 2 项同样的改动"), msg=zh)
+    assert_eq(
+      left,
+      Json::array(
+        ["app#2", "app#1"].map(t => {
+          Json::object({
+            "issue": Json::string(t),
+            "commit": Json::string(commit_of(t)),
+          })
+        }),
+      ),
+    )
     told_once(tx, topics, ["app#3", "app#4", "app#5"])
     // No room: the same three are the newest open.
     kept_report(tx, "m", "none", 2600L, "nothing new")

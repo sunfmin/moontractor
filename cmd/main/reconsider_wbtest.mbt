@@ -250,8 +250,13 @@ let landings_of_two : Array[(String, String)] = [
 ///|
 /// Mandate `self`, following goal 7 of two checkouts and waiting for the
 /// tool past 1.0.0, its case naming both, two hours after its optimization,
-/// every later answer saying nothing new.
-async fn Trial::batched(self : Trial) -> Trial {
+/// every later answer saying nothing new. With `others` more issues of
+/// `fixes` under way, `before` landed ahead of the optimization.
+async fn Trial::batched(
+  self : Trial,
+  others~ : Int32 = 0,
+  before~ : Array[(String, String)] = [],
+) -> Trial {
   let t = self.with_tool()
   t.explorer(
     "self",
@@ -260,10 +265,14 @@ async fn Trial::batched(self : Trial) -> Trial {
     follow=false,
   )
   @fs.write_text(t.db + ".tool-version", "1.0.0")
-  t.checkouts(0, [])
+  t.checkouts(0, [], others~, finished=false)
   t.briefing(["follow", "self", "--source", "goal:7", "--revision", "1"])
   |> ignore
   t.briefing(["tick"]) |> ignore
+  if !before.is_empty() {
+    t.checkouts(1, before, others~, finished=false)
+    t.briefing(["tick"]) |> ignore
+  }
   t.reply(
     merged(tool_waits, {
       "fact": "batched the reads: 2.0 s to 1.4 s at equal quality",
@@ -306,15 +315,16 @@ async fn Trial::landed_in_two(
 }
 
 ///|
-/// `landed` have landed by day `day`, as event `n` shows: passes for
-/// three quarters of an hour from then.
+/// `landed` have landed by day `day`, as event `n` shows, `others` more
+/// under way: passes for three quarters of an hour from then.
 async fn Trial::lands(
   self : Trial,
   landed : Array[(String, String)],
   n : Int32,
   day : Int64,
+  others~ : Int32 = 0,
 ) -> Unit {
-  self.checkouts(n, landed)
+  self.checkouts(n, landed, others~, finished=false)
   let at = 1000000L + day * DAY
   self.through(at, at + 45L * MINUTE)
 }
@@ -694,7 +704,7 @@ fn commits_of(landed : Array[String]) -> Array[String] {
 /// The last reconsideration told in `t` shows `shown`, first to last, and
 /// what is kept of it says the same: its message, the question told, the
 /// reason its turn was due, and its evidence, those shown first and then
-/// `unseen`.
+/// `unseen`, which its message counts and its turn's details name.
 async fn Trial::told_whole(
   self : Trial,
   shown : Array[String],
@@ -712,6 +722,24 @@ async fn Trial::told_whole(
   )
   let all = [..commits, ..commits_of(unseen)].join(" ")
   assert_true(kept.trim().has_suffix(": \{all}|1|1"), msg="\{all}\n\{kept}")
+  // What it leaves out is counted, and named by its turn, as of then too.
+  let more = "\{unseen.length()} more such change"
+  assert_eq(message.contains("more such change"), !unseen.is_empty())
+  assert_true(unseen.is_empty() || message.contains(more), msg=message)
+  let left = commits_of(unseen).mapi((i, sha) => {
+    Json::object({
+      "issue": Json::string(unseen[i]),
+      "commit": Json::string(sha),
+    })
+  })
+  assert_eq(
+    left_out(self.runner(["turn", "self", "--turn", named(message)])),
+    if left.is_empty() {
+      Json::null()
+    } else {
+      Json::array(left)
+    },
+  )
 }
 
 ///|
@@ -823,6 +851,143 @@ async test "of four changes open as a deferred reconsideration is typed, it show
     t.through(day + DAY, day + DAY + 15L * MINUTE)
     assert_eq(t.messages(), before + 1)
     t.told_whole(["fixes#100", "fixes#3", "app#1"])
+    t.installed_once()
+  })
+}
+
+///|
+/// Five issues land together but for `before`, which landed ahead of the
+/// optimization; with `clipped`, their comments leave linked evidence no
+/// room for them all. Checks the one question asked then, answered with the
+/// fact `says`, and answers its message without the turn it names, the
+/// changes its turn says it left out, read with no tracker at hand, and the
+/// Rex and tracker calls so far.
+async fn Trial::five(
+  self : Trial,
+  before : Array[Int32],
+  clipped~ : Bool,
+  says~ : String = "nothing new",
+) -> (Trial, String, Json, (Int32, Int32)) {
+  if clipped {
+    for i in [1, 3, 100, 101, 102, 103] {
+      let word = said("owner", "x".repeat(530)).stringify()
+      @fs.write_text("\{self.db}.fixes.\{i}.comments", word)
+    }
+  }
+  let t = self.batched(others=4, before=before.map(i => five_landed[i]))
+  t.reply(merged(tool_waits, { "fact": Json::string(says) }))
+  t.lands(five_landed, 2, 4L, others=4)
+  t.reply(tool_waits)
+  let told = reconsidered(t.queued("thread-a"))
+  assert_eq(told.length(), 1)
+  let turn = named(told[0])
+  let offline = { ..t, path: "/bin:/usr/bin", }
+  let details = offline.runner(["turn", "self", "--turn", turn])
+  guard linked_of(details) is Some(linked) else { fail("no linked evidence") }
+  assert_eq(linked.contains("left out here"), clipped, msg=linked)
+  let calls = async fn(kind) {
+    @fs.read_text("\{t.db}.\{kind}").split("\n").count()
+  }
+  (
+    t,
+    told[0].replace(old="--turn \{turn}", new=""),
+    left_out(details),
+    (calls("rex-calls"), calls("tracker")),
+  )
+}
+
+///|
+/// The first three are what a question shows of all five.
+let five_landed : Array[(String, String)] = [
+  ("app#1", "abcdef1233333333333333333333333333333333"),
+  ("fixes#1", "1bcdef2433333333333333333333333333333333"),
+  ("fixes#100", "2bcdef2433333333333333333333333333333333"),
+  ("fixes#101", "3bcdef2433333333333333333333333333333333"),
+  ("fixes#102", "4bcdef2433333333333333333333333333333333"),
+]
+
+///|
+/// The linked evidence turn `details` hold.
+fn linked_of(details : Json) -> String? {
+  match details {
+    { "linked": [String(text), ..], .. } => Some(text)
+    { "linked": String(text), .. } => Some(text)
+    _ => None
+  }
+}
+
+///|
+/// The changes turn `details` say its question left out, or null.
+fn left_out(details : Json) -> Json {
+  match details {
+    { "changes_left_out": { "landed": landed, .. }, .. } => landed
+    _ => Json::null()
+  }
+}
+
+///|
+/// Change `i` of `five_landed` as a turn's details name one left out.
+fn as_left_out(i : Int32) -> Json {
+  let (topic, sha) = five_landed[i]
+  { "issue": Json::string(topic), "commit": Json::string(sha) }
+}
+
+///|
+async test "a question that leaves out qualifying changes says how many, and its turn names each by issue and commit, with no tracker and linked evidence clipped or not; three alone say nothing of more; same calls" {
+  let calls = []
+  // The three alone, with the fourth, with the fifth, and clipped.
+  trials([([3, 4], false), ([4], false), ([3], false), ([4], true)], (t, case) => {
+    let (before, clipped) = case
+    let (_, message, named, spent) = t.five(before, clipped~)
+    if before.length() == 2 {
+      assert_eq(named, Json::null())
+      assert_false(message.contains("more such change"), msg=message)
+    } else {
+      let left = 7 - before[0]
+      assert_true(
+        message.contains("1 more such change landed too") &&
+        !message.contains(five_landed[left].0),
+        msg=message,
+      )
+      assert_eq(named, [as_left_out(left)])
+    }
+    calls.push(spent)
+  })
+  assert_eq(calls, Array::make(4, calls[0]))
+}
+
+///|
+async test "a change left out stays unverified and unasked until an answer leaves it room, then is asked once, across restarts; a fresh landing leaves out what it must; the install wait is told once" {
+  // (what the answer verifies, whether that asks the fourth at once)
+  trials([([], false), ([0], true), ([0, 1, 2], true)], (t, case) => {
+    let (verified, asked) = case
+    let names = verified.map(i => five_landed[i].0)
+    let says = "verified " + names.join(" and ")
+    let (t, _, _, _) = t.five([4], clipped=false, says~)
+    // Only what the answer names is verified, never what its turn listed.
+    let covered = t.rows(
+      "SELECT topic FROM landings WHERE COALESCE(covered,0)>0 ORDER BY topic",
+    )
+    assert_eq(covered.trim(), names.join("\n"))
+    for day in 5L..<9L {
+      let at = 1000000L + day * DAY
+      t.through(at, at + 30L * MINUTE)
+    }
+    let told = reconsidered(t.queued("thread-a"))
+    assert_eq(told.length(), if asked { 2 } else { 1 }, msg=names.join(" "))
+    if asked {
+      assert_true(told[1].contains("fixes#101 (3bcdef2)"), msg=told[1])
+      assert_false(told[1].contains("more such change"), msg=told[1])
+    }
+    t.lands([..five_landed, landings_of_two[2]], 3, 9L, others=4)
+    let fresh = reconsidered(t.queued("thread-a"))
+    assert_eq(fresh.length(), told.length() + 1)
+    let more = 2 - verified.length()
+    assert_eq(
+      fresh.last().unwrap().contains("more such change"),
+      more > 0,
+      msg=fresh.last().unwrap(),
+    )
     t.installed_once()
   })
 }

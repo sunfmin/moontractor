@@ -1,13 +1,13 @@
 # Ask of every change read before it is typed
 
-Extends ADRs 0044 and 0055. A reconsideration kept the text and evidence it was chosen with. On 0.1.56 a change landed, its question was put off 5 minutes for a busy block, and a second change read 2 minutes later was left out: it was asked about by itself, or, with the first not confirmed, both were asked about again. A question waiting out its pace did the same.
+Extends ADRs 0044, 0055 and 0065. A reconsideration kept the text and evidence it was chosen with. On 0.1.56 a change landed, its question was put off 5 minutes for a busy block, and a second change read 2 minutes later was left out: it was asked about by itself, or, with the first not confirmed, both were asked about again. A question waiting out its pace did the same.
 
 ## Decision
 
 1. A reconsideration is asked of every eligible change read by the time it is typed, not only those read when it was chosen.
 2. Its message, question, reason and evidence change together, in the transaction that writes the message. What is read after that is a later question's.
 3. Its time and rank stay as chosen.
-4. It still shows the newest three; an older one it leaves out stays unseen, and is asked about by ADR 0055.
+4. It still shows the newest three; an older one it leaves out stays unseen, is counted and named as of then (ADR 0065), and is asked about by ADR 0055.
 5. One of an optimization that is no longer the last, or whose source was last read in part, is typed as chosen.
 
 Until it is typed, `runner status` shows it as chosen.

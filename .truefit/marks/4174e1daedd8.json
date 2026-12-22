@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`runner turn` puts the text back where the number stands: every byte and the order of the fields are as delivered.",
+  "source": "docs/adr/0066-store-a-turns-rules-once.md:8"
+}

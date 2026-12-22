@@ -884,6 +884,18 @@ source = "docs/adr/0026-measured-leads.md:19"
 check = ["test a sustained Rex slowdown against its baseline gives one measured lead an episode, none for one slow call, and again after recovery", "test turns woken by evidence three times in a row with no progress give one measured lead; two do not, and progress ends it"]
 
 [[promise]]
+name = "installation-verified-is-progress"
+says = "A turn told of an installation moves its work, its next step the same, when its report verifies that build"
+source = "docs/adr/0067-an-installation-verified-is-progress.md:7"
+check = ["test three installations verified under one unchanged next step stall nothing when each is measured anew or renews its check; no result, the same one or a report's own word of none is one stall, told once", "test a new result ends the count of stalls, and results already told, given again in turn, are three stalls and one lead"]
+
+[[promise]]
+name = "movement-ends-every-stall-count"
+says = "A turn that moves the work ends every count of its mandate, whatever woke it."
+source = "docs/adr/0067-an-installation-verified-is-progress.md:13"
+check = ["test a turn that moves the work ends the stalls counted by every source, and one no evidence woke counts none"]
+
+[[promise]]
 name = "backlog-policy"
 says = "An ongoing validation mandate explores proactive, evidence-only or off."
 source = "docs/adr/0027-investigation-backlog.md:7"
@@ -1763,3 +1775,16 @@ name = "reconsider-later-asks-again"
 says = "What is read after that is a later question's."
 source = "docs/adr/0064-ask-of-every-change-read-before-it-is-typed.md:8"
 check = ["test a reconsideration its busy block deferred is typed, on time, once, with each change read since, apart or on the due pass, confirmed or not: restarts repeat nothing, a later landing asks once more, the install wait is told once"]
+
+[[promise]]
+name = "turn-rules-as-delivered"
+says = "The text is the kept one, never the one this build, grant or policy would give now."
+source = "docs/adr/0066-store-a-turns-rules-once.md:8"
+check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
+
+[[promise]]
+name = "turn-details-as-delivered"
+says = "`runner turn` puts the text back where the number stands: every byte and the order of the fields are as delivered."
+source = "docs/adr/0066-store-a-turns-rules-once.md:8"
+check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
+why = "The order is that of the fields in one JSON object, not of anything that runs; the text's number is written in the one transaction that delivers the turn, and texts are only added."
