@@ -170,6 +170,16 @@ fn reported(obj : Map[String, Json]) -> Json {
       v
     }
   }
+  // The issues whose open requests it settled, names alone (docs/adr/0060).
+  if obj.get(handled_field) is Some(v) {
+    fields[handled_field] = if v is Array(entries) {
+      Json::array(
+        entries.map(e => if e is String(_) { e } else { Json::null() }),
+      )
+    } else {
+      Json::null()
+    }
+  }
   // The issues a tracker open is not the same as, each entry kept to its
   // flat issue and why (docs/adr/0007).
   if obj.get(distinct_field) is Some(v) {

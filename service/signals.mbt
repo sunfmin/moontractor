@@ -438,6 +438,7 @@ fn sample(
 /// backlog kept as told.
 fn told(tx : @db.Tx, id : String, why : String, number : Int32) -> Unit raise {
   told_together(tx, id, number)
+  told_requests(tx, id, number)
   told_question(tx, id, why, number)
   prune_told(tx, id)
   guard measured_of(why) is Some((kind, key)) else { return }

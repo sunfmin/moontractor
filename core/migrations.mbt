@@ -421,6 +421,13 @@ pub let migrations : Array[String] = [
     #| AND json_extract(h.brief,'$.mode')='ongoing' AND json_extract(h.brief,'$.order')='validate'
     #| AND json_extract(h.brief,'$.status') NOT IN ('completed','stopped'));
   ),
+  // What people wrote on a mandate's followed issues that no report has
+  // settled (docs/adr/0060): the issue (`topic`), the comment's `place` as
+  // linked evidence counts it, whole (`said`), when it was seen, clock ms,
+  // the last `turn` that showed it and how many messages `named` it. A
+  // serial is never used again: a turn's report settles none after its last.
+  // An upgrade opens none: what was written before it is a baseline.
+  "CREATE TABLE requests(serial INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, topic TEXT NOT NULL, place INTEGER NOT NULL, author TEXT NOT NULL, said TEXT NOT NULL, seen INTEGER NOT NULL, turn INTEGER, named INTEGER NOT NULL DEFAULT 0, UNIQUE(id, topic, place));",
   // What the conversation was last told it had of the installation it
   // awaits, once a report applied after that told version names the same
   // await again (docs/adr/0061): only a later version wakes it.

@@ -340,15 +340,22 @@ async fn resolve(
       done~,
     )
     let head = "\{link_id} \{stage} \{why} \{releases}".trim().to_owned()
-    if p.recall(
-        id,
-        link_id,
-        "\{link_id} \{stage} \{why}".trim().to_owned(),
-        unmet,
-        people,
-        l => stages.contains(l),
-      )
-      is Some((same, known, heard)) {
+    let recalled = p.recall(
+      id,
+      link_id,
+      "\{link_id} \{stage} \{why}".trim().to_owned(),
+      unmet,
+      people,
+      l => stages.contains(l),
+    )
+    // What people wrote since the last read (docs/adr/0060).
+    p.asked[(id, link_id)] = match
+      (p.action.get(id).bind(a => a.get(link_id)), recalled) {
+      (Some(was), _) => since_kept(was, action, people)
+      (None, Some((_, _, heard))) => people.filter(c => !heard.contains(c))
+      _ => []
+    }
+    if recalled is Some((same, known, heard)) {
       p.recalled[(id, link_id)] = action_of(
         ask?=asked.filter(_ => same),
         stuck?=stuck_on.filter(_ => same),
@@ -560,15 +567,20 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         Some(a) => a
         None => p.recalled.get((b.id, m.topic)).unwrap_or(Json::null())
       }
+      // A repair's first read is its baseline: filing it, or work on it
+      // under way, wakes nothing; only its closure does (docs/adr/0021).
+      // So is a named issue's, whose closure is news only if it came
+      // since the last pass (docs/adr/0036).
+      let first = before is Some(kept) &&
+        (repairs.contains(m.topic) || tie is Some(Named)) &&
+        !kept.contains(m.topic)
+      if !first && p.asked.get((b.id, m.topic)) is Some(asked) {
+        keep_requests(tx, b.id, m.topic, asked)
+      }
       // Only what permits action is a change; a store from before kept no
       // material baseline, and its whole read stands in once (docs/adr/0014).
       let moved = match (before, previous) {
-        // A repair's first read is its baseline: filing it, or work on it
-        // under way, wakes nothing; only its closure does (docs/adr/0021).
-        // So is a named issue's, whose closure is news only if it came
-        // since the last pass (docs/adr/0036).
-        (Some(kept), _) if (repairs.contains(m.topic) || tie is Some(Named)) &&
-          !kept.contains(m.topic) =>
+        _ if first =>
           p.closed.contains(m.topic) &&
           (repairs.contains(m.topic) || p.stirred.contains(m.topic)) &&
           gained(Json::null(), item.action, progress~)
