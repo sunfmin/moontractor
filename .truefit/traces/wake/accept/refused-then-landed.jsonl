@@ -1,0 +1,9 @@
+{"step": 1, "action": "Came", "state": {"landed": false, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "none", "linked": false, "seen": false}}
+{"step": 2, "action": "Claim", "state": {"landed": false, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "checking", "linked": false, "seen": false}}
+{"step": 3, "action": "Prepare", "state": {"landed": false, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "external", "linked": false, "seen": false}}
+{"step": 4, "action": "Refuse", "state": {"landed": false, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "none", "linked": false, "seen": false}}
+{"step": 5, "action": "Land", "state": {"landed": true, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "none", "linked": false, "seen": false}}
+{"step": 6, "action": "Observe", "state": {"landed": true, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "none", "linked": false, "seen": true}}
+{"step": 7, "action": "Claim", "state": {"landed": true, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "checking", "linked": false, "seen": true}}
+{"step": 8, "action": "Prepare", "state": {"landed": true, "asked": false, "heard": false, "typed": 0, "early": false, "slept": false, "await": "came", "due": true, "turn": "external", "linked": false, "seen": true}}
+{"step": 9, "action": "Typed", "state": {"landed": true, "asked": false, "heard": false, "typed": 1, "early": false, "slept": false, "await": "came", "due": true, "turn": "delivered", "linked": false, "seen": true}}
