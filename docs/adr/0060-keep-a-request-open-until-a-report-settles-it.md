@@ -19,11 +19,11 @@ Marking the names in the evidence's last line says which are new and still needs
 
 `scripts/requests-bench.sh BINARY tests/standins CASE`: seven issues followed, an installation awaited, 550-character requests on five or seven of them. After the first answer, five leave none open and seven leave two, whole with no tracker; the installation's message names those two and its report clears them. The build before kept neither. Both builds typed 3 messages, one of them the installation's, made 29 Rex and 102 tracker calls, started no model and took 3.5 s.
 
-One request, answered without `handled`: 0.1.53 kept nothing of one a character over its evidence line, nor of one of 1223 characters. This change keeps both whole offline until handled, and settles one that just fits or whose author wrote the cut mark. Same messages and calls, 2.2 to 2.6 s, six runs at once.
+One request, answered without `handled`: 0.1.53 kept nothing of one a character over its evidence line, nor of one of 1223 characters. This change keeps both whole offline until handled, and settles one that just fits or whose author wrote the cut mark.
 
 ## Limits
 
-A comment cut in its turn's evidence stays open, even when its work was done, until a report names its issue in `handled`. An upgrade opens none for what was written before it. Requests of a mandate that follows nothing after a steer stay until one of its reports handles them.
+A comment cut in its turn's evidence stays open, even when its work was done, until a report names its issue in `handled`. An upgrade opens none for what was written before it. One a 0.1.54 turn took from an earlier turn stays open. Requests of a mandate that follows nothing after a steer stay until one of its reports handles them.
 
 ## Reproducer
 
