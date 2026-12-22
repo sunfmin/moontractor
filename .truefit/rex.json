@@ -10,10 +10,10 @@
     "the title of a block it never made": "agree",
     "whoami where no server listens": "agree"
   },
-  "date": "2026-12-21",
-  "digest": "92d532415de3021ef2dc1096fea3667787a181caa948483a5110af31b66d4f0d",
+  "date": "2026-12-22",
+  "digest": "c52c5b6e5658a63604b870af532c1f1d6d6f50ca14ab8677b17cc33815b6afa0",
   "inputs": {
-    "tests/standins/rex": "bcb8a991c77000065d1dceb819887eba78fcdaf8cd08ca1e2a829047923925b8",
+    "tests/standins/rex": "2b935fc8a0a36033779d2ad55442c4b463d92b27a0e0eb8c9d27ce346219fc47",
     "truefit.toml [[standin]]": "a15b1f5694202f51881e3354e2d3d30e384f998aed543aef7b73e195495e5091"
   },
   "target": null,
