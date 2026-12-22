@@ -624,3 +624,128 @@ async test "a slowdown an earlier version recorded says only what it kept" {
     )
   })
 }
+
+///|
+/// The slow-operation questions mandate `m`'s own evidence grounds.
+fn slow_asked(store : @db.Store) -> Array[String] raise {
+  store.read(tx => {
+    grounded_questions(tx, waiting_brief("m"))
+    .filter(c => c.problem.has_prefix("runner:slow:"))
+    .map(c => c.question)
+  })
+}
+
+///|
+/// What a run of `rex do` calls gives mandate `m`: a stage a call, each
+/// `1` of `calls` 717 ms and each `0` 80 ms, answered `answer`; the calls
+/// at which an episode was told (typed as it opened, when `typed`), and
+/// those after which a slow-operation question was grounded.
+fn run_of(
+  store : @db.Store,
+  calls : String,
+  typed~ : Bool = true,
+  answer~ : String = "{}",
+) -> (Array[Int32], Array[Int32]) raise {
+  let alerts = []
+  let asked = []
+  for i, c in calls {
+    let meter = Meter::new(target="m")
+    let ms = if c == '1' { 717L } else { 80L }
+    note("rex", ["do"], "", true, answer, ms, meter~)
+    flush(store, meter)
+    if typed {
+      store.write(dry_run=false, tx => {
+        for
+          r in tx.query(
+            "SELECT key,episodes FROM signals WHERE kind='latency' AND opened IS NOT NULL AND offered IS NULL",
+            [],
+          ) {
+          alerts.push(i + 1)
+          told(tx, "m", measured_why(latency, r.text(0), r.int(1)), 1)
+        }
+      })
+      |> ignore
+    }
+    if !slow_asked(store).is_empty() {
+      asked.push(i + 1)
+    }
+  }
+  (alerts, asked)
+}
+
+///|
+async test "a slowdown told once grounds no slow-operation question from the calls it was told of, once recovered; its samples stay, and a relapse is told as it opens" {
+  for
+    case in [
+      ("0000000000000000", []),
+      ("00000000011111000000000000", [14]),
+      ("00000000011111100000000000", [14]),
+      ("00000000011111111111111000000000000", [14]),
+      ("0000000001111111111111111", [14]),
+      ("0000000001111110000011111", [14, 25]),
+    ] {
+    let (calls, alerts) = case
+    with_explorer(store => {
+      assert_eq(run_of(store, calls), (alerts, []), msg=calls)
+    })
+  }
+  // Told by a build that kept no `told_ms`, before an upgrade: the same.
+  with_explorer(store => {
+    run_of(store, "000000000111111") |> ignore
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "UPDATE signals SET offered=opened+1,observed=json_remove(observed,'$.told_ms') WHERE kind='latency'",
+        [],
+      )
+    })
+    |> ignore
+    assert_eq(run_of(store, "0000"), ([], []))
+  })
+  // Status keeps every sample, those told among them.
+  with_explorer(store => {
+    run_of(store, "000000000111111000") |> ignore
+    guard store
+      .read(tx => signals_of(tx, "m"))
+      .iter()
+      .find_first(s => s is { "kind": String("latency"), .. })
+      is Some({ "samples": Array(samples), "open": False, "told": False, .. }) else {
+      fail("no latency kept")
+    }
+    assert_eq(samples.length(), 10)
+    assert_eq(samples.filter(s => s == Json::number(717.0)).length(), 6)
+  })
+}
+
+///|
+async test "calls no told slowdown covers still ground a slow-operation question: scattered ones, one recovered untold, later ones, another operation's or size's" {
+  // No five in a row: none told, one question from the fourth slow of ten.
+  with_explorer(store => {
+    let (alerts, asked) = run_of(store, "0000000001110111")
+    assert_eq((alerts, asked.is_empty()), ([], false))
+  })
+  // Recovered before anyone was told: its calls are evidence yet.
+  with_explorer(store => {
+    let (_, asked) = run_of(store, "000000000111111000", typed=false)
+    assert_eq(asked, [18])
+  })
+  // Told and recovered, then slow again never five in a row: the calls
+  // since the slowdown are asked about, as many as they are.
+  with_explorer(store => {
+    let (alerts, asked) = run_of(store, "0000000001111110001110111")
+    assert_eq((alerts, asked), ([14], [24, 25]))
+    assert_true(
+      slow_asked(store)[0].contains("over its last 10 calls"),
+      msg=slow_asked(store).join("\n"),
+    )
+  })
+  // Another size of answer, kept as told while the first is open though
+  // nobody was told of it: still asked about.
+  with_explorer(store => {
+    let large = "x".repeat(5000)
+    run_of(store, "00000") |> ignore
+    run_of(store, "00000", answer=large) |> ignore
+    run_of(store, "11111") |> ignore
+    let (alerts, asked) = run_of(store, "111111000", answer=large)
+    assert_eq((alerts, asked), ([], [9]))
+  })
+}

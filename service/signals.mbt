@@ -310,6 +310,7 @@ fn last_told(earlier : String?) -> Json? raise {
   }
   guard fields.contains("told_ms") else { return fields.get("last_told") }
   fields.remove("last_told")
+  fields.remove("since_told")
   Some(Json::object(fields))
 }
 
@@ -416,7 +417,10 @@ fn sample(
   tx.execute(
     (
       #|INSERT INTO signals(id,kind,key,samples,base,episodes,tally) VALUES(?,?,?,?,?,0,?)
-      #|ON CONFLICT(id,kind,key) DO UPDATE SET samples=excluded.samples,base=excluded.base,tally=excluded.tally
+      #|ON CONFLICT(id,kind,key) DO UPDATE SET samples=excluded.samples,base=excluded.base,tally=excluded.tally,
+      #| observed=CASE WHEN json_extract(observed,'$.since_told')+1<json_array_length(excluded.samples)
+      #|  THEN json_set(observed,'$.since_told',json_extract(observed,'$.since_told')+1)
+      #|  ELSE json_remove(observed,'$.since_told') END
     ),
     [
       Text(id),
@@ -468,9 +472,13 @@ fn sample(
       if row is Some(r) && r.is_null(3) {
         reset_to_wait(tx, id, Measured(kind, key, r.int(4)))
       }
+      // Told of, its slow calls are asked about no more: only the samples
+      // that ended it, and those after, are evidence yet (docs/adr/0077).
+      // One an earlier build told has no `told_ms`, but was offered after it
+      // opened; one kept as told for another was offered as it opened.
       tx.execute(
-        "UPDATE signals SET opened=NULL,offered=NULL,tally=NULL WHERE id=? AND kind=? AND key=?",
-        [Text(id), Text(kind), Text(key)],
+        "UPDATE signals SET opened=NULL,offered=NULL,tally=NULL,observed=CASE WHEN kind='\{latency}' AND (json_extract(observed,'$.told_ms') IS NOT NULL OR offered>opened) THEN json_set(observed,'$.since_told',?) ELSE observed END WHERE id=? AND kind=? AND key=?",
+        [Int(runs(kind).1), Text(id), Text(kind), Text(key)],
       )
     }
     None => ()
