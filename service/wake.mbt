@@ -160,6 +160,33 @@ fn installed_from_row(r : @moondb.Row) -> String? raise {
 }
 
 ///|
+/// The installation await turn `number` told met, and the version it told,
+/// as its details keep them. A turn a build before 0.1.54 delivered kept
+/// neither: they are the wake its enrollment still holds, only where the
+/// turn was due for that very await and version, word for word; else None
+/// (docs/adr/0061).
+fn told_installation(tx : @db.Tx, number : Int32) -> (String, String)? raise {
+  guard tx
+    .query(
+      "SELECT json_extract(a.context,'$.installed.await'),json_extract(a.context,'$.installed.seen'),a.wake,e.wake_ref,e.awaited FROM attempts a LEFT JOIN enrollment e ON e.id=a.id AND e.awaits IS NULL AND e.wake_kind='installed_came' WHERE a.turn=?",
+      [Int(number)],
+    )
+    .get(0)
+    is Some(r) else {
+    return None
+  }
+  if opt_text(r, 0) is Some(named) {
+    return Some((named, r.text(1)))
+  }
+  guard opt_text(r, 3) is Some(named) &&
+    opt_text(r, 4) is Some(seen) &&
+    opt_text(r, 2) == Some(came_why(named, seen)) else {
+    return None
+  }
+  Some((named, seen))
+}
+
+///|
 /// Withdraw a speculative wake of mandate `id` and return `enrollment.why`
 /// to waiting for its await or outside evidence. Matches typed `wake` columns
 /// or legacy `why` prose when `wake_kind IS NULL`.
