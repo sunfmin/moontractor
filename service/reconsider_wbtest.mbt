@@ -1204,53 +1204,143 @@ async test "a turn's report is judged again at the millisecond it was applied: d
 }
 
 ///|
+/// Mandate `m` as the build from before judged it, a landing and then `other`
+/// (its topic and commit) landed in one second and both left open: the step
+/// whose text has `part` taken, the first is covered as at first by the report
+/// that `says` so when `recovers`, a pending reconsideration withdrawn with
+/// it; else nothing changes. `at` is the report's ms, `turn` whether a
+/// turn's, `second` the other landing's ms, `beside` the landings kept
+/// beside the two.
+async fn recovered(
+  part : String,
+  other : (String, String),
+  says : String,
+  at : Int64,
+  turn : Bool,
+  second : Int64,
+  beside : Int32,
+  recovers : Bool,
+) -> Unit {
+  let msg = "\{says} at \{at}, turn \{turn}, \{other.0} at \{second}, \{beside} beside"
+  let covered = if recovers { ["app#1"] } else { [] }
+  with_store("reconsider-erased", tx => {
+    seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
+    keep_landing(tx, "m", other.0, other.1, second)
+    seen_landed(tx, "other", "app#1", shared_digits.0, 2000L)
+    kept_report(tx, "m", "said", at / 1000L, says)
+    if turn {
+      applied(tx, "said", at)
+    }
+    for i in 0..<beside {
+      seen_landed(tx, "m", "web#\{i + 10}", "1234567\{i + 10}", 3000L)
+    }
+    for id in ["m", "other"] {
+      tx.execute(
+        "INSERT INTO enrollment(id,revision,phase,due,awaits,wake_kind,chosen,changed) VALUES(?,1,'explore',5,'linked','chosen','{\"key\":\"runner:reconsider\"}',0)",
+        [Text(id)],
+      )
+    }
+    // As the build from before judged them.
+    tx.execute("UPDATE landings SET covered=0", [])
+    repair_coverage(tx, part~)
+    let withdrawn = tx
+      .query("SELECT id FROM enrollment WHERE due IS NULL", [])
+      .map(r => r.text(0))
+    assert_eq(withdrawn, if covered.is_empty() { [] } else { ["m"] }, msg~)
+    judge_landings(tx, "m")
+    assert_eq(covered_landings(tx), covered.map(t => (t, at / 1000L)), msg~)
+    assert_eq(
+      tx.query("SELECT COUNT(*) FROM landings WHERE covered IS NULL", [])[0].int(
+        0,
+      ),
+      0,
+      msg~,
+    )
+  })
+}
+
+///|
 async test "a landing 0.1.47 or 0.1.48 judged open against a commit landed after its report is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open" {
   // (the report's ms, whether a turn's, the second landing's ms, landings
-  // kept beside the two, the landings covered)
+  // kept beside the two, whether the first is covered again)
   for
     case in [
-      (2000100L, true, 2000700L, 0, ["app#1"]),
-      (2000998L, true, 2000999L, 17, ["app#1"]),
-      (2000100L, true, 2000700L, 18, []),
-      (2000700L, true, 2000100L, 0, []),
-      (2000700L, true, 2000700L, 0, []),
-      (2000100L, false, 2000700L, 0, []),
+      (2000100L, true, 2000700L, 0, true),
+      (2000998L, true, 2000999L, 17, true),
+      (2000100L, true, 2000700L, 18, false),
+      (2000700L, true, 2000100L, 0, false),
+      (2000700L, true, 2000700L, 0, false),
+      (2000100L, false, 2000700L, 0, false),
     ] {
-    let (at, turn, second, beside, covered) = case
-    let msg = "\{at}, turn \{turn}, \{second}, \{beside} beside"
-    with_store("reconsider-erased", tx => {
+    recovered(
+      "a.ended<o.at",
+      ("app#2", shared_digits.1),
+      "Verified abcdef1",
+      case.0,
+      case.1,
+      case.2,
+      case.3,
+      case.4,
+    )
+  }
+}
+
+///|
+async test "a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open" {
+  let other = ("api#1", "123456ab33333333333333333333333333333333")
+  // (what the report says, its ms, whether a turn's, the other landing's
+  // ms, landings kept beside the two, whether the first is covered again)
+  for
+    case in [
+      ("Verified #1", 2000100L, true, 2000400L, 0, true),
+      ("Verified #1", 2000997L, true, 2000998L, 17, true),
+      ("Verified #1", 2000100L, true, 2000400L, 18, false),
+      // Both there when the report came, or nothing kept says which first.
+      ("Verified #1", 2000400L, true, 2000100L, 0, false),
+      ("Verified #1", 2000400L, true, 2000400L, 0, false),
+      ("Verified #1", 2000100L, false, 2000400L, 0, false),
+    ] {
+    recovered(
+      shared_number,
+      other,
+      case.0,
+      case.1,
+      case.2,
+      case.3,
+      case.4,
+      case.5,
+    )
+  }
+}
+
+///|
+/// What only docs/adr/0062's step has.
+let shared_number : String = "=substr(landings.topic,"
+
+///|
+async test "recovering a bare number's coverage leaves the other checkout's own confirmation and a third checkout's ambiguity as they were" {
+  // (whether a third checkout had landed the number before, what is covered)
+  for
+    case in [
+      (false, [("api#1", 2000L), ("app#1", 2000L)]),
+      (true, [("api#1", 2000L)]),
+    ] {
+    with_store("reconsider-number-beside", tx => {
+      if case.0 {
+        seen_landed(tx, "m", "web#1", "96ed321c7cc8", 1900L)
+      }
       seen_landed(tx, "m", "app#1", shared_digits.0, 2000L)
-      keep_landing(tx, "m", "app#2", shared_digits.1, second)
-      seen_landed(tx, "other", "app#1", shared_digits.0, 2000L)
-      kept_report(tx, "m", "said", at / 1000L, "Verified abcdef1")
-      if turn {
-        applied(tx, "said", at)
+      kept_report(tx, "m", "said", 2000L, "Verified #1")
+      applied(tx, "said", 2000100L)
+      keep_landing(tx, "m", "api#1", "123456ab3333", 2000400L)
+      kept_report(tx, "m", "then", 2000L, "Verified api#1")
+      // As 0.1.49 judged them.
+      tx.execute("UPDATE landings SET covered=0 WHERE topic='app#1'", [])
+      for _ in 0..<2 {
+        repair_coverage(tx, part=shared_number)
+        judge_landings(tx, "m")
+        assert_eq(covered_landings(tx), case.1)
       }
-      for i in 0..<beside {
-        seen_landed(tx, "m", "api#\{i + 1}", "1234567\{i + 10}", 3000L)
-      }
-      for id in ["m", "other"] {
-        tx.execute(
-          "INSERT INTO enrollment(id,revision,phase,due,awaits,wake_kind,chosen,changed) VALUES(?,1,'explore',5,'linked','chosen','{\"key\":\"runner:reconsider\"}',0)",
-          [Text(id)],
-        )
-      }
-      // As the build from before judged them.
-      tx.execute("UPDATE landings SET covered=0", [])
-      repair_coverage(tx, part="a.ended<o.at")
-      let withdrawn = tx
-        .query("SELECT id FROM enrollment WHERE due IS NULL", [])
-        .map(r => r.text(0))
-      assert_eq(withdrawn, if covered.is_empty() { [] } else { ["m"] }, msg~)
-      judge_landings(tx, "m")
-      assert_eq(covered_landings(tx), covered.map(t => (t, at / 1000L)), msg~)
-      assert_eq(
-        tx.query("SELECT COUNT(*) FROM landings WHERE covered IS NULL", [])[0].int(
-          0,
-        ),
-        0,
-        msg~,
-      )
     })
   }
 }
