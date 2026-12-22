@@ -362,14 +362,13 @@ pub async fn run(id : String?, db~ : String, build~ : String) -> @core.Answer? {
     })
     None
   } catch {
-    @jobs.Homeless(_) as error => {
+    error => {
       let answer = refused(error, db)
-      if answer is Refused(faults~, ..) {
+      if error is @jobs.Homeless(_) && answer is Refused(faults~, ..) {
         eprintln("\{@core.binary}: \{faults[0].message}")
       }
       Some(answer)
     }
-    error => Some(refused(error, db))
   }
 }
 

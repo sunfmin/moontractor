@@ -4,7 +4,7 @@ A runner is detached, in a session of its own, so nothing ends it with what star
 
 ## Decision
 
-1. As it opens its store, `job run` notes which file stands at the path (device and inode). Every two seconds it looks again. Once no file is there, or another is, it ends: a runner whose store's file is gone or replaced ends by itself.
+1. As it opens its store, `job run` notes which file stands at the path (device and inode). Every two seconds it looks again, and ends by itself once no file is there or another is.
 2. Its work is cancelled where it waits, and a program it runs with it. It writes no more, says so on stderr and answers `bad_store`, exit 3.
 3. The look is a stat of the path, never a read of the store: one written, locked or busy is the same file. An answer other than "no such file" (no permission, an I/O error) says nothing, and the runner goes on.
 

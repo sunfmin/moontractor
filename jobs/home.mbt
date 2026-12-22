@@ -1,10 +1,4 @@
 ///|
-/// How often a runner looks whether its store's file is still the one it
-/// opened, in milliseconds: it ends within this and what its work takes to
-/// be cancelled (docs/adr/0068).
-pub const HOME_CHECK : Int32 = 2000
-
-///|
 /// What stands at a path.
 #derive(Eq)
 priv enum Home {
@@ -35,13 +29,14 @@ fn home(path : String) -> Home {
 /// Runs `body`, a runner's work on the store open at `path`, while the file
 /// there stays the one it opened: once it is gone or another stands in its
 /// place, `body` is cancelled, the programs it runs with it, and `Homeless`
-/// raised. It looks every `every` ms, by the path alone: a store written,
+/// raised (docs/adr/0068): within `every` ms, how often it looks, and what
+/// cancelling takes. It looks by the path alone: a store written,
 /// locked or busy is the same file, and a look the host does not answer
 /// says nothing.
 pub async fn while_home(
   path : String,
   body : async () -> Unit,
-  every~ : Int32 = HOME_CHECK,
+  every~ : Int32 = 2000,
 ) -> Unit {
   let opened = home(path)
   @async.with_task_group(group => {

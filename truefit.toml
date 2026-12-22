@@ -1736,7 +1736,7 @@ check = ["test an acknowledged version stays told through an unmet or unreadable
 
 [[promise]]
 name = "runner-ends-with-its-store"
-says = "a runner whose store's file is gone or replaced ends by itself"
+says = "Every two seconds it looks again, and ends by itself once no file is there or another is."
 source = "docs/adr/0068-a-runner-ends-with-its-store.md:7"
 check = ["test a job run whose store's directory is removed ends by itself, saying so on stderr", "test a runner's work ends once its store's file is gone or another stands in its place"]
 

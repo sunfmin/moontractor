@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Work that never waits, an endless loop, is not cancelled: the tests end such a runner of their own (`end_runners`).",
+  "source": "docs/adr/0068-a-runner-ends-with-its-store.md:11"
+}
