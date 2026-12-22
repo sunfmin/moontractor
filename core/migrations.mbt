@@ -523,7 +523,7 @@ pub let migrations : Array[String] = [
   // `rules`; one from before holds the text itself and stays as it is.
   "CREATE TABLE turn_rules(serial INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);",
   // The landings no report has named, by checkout, newest first
-  // (docs/adr/0068): a reconsideration reads those of the checkouts it may
+  // (docs/adr/0069): a reconsideration reads those of the checkouts it may
   // be about alone. A proactive mandate with more landings than builds
   // before listed, 20, is selected for once more: one it may be about may
   // have ranked past them, and waited for the next landing.

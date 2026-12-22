@@ -1,6 +1,6 @@
 #!/bin/sh
 # One relevant landing among many of another checkout seen by the same pass
-# (docs/adr/0068), against the stand-ins: a disposable store, Rex block,
+# (docs/adr/0069), against the stand-ins: a disposable store, Rex block,
 # Codex thread and tracker, never a real engine, tracker or mandate.
 #
 #   scripts/crowded-bench.sh BINARY STANDINS TOTAL [PLACE [NAME [SEEN [CASE [HISTORY]]]]]

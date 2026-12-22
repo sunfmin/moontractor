@@ -189,7 +189,7 @@ steps() {
 # and the last work.
 work_read="SELECT json_extract(request,'\$.verb') FROM history WHERE id='self' AND brief IS NOT NULL AND (json_extract(request,'\$.verb')='steer' OR (json_extract(request,'\$.verb')='report' AND json_extract(request,'\$.timing')='work')) ORDER BY seq DESC LIMIT 1"
 if [ "$(sql "SELECT COUNT(*) FROM sqlite_master WHERE name='landings_open'")" = 1 ]; then
-  # Since docs/adr/0068 the open landings of the checkouts it may be about.
+  # Since docs/adr/0069 the open landings of the checkouts it may be about.
   in="substr(topic,1,instr(topic,'#')-1)"
   reads=$(( $(steps "WITH RECURSIVE c(name) AS (SELECT (SELECT MIN($in) FROM landings WHERE id='self' AND covered=0) UNION ALL SELECT (SELECT MIN($in) FROM landings WHERE id='self' AND covered=0 AND $in>name) FROM c WHERE name IS NOT NULL) SELECT name FROM c WHERE name IS NOT NULL") \
     + $(steps "SELECT topic,sha FROM landings WHERE id='self' AND covered=0 AND $in='app' AND at>=0 ORDER BY at DESC,topic LIMIT 20") + $(steps "$work_read") ))

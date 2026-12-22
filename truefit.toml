@@ -1541,7 +1541,7 @@ why = "Coverage is written in the same transaction as the report that names it, 
 
 [[promise]]
 name = "newest-twenty-listed"
-says = "A reconsideration still lists only 20, the newest it may be about; a report covers whatever it names (ADR 0068)."
+says = "A reconsideration still lists only 20, the newest it may be about; a report covers whatever it names (ADR 0069)."
 source = "docs/adr/0063-keep-every-landing-list-the-newest-twenty.md:8"
 check = ["test a confirmation made before its number was ambiguous stays, and a report covers what it names however many landed since", "test a reconsideration lists the newest 20 relevant landings of all it may act on, by time then name"]
 why = "Coverage is written in the same transaction as the report that names it, from the landings read in it: nothing runs at once."
@@ -1810,26 +1810,26 @@ why = "The order is that of the fields in one JSON object, not of anything that 
 [[promise]]
 name = "relevant-landings-listed"
 says = "A reconsideration lists the newest 20 landings it may be about: open, since the measurement, in a checkout granted or named by the optimization."
-source = "docs/adr/0068-list-the-landings-a-reconsideration-may-be-about.md:7"
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:7"
 check = ["test one relevant landing among 20, 21 or 22 is asked about whatever ranks ahead of it, and covered alone when named; unrelated ones and one from before the measurement ask nothing", "test one relevant landing seen with 19 to 21 unrelated ones, wherever listed, named or timed, is asked about once by the first pass, and covered alone; the restarts are quiet, no model runs, and the install wait is told once"]
 why = "The landings are read, and coverage written, in the one transaction of the pass or the report: nothing runs at once."
 
 [[promise]]
 name = "named-landing-covered"
 says = "A report covers each landing it names, however many landed since."
-source = "docs/adr/0068-list-the-landings-a-reconsideration-may-be-about.md:8"
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:8"
 check = ["test a confirmation made before its number was ambiguous stays, and a report covers what it names however many landed since"]
 why = "The landings are read, and coverage written, in the one transaction of the pass or the report: nothing runs at once."
 
 [[promise]]
 name = "landings-found-by-index"
 says = "The open ones are found by checkout: one seek for each checkout, then at most 20 rows of each relevant one."
-source = "docs/adr/0068-list-the-landings-a-reconsideration-may-be-about.md:9"
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:9"
 check = ["test neither a selection nor a report's coverage reads the landings of checkouts it is not about, however many are kept"]
 
 [[promise]]
 name = "passed-over-asked-at-upgrade"
 says = "what was passed over is asked then, once, and not at the next landing."
-source = "docs/adr/0068-list-the-landings-a-reconsideration-may-be-about.md:10"
+source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:10"
 check = ["test a landing an earlier build never asked about, 20 unrelated ones ranked ahead of it, is asked about once at upgrade"]
 why = "The step runs once, in the transaction that opens the store at its version, before any pass."

@@ -586,7 +586,7 @@ let landed_as : String = "landed as "
 
 ///|
 /// How many landings a reconsideration may list: the newest of those it may
-/// be about, whatever else landed (docs/adr/0068). The others stay kept: they
+/// be about, whatever else landed (docs/adr/0069). The others stay kept: they
 /// show a number or digits ambiguous (docs/adr/0063).
 const LANDINGS_LISTED : Int32 = 20
 
@@ -672,7 +672,7 @@ let named_query : String =
 /// (docs/adr/0048). With `judging`, only those not judged yet (NULL). Seen
 /// by then is kept by `until` ms, by default the end of that second. Only
 /// landings of a number or first seven digits the report holds are read,
-/// however many are kept (docs/adr/0068).
+/// however many are kept (docs/adr/0069).
 fn cover(
   tx : @db.Tx,
   id : String,
@@ -759,7 +759,7 @@ let open_checkouts_query : String =
 
 ///|
 /// Mandate ?1's newest open landings since ?3 ms in the checkouts ?2, a JSON
-/// array: no more than are listed read of each (docs/adr/0068).
+/// array: no more than are listed read of each (docs/adr/0069).
 let relevant_query : String =
   $|SELECT l.topic,l.sha FROM json_each(?2) c CROSS JOIN landings l ON l.rowid IN (
   $| SELECT rowid FROM landings WHERE id=?1 AND covered=0
