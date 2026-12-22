@@ -1631,7 +1631,7 @@ check = ["test after a partial answer only the requests it was not shown stay op
 name = "cut-request-stays-open"
 says = "A report settles the requests new in its own turn's linked evidence that it gives whole; one cut there, or open from before, stays open."
 source = "docs/adr/0060-keep-a-request-open-until-a-report-settles-it.md:10"
-check = ["test without handled a report leaves open just the requests its evidence cut, a cut mark their author wrote being no cut", "test a report without handled leaves an older request on the same issue open, named with the next one and the installation"]
+check = ["test without handled a report leaves open just the requests its evidence cut, a cut mark their author wrote being no cut", "test a report without handled leaves an older request on the same issue open, named with the next one and the installation", "test a turn 0.1.54 delivered, answered after the upgrade, leaves the older request on its issue open, named with the installation", "test a correction of a turn 0.1.54 delivered settles after the upgrade what that turn was first to show, and leaves the older request"]
 
 [[promise]]
 name = "given-up-settles-none"
