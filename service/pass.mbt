@@ -296,11 +296,24 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     _ if plan.explore && !renewed(plan.due_reason) => plan.await_named
     _ => None
   }
+  // The installation this turn told, whatever it was due for (a delivery
+  // tried again says so instead), and the version it told: what this report
+  // acknowledges, not what came since (docs/adr/0061).
+  let told = tx
+    .query(
+      "SELECT json_extract(context,'$.installed.await'),json_extract(context,'$.installed.seen') FROM attempts WHERE turn=?",
+      [Int(self.number)],
+    )
+    .get(0)
+    .bind(r => opt_text(r, 0).map(named => (named, r.text(1))))
   // An installation that came while this turn awaited its answer: its wake
   // is kept, due once the origin is free (now, or at the agent's
   // not-before), and the agent need not name its wait again. A report that
   // finished, or that awaits something else, ends it.
-  let came = if review || finished || renewed(plan.due_reason) {
+  let came = if review ||
+    finished ||
+    told is Some(_) ||
+    renewed(plan.due_reason) {
     None
   } else {
     tx
@@ -332,7 +345,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     came~,
   )
   tx.execute(
-    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,wake_kind=NULL,wake_ref=NULL,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,awaits=? WHERE id=?",
+    "UPDATE enrollment SET revision=?,phase=?,stalls=?,due=?,hold=?,why=?,wake_kind=NULL,wake_ref=NULL,awaited=CASE WHEN ? AND awaits IS ? THEN awaited END,acknowledged=COALESCE(?,CASE WHEN awaits=? THEN acknowledged END),awaits=? WHERE id=?",
     [
       Int(current.revision),
       Text(phase),
@@ -343,6 +356,12 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       // An exploring mandate's kept await keeps what was last seen of it,
       // and a kept installation wake what came.
       Int(if plan.explore || came is Some(_) { 1 } else { 0 }),
+      awaits.map_or(Null, a => Text(a)),
+      // An await kept keeps what was acknowledged of it.
+      match told {
+        Some((named, seen)) if awaits == Some(named) => Text(seen)
+        _ => Null
+      },
       awaits.map_or(Null, a => Text(a)),
       awaits.map_or(Null, a => Text(a)),
       Text(b.id),
@@ -750,18 +769,26 @@ async fn Turn::deliver(
       if together is Some(t) {
         details["together"] = t.show(tx)
       }
-      let message = render_message(
-        self.load_story(
-          tx,
-          together~,
-          details~,
-          fresh~,
-          origin=o,
-          grant=grant.map(g => (g.serial, g.checkout)),
-          retold=!first && o.rules == 0,
-          locator="\{short} turn \{id} --turn \{self.number}",
-        ),
+      let story = self.load_story(
+        tx,
+        together~,
+        details~,
+        fresh~,
+        origin=o,
+        grant=grant.map(g => (g.serial, g.checkout)),
+        retold=!first && o.rules == 0,
+        locator="\{short} turn \{id} --turn \{self.number}",
       )
+      // What its report acknowledges (docs/adr/0061).
+      for told in story.news {
+        if told is Installed(seen) {
+          details["installed"] = {
+            "await": Json::string(story.awaited),
+            "seen": Json::string(seen),
+          }
+        }
+      }
+      let message = render_message(story)
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
         Text(Json::object(details).stringify()),
         Int(self.number),

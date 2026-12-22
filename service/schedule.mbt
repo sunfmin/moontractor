@@ -244,7 +244,10 @@ fn plan_row(
       match (named, watched) {
         (Some(a), _) if a.has_prefix(installed_prefix) =>
           "the installed \{a[installed_prefix.length():]}, which the runner checks itself each minute; last seen: " +
-          (if r.is_null(18) { "not yet checked" } else { r.text(18) })
+          (if r.is_null(18) { "not yet checked" } else { r.text(18) }) +
+          opt_text(r, 25).map_or("", told => {
+            "; told of \{told}, so only a later one wakes it"
+          })
         (Some("owner") | None, None) =>
           "the owner: nothing it follows can end this wait"
         // What it follows still wakes it while the agent names the owner:
@@ -345,7 +348,7 @@ let enrolled_select : String =
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
-  #| e.explore,e.quiet,e.chosen,e.research,e.rule
+  #| e.explore,e.quiet,e.chosen,e.research,e.rule,e.acknowledged
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
 

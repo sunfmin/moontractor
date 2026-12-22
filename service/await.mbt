@@ -106,7 +106,9 @@ fn may_wake(tx : @db.Tx, id : String) -> Bool raise {
 /// Check each waiting mandate's `installed:` await on this host, with no
 /// model: its program is run with `--version` alone, for at most five
 /// seconds. Met, the mandate is due now, its await cleared; else what was
-/// seen is kept, written only when it changed (docs/adr/0014). A mandate
+/// seen is kept, written only when it changed (docs/adr/0014). A version
+/// its conversation acknowledged, or one before it, meets the await no more
+/// (docs/adr/0061). A mandate
 /// that has ended, before its turn in the queue or while its program ran,
 /// is not asked, and nothing its program answered is kept.
 async fn check_awaits(job : @jobs.Job, meter : Meter) -> Unit {
@@ -114,13 +116,13 @@ async fn check_awaits(job : @jobs.Job, meter : Meter) -> Unit {
     guard @jobs.owns(tx, job.id, @jobs.pid()) else { return [] }
     tx
     .query(
-      "SELECT id,awaits FROM enrollment WHERE awaits LIKE '\{installed_prefix}%' ORDER BY id",
+      "SELECT id,awaits,acknowledged FROM enrollment WHERE awaits LIKE '\{installed_prefix}%' ORDER BY id",
       [],
     )
-    .map(r => (r.text(0), r.text(1)))
+    .map(r => (r.text(0), r.text(1), opt_text(r, 2).bind(printed_version)))
   })
   for pair in waiting {
-    let (id, named) = pair
+    let (id, named, acknowledged) = pair
     guard installed(named) is Some((program, strict, want)) &&
       job.store.read(tx => may_wake(tx, id)) else {
       continue
@@ -141,7 +143,9 @@ async fn check_awaits(job : @jobs.Job, meter : Meter) -> Unit {
       Some(v) => "\{program} \{v.map(n => n.to_string()).join(".")}"
       None => "\{program} answered no version (not installed?)"
     }
-    let met = got is Some(v) && reaches(v, want, strict)
+    let met = got is Some(v) &&
+      reaches(v, want, strict) &&
+      acknowledged.map_or(true, told => reaches(v, told, true))
     job.store.write(dry_run=false, tx => {
       if !may_wake(tx, id) {
         return

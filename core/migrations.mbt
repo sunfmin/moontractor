@@ -421,4 +421,8 @@ pub let migrations : Array[String] = [
     #| AND json_extract(h.brief,'$.mode')='ongoing' AND json_extract(h.brief,'$.order')='validate'
     #| AND json_extract(h.brief,'$.status') NOT IN ('completed','stopped'));
   ),
+  // What the conversation was last told it had of the installation it
+  // awaits, once a report applied after that told version names the same
+  // await again (docs/adr/0061): only a later version wakes it.
+  "ALTER TABLE enrollment ADD COLUMN acknowledged TEXT;",
 ]

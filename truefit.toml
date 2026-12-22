@@ -1617,3 +1617,27 @@ name = "outcomes-unmeasured-unknown"
 says = "CPU, memory and tokens stay unknown: reports give them only in prose."
 source = "docs/adr/0059-show-outcomes-in-order.md:33"
 check = ["test a speedup is claimed only for five pairs of measured work of equal quality, and a missed handoff stays first beside it"]
+
+[[promise]]
+name = "acknowledged-version-quiet"
+says = "An applied report that names the same await again keeps the watch, with the version acknowledged: only a later version wakes it."
+source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:8"
+check = ["test a started runner whose agent echoes the met await tells each installed version once, across checks and restarts, one applied receipt a notice", "test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
+
+[[promise]]
+name = "acknowledged-only-when-told"
+says = "A notice never typed acknowledges nothing and is tried again."
+source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:11"
+check = ["test a notice refused by its block is told on the retry, and one whose report was refused is acknowledged by the correction"]
+
+[[promise]]
+name = "acknowledged-not-told-twice"
+says = "A turn that told an installation is never followed by the same one as if it came meanwhile"
+source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:12"
+check = ["test a notice refused by its block is told on the retry, and one whose report was refused is acknowledged by the correction"]
+
+[[promise]]
+name = "acknowledged-same-await-only"
+says = "Only the same await, by its text, of the same mandate carries it."
+source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:10"
+check = ["test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
