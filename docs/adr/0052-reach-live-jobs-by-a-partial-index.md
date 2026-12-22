@@ -5,7 +5,7 @@ A runner claims each job in one transaction that finds the job to take and count
 ## Decision
 
 1. `jobs.tables` makes the index `jobs_live` on `jobs(id)`, partial on `live`, `status IN ('queued', 'running')`: the stored statuses of a job queued, running or lost. It runs on every open, so a store made before it has it from its next open. Nothing migrates and nothing is rewritten.
-2. The claim's two reads and `active` add `live` to their terms, the same string, as SQLite uses a partial index only for a query whose terms include the index's own. `seen` still decides lost from the lease; one claim is still one transaction.
+2. The claim's reads and `active` add `live` to their terms, the same string, as SQLite uses a partial index only for a query whose terms include the index's own. `seen` still decides lost from the lease; one claim is still one transaction.
 3. History is kept whole. `jobs/jobs_wbtest.mbt` holds each read's plan, `SCAN jobs USING INDEX jobs_live`, and the claims behind 10000 ended jobs.
 
 ## Considered options

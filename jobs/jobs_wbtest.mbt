@@ -474,8 +474,9 @@ async test "two drains racing behind a running job run each job once, in order" 
 }
 
 ///|
-/// What `sql` touches of `jobs`, as SQLite plans it on a store of jobs: the
-/// plan, not a timing, so the test is the same on any host (docs/adr/0005).
+/// What `sql` touches of `jobs`, and what it sorts, as SQLite plans it on a
+/// store of jobs: the plan, not a timing, so the test is the same on any
+/// host (docs/adr/0005).
 async fn touches(sql : String, params : Array[@moondb.Value]) -> Array[String] {
   let plan = []
   with_jobs(store => {
@@ -484,7 +485,7 @@ async fn touches(sql : String, params : Array[@moondb.Value]) -> Array[String] {
         tx
         .query("EXPLAIN QUERY PLAN " + sql, params)
         .map(row => row.text(3))
-        .filter(step => step.contains(" jobs"))
+        .filter(step => step.contains(" jobs") || step.contains("TEMP B-TREE"))
       }),
     )
   })
@@ -493,8 +494,11 @@ async fn touches(sql : String, params : Array[@moondb.Value]) -> Array[String] {
 
 ///|
 async test "a claim and the active runner reach the live jobs by index, never the ended" {
-  // The job to take, its id first, then the oldest.
-  assert_eq(touches(candidate, [Int64(1L)]), ["SCAN jobs USING INDEX jobs_live"])
+  // The job to take: the one named by its key, else the oldest, unsorted.
+  assert_eq(touches(named, [Int64(1L)]), [
+    "SEARCH jobs USING INTEGER PRIMARY KEY (rowid=?)",
+  ])
+  assert_eq(touches(oldest, []), ["SCAN jobs USING INDEX jobs_live"])
   // How many run, counted among the live alone.
   assert_eq(touches(running_count, []), ["SCAN jobs USING INDEX jobs_live"])
   // The jobs of one command that are queued or running.
@@ -514,6 +518,19 @@ fn ended(store : @db.Store, n : Int32) -> Unit raise {
     tx.execute(
       "INSERT OR REPLACE INTO store_config VALUES ('job_clock_ms', 1000)",
       [],
+    )
+  })
+  |> ignore
+}
+
+///|
+/// Adds `n` jobs queued, `{"n": i}` each from 1, in one statement.
+fn waiting(store : @db.Store, n : Int32) -> Unit raise {
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) " +
+      "INSERT INTO jobs (command, status) SELECT json_object('n', i), 'queued' FROM n",
+      [Int(n)],
     )
   })
   |> ignore
@@ -609,6 +626,77 @@ async test "behind ten thousand ended jobs the fixed and the default caps decide
     })
     assert_eq((performed, most.val), (queued, 1))
     assert_eq(ran[0].length() + ran[1].length(), 4)
+  })
+}
+
+///|
+async test "behind a running job, 37 or ten thousand queued, a claim takes the last it names, then the oldest in turn, and leaves the rest as they were" {
+  for n in [37, 10000] {
+    for cap in [0, 2] {
+      with_jobs(store => {
+        ended(store, 3)
+        limit(store, cap)
+        // The jobs' ids: three ended, one running, then the queued.
+        let (running, _) = contended(store, 1, 0)
+        waiting(store, n)
+        let last = "\{4 + n}"
+        let before = list(store)
+        // No slot free: the job named waits like any other.
+        limit(store, 1)
+        assert_true(claim(store, Some(last), 1, None) is Nothing)
+        assert_eq(list(store), before)
+        limit(store, cap)
+        let order = [last]
+        for i in 0..<36 {
+          order.push("\{5 + i}")
+        }
+        for i, id in order {
+          // Each claim names the last, ended once it is done.
+          assert_eq(took(claim(store, Some(last), 1, Some(4))), id)
+          // The one slot is taken until its job ends.
+          assert_true(claim(store, None, 2, Some(4)) is Nothing)
+          if i == 1 {
+            // Its runner gone, another takes it on by name, before older.
+            expire(store, id)
+            expire(store, running[0])
+            assert_eq(took(claim(store, Some(id), 3, Some(4))), id)
+            leased(store, running[0], None)
+            finish(store, id, 3, "done", Some({}), None)
+          } else {
+            finish(store, id, 1, "done", Some({}), None)
+          }
+        }
+        let after = list(store)
+        assert_eq(after.length(), before.length())
+        for i, job in after {
+          if order.contains(job.id) {
+            assert_eq((job.status, job.answer), ("done", Some({})))
+          } else {
+            assert_eq(job, before[i])
+          }
+        }
+      })
+    }
+  }
+  // Two drains name the last, one slot free: it, then the rest, each once.
+  with_jobs(store => {
+    limit(store, 0)
+    let (_, queued) = contended(store, 1, 37)
+    let performed = []
+    let perform = async fn(job : Job, _) -> Json {
+      performed.push(job.id)
+      @async.sleep(1)
+      {}
+    }
+    @async.with_task_group(group => {
+      for i in 0..<2 {
+        group.spawn_bg(() => {
+          drain(store, Some(queued[36]), 1 + i, perform, reader([4], Ref(0)))
+          |> ignore
+        })
+      }
+    })
+    assert_eq(performed, [queued[36], ..queued[0:36]])
   })
 }
 

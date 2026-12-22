@@ -419,10 +419,17 @@ priv enum Claim {
 }
 
 ///|
-/// The job a claim takes, given the id it names first, -1 for none: that
-/// job when it is queued or lost, else the oldest that is.
-let candidate : String = "SELECT id, command FROM jobs WHERE \{live} AND \{seen} IN ('queued', 'lost') " +
-  "ORDER BY id = ? DESC, id LIMIT 1"
+/// The jobs a claim may take: those queued or lost.
+let eligible : String = "SELECT id, command FROM jobs WHERE \{live} AND \{seen} IN ('queued', 'lost')"
+
+///|
+/// The job of an id, when a claim may take it.
+let named : String = "\{eligible} AND id = ?"
+
+///|
+/// The oldest job a claim may take, the first `jobs_live` reaches: nothing
+/// is sorted, however many wait (docs/adr/0073).
+let oldest : String = "\{eligible} ORDER BY id LIMIT 1"
 
 ///|
 /// How many jobs run, their lease not past.
@@ -441,11 +448,15 @@ fn claim(
   cores : Int32?,
 ) -> Claim raise {
   let wanted = match id {
-    Some(id) => key(id)
-    None => -1L
+    Some(id) => Some(key(id))
+    None => None
   }
   let (taken, _) = store.write(dry_run=false, tx => {
-    let rows = tx.query(candidate, [Int64(wanted)])
+    let asked = match wanted {
+      Some(id) => tx.query(named, [Int64(id)])
+      None => []
+    }
+    let rows = if asked.is_empty() { tx.query(oldest, []) } else { asked }
     guard rows.get(0) is Some(row) else { return Nothing }
     let running = tx.query(running_count, [])[0].int(0)
     let configured = tx.query(

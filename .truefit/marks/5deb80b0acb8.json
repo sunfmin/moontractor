@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every run, old and new: the same order, 37 done by one runner, 41 Rex calls, 1 message, and the other 9963 untouched.",
+  "source": "docs/adr/0073-find-the-job-to-claim-without-sorting.md:37",
+  "why": "What the recorded runs measured, not what the code holds."
+}
