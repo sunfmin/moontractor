@@ -1478,6 +1478,66 @@ async test "a due reconsideration an earlier build chose that shows only changes
 }
 
 ///|
+async test "a claimed reconsideration takes in a change read before it is typed, its reason, question and evidence as one, its time and rank kept, once; not of another optimization, a source half read, another question or another wake" {
+  // (what holds as it is typed, whether it takes the change in)
+  for
+    case in [
+      ("", true),
+      (
+        "UPDATE enrollment SET chosen=json_set(chosen,'$.evidence','900: ab')", false,
+      ),
+      (
+        "INSERT INTO following(id,source,digest,alerts,retry) VALUES('m','app#1',0,0,1)",
+        false,
+      ),
+      ("UPDATE enrollment SET chosen=json_set(chosen,'$.key','other')", false),
+      ("UPDATE enrollment SET why='the agent''s check'", false),
+    ] {
+    let (holds, taken) = case
+    with_store("reconsider-refreshed", tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms','3000000')", [])
+      chosen_before(tx, "1000: " + commit_of("app#3"), 2900000L)
+      seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
+      tx.execute(
+        "UPDATE enrollment SET chosen=json_set(chosen,'$.reason','ranked')",
+        [],
+      )
+      if holds != "" {
+        tx.execute(holds, [])
+      }
+      let claimed = plan_for(tx, "m").unwrap()
+      seen_landed(tx, "m", "app#4", commit_of("app#4"), 2950L)
+      let before = wake_kept(tx)
+      let plan = refreshed(tx, claimed)
+      guard wake_kept(tx) is (kind, due, Some(why), Some(chosen)) else {
+        fail("no wake kept")
+      }
+      assert_eq((kind, due), (before.0, before.1), msg=holds)
+      if !taken {
+        assert_eq(plan.due_reason, claimed.due_reason, msg=holds)
+        assert_eq(wake_kept(tx), before, msg=holds)
+        return
+      }
+      let c = @json.parse(chosen)
+      let question = field(c, "question")
+      assert_true(question.contains("since then app#4 ("), msg=question)
+      assert_eq((plan.due_reason, why), (why, chosen_why(question)))
+      assert_eq(chosen_said(tx, "m", false), Some(question))
+      assert_true(field(c, "why").contains("app#4 ("), msg=chosen)
+      assert_eq(field(c, "reason"), "ranked")
+      assert_true(
+        field(c, "evidence").has_prefix(
+          "1000: " + ["app#4", "app#3"].map(commit_of).join(" "),
+        ),
+        msg=chosen,
+      )
+      // Typed again after a refusal, with nothing read since: as it is.
+      assert_eq(refreshed(tx, plan).due_reason, plan.due_reason)
+    })
+  }
+}
+
+///|
 async test "what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly" {
   for measured in [false, true] {
     with_store("reconsider-chosen-since", tx => {

@@ -16,7 +16,9 @@
 # again as abcdef012345, the answer naming nothing: docs/adr/0048), partial
 # (at 0:15 the issue lands as SHA, then again as abcdef012345, both open when
 # the first reconsideration is asked, whose answer says SAYS, default
-# "reran on SHA: 1.4 s still": docs/adr/0055). SIZE is small (default) or year: 105120
+# "reran on SHA: 1.4 s still": docs/adr/0055), deferred (at day 4 the block is
+# busy as the issue lands as SHA; 2 min later it lands again as abcdef012345,
+# and 5 min after the first the block is free: docs/adr/0064). SIZE is small (default) or year: 105120
 # kept reports of this mandate before its own (a year of 5-minute turns), and 50 other
 # mandates' 20000 rows, in the store first. SAYS is what covered's answer
 # says after the landing (default "checked app#1 with the batch: 1.4 s
@@ -114,7 +116,7 @@ pass
 reply=$nothing
 landing=
 case $case in
-  changed) landing=$((1000000 + 4 * 86400000)) ;;
+  changed|deferred) landing=$((1000000 + 4 * 86400000)) ;;
   covered|irrelevant|filled) landing=$((1000000 + 3600000)) ;;
   partial) landing=$((1000000 + 900000)) ;;
 esac
@@ -131,12 +133,24 @@ while [ "$at" -le "$end_at" ]; do
     issue 1 landing null
     clock "$at"
     if [ "$case" = partial ]; then pass; else once; fi
+    [ "$case" = deferred ] && echo working > "$db.rex-state.block:a"
     issue 2 closed "\"landed as $sha\""
     if [ "$case" = partial ]; then
       pass
       issue 3 landing null
       pass
       issue 4 closed '"landed as abcdef012345"'
+    fi
+    if [ "$case" = deferred ]; then
+      once
+      clock $((at + 60000))
+      issue 3 landing null
+      once
+      clock $((at + 120000))
+      issue 4 closed '"landed as abcdef012345"'
+      once
+      echo idle > "$db.rex-state.block:a"
+      at=$((at + 300000))
     fi
     case $case in covered|filled) reply=$(jq -nc --arg f "$says" '{fact:$f,next:"run the check once it can",status:"waiting",await:"linked"}') ;; esac
     landing=
