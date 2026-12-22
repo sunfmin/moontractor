@@ -21,9 +21,9 @@
 # title, after the program status when asked, of JSON's "block" in JSON's
 # "session", or the error that it is not there. $TRIAL.rex-do holding "fail"
 # refuses it as a Rex without it would, "garbage" answers what is no JSON,
-# "partial" the bound host with neither answer. $TRIAL.rex-after-do, a shell
-# script, is run once, after the next `do` answered: what changes between a
-# watch and the decision after it.
+# "partial" the bound host with neither answer, "late" the whole answer and
+# then fails. $TRIAL.rex-after-do, a shell script, is run once, after the
+# next `do` answered: what changes between a watch and the decision after it.
 # `run` makes a reviewer's block, block:review-N, labelled as asked, each
 # launch kept in $TRIAL.reviewers; it runs its command at once, with
 # REX_BLOCK and each --env set, and the block closes as it exits, unless
@@ -167,7 +167,8 @@ case "$*" in
     if [ -e "$TRIAL.rex-after-do" ]; then
       mv "$TRIAL.rex-after-do" "$TRIAL.rex-changed"
       . "$TRIAL.rex-changed"
-    fi ;;
+    fi
+    if [ "$fault" = late ]; then exit 1; fi ;;
   'block ls -s '*' --json')
     printf '{"blocks":['
     sep=

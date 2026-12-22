@@ -1,4 +1,4 @@
-// tide-cli skeleton 38, 2a5b391e5bbb4dce: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 42, 2a5b391e5bbb4dce: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The tests' store of notes (`@store.notes`) on SQLite, held to the store

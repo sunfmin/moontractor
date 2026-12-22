@@ -113,6 +113,15 @@ let changes : Array[Change] = {
       300000L,
     ),
     row(
+      "failed after a whole answer, busy",
+      "working",
+      "echo late > $TRIAL.rex-do",
+      "deferred",
+      busy,
+      ["sight", ..four],
+      300000L,
+    ),
+    row(
       "no JSON, busy",
       "working",
       "echo garbage > $TRIAL.rex-do",

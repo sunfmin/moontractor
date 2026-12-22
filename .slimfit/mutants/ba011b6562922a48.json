@@ -1,0 +1,40 @@
+{
+  "tree": "94e1f84bf48fd756f24afac19df317287f7d5de5+5c6d967d1fc32622",
+  "picker": "codex:01a29e4e-ce8b-7280-a7e5-a6d40bd086d2:default",
+  "author": "claude-code:d2fa0283-ea96-54b1-860f-55e0e8a3638a:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:721:6: replace code == 0 with true in one_call [m-37270a55733c0d12]",
+        "why": "The refusal fixture emits no valid JSON, so tests may miss accepting a convincing answer from a failed Rex command.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:531:35: replace false with true in sight [m-bec151e2b1843e93]",
+        "why": "The reach check returns before consulting busy on an unknown origin, potentially hiding an incorrect busy verdict.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/origin.mbt:539:19: replace && with || in sight [m-35f0f87b217fe88e]",
+        "why": "The fallback must check actual working status for live origins and avoid querying unverified origins.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/origin.mbt:743:29: replace && with || in glance [m-f3124fe5b538e166]",
+        "why": "The watch must independently enforce both engine eligibility and refusal backoff, including for non-Codex origins.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "jobs/jobs.mbt:459:19: replace asked.is_empty() with false in claim [m-62c3467ad449349b]",
+        "why": "The split reads must still select the oldest eligible job when the named job has ended or no job was requested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 110
+}

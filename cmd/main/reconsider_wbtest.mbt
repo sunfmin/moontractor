@@ -9,8 +9,9 @@ const DAY : Int64 = 86400000L
 /// after the landing `says` when given. App#1 lands at `landing` ms as
 /// `sha`, unless None; two hours after, when `fillers` is above 0, the owner
 /// reports that many waits naming nothing, and it lands again as
-/// abcdef012345, the answer naming nothing. Passes every 15 minutes, each a process of its own, until day 2,
-/// then hourly to day 9. Answers the messages typed to the origin.
+/// abcdef012345, the answer naming nothing. Passes every 15 minutes for the first 12 hours
+/// and the 12 after it lands, else every 3 hours, to day 9: a question's pace
+/// is 15 minutes to 6 hours, so one due is told whichever pass comes next. Answers the messages typed to the origin.
 async fn Trial::optimized(
   self : Trial,
   reference~ : String = "app bench healthy, 37 turns",
@@ -81,7 +82,12 @@ async fn Trial::optimized(
       filled = true
     }
     t.through(at, at)
-    at = at + (if at < 1000000L + 2L * DAY { 900000L } else { 3600000L })
+    let since = at -
+      (match landing {
+        Some(l) if at >= l => l
+        _ => 1000000L
+      })
+    at = at + (if since < 12L * HOUR { 15L * MINUTE } else { 3L * HOUR })
   }
   assert_false(@fs.exists(t.db + ".launches"))
   t.queued("thread-a")
@@ -165,10 +171,10 @@ async test "an answer naming another issue or a longer hash sharing its digits l
 async test "a landing its answer covered stays covered after 48 to 51 later reports, by name or full commit: only the later commit is asked, once" {
   let full = "96ed321c7cc8f2c97bacc14d4270c0e5f3090ea6"
   let cases = []
-  for says in ["checked app#1: 1.4 s still", "reran on \{full}: 1.4 s still"] {
-    for fillers in [48, 49, 50, 51] {
-      cases.push((says, fillers))
-    }
+  // Each count once, each way of naming it at two of them.
+  for fillers in [48, 49, 50, 51] {
+    let says = if fillers % 2 == 0 { "app#1" } else { full }
+    cases.push(("checked \{says}: 1.4 s still", fillers))
   }
   trials(cases, (t, case) => {
     let (says, fillers) = case

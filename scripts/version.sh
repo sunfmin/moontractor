@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 38, aa24885c7bb2fd06: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 42, aa24885c7bb2fd06: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # Writes the binary's version, stamped from moon.mod and git, into a
 # generated .mbt: `0.1.0` at a commit tagged `v0.1.0`, otherwise
 # `0.1.0+<commits>.g<commit>[.dirty]`. A set RELEASE_VERSION is the version

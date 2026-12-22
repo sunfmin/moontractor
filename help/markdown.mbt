@@ -1,4 +1,4 @@
-// tide-cli skeleton 38, ed8b160dd0ed95bd: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 42, ed8b160dd0ed95bd: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The level of a page's title: a text written as a page of its own leaves
