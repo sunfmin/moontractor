@@ -7,7 +7,7 @@ Amends ADRs 0004 and 0058. Linked evidence names the topics it has no room for, 
 1. What a person writes on a followed issue of an enrolled mandate, after that issue's first read, is kept whole in the store as an open request until a report settles it. This is the one copy of a comment the store keeps, and it goes with the request.
 2. `runner requests ID` reads them from the store alone. Status and a turn's details name their issues, with that command.
 3. A message names the issues with an open request it gives no words of or its evidence cut, in at most two messages each: the one that leaves them out or cuts them and the next after an answer left them open. An exploration names none. No turn is due for one.
-4. A report settles the requests new in its own turn's linked evidence that it gives whole; one cut there stays open. With `handled`, a list of issues, it settles exactly those on them, and none seen after its turn was prepared.
+4. A report settles the requests new in its own turn's linked evidence that it gives whole; one cut there, or open from before, stays open. With `handled`, a list of issues, it settles exactly those on them, and none seen after its turn was prepared.
 5. A turn given up or refused settles none; the correction settles what the refused turn showed.
 6. Stop, finish and `briefing forget` drop them. A steer, a new source and the issue's closure do not.
 

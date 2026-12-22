@@ -344,3 +344,66 @@ async test "a cut request alone is named with the command that reads it, waits f
     assert_eq(t.open_requests().map(r => r.0), ["fixes#2"])
   })
 }
+
+///|
+async test "a report without handled leaves an older request on the same issue open, named with the next one and the installation" {
+  trial(t => {
+    let t = t.seven_followed()
+    t.answers_waiting({ "handled": [] })
+    t.owner_asks([1], 20, "o1")
+    t.once("unchanged") |> ignore
+    let kept = t.open_requests()
+    assert_eq(kept.length(), 1)
+    // The older one is on the line again beside the new one, as context.
+    t.answers_waiting({})
+    t.owner_says(1, "and a second")
+    t.repair_moves(1, "working", "o2")
+    t.briefing(["tick"]) |> ignore
+    t.once("unchanged") |> ignore
+    assert_true(t.last_evidence().contains(kept[0].1), msg=t.last_evidence())
+    let named = "still open on fixes#1; `"
+    assert_true(t.last_message().contains(named), msg=t.last_message())
+    assert_eq(t.open_requests(), kept)
+    let told = t.messages()
+    @fs.write_text(t.db + ".tool-version", "1.2.0")
+    t.clock(5100000L)
+    t.answers_waiting({ "await": "linked" })
+    t.once("unchanged") |> ignore
+    assert_eq(t.messages(), told + 1)
+    assert_true(t.last_message().contains(named), msg=t.last_message())
+    assert_eq(t.open_requests(), kept)
+    // Told twice, it is named no more, however many come after it.
+    // An empty list keeps it and the new one.
+    t.answers_waiting({ "await": "linked", "handled": [] })
+    t.owner_says(1, "and a third")
+    t.repair_moves(1, "working", "o3")
+    t.briefing(["tick"]) |> ignore
+    t.once("unchanged") |> ignore
+    assert_false(t.last_message().contains(named), msg=t.last_message())
+    assert_eq(t.open_requests(), [kept[0], ("fixes#1", "and a third")])
+  })
+}
+
+///|
+async test "a correction told a newer request on the same issue settles both, and calls neither still open" {
+  trial(t => {
+    let t = t.seven_followed()
+    t.owner_asks([1], 20, "c1")
+    guard t.once("delivered") is { "turn": Number(n, ..), .. } else {
+      fail("nothing delivered")
+    }
+    t.owner_says(1, "and a second")
+    t.repair_moves(1, "working", "c2")
+    t.briefing(["tick"]) |> ignore
+    t.answers_waiting({ "handled": ["the first"] })
+    t.answer_turn("ship", n.to_int())
+    t.pass() |> ignore
+    assert_eq(t.open_requests().length(), 2)
+    t.answers_waiting({})
+    t.once("unchanged") |> ignore
+    let corrected = t.last_message()
+    assert_true(corrected.contains("and a second"), msg=corrected)
+    assert_false(corrected.contains("still open on"), msg=corrected)
+    assert_eq(t.open_requests(), [])
+  })
+}

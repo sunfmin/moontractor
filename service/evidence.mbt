@@ -332,6 +332,8 @@ priv struct Moved {
   link : String
   state : String?
   comments : Array[(String, String)]
+  /// The place of each of `comments` (`noted`).
+  places : Array[Int32]
   unshown : Int32?
   cut : Bool
   /// How many routine notes, of workers and the watch, it gained and is
@@ -394,7 +396,9 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
     let (heard, unshown) = unheard(comments, said)
     // Routine notes woke no one: they are counted, never told after
     // (docs/adr/0025).
-    let comments = heard.filter(c => !routine_author(c.1)).map(c => (c.1, c.2))
+    let told = heard.filter(c => !routine_author(c.1))
+    let places = told.map(c => c.0)
+    let comments = told.map(c => (c.1, c.2))
     let routine = heard.length() - comments.length()
     let mut cut = false
     if comments.last() is Some((by, text)) &&
@@ -403,7 +407,7 @@ fn moved(id : String, now : String, before : String?) -> Array[Moved] {
       cut = true
     }
     if state is Some(_) || !comments.is_empty() {
-      out.push({ link, state, comments, unshown, cut, routine, })
+      out.push({ link, state, comments, places, unshown, cut, routine, })
     }
   }
   out

@@ -11,7 +11,7 @@ const REQUESTS_NAMED : Int32 = 2
 ///|
 /// How a report says which open requests it settled.
 let handling : String =
-  #|People wrote these on followed issues, and no report has settled them. The read command gives each whole, with no tracker. Give handled beside fact, next and status, a list of the issues whose requests this work settled, as ["checkout#N"]: exactly those go. Without handled, the new ones this turn's linked evidence gives whole go with this report; those it cut or left out stay open.
+  #|People wrote these on followed issues, and no report has settled them. The read command gives each whole, with no tracker. Give handled beside fact, next and status, a list of the issues whose requests this work settled, as ["checkout#N"]: exactly those go. Without handled, the new ones this turn's linked evidence gives whole go with this report; older ones and those it cut or left out stay open.
 
 ///|
 /// The comments of `people`, each with its place, that came after the read
@@ -126,14 +126,14 @@ fn requests_read(tx : @db.Tx, id : String) -> @core.Answer raise {
 
 ///|
 /// The issues whose open requests this turn's message names, since `news`,
-/// what it tells, gives none of their words, or the turn's evidence cut one
-/// (`cut`): each named so in fewer than `REQUESTS_NAMED` messages before.
+/// what it tells, gives none of their words, or not one of them whole and
+/// new (`left`): each named so in fewer than `REQUESTS_NAMED` messages before.
 /// None on an exploration, which says only its question (docs/adr/0020).
 fn Turn::requests_named(
   self : Turn,
   tx : @db.Tx,
   news : Array[News],
-  cut : Array[String],
+  left : Array[String],
 ) -> Array[String] raise {
   if is_exploration(self.plan.due_reason) {
     return []
@@ -150,7 +150,7 @@ fn Turn::requests_named(
     [Text(self.plan.brief.id), Int(REQUESTS_NAMED)],
   )
   .map(r => r.text(0))
-  .filter(t => cut.contains(t) || !worded.contains(t))
+  .filter(t => left.contains(t) || !worded.contains(t))
 }
 
 ///|
@@ -161,8 +161,8 @@ fn told_topics(news : Array[News]) -> Array[Moved] {
 
 ///|
 /// Give the turn's `details` its mandate's open requests, and keep which of
-/// them it shows: those on an issue it tells words of (`news`) that its
-/// linked evidence gives whole, and for a correction those of the turn it
+/// them it shows: those new to the conversation (`news`) that its linked
+/// evidence gives whole, and for a correction those of the turn it
 /// corrects. Answers what its message says of the rest, if anything.
 fn Turn::show_requests(
   self : Turn,
@@ -174,36 +174,35 @@ fn Turn::show_requests(
 ) -> String? raise {
   let id = self.plan.brief.id
   guard open_requests(tx, id, read) is Some((open, upto)) else { return None }
-  if self.plan.phase == "correct" {
+  // Told by its news: a new wake beside it names the phase (`plan_row`).
+  if news.iter().any(n => n is Correction(_)) {
     tx.execute(
       "UPDATE requests SET turn=? WHERE id=?2 AND turn=(SELECT MAX(turn) FROM attempts WHERE id=?2 AND outcome='rejected')",
       [Int(self.number), Text(id)],
     )
   }
-  let told = told_topics(news)
-    .filter(t => !t.comments.is_empty())
-    .map(t => t.link)
-  let cut = []
-  for l in whole_lines(linked_text(Json::object(details)).unwrap_or("")).0 {
-    let (link, _, comments) = topic(id, l)
-    guard told.contains(link) else { continue }
+  let lines = whole_lines(linked_text(Json::object(details)).unwrap_or("")).0
+  let left = []
+  for t in told_topics(news).filter(t => !t.comments.is_empty()) {
+    let lines = lines.filter(l => topic(id, l).0 == t.link)
     for
       r in tx.query(
-        "SELECT serial,place,author,said FROM requests WHERE id=? AND topic=?",
-        [Text(id), Text(link)],
+        "SELECT serial,place,author,said,named FROM requests WHERE id=? AND topic=? AND turn IS NOT ?",
+        [Text(id), Text(t.link), Int(self.number)],
       ) {
       // Its own words decide, never a mark its author may have written.
-      if l.contains(whole_note(r.int(1), r.text(2), r.text(3))) {
+      let whole = whole_note(r.int(1), r.text(2), r.text(3))
+      if t.places.contains(r.int(1)) && lines.iter().any(l => l.contains(whole)) {
         tx.execute("UPDATE requests SET turn=? WHERE serial=?", [
           Int(self.number),
           Int64(r.int64(0)),
         ])
-      } else if comments.iter().any(c => c.0 == r.int(1)) {
-        cut.push(link)
+      } else if r.int(4) < REQUESTS_NAMED {
+        left.push(t.link)
       }
     }
   }
-  let named = self.requests_named(tx, news, cut)
+  let named = self.requests_named(tx, news, left)
   open["report"] = Json::string(handling)
   open["named"] = ToJson::to_json(named)
   // The last request it could have read of: a later one is never settled
