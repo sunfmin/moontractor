@@ -1947,3 +1947,39 @@ name = "architecture-lead-ordinary-rides"
 says = "An ordinary one goes only with a turn that works on its problem."
 source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:10"
 check = ["test an ordinary architecture lead goes with the step that works on its problem, in one message, and else asks nothing", "test an ordinary architecture lead is never asked alone and hides no other question; a high one is asked only after every other, queued or grounded"]
+
+[[promise]]
+name = "due-question-one-fresh-call"
+says = "A due question on a Codex origin is decided by one `rex do` of its own, a constant Lua script given the bound host, session and block as data."
+source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:7"
+check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]
+
+[[promise]]
+name = "due-question-never-the-watchs-answer"
+says = "The watch's answer is never used for it: what changed since the watch is seen before anything is typed."
+source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:9"
+check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]
+
+[[promise]]
+name = "due-question-closure-confirmed"
+says = "Only the verified host's unscoped inspect confirms a closure."
+source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:10"
+check = ["test a block closed between the watch and a due question's decision stops its mandate only by the verified host's unscoped inspect, nothing typed"]
+
+[[promise]]
+name = "due-question-respects-backoff"
+says = "While a server has a record of refusing `rex do` (ADR 0037), it is not asked."
+source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:11"
+check = ["test a server that refuses `rex do` is not asked it again for a due question, in the refused pass or a skipped one; answering again, it is"]
+
+[[promise]]
+name = "due-question-others-as-before"
+says = "Other turns, reviews, Claude Code and agy are asked as before."
+source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:13"
+check = ["test work that is no question is typed into a busy block as before, by whoami, inspect, program status and title"]
+
+[[promise]]
+name = "due-question-bound-host-only"
+says = "It names the host first, and only on the bound one reads the block's program status, then its title."
+source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:7"
+check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]

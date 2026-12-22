@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/architecture-bench.sh BINARY tests/standins busy`, 0.1.62 and this change built alike, five alternating pairs: 205→118 Rex calls in every run, 3 fewer for each of 29 decisions.",
+  "source": "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:30"
+}

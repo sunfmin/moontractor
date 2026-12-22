@@ -491,15 +491,53 @@ async fn showing(
 }
 
 ///|
-/// Whether the program in `o`'s block is busy with a turn now, as Rex's
-/// program status says; not known is not busy.
-async fn busy(
+/// Whether `status`, a block's program status, says its program is busy
+/// with a turn now; not known is not busy.
+fn working(status : Json) -> Bool {
+  status is { "records": [{ "state": "working", .. }, ..], .. }
+}
+
+///|
+/// Whether `o`'s block shows its conversation now, as `showing` says, and
+/// if so whether it is busy, for a question that must not interrupt it. A
+/// Codex block is asked by one `rex do` of its own, never the watch's
+/// (docs/adr/0072), and judged by the same rules when the answer is plain:
+/// the bound host's, with the block's program status and title. Any other
+/// answer is no verdict, and the block is asked as before; only that
+/// confirms a closure. Not asked by `rex do` while its server has a record
+/// of refusing it (docs/adr/0037); a failure here teaches nothing, the
+/// next watch's own does.
+async fn sight(
+  store : @db.Store,
   o : Origin,
-  asked? : Map[String, (Int32, String)],
   meter? : Meter,
-) -> Bool {
-  block_call(o, "program_status", asked?, meter?)
-  is { "records": [{ "state": "working", .. }, ..], .. }
+) -> (Liveness, Bool) {
+  if o.engine == "codex" &&
+    !refuses_do(store, o) &&
+    one_call(o, sight_lua, meter?)
+    is {
+      "host_id": String(host),
+      "program_status": { "records": Array(_), .. } as status,
+      "title": Object(_) as title,
+      ..
+    } &&
+    host == o.host {
+    let why = match codex_in_front(o, status) {
+      Ok(pid) => titled(o, title, by=pid)
+      Err(why) => Some(why)
+    }
+    return match why {
+      None => (Live, working(status))
+      Some(why) => (Unknown(why), false)
+    }
+  }
+  // Both judgements read one program status.
+  let asked = Map([])
+  let alive = showing(o, asked~, meter?)
+  (
+    alive,
+    alive is Live && working(block_call(o, "program_status", asked~, meter?)),
+  )
 }
 
 ///|
@@ -612,10 +650,29 @@ fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
 }
 
 ///|
-/// What `glance` runs in Rex, constant: its server's host id, and only
-/// when that is the bound one, the block's title by its exact session and
-/// id. What it is given comes apart, in `rex.args`, never in the code.
-let glance_lua : String = "local s, e = rex.call(\"server.status\"); if not s then return {error = e} end; if s.host_id ~= rex.args.host then return {host_id = s.host_id} end; local t, f = rex.call(\"block.method\", {session_id = rex.args.session, block_id = rex.args.block, method = \"title\", args = {}}); if not t then return {host_id = s.host_id, error = f} end; return {host_id = s.host_id, title = t}"
+/// How each `rex do` of an origin's block begins, constant: its server's
+/// host id, and nothing more unless that is the bound one. What it is given
+/// comes apart, in `rex.args`, never in the code.
+let bound_host_lua : String = "local s, e = rex.call(\"server.status\"); if not s then return {error = e} end; if s.host_id ~= rex.args.host then return {host_id = s.host_id} end; "
+
+///|
+/// How each then reads the block's title, `t`, by its exact session and id.
+let title_lua : String = "local t, f = rex.call(\"block.method\", {session_id = rex.args.session, block_id = rex.args.block, method = \"title\", args = {}}); if not t then return {host_id = s.host_id, error = f} end; "
+
+///|
+/// What `glance` runs in Rex, constant: the bound host's id and the block's
+/// title.
+let glance_lua : String = bound_host_lua +
+  title_lua +
+  "return {host_id = s.host_id, title = t}"
+
+///|
+/// What `sight` runs in Rex, constant: as `glance_lua`, the block's program
+/// status first, then its title, as `showing` reads them.
+let sight_lua : String = bound_host_lua +
+  "local p, d = rex.call(\"block.method\", {session_id = rex.args.session, block_id = rex.args.block, method = \"program_status\", args = {}}); if not p then return {host_id = s.host_id, error = d} end; " +
+  title_lua +
+  "return {host_id = s.host_id, program_status = p, title = t}"
 
 ///|
 /// What the one-call watch of an origin's block (`glance`) came to.
@@ -629,6 +686,43 @@ priv enum Glance {
   Answered
   /// `rex do` was refused, timed out or answered what is no JSON.
   Failed
+}
+
+///|
+/// What the constant Lua script `lua`, given only `o`'s host, session and
+/// block, answers from its server in one `rex do`: an answer names the host
+/// it came from. Null when it was refused, timed out or is no JSON.
+async fn one_call(
+  o : Origin,
+  lua : String,
+  asked? : Map[String, (Int32, String)],
+  meter? : Meter,
+) -> Json {
+  let given : Json = {
+    "host": Json::string(o.host),
+    "session": Json::string(o.rex_session),
+    "block": Json::string(o.block),
+  }
+  let (code, out) = rex(
+    Some(o.server),
+    [
+      "do",
+      "-s",
+      o.rex_session,
+      "--json",
+      "-e",
+      lua,
+      "--args",
+      given.stringify(),
+    ],
+    asked?,
+    meter?,
+  )
+  if code == 0 {
+    parse_json(out)
+  } else {
+    Json::null()
+  }
 }
 
 ///|
@@ -647,30 +741,8 @@ async fn glance(
   skipped~ : Bool,
 ) -> Glance {
   guard o.engine == "codex" && !skipped else { return Unasked }
-  let given : Json = {
-    "host": Json::string(o.host),
-    "session": Json::string(o.rex_session),
-    "block": Json::string(o.block),
-  }
-  let (code, out) = rex(
-    Some(o.server),
-    [
-      "do",
-      "-s",
-      o.rex_session,
-      "--json",
-      "-e",
-      glance_lua,
-      "--args",
-      given.stringify(),
-    ],
-    asked~,
-    meter~,
-  )
-  let answer = parse_json(out)
-  guard code == 0 && answer is { "host_id": String(host), .. } else {
-    return Failed
-  }
+  let answer = one_call(o, glance_lua, asked~, meter~)
+  guard answer is { "host_id": String(host), .. } else { return Failed }
   guard host == o.host && answer is { "title": Object(_) as title, .. } else {
     return Answered
   }
@@ -769,6 +841,20 @@ async fn fast_checks_now(
     |> ignore
   }
   checks
+}
+
+///|
+/// Whether the last watch that asked `o`'s server by `rex do` was refused:
+/// an answer ends the record (docs/adr/0037).
+fn refuses_do(store : @db.Store, o : Origin) -> Bool raise {
+  store.read(tx => {
+    !tx
+    .query("SELECT 1 FROM fast_checks WHERE server=? AND host=?", [
+      Text(o.server),
+      Text(o.host),
+    ])
+    .is_empty()
+  })
 }
 
 ///|

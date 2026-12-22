@@ -611,20 +611,15 @@ fn Turn::refuse(
 }
 
 ///|
-/// Whether origin `o` shows its conversation now, as a turn sent there or
-/// a review answered to it needs: None when it does. A confirmed closure
-/// stops the mandate (`close_origin`); a block that does not show that very
-/// conversation now (a shell, another program, another thread of the
-/// engine), or a server that cannot be verified defers the turn a minute,
-/// nothing sent or started. Answers the turn's end otherwise.
-async fn Turn::reach(
-  self : Turn,
-  o : Origin,
-  asked? : Map[String, (Int32, String)],
-  meter? : Meter,
-) -> Json? {
+/// Whether origin `o` shows its conversation now, as `state` says and as a
+/// turn sent there or a review answered to it needs: None when it does. A
+/// confirmed closure stops the mandate (`close_origin`); a block that does
+/// not show that very conversation now (a shell, another program, another
+/// thread of the engine), or a server that cannot be verified defers the
+/// turn a minute, nothing sent or started. Answers the turn's end otherwise.
+fn Turn::reach(self : Turn, o : Origin, state : Liveness) -> Json? raise {
   let store = self.job.store
-  match showing(o, asked?, meter?) {
+  match state {
     Live => None
     Closed =>
       Some(
@@ -699,15 +694,17 @@ async fn Turn::deliver(
 ) -> Json {
   let id = self.plan.brief.id
   let store = self.job.store
-  // The block is asked once for this decision: whether it shows the
-  // conversation and whether it is busy read one program status.
-  let asked = Map([])
-  if self.reach(o, asked~, meter?) is Some(result) {
-    return result
-  }
   // A lead is speculative: it never interrupts a block busy with other
   // work, and waits for it, its wake kept (docs/adr/0020).
-  if speculative(self.plan.due_reason) && busy(o, asked~, meter?) {
+  let (state, busy) = if speculative(self.plan.due_reason) {
+    sight(store, o, meter?)
+  } else {
+    (showing(o, meter?), false)
+  }
+  if self.reach(o, state) is Some(result) {
+    return result
+  }
+  if busy {
     return store.write(dry_run=false, tx => {
         self.postpone(tx, BUSY_WAIT_MS, self.plan.due_reason)
         let result = self.end(tx, "deferred")

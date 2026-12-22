@@ -1,0 +1,10 @@
+{
+  "tree": "90009484300577e294325428ca77d79455ac754b+d12bf577b71464fd",
+  "lines": 57,
+  "serves": "moontractor#150",
+  "considered": "busy and reach were reshaped rather than kept beside sight; the watch's rex do call was taken out of glance into one_call and shared; displays' Codex rule became codex_in_front, used by both paths; the watch's verdict cannot be reused, as a conversation switched since would be typed into",
+  "reviewer": "codex:01a29e33-c14d-7322-84d0-0c3b86979538:default",
+  "author": "claude-code:f4af95dd-d20b-502c-ae11-4cbd8ba0f124:opus",
+  "cut": "In service/origin.mbt, have one_call return the parsed JSON on success and let glance and sight perform their existing host_id checks, removing the redundant validation. Share the identical title lookup and error handling between glance_lua and sight_lua, and update scripts/sight-parity.sh to assemble the shared fragments. In tests/standins/rex, delete the extra front invocation before status, which already calls front.",
+  "answer": "Made all three: one_call returns the parsed JSON and each caller checks the host; title_lua is shared by both scripts and sight-parity.sh assembles the fragments; the stand-in's extra front call is gone. What is left is the decision itself, its fallback and the backoff check."
+}
