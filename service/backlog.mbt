@@ -1129,7 +1129,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
   }
   for
     s in tx.query(
-      "SELECT kind,key,samples,base FROM signals WHERE id=? AND opened IS NULL ORDER BY kind,key",
+      "SELECT kind,key,samples,base,json_extract(observed,'$.since_told') FROM signals WHERE id=? AND opened IS NULL ORDER BY kind,key",
       [Text(id)],
     ) {
     let samples = parse_int64_array(s.text(2))
@@ -1148,17 +1148,20 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
           ),
         )
       }
-    } else if s.text(0) == latency &&
-      !s.is_null(3) &&
-      samples.length() >= BASELINE {
-      let m = median(samples[:])
+    } else if s.text(0) == latency && !s.is_null(3) {
+      // Those a told slowdown covers are answered (docs/adr/0076).
+      let fresh = samples[(samples.length() - opt_int(s, 4).unwrap_or(KEPT)).max(
+          0,
+        ):]
+      guard fresh.length() >= BASELINE else { continue }
+      let m = median(fresh)
       if m >= SLOWER_BY {
         out.push(
           grounded(
             "runner:slow:\{op}",
             "2^\{magnitude(m)} ms",
-            "`\{line(op, 80)}` takes a median \{m} ms over its last \{samples.length()} calls for this mandate: can it be avoided or made faster at equal quality?",
-            "`\{line(op, 80)}` 为这个任务最近 \{samples.length()} 次调用的中位耗时是 \{m} 毫秒：能否省掉或在质量不变时更快？",
+            "`\{line(op, 80)}` takes a median \{m} ms over its last \{fresh.length()} calls for this mandate: can it be avoided or made faster at equal quality?",
+            "`\{line(op, 80)}` 为这个任务最近 \{fresh.length()} 次调用的中位耗时是 \{m} 毫秒：能否省掉或在质量不变时更快？",
             2,
             1,
           ),

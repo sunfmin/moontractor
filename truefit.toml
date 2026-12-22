@@ -1996,3 +1996,15 @@ name = "due-question-bound-host-only"
 says = "It names the host first, and only on the bound one reads the block's program status, then its title."
 source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:7"
 check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]
+
+[[promise]]
+name = "told-slowdown-asked-once"
+says = "Once a slowdown that was told ends, the calls it was told of ground no slow-operation question."
+source = "docs/adr/0076-ask-nothing-more-of-calls-a-slowdown-was-told-of.md:7"
+check = ["test a slowdown told once grounds no slow-operation question from the calls it was told of, once recovered; its samples stay, and a relapse is told as it opens"]
+
+[[promise]]
+name = "untold-slowdown-covers-nothing"
+says = "A slowdown that ends before it is told covers nothing."
+source = "docs/adr/0076-ask-nothing-more-of-calls-a-slowdown-was-told-of.md:9"
+check = ["test calls no told slowdown covers still ground a slow-operation question: scattered ones, one recovered untold, later ones, another operation's or size's"]

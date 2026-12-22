@@ -248,13 +248,15 @@ fn counts_against(
 
 ///|
 /// What an episode of a condition showed when it opened, for the lead and
-/// for status: with `tally`, what its run cost (docs/adr/0040).
+/// for status: with `tally`, what its run cost (docs/adr/0040); `folded`
+/// when it is kept as told though nobody was told of it.
 fn observation(
   kind : String,
   key : String,
   samples : Array[Int64],
   base : Int64?,
   tally : Map[String, Json]?,
+  folded~ : Bool = false,
 ) -> Json {
   let run = runs(kind).0
   let seen = samples[samples.length() - run:]
@@ -274,6 +276,9 @@ fn observation(
   }
   if tally is Some(t) {
     out["cost"] = Json::object(t)
+  }
+  if folded {
+    out["folded"] = true
   }
   Json::object(out)
 }
@@ -375,7 +380,9 @@ fn sample(
   tx.execute(
     (
       #|INSERT INTO signals(id,kind,key,samples,base,episodes,tally) VALUES(?,?,?,?,?,0,?)
-      #|ON CONFLICT(id,kind,key) DO UPDATE SET samples=excluded.samples,base=excluded.base,tally=excluded.tally
+      #|ON CONFLICT(id,kind,key) DO UPDATE SET samples=excluded.samples,base=excluded.base,tally=excluded.tally,
+      #| observed=CASE WHEN json_extract(observed,'$.since_told')<json_array_length(excluded.samples)
+      #|  THEN json_set(observed,'$.since_told',json_extract(observed,'$.since_told')+1) ELSE observed END
     ),
     [
       Text(id),
@@ -411,7 +418,9 @@ fn sample(
           } else {
             Null
           },
-          Text(observation(kind, key, samples, base, tally).stringify()),
+          Text(
+            observation(kind, key, samples, base, tally, folded~).stringify(),
+          ),
           Text(id),
           Text(kind),
           Text(key),
@@ -423,9 +432,11 @@ fn sample(
       if row is Some(r) && r.is_null(3) {
         reset_to_wait(tx, id, Measured(kind, key, r.int(4)))
       }
+      // Told of, its slow calls are asked about no more: only the samples
+      // that ended it, and those after, are evidence yet (docs/adr/0076).
       tx.execute(
-        "UPDATE signals SET opened=NULL,offered=NULL,tally=NULL WHERE id=? AND kind=? AND key=?",
-        [Text(id), Text(kind), Text(key)],
+        "UPDATE signals SET opened=NULL,offered=NULL,tally=NULL,observed=CASE WHEN kind='\{latency}' AND offered IS NOT NULL AND json_extract(observed,'$.folded') IS NULL THEN json_set(observed,'$.since_told',?) ELSE observed END WHERE id=? AND kind=? AND key=?",
+        [Int(runs(kind).1), Text(id), Text(kind), Text(key)],
       )
     }
     None => ()
