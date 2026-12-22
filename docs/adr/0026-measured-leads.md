@@ -14,7 +14,7 @@ Code measures each exploring mandate's own work at the runner's boundaries, as i
 
 A failed call, time, a deferral or a status read is no sample; another mandate's calls count for none.
 
-A turn moves its work by new evidence, another next step or a finish, or by settling an open request its report names in `handled` (ADR 0060), whatever its next step. Requests settled without the list are no movement, nor is a next step changed by its closing 。 alone. A report that says `failed` or `unchanged` moves nothing.
+A turn moves its work by new evidence, another next step or a finish, or by settling an open request its report names in `handled` (ADR 0060), whatever its next step, or by verifying an installation it was told of (ADR 0067). Requests settled without the list are no movement, nor is a next step changed by its closing 。 alone. A report that says `failed` or `unchanged` moves nothing.
 
 Each episode is one measured lead, an exploration (ADR 0020) told once, only while the mandate waits untimed with nothing due or out, at its cadence. Evidence, installations, timers, holds and other leads come first; it is offered again when free. Recovered before it is told, it is withdrawn; a later episode is told again. It files, reviews and validates nothing. It says, in one sentence of the owner's language, what was measured and what to look into.
 

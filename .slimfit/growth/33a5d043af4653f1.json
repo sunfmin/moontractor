@@ -1,0 +1,10 @@
+{
+  "tree": "cf4aa379fbfdfef0e6fa089f9f4e137e9318d3d8+c438bde83977892a",
+  "lines": 135,
+  "serves": "moontractor#143: an installation verified is progress though its next step stays the same",
+  "considered": "same_step, last_report, awaited_of, installed, version_of, reaches and printed_version, reused; turn_sampled's key and wake arguments, replaced by one source",
+  "reviewer": "codex:01a29cbe-4038-76d0-b80b-14ca6ca68b0a:default",
+  "author": "claude-code:93aa9e73-79e9-5b5e-b2de-1207b5641a8e:opus",
+  "cut": "drop the single-use public Brief::cites and inline its loop; pass tokenized words into measures and collect earlier measurements once; share the tests' report builders, assert each case directly, compare calls after the group, and remove the applied counter, given array and diagnostic println",
+  "answer": "Made every cut but the first: Evidence is abstract outside core, so service cannot read a reference (moonc 4028 on the inlined loop); cites is the smallest way to ask. The println goes once the calls are measured."
+}

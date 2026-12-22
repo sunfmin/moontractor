@@ -132,6 +132,10 @@ async test "three requests in a row under one unchanged wait: settling any by na
           let leads = t.stall_leads()
           given[i] = leads
           calls[leads].push(t.rex_lines().length())
+          if leads == 1 {
+            // Counted by what woke them, not by the installation awaited.
+            assert_eq(t.stalled_by().map(s => s.0), ["linked"])
+          }
           assert_eq(t.messages(), before + 3 + leads)
           assert_eq(t.open_requests().length(), left)
           for k in 1..<=3 {

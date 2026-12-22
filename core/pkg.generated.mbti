@@ -64,6 +64,7 @@ pub struct Brief {
   rounds : Int32
 }
 pub fn Brief::at(Self, Int64) -> Self
+pub fn Brief::cites(Self, String) -> Bool
 pub fn Brief::ended(Self) -> Bool
 pub fn Brief::show(Self) -> @json.Json
 

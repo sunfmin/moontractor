@@ -243,10 +243,24 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let current = latest(tx, b.id, now(tx)).unwrap()
   // The report's own word that nothing moved, which nothing beside it undoes.
   let said_stalled = json is { "unchanged": true, .. } || failed
+  // The installation this turn told, whatever it was due for (a delivery
+  // tried again says so instead), and the version it told: what this report
+  // acknowledges, not what came since (docs/adr/0061).
+  let told = tx
+    .query(
+      "SELECT json_extract(context,'$.installed.await'),json_extract(context,'$.installed.seen') FROM attempts WHERE turn=?",
+      [Int(self.number)],
+    )
+    .get(0)
+    .bind(r => opt_text(r, 0).map(named => (named, r.text(1))))
+  let verified = !review &&
+    told is Some((named, seen)) &&
+    verified_build(tx, b, json, named, seen, awaited.unwrap_or(None))
   let stalled = same ||
     said_stalled ||
     (
       !finished &&
+      !verified &&
       current.evidence.length() == b.evidence.length() &&
       same_step(b.next, current.next)
     )
@@ -308,16 +322,6 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     _ if plan.explore && !renewed(plan.due_reason) => plan.await_named
     _ => None
   }
-  // The installation this turn told, whatever it was due for (a delivery
-  // tried again says so instead), and the version it told: what this report
-  // acknowledges, not what came since (docs/adr/0061).
-  let told = tx
-    .query(
-      "SELECT json_extract(context,'$.installed.await'),json_extract(context,'$.installed.seen') FROM attempts WHERE turn=?",
-      [Int(self.number)],
-    )
-    .get(0)
-    .bind(r => opt_text(r, 0).map(named => (named, r.text(1))))
   // An installation that came while this turn awaited its answer: its wake
   // is kept, due once the origin is free (now, or at the agent's
   // not-before), and the agent need not name its wait again. A report that
@@ -410,8 +414,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     turn_sampled(
       tx,
       b.id,
-      plan.await_named.unwrap_or("linked"),
-      plan.due_reason,
+      stall_source(plan.due_reason, told.map(t => t.0)),
       finished || !stalled || (settled_named && !said_stalled),
     )
   }
