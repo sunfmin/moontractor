@@ -1733,3 +1733,9 @@ name = "acknowledged-same-await-only"
 says = "Only the same await, by its text, of the same mandate carries it."
 source = "docs/adr/0061-an-acknowledged-version-meets-its-await-no-more.md:10"
 check = ["test an acknowledged version stays told through an unmet or unreadable check, and a mandate that newly names the await is told at once", "test an upgrade while the notice awaits its reply is told next, and a condition named afresh is met at once"]
+
+[[promise]]
+name = "turn-rules-as-delivered"
+says = "The text is the kept one, never the one this build, grant or policy would give now."
+source = "docs/adr/0066-store-a-turns-rules-once.md:8"
+check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]

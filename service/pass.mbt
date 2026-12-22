@@ -756,7 +756,8 @@ async fn Turn::deliver(
         Err(ended) => return Err(ended)
       }
       details["turn"] = ToJson::to_json(self.number)
-      details["rules"] = Json::string(
+      details["rules"] = keep_rules(
+        tx,
         working_instructions +
         "\n" +
         report_format +
@@ -1062,6 +1063,16 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
 }
 
 ///|
+/// Keeps `text`, the rules a turn is given, once however many turns are
+/// given it (docs/adr/0066), and answers its number, which stands for it in
+/// the turn's kept details.
+fn keep_rules(tx : @db.Tx, text : String) -> Json raise {
+  tx.execute("INSERT OR IGNORE INTO turn_rules(text) VALUES(?)", [Text(text)])
+  let row = tx.query("SELECT serial FROM turn_rules WHERE text=?", [Text(text)])[0]
+  ToJson::to_json(row.int(0))
+}
+
+///|
 /// `runner turn ID --turn N`: the details of a turn delivered to an
 /// origin, as it was delivered: why it was due, the brief, new evidence,
 /// anything it is told once, the rules, the grant it was shown and how to
@@ -1077,19 +1088,23 @@ async fn details(
   let found = store.read(tx => {
     tx
     .query(
-      "SELECT a.outcome,a.context,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown) FROM attempts a WHERE turn=? AND id=? AND context IS NOT NULL",
+      "SELECT a.outcome,a.context,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown),(SELECT text FROM turn_rules WHERE serial=json_extract(a.context,'$.rules')) FROM attempts a WHERE turn=? AND id=? AND context IS NOT NULL",
       [Int(turn), Text(id)],
     )
     .get(0)
-    .map(r => (r.text(0), r.text(1), opt_text(r, 2)))
+    .map(r => (r.text(0), r.text(1), opt_text(r, 2), opt_text(r, 3)))
   })
-  guard found is Some((outcome, context, checkout)) else {
+  guard found is Some((outcome, context, checkout, rules)) else {
     return @core.Answer::usage(
       "turn \{turn} of `\{id}` was never delivered to an origin",
     )
   }
   guard @json.parse(context) is Object(fields) else {
     return @core.Answer::usage("turn \{turn} of `\{id}` kept no details")
+  }
+  // A turn from before the step holds the text itself, and has no number.
+  if rules is Some(text) {
+    fields["rules"] = Json::string(text)
   }
   fields["runner"] = Json::string("turn")
   fields["outcome"] = Json::string(outcome)
