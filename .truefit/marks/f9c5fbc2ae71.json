@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A claim that finds a slot free, or its running jobs behind the queue, still reads every live job: no gain there.",
+  "source": "docs/adr/0076-stop-counting-once-the-cap-is-full.md:34"
+}

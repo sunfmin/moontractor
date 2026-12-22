@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Amends ADR 0073, which left the count of running jobs reading every live one.",
+  "source": "docs/adr/0076-stop-counting-once-the-cap-is-full.md:3"
+}
