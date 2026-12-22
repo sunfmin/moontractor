@@ -23,6 +23,43 @@ fn policy_of(name : String) -> Int32? {
 }
 
 ///|
+/// The level a policy nobody chose has: the default every mandate shares
+/// (docs/adr/0056), proactive for ongoing validation work; any other
+/// explores nothing of its own.
+fn inherited_level(b : @core.Brief) -> Int32 {
+  if b.mode == "ongoing" && b.order == "validate" {
+    2
+  } else {
+    0
+  }
+}
+
+///|
+/// Mandate `b`'s exploration policy as status says it, with the rule that
+/// set it, `rule` as the store keeps it (docs/adr/0056).
+fn rule_of(b : @core.Brief, explore : Int32, rule : Int32) -> String {
+  if b.order != "validate" {
+    return "none: notify-only work explores nothing"
+  }
+  if b.mode != "ongoing" {
+    return "none: \{b.mode} work explores nothing of its own and is never extended; steered to ongoing it takes the shared default, unless its owner chose a policy"
+  }
+  let name = policy_name(explore)
+  (match rule {
+    0 =>
+      "\{name}: inherited, the default every ongoing validation mandate shares"
+    1 => "\{name}: the owner's choice"
+    _ =>
+      "\{name}: kept from an earlier build, which left no record of whether the owner chose this restriction; `runner explore \{b.id} --policy proactive` lifts it, `--policy \{name}` confirms it"
+  }) +
+  (if b.status is ("ready" | "waiting" | "blocked") {
+    ""
+  } else {
+    "; nothing is asked while the mandate is \{b.status}"
+  })
+}
+
+///|
 /// How long after the last turn a question of high benefit waits, and an
 /// ordinary one, whether the agent named it or the runner chose it
 /// (docs/adr/0032); and any speculative investigation after `SLOW_AFTER`
@@ -135,6 +172,9 @@ priv struct Candidate {
   renewed : Bool
   /// Whether no problem the mandate already named is its subject.
   novel : Bool
+  /// Whether it is about the product or its use, not its internals
+  /// (docs/adr/0056).
+  product : Bool
   /// When it was first queued, clock ms; 0 for one the runner chose now.
   seen : Int64
   /// Its row, or 0.
@@ -172,8 +212,9 @@ let costs : Array[String] = ["low", "medium", "high"]
 ///|
 /// The questions a report proposes: its one `lead`, rated high, and each
 /// entry of its `leads`, `{question, why, value: high or ordinary, cost:
-/// low, medium or high, problem, evidence}`, the first 10.
-fn proposed(json : Json, at : Int64) -> Array[Candidate] {
+/// low, medium or high, problem, evidence}`, the first 10; one of kind
+/// product also rests on one of the mandate's `criteria`.
+fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
   let entries : Array[Json] = []
   // The one lead a report named before leads were rated was explored 15
   // minutes after its turn (docs/adr/0020): it keeps that.
@@ -191,14 +232,23 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
   .filter(e => clipped(e, "question", 200) != "")
   // Research is asked only tied to the work: why it matters here, the
   // decision a result could change, and the problem or evidence it rests
-  // on (docs/adr/0029). An unrelated trend is none.
+  // on (docs/adr/0029). An unrelated trend is none. A product question
+  // rests on evidence of a need that recurred, on a criterion of this
+  // mandate; once is no need (docs/adr/0056).
   .filter(e => {
-    field(e, "kind") != "research" ||
-    (
-      field(e, "why") != "" &&
-      field(e, "decides") != "" &&
-      (field(e, "problem") != "" || field(e, "evidence") != "")
-    )
+    let evidence = field(e, "evidence") != ""
+    let tied = match field(e, "kind") {
+      "research" => field(e, "problem") != "" || evidence
+      "product" =>
+        evidence &&
+        e is { "times": Number(times, ..), "criterion": Number(n, ..), .. } &&
+        times >= FRICTION_AT.to_double() &&
+        n >= 1.0 &&
+        n <= criteria.to_double() &&
+        n == n.to_int().to_double()
+      _ => return true
+    }
+    tied && field(e, "why") != "" && field(e, "decides") != ""
   })
   .map(e => {
     source: "agent",
@@ -211,9 +261,11 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
     cost: rated(e, "cost", costs),
     renewed: false,
     novel: true,
+    product: field(e, "kind") == "product",
     seen: at,
     serial: 0L,
-    research: if field(e, "kind") == "research" {
+    // A product question is researched: how others met the need.
+    research: if field(e, "kind") is ("research" | "product") {
       Some(
         Json::object({ "decides": Json::string(clipped(e, "decides", 300)) }),
       )
@@ -228,15 +280,15 @@ fn proposed(json : Json, at : Int64) -> Array[Candidate] {
 let leads_field : String = "leads"
 
 ///|
-/// Queue the questions a report of mandate `id` proposes (docs/adr/0027).
+/// Queue the questions a report of mandate `b` proposes (docs/adr/0027).
 /// One already queued, by its problem or reworded, is merged into it, and
 /// renewed when it brings evidence it did not have; one already told, or
 /// about a problem verified resolved, is dropped unless it brings evidence
 /// new since, when it is queued again as renewed. At capacity the lowest
 /// ranked open question gives way, the newcomer among them.
-fn intake(tx : @db.Tx, id : String, json : Json) -> Unit raise {
-  for c in proposed(json, @jobs.clock(tx)) {
-    take(tx, id, c)
+fn intake(tx : @db.Tx, b : @core.Brief, json : Json) -> Unit raise {
+  for c in proposed(json, @jobs.clock(tx), b.criteria.length()) {
+    take(tx, b.id, c)
   }
 }
 
@@ -322,13 +374,20 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
         }
         let earlier = earlier[(earlier.length() - EARLIER_KEPT).max(0):]
         tx.execute(
-          "UPDATE backlog SET value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END WHERE serial=?",
+          "UPDATE backlog SET value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END,product=MAX(product,?),research=COALESCE(research,?) WHERE serial=?",
           [
             Int(if open { c.value } else { 0 }),
             Int(if open && news { 1 } else { 0 }),
             Text(c.evidence),
             Text(earlier.to_owned().join("\n")),
             Int(if open && news { 1 } else { 0 }),
+            // One queued that turns out to be about the product becomes a
+            // product question.
+            Int(if open && c.product { 1 } else { 0 }),
+            match c.research {
+              Some(r) if open && c.product => Text(r.stringify())
+              _ => Null
+            },
             Int64(serial),
           ],
         )
@@ -340,7 +399,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
     None => resolved || explored
   }
   tx.execute(
-    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,renewed,research) VALUES(?,?,?,?,?,?,?,?,?,'open',?,?,?)",
+    "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,renewed,research,product) VALUES(?,?,?,?,?,?,?,?,?,'open',?,?,?,?)",
     [
       Text(id),
       Text(c.source),
@@ -358,6 +417,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       Int64(at),
       Int(if c.renewed || renewed || reopened is Some(_) { 1 } else { 0 }),
       c.research.map_or(Null, r => Text(r.stringify())),
+      Int(if c.product { 1 } else { 0 }),
     ],
   )
   // At capacity the lowest ranked open question gives way, the newcomer
@@ -375,7 +435,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
 fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
   let open = tx
     .query(
-      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research FROM backlog b WHERE id=? AND state='open'",
+      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research,product FROM backlog b WHERE id=? AND state='open'",
       [Text(id)],
     )
     .map(r => {
@@ -391,6 +451,7 @@ fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
       seen: r.int64(8),
       renewed: r.int(9) == 1,
       novel: r.int(10) == 1,
+      product: r.int(12) == 1,
       research: if r.is_null(11) {
         None
       } else {
@@ -435,6 +496,7 @@ fn grounded(
     cost,
     renewed: false,
     novel: true,
+    product: false,
     seen: 0L,
     serial: 0L,
     research: None,
@@ -961,7 +1023,8 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
       ),
     )
   }
-  out.append(friction_questions(tx, b))
+  // What the owner is made to do by hand is about the product's use.
+  out.append(friction_questions(tx, b).map(c => { ..c, product: true, }))
   out.append(research_questions(tx, b))
   out
 }
@@ -1156,8 +1219,8 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     let zh_options = shown.join("还是")
     let c = line(b.criteria[criterion - 1], 80)
     let key = "runner:research:choice:\{decide}"
-    out.push(
-      asks(
+    out.push({
+      ..asks(
         grounded(
           key,
           evidence,
@@ -1171,7 +1234,8 @@ fn research_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
         "\{decide}: \{en_options}",
         "\{decide}：\{zh_options}",
       ),
-    )
+      product: true,
+    })
   }
   // Concluded on the same evidence: answered, never looked up again.
   out.filter(c => {
@@ -1284,11 +1348,110 @@ fn untold(
 }
 
 ///|
+/// How many technical explorations in a row a product question then goes
+/// before (docs/adr/0056).
+const TECHNICAL_ROW : Int32 = 2
+
+///|
+/// Whether mandate `id`'s last `TECHNICAL_ROW` explorations its conversation
+/// answered were all about internals: read from its own attempts, so a
+/// restart, a deferral, one never answered or another mandate's moves
+/// nothing.
+fn turned_inward(tx : @db.Tx, id : String) -> Bool raise {
+  let last = tx.query(
+    "SELECT EXISTS(SELECT 1 FROM backlog b WHERE b.id=a.id AND b.turn=a.turn AND product=1) FROM attempts a WHERE id=? AND wake LIKE ? AND outcome IN ('verified','unchanged','waiting','progress','rejected') ORDER BY turn DESC LIMIT \{TECHNICAL_ROW}",
+    [Text(id), Text(exploration_why + "%")],
+  )
+  last.length() == TECHNICAL_ROW && last.iter().all(r => r.int(0) == 0)
+}
+
+///|
+/// Whether `c` is about a severe failure of mandate `id`: of high benefit,
+/// on a problem still open whose last attempt failed. No product question
+/// goes before it.
+fn severe(tx : @db.Tx, id : String, c : Candidate) -> Bool raise {
+  let problem = match c.research.map_or("", r => field(r, "problem")) {
+    "" => c.problem
+    p => p
+  }
+  c.value >= 2 &&
+  !tx
+  .query(
+    "SELECT 1 FROM problems WHERE id=? AND problem=? AND status='open' AND failed IS NOT NULL",
+    [Text(id), Text(problem)],
+  )
+  .is_empty()
+}
+
+///|
+/// Mandate `b`'s next question of those queued (`open`, best first) and,
+/// `proactive`, those its own evidence grounds, with why it won but for its
+/// pace: the best queued, else the best grounded; but proactive, once its
+/// explorations turned inward, the best about the product or its use, queued
+/// first, unless a severe failure leads (docs/adr/0056).
+fn next_question(
+  tx : @db.Tx,
+  b : @core.Brief,
+  open : Array[Candidate],
+  proactive~ : Bool,
+  slowed~ : Bool,
+) -> (Candidate, String)? raise {
+  let inward = proactive && turned_inward(tx, b.id)
+  let fresh = if proactive && (open.is_empty() || inward) {
+    fresh_questions(tx, b)
+  } else {
+    []
+  }
+  let pool = if open.is_empty() { fresh } else { open }
+  guard pool.get(0) is Some(top) else { return None }
+  let all = [..open, ..fresh]
+  let product = if inward && !top.product {
+    all.iter().find_first(c => c.product)
+  } else {
+    None
+  }
+  // Whichever way a product question would win, a severe failure goes first.
+  if product is Some(_) || top.product {
+    for c in all {
+      if severe(tx, b.id, c) {
+        return Some(
+          (
+            c,
+            "a severe failure, ahead of a product question: " +
+            paced(c, slowed~),
+          ),
+        )
+      }
+    }
+  }
+  if product is Some(c) {
+    return Some(
+      (
+        c,
+        "a product question after \{TECHNICAL_ROW} technical explorations in a row, ahead of \{pool.length()} question(s) otherwise next: " +
+        paced(c, slowed~),
+      ),
+    )
+  }
+  let why = reason(top, pool.length(), slowed~)
+  Some(
+    (
+      top,
+      if open.is_empty() {
+        "nothing is queued: of \{pool.length()} question(s) the mandate's own evidence grounds, " +
+        why
+      } else {
+        why
+      },
+    ),
+  )
+}
+
+///|
 /// Which of an exploring mandate's questions is next and when it is
 /// eligible, by the one path every source takes (docs/adr/0027): a newly
-/// measured anomaly at once; else the best ranked open question, a high
-/// one 15 minutes after the last turn and an ordinary one 30; else, when
-/// proactive, the best question its own evidence grounds, paced the same.
+/// measured anomaly at once; else its `next_question`, a high one 15
+/// minutes after the last turn and an ordinary one 30.
 /// After `SLOW_AFTER` investigations in a row found nothing, a speculative
 /// one waits 6 hours. Only a mandate free for one is given it: waiting
 /// with nothing due, out, held, pending or under review, or with only a
@@ -1356,40 +1519,38 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
         },
       )
     None =>
-      match open.get(0) {
-        Some(c) =>
-          (
-            lead_why(c.question),
-            Some(Lead(c.serial)),
-            at.max(base.max(c.seen) + pace(c, slowed~)),
-            asking(c, {
-              "source": "agent",
-              "question": Json::string(c.question),
-              "why": Json::string(c.why),
-              "reason": Json::string(reason(c, open.length(), slowed~)),
-            }),
-          )
-        None if e.int(0) >= 2 =>
-          match fresh_questions(tx, p.brief) {
-            [c, ..] as all =>
-              (
-                chosen_why(c.question),
-                Some(Chosen),
-                at.max(base + pace(c, slowed~)),
-                asking(c, {
-                  "source": "runner",
-                  "question": Json::string(c.question),
-                  "key": Json::string(c.problem),
-                  "evidence": Json::string(c.evidence),
-                  "said": c.said.unwrap_or(Json::null()),
-                  "reason": Json::string(
-                    "nothing is queued: of \{all.length()} question(s) the mandate's own evidence grounds, " +
-                    reason(c, all.length(), slowed~),
-                  ),
-                }),
-              )
-            [] => ("", None, 0L, Map([]))
+      match next_question(tx, p.brief, open, proactive=e.int(0) >= 2, slowed~) {
+        Some((c, reason)) => {
+          // Queued, it has a row; chosen from the evidence now, none.
+          let queued = c.serial > 0L
+          let shown : Map[String, Json] = {
+            "source": if queued {
+              "agent"
+            } else {
+              "runner"
+            },
+            "question": Json::string(c.question),
+            "reason": Json::string(reason),
           }
+          if queued {
+            shown["why"] = Json::string(c.why)
+          } else {
+            shown["key"] = Json::string(c.problem)
+            shown["evidence"] = Json::string(c.evidence)
+            shown["said"] = c.said.unwrap_or(Json::null())
+          }
+          (
+            if queued {
+              lead_why(c.question)
+            } else {
+              chosen_why(c.question)
+            },
+            Some(if queued { Lead(c.serial) } else { Chosen }),
+            // A question chosen now was seen at 0.
+            at.max(base.max(c.seen) + pace(c, slowed~)),
+            asking(c, shown),
+          )
+        }
         None => ("", None, 0L, Map([]))
       }
   }
@@ -1436,6 +1597,9 @@ fn asking(c : Candidate, chosen : Map[String, Json]) -> Map[String, Json] {
   if c.research is Some(r) {
     chosen["research"] = r
   }
+  if c.product {
+    chosen["product"] = true
+  }
   // Why now, for a reconsideration (docs/adr/0044).
   if c.source == "runner" && c.why != "" {
     chosen["why"] = Json::string(c.why)
@@ -1446,9 +1610,14 @@ fn asking(c : Candidate, chosen : Map[String, Json]) -> Map[String, Json] {
 ///|
 /// Why `c` won, of `n`, for status.
 fn reason(c : Candidate, n : Int32, slowed~ : Bool) -> String {
+  "ranked first of \{n}: " + paced(c, slowed~)
+}
+
+///|
+/// What `c` was ranked and is paced by, for status.
+fn paced(c : Candidate, slowed~ : Bool) -> String {
   let benefit = benefits[c.value.min(2)]
   let cost = costs[c.cost.min(2)]
-  "ranked first of \{n}: " +
   (if c.renewed { "new evidence, " } else { "" }) +
   "\{benefit} benefit, \{cost} cost to verify, " +
   (if c.novel { "a new subject" } else { "a problem already named" }) +
@@ -1526,7 +1695,7 @@ fn told_question(
       guard chosen_json(tx, id) is Some(Object(c)) else { return }
       let c = Json::object(c)
       tx.execute(
-        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn,research) VALUES(?,'runner',?,'',?,?,?,1,1,'tried',?,?,?,?)",
+        "INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,told,turn,research,product) VALUES(?,'runner',?,'',?,?,?,1,1,'tried',?,?,?,?,?)",
         [
           Text(id),
           Text(q),
@@ -1540,6 +1709,7 @@ fn told_question(
             { "research": Object(_) as r, .. } => Text(r.stringify())
             _ => Null
           },
+          Int(if c is { "product": true, .. } { 1 } else { 0 }),
         ],
       )
     }
@@ -1616,7 +1786,7 @@ fn exploration_of(
     "found": ToJson::to_json(tried.int(1)),
     "research": research_of(tx, id, research),
     "change": Json::string(
-      "runner explore \{id} --policy proactive|evidence|off: proactive also asks a question its own evidence grounds when nothing is queued, evidence only the leads reports name and what the runner measures, off nothing; each keeps the wait, history and backlog",
+      "runner explore \{id} --policy proactive|evidence|off: proactive also asks a question its own evidence grounds when nothing is queued, and prefers one about the product after \{TECHNICAL_ROW} technical explorations in a row, evidence only the leads reports name and what the runner measures, off nothing; each keeps the wait, history and backlog",
     ),
   }
   if chosen is Some(c) {

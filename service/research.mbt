@@ -557,6 +557,13 @@ fn keep_conclusion(
       serial: 0L,
       renewed: true,
       novel: true,
+      // Testing what a product question found is about the product too.
+      product: !tx
+      .query("SELECT 1 FROM backlog WHERE id=? AND question=? AND product=1", [
+        Text(id),
+        Text(a.question),
+      ])
+      .is_empty(),
       research: Some(
         Json::object({
           "thread": Json::string(a.thread),

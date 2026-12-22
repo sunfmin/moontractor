@@ -1,0 +1,10 @@
+{
+  "tree": "e17cc91fe912030ce977959f0cd9fd9faea6c566+fd5137a285c32435",
+  "lines": 179,
+  "serves": "moontractor#122",
+  "considered": "The research lead path, conclusions, experiment and tracker grant (reused whole: a product lead is a research lead with a class); friction and choice questions (reused as product questions); the quiet counter (not reused: a stored streak could disagree with the attempts, which are read instead); reading the changes log at each enable instead of left_choices (rejected: the log is pruned after 30 days).",
+  "reviewer": "codex:01a29b0f-ddf9-77b3-a0bd-76dcabd30392:default",
+  "author": "claude-code:f3bbd604-7314-5afc-be74-4a427748e526:opus",
+  "cut": "In service/runner.mbt, replace the left_choices lookup and both matches with COALESCE subqueries in the enrollment INSERT, retaining the existing defaults and conflict handling. In service/backlog.mbt, combine the product and research filters to share the why and decides checks, and merge select’s two candidate branches so pace, question, reason and asking are computed once.",
+  "answer": "Made all three cuts; the touched packages' tests are green after."
+}

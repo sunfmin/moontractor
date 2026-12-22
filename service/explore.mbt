@@ -2,7 +2,7 @@
 /// What an exploring conversation is told, beside the rules every turn
 /// gets: no checklist, only how to choose and report (docs/adr/0020).
 let exploration_instructions : String =
-  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Time passing alone starts no exploration. With any answer you may propose follow-up questions in leads, a list: [{"question":"one specific question within the scope not yet tried","why":"why it matters, in a sentence","value":"high or ordinary","cost":"low, medium or high to verify","problem":"its stable name, if it is about one","evidence":"the new evidence it rests on, if any"}]; lead, one such question as a string, still works. A lead that asks how others solved a current problem adds kind research and decides, the decision a result could change. When the work leaves a product choice open, one a comparison with other products could change, name it in choice: {"decide":"what is to be decided","options":["one option","another"],"criterion":the number of the criterion it bears on,"evidence":"the work that exposed it"}; once it is decided, add chosen, the option taken. A wish, a choice already made or one outside the criteria asks nothing. They are queued and the runner, with no model, picks one at a time by benefit, cost and novelty; a repeat or a rewording is merged, and one already explored comes back only with new evidence. With none queued, a mandate set proactive may be asked a question its own evidence grounds; choose how to investigate it. Keep the waiting check's await: it comes back to you when its evidence does, even when it comes while you answer another turn.
+  #|This mandate explores while a check waits. On an exploration, choose one question within the mandate's scope that earlier turns have not settled, using their evidence and the problems the details list, for example wasted CPU, disk I/O or model calls, a missed handoff or usability friction. Say problem, a short stable name of the concrete problem, on every report about it: with failed for a failed attempt at it, and resolved:true only once its actual result is verified (installed, reproduced gone, compared). When one run verified several named problems resolved, list each in resolved_problems, the one list a report may hold: [{"problem":"its name","fact":"the evidence that verified it"}], one entry per problem with evidence of its own; never list one from prose, a closed ticket or a shared release alone. Pursue a finding through comparison, reproduction, a tracker follow-up when granted, installation and independent verification. An exploration that finds nothing reports status waiting, unchanged:true and its result in one sentence. Time passing alone starts no exploration. With any answer you may propose follow-up questions in leads, a list: [{"question":"one specific question within the scope not yet tried","why":"why it matters, in a sentence","value":"high or ordinary","cost":"low, medium or high to verify","problem":"its stable name, if it is about one","evidence":"the new evidence it rests on, if any"}]; lead, one such question as a string, still works. A lead that asks how others solved a current problem adds kind research and decides, the decision a result could change. When authorized work or your reports show a need of the people who use the result that came up at least twice, the owner having to ask again whether the work is still followed among them, name it as a lead of kind product: {"question":"what would meet it, for a comparison with other products","kind":"product","why":"what it costs them","decides":"the decision a result could change","evidence":"what showed it, in your own words","times":how many times it came up,"criterion":the number of the criterion it bears on,"value":"high or ordinary"}; it needs no failure and no options, and one status read or a routine update is no need. When the work leaves a product choice open, one a comparison with other products could change, name it in choice: {"decide":"what is to be decided","options":["one option","another"],"criterion":the number of the criterion it bears on,"evidence":"the work that exposed it"}; once it is decided, add chosen, the option taken. A wish, a choice already made or one outside the criteria asks nothing. They are queued and the runner, with no model, picks one at a time by benefit, cost and novelty; a repeat or a rewording is merged, and one already explored comes back only with new evidence. With none queued, a mandate set proactive may be asked a question its own evidence grounds; choose how to investigate it. Keep the waiting check's await: it comes back to you when its evidence does, even when it comes while you answer another turn.
 
 ///|
 /// The report field that names a specific investigation not yet tried:
@@ -31,7 +31,7 @@ fn explore(tx : @db.Tx, id : String, policy : String) -> @core.Answer? raise {
   }
   if level == 0 {
     tx.execute(
-      "UPDATE enrollment SET explore=0,chosen=NULL,due=CASE WHEN why LIKE ? THEN NULL ELSE due END,why=CASE WHEN why LIKE ? THEN NULL ELSE why END WHERE id=?",
+      "UPDATE enrollment SET explore=0,rule=1,chosen=NULL,due=CASE WHEN why LIKE ? THEN NULL ELSE due END,why=CASE WHEN why LIKE ? THEN NULL ELSE why END WHERE id=?",
       [Text(exploration_why + "%"), Text(exploration_why + "%"), Text(id)],
     )
     return None
@@ -48,10 +48,13 @@ fn explore(tx : @db.Tx, id : String, policy : String) -> @core.Answer? raise {
   let was = tx.query("SELECT explore FROM enrollment WHERE id=?", [Text(id)])[0].int(
     0,
   )
-  tx.execute("UPDATE enrollment SET explore=? WHERE id=?", [
-    Int(if policy == "on" { was.max(1) } else { level }),
-    Text(id),
-  ])
+  // Bare, one already exploring keeps its policy and whose choice it is.
+  if policy != "on" || was == 0 {
+    tx.execute("UPDATE enrollment SET explore=?,rule=1 WHERE id=?", [
+      Int(level),
+      Text(id),
+    ])
+  }
   if policy != "on" {
     // A question the runner chose is withdrawn under evidence-only, and
     // the selection runs again under the policy now in force.
@@ -266,4 +269,4 @@ fn resolutions(
 /// may leave, told beside the command that sends the report, continuing or
 /// newly bound alike: a lead of the backlog, never a call of its own
 /// (docs/adr/0039). Optional: a report without it is as complete.
-let follow_up : String = "Before you report: if this result leaves one specific question open that your next step will not settle, add it as \{leads_field}:[{\"question\":\"…\",\"why\":\"…\",\"evidence\":\"what in this result shows it\",\"value\":\"high or ordinary\",\"cost\":\"low, medium or high\"}]; it is queued apart from next. If none is worth asking, add none."
+let follow_up : String = "Before you report: if this result leaves one specific question open that your next step will not settle, add it as \{leads_field}:[{\"question\":\"…\",\"why\":\"…\",\"evidence\":\"what in this result shows it\",\"value\":\"high or ordinary\",\"cost\":\"low, medium or high\"}]; it is queued apart from next. A need of the people who use the result that came up again is one of kind product, as the rules say. If none is worth asking, add none."

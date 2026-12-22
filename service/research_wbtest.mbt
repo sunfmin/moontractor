@@ -378,6 +378,7 @@ async test "keep_conclusion routes research experiments through take() without s
           cost: 2,
           renewed: false,
           novel: true,
+          product: false,
           seen: i.to_int64(),
           serial: 0L,
           research: None,

@@ -164,8 +164,8 @@ fn append(
       // would judge, and delay, the new one's first evidence.
       if verb is Steer(..) {
         tx.execute(
-          "UPDATE enrollment SET phase='act',stalls=0,hold=0,why=NULL WHERE id=?",
-          [Text(id)],
+          "UPDATE enrollment SET phase='act',stalls=0,hold=0,why=NULL,explore=CASE WHEN rule=0 THEN ? ELSE explore END WHERE id=?",
+          [Int(inherited_level(b)), Text(id)],
         )
       }
       // An issue newly named is read at the next pass, for its baseline
