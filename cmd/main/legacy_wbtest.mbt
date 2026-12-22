@@ -216,4 +216,5 @@ let before_rules : Array[String] = [
 /// Takes a store back before docs/adr/0063's step.
 let before_landings_stay : Array[String] = [
   "DROP INDEX landings_at", "DROP INDEX landings_number", "DROP INDEX landings_digits",
+  "DROP TABLE turn_rules",
 ]

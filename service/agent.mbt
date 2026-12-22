@@ -253,3 +253,8 @@ fn reported(obj : Map[String, Json]) -> Json {
   }
   Json::object(fields)
 }
+
+///|
+/// What a turn's details say of the changes its question left out: a report
+/// that names one covers it (docs/adr/0048), tested or not.
+let changes_left_out_note : String = "These landed after the last optimization too, and no report has named them; the question shows only the newest. Being listed here verifies nothing. A report that names one counts it as checked: name only those your check covered, and any other is asked about once there is room."

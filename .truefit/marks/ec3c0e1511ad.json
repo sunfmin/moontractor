@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Compressing each row still grows with every turn, and hides the details from SQL.",
+  "source": "docs/adr/0066-store-a-turns-rules-once.md:14",
+  "why": "A rejected option"
+}

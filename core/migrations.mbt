@@ -518,4 +518,8 @@ pub let migrations : Array[String] = [
     #|  OR (lower(o.sha)<>lower(landings.sha) AND lower(substr(o.sha,1,7))=lower(substr(landings.sha,1,7)))));
     #|DROP TABLE pruned;
   ),
+  // Each distinct text of the rules a delivered turn was given, once
+  // (docs/adr/0066). From here a turn's `context` holds its number in
+  // `rules`; one from before holds the text itself and stays as it is.
+  "CREATE TABLE turn_rules(serial INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);",
 ]
