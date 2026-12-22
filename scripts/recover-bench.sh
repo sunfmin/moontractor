@@ -1,5 +1,5 @@
 #!/bin/sh
-# A slowdown told of, then recovered (docs/adr/0076), against the stand-ins:
+# A slowdown told of, then recovered (docs/adr/0077), against the stand-ins:
 # a disposable store, Rex block and Codex thread, never a real engine,
 # tracker, owner mandate or setting.
 #

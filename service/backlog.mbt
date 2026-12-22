@@ -1154,7 +1154,7 @@ fn grounded_questions(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
         )
       }
     } else if s.text(0) == latency && !s.is_null(3) {
-      // Those a told slowdown covers are answered (docs/adr/0076).
+      // Those a told slowdown covers are answered (docs/adr/0077).
       let fresh = samples[(samples.length() - opt_int(s, 4).unwrap_or(KEPT)).max(
           0,
         ):]

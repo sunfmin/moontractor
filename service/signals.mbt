@@ -473,7 +473,7 @@ fn sample(
         reset_to_wait(tx, id, Measured(kind, key, r.int(4)))
       }
       // Told of, its slow calls are asked about no more: only the samples
-      // that ended it, and those after, are evidence yet (docs/adr/0076).
+      // that ended it, and those after, are evidence yet (docs/adr/0077).
       // One an earlier build told has no `told_ms`, but was offered after it
       // opened; one kept as told for another was offered as it opened.
       tx.execute(
