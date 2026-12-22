@@ -14,6 +14,9 @@ pub(all) suberror JobError {
   /// The job was handed to another runner (`Job::hand_over`): its run
   /// here ends, unfinished.
   Handed
+  /// `bad_store`: the runner's store, at this path, is gone or another
+  /// stands there (`while_home`): its run ends, writing nothing more.
+  Homeless(String)
 }
 
 ///|

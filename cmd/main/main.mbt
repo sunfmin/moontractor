@@ -123,7 +123,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|The jobs: each a row of the store, run by a process of its own.
           #|
-          #|`list` answers `{"jobs": [<state>]}`, a state `{"job": "<id>", "status": "…", "command": {…}}` with `answer` once done and `why` once failed; its status `queued`, `running`, `lost` (its runner stopped beating its lease), `done`, `canceled` or `failed`. `show` answers one's state; `cancel` cancels it, `resume` queues a lost one again and spawns its runner; both answer its state. `wait` answers its command's answer once it has one, and a lost one's state; `--timeout` bounds it, as `monitor --wait` does. `follow` prints each event as `{"event": …}`, then that answer. `run` is the runner, which `moontractor` spawns itself: it runs the job, then the next queued, and prints nothing.
+          #|`list` answers `{"jobs": [<state>]}`, a state `{"job": "<id>", "status": "…", "command": {…}}` with `answer` once done and `why` once failed; its status `queued`, `running`, `lost` (its runner stopped beating its lease), `done`, `canceled` or `failed`. `show` answers one's state; `cancel` cancels it, `resume` queues a lost one again and spawns its runner; both answer its state. `wait` answers its command's answer once it has one, and a lost one's state; `--timeout` bounds it, as `monitor --wait` does. `follow` prints each event as `{"event": …}`, then that answer. `run` is the runner, which `moontractor` spawns itself: it runs the job, then the next queued, and prints nothing; once its store's file is gone or replaced it ends, refused `bad_store`, and says so on stderr.
         ),
         args=[
           @help.Arg::positional(

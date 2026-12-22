@@ -670,6 +670,29 @@ async test "a runner killed mid-job leaves it lost, and the next run finishes it
 }
 
 ///|
+async test "a job run whose store's directory is removed ends by itself, saying so on stderr" {
+  with_store(root => {
+    // Its command line still names the test's directory, for `end_runners`.
+    let dir = "\{root}.d"
+    let db = "\{dir}/moontractor.db"
+    let store = jobs_store(db)
+    let command : @core.Request = Monitor(steps=1000000, interval_ms=100)
+    let id = @jobs.queue(store, ToJson::to_json(command))
+    store.close()
+    let (code, err) = streamed(["job", "run", id, "--db", db], (feed, _, _) => {
+      feed.close()
+      until("the job running", () => status(db, id) == "running", () => {
+        @async.sleep(10)
+      })
+      @scratch.remove(dir)
+    })
+    assert_eq(code, 3, msg=err)
+    assert_true(err.contains("the store `\{db}` is gone"), msg=err)
+    assert_false(@fs.exists(dir))
+  })
+}
+
+///|
 /// The core's `Request`, as committed: generated from the manual, whose one
 /// writer is the test below.
 let request_path : String = "core/request.mbt"

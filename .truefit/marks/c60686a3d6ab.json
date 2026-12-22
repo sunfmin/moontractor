@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "One whose store was deleted went on for days: SQLite keeps the deleted file open, so its lease beats, its cursor never moves and nothing it reads says so.",
+  "source": "docs/adr/0068-a-runner-ends-with-its-store.md:3"
+}
