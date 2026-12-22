@@ -166,53 +166,43 @@ async test "three installations verified under one unchanged next step stall not
   ]
   // The Rex calls and version probes each made, by its stall leads.
   let calls : Array[Array[(Int32, Int32)]] = [[], []]
-  @async.with_task_group(group => {
-    for i, c in cases {
-      let (verdict, least, proven, stalls) = c
-      group.spawn_bg(() => {
-        trial(t => {
-          let t = t.releases(least, proven)
-          t.rex_lines() |> ignore
-          t.tool_calls() |> ignore
-          let outcomes = []
-          for k in 1..<=3 {
-            outcomes.push(t.installs(k, least, verdict))
-          }
-          let samples = t.stalled_by()
-          let before = t.messages()
-          t.reply(
-            merged(nothing, {
-              "next": Json::string(verify_each),
-              "await": Json::string(past(3, least)),
-            }),
-          )
-          if t.pass() is { "runner": "delivered", "turn": Number(n, ..), .. } {
-            t.answer_turn("ship", n.to_int())
-            t.pass() |> ignore
-          }
-          t.once("idle") |> ignore
-          assert_eq(
-            t.naming("a lead the runner measured"),
-            stalls,
-            msg="case \{i}",
-          )
-          assert_eq(t.messages(), before + stalls)
-          calls[stalls].push(
-            (t.rex_lines().length(), t.tool_calls().get("tool").unwrap_or(0)),
-          )
-          if stalls == 1 {
-            assert_eq(samples, [("installed:tool", [1, 1, 1])], msg="case \{i}")
-            assert_eq(t.naming("woken by new evidence (installed:tool)"), 1)
-          } else {
-            assert_eq(samples, [], msg="case \{i}")
-            assert_eq(outcomes, ["waiting", "waiting", "waiting"])
-          }
-          // The wait kept is met by the fourth build, told once.
-          t.installs(4, least, raised(measured)) |> ignore
-          t.once("idle") |> ignore
-        })
-      })
+  trials(cases.mapi((i, c) => (i, c)), (t, numbered) => {
+    let (i, (verdict, least, proven, stalls)) = numbered
+    let t = t.releases(least, proven)
+    t.rex_lines() |> ignore
+    t.tool_calls() |> ignore
+    let outcomes = []
+    for k in 1..<=3 {
+      outcomes.push(t.installs(k, least, verdict))
     }
+    let samples = t.stalled_by()
+    let before = t.messages()
+    t.reply(
+      merged(nothing, {
+        "next": Json::string(verify_each),
+        "await": Json::string(past(3, least)),
+      }),
+    )
+    if t.pass() is { "runner": "delivered", "turn": Number(n, ..), .. } {
+      t.answer_turn("ship", n.to_int())
+      t.pass() |> ignore
+    }
+    t.once("idle") |> ignore
+    assert_eq(t.naming("a lead the runner measured"), stalls, msg="case \{i}")
+    assert_eq(t.messages(), before + stalls)
+    calls[stalls].push(
+      (t.rex_lines().length(), t.tool_calls().get("tool").unwrap_or(0)),
+    )
+    if stalls == 1 {
+      assert_eq(samples, [("installed:tool", [1, 1, 1])], msg="case \{i}")
+      assert_eq(t.naming("woken by new evidence (installed:tool)"), 1)
+    } else {
+      assert_eq(samples, [], msg="case \{i}")
+      assert_eq(outcomes, ["waiting", "waiting", "waiting"])
+    }
+    // The wait kept is met by the fourth build, told once.
+    t.installs(4, least, raised(measured)) |> ignore
+    t.once("idle") |> ignore
   })
   assert_true(
     calls[0].iter().all(n => calls[1].iter().all(m => n.0 < m.0)),
