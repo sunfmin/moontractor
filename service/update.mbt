@@ -404,25 +404,12 @@ priv struct StoryFrame {
   /// Whether the mandate explores: a turn not itself an exploration then
   /// ends by pointing to the follow-up its result may leave (docs/adr/0039).
   explores : Bool
+  /// What it says of the questions that go with its step (docs/adr/0057).
+  along : String?
 }
 
 ///|
-fn Turn::message(
-  self : Turn,
-  tx : @db.Tx,
-  details~ : Map[String, Json],
-  fresh~ : Bool,
-  origin~ : Origin,
-  grant~ : (Int32, String)?,
-  retold~ : Bool,
-  locator~ : String,
-) -> String raise {
-  render_message(
-    self.load_story(tx, details~, fresh~, origin~, grant~, retold~, locator~),
-  )
-}
-
-///|
+/// What this turn's message is written from (`render_message`).
 fn Turn::load_story(
   self : Turn,
   tx : @db.Tx,
@@ -432,6 +419,7 @@ fn Turn::load_story(
   grant~ : (Int32, String)?,
   retold~ : Bool,
   locator~ : String,
+  together~ : Together?,
 ) -> StoryFrame raise {
   let b = self.plan.brief
   let zh = chinese(b.words + b.outcome + b.next)
@@ -479,6 +467,8 @@ fn Turn::load_story(
     is_exploration(self.plan.due_reason) {
     if asked(tx, b.id, self.plan.due_reason, self.number) is Some(a) {
       Some(research_said(tx, b.id, self.plan.due_reason, a, zh))
+    } else if together is Some(t) {
+      Some(t.asked_alone(zh))
     } else if lead_of(self.plan.due_reason) is Some(lead) {
       let why = lead_rationale(tx, b.id, lead)
       let because = if why == "" { "" } else { " " + sentence(zh, why) }
@@ -534,6 +524,11 @@ fn Turn::load_story(
     locator,
     exploration_text,
     explores: self.plan.explore,
+    along: if exploration_text is None {
+      together.map(t => t.on_the_way(zh))
+    } else {
+      None
+    },
   }
 }
 
@@ -803,6 +798,9 @@ fn render_message(f : StoryFrame) -> String {
   }
   if then is Some(t) {
     parts.push(t)
+  }
+  if f.along is Some(text) {
+    parts.push(text)
   }
   // Not on an exploration: it says only its question (docs/adr/0020).
   if f.explores && !exploring {

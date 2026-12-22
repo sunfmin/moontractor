@@ -299,6 +299,7 @@ test "render_message formats a StoryFrame in-process without SQLite" {
     retold: false,
     locator: "moontractor runner turn m --turn 1",
     exploration_text: None,
+    along: None,
     explores: false,
   }
   let rendered = render_message(frame)
@@ -411,6 +412,7 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
           grant=None,
           retold=false,
           locator="mt runner turn m --turn 2",
+          together=None,
         )
         assert_true(f1.intro is Rebound)
         assert_true(f1.news.iter().any(n => n is Installed(_)))
@@ -424,6 +426,7 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
           grant=None,
           retold=false,
           locator="mt runner turn m --turn 2",
+          together=None,
         )
         assert_true(f2.intro is Continue)
       })

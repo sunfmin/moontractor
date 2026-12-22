@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A revert keeps every row: an older build reads one shown or answered as told.",
+  "source": "docs/adr/0057-tell-related-leads-together.md:29",
+  "why": "How a revert reads the rows it finds, for whoever undoes this: no behaviour of this build."
+}

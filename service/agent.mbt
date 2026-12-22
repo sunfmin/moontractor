@@ -153,6 +153,23 @@ fn reported(obj : Map[String, Json]) -> Json {
       v
     }
   }
+  // The questions told together it settled, each entry kept to its number
+  // and fact (docs/adr/0057).
+  if obj.get(answered_field) is Some(v) {
+    fields[answered_field] = if v is Array(entries) {
+      Json::array(
+        entries.map(e => {
+          if e is { "number": Number(_, ..) as n, "fact": String(_) as f, .. } {
+            Json::object({ "number": n, "fact": f })
+          } else {
+            Json::null()
+          }
+        }),
+      )
+    } else {
+      v
+    }
+  }
   // The issues a tracker open is not the same as, each entry kept to its
   // flat issue and why (docs/adr/0007).
   if obj.get(distinct_field) is Some(v) {
