@@ -1,4 +1,4 @@
-# tide-cli skeleton 38, bdd7c45e19e81cde: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 42, bdd7c45e19e81cde: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # Sourced (`. scripts/moon-path`), never run: the one place that says which
 # moon builds this repository, and where it is. It puts first on PATH, and in
 # MOON_HOME, the toolchain MoonBit's default channel offers now, whatever the

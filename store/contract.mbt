@@ -1,4 +1,4 @@
-// tide-cli skeleton 38, 5b3bf7a3d653c3b5: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 42, 5b3bf7a3d653c3b5: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The migrations of the contract's store: a table of notes, by id.

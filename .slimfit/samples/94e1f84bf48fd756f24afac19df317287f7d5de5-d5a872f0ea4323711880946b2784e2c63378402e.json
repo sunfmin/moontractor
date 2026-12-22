@@ -1,0 +1,34 @@
+{
+  "tip": "94e1f84bf48fd756f24afac19df317287f7d5de5",
+  "from": "d5a872f0ea4323711880946b2784e2c63378402e",
+  "pool": 25,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:515:6: replace o.engine == \"codex\" && !refuses_do(store, o) && one_call(o, sight_lua, meter?) is { \"host_id\": String(host), \"program_status\": { \"records\": Array(_), .. } as status, \"title\": Object(_) as title, .. } && host == o.host with true in sight [m-b1aa16aa3db8f263]",
+        "outcome": "unviable",
+        "at": "515:6"
+      },
+      {
+        "name": "service/origin.mbt:524:10: replace == with != in sight [m-661bbcfb6b741353]",
+        "outcome": "killed",
+        "at": "524:10"
+      },
+      {
+        "name": "service/pass.mbt:704:6: replace self.reach(o, state) is Some(result) with true in Turn::deliver [m-da1234a669ccb091]",
+        "outcome": "unviable",
+        "at": "704:6"
+      },
+      {
+        "name": "service/origin.mbt:674:13: replace + with - [m-c1d146e02ab19271]",
+        "outcome": "unviable",
+        "at": "674:13"
+      },
+      {
+        "name": "service/origin.mbt:515:6: replace o.engine == \"codex\" && !refuses_do(store, o) && one_call(o, sight_lua, meter?) is { \"host_id\": String(host), \"program_status\": { \"records\": Array(_), .. } as status, \"title\": Object(_) as title, .. } && host == o.host with false in sight [m-9b4f6bf979e0e738]",
+        "outcome": "unviable",
+        "at": "515:6"
+      }
+    ]
+  }
+}

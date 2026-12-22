@@ -1,4 +1,4 @@
-// tide-cli skeleton 38, 603eec17b08f9681: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 42, 603eec17b08f9681: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// How long the changes are kept, by default: 30 days, in seconds. The

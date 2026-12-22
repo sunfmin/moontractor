@@ -688,12 +688,13 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
 
 ///|
 /// Whether mandate `id` awaits an installation, or the wake its
-/// installation made is not yet delivered: no turn of it is out
-/// (docs/adr/0025).
+/// installation made is not yet delivered: due, tried again or not, and no
+/// turn of it is out (docs/adr/0025). A delivery put off says so in `why`,
+/// so the wake is known by its kind; `why` tells one of an older build.
 fn awaiting_installation(tx : @db.Tx, id : String) -> Bool raise {
   !tx
   .query(
-    "SELECT 1 FROM enrollment WHERE id=? AND (awaits LIKE '\{installed_prefix}%' OR (awaits IS NULL AND phase='unblock' AND why LIKE ? AND NOT EXISTS (SELECT 1 FROM attempts WHERE id=? AND ended IS NULL)))",
+    "SELECT 1 FROM enrollment WHERE id=? AND (awaits LIKE '\{installed_prefix}%' OR (awaits IS NULL AND phase='unblock' AND due IS NOT NULL AND (wake_kind='installed_came' OR (wake_kind IS NULL AND why LIKE ?)) AND NOT EXISTS (SELECT 1 FROM attempts WHERE id=? AND ended IS NULL)))",
     [Text(id), Text(await_came + "%"), Text(id)],
   )
   .is_empty()

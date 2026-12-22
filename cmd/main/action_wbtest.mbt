@@ -436,3 +436,42 @@ async test "the notes factorium writes as the origin files an issue wake nothing
     t.once("waiting") |> ignore
   })
 }
+
+///|
+async test "an installation whose delivery was refused or deferred stays the news to come: the landing before the retry adds no wake" {
+  for held in ["refused", "deferred"] {
+    trial(t => {
+      let (t, here) = t.installing()
+      t.app(1, "working")
+      t.once("idle") |> ignore
+      let (block, ended) = if held == "refused" {
+        (t.db + ".deliver-fail", "undelivered")
+      } else {
+        (t.db + ".rex-down", "deferred")
+      }
+      @fs.write_text(block, "")
+      @fs.write_text(t.db + ".tool-version", "1.2.0")
+      t.once(ended) |> ignore
+      @fs.remove(block)
+      t.app(2, "closed", reason="landed as abc")
+      t.briefing(["tick"]) |> ignore
+      let wake = t.rows("SELECT COALESCE(wake,'none') FROM following")
+      assert_eq(wake.trim(), "none", msg=held)
+      t.clock(1000000L + 600000L)
+      t.once("delivered") |> ignore
+      assert_eq(t.messages(), 2, msg=held)
+      let told = t.queued("thread-a")[1]
+      assert_true(told.contains("This host now has tool 1.2.0"), msg=told)
+      t.reply_to(here, "ship", told, {
+        "fact": "retested on 1.2",
+        "next": "watch the next release",
+        "status": "waiting",
+        "await": "linked",
+      })
+      |> ignore
+      t.once("waiting") |> ignore
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 2, msg=held)
+    })
+  }
+}

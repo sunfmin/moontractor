@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 38, 1abbca9faf85071e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 42, 18b36ef011239e28: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The definition of "may land": the same wherever it runs
 # (`tide-cli help gate`).
 set -eu
@@ -15,6 +15,11 @@ echo "gate: $TIDE_CLI_MOON, moonc $TIDE_CLI_MOONC" >&2
 moon fmt --check
 # A warning is an error: a table's missing variant fails here.
 moon check --deny-warn --target native
+# Each C stub as Windows' build of the release reads it, which no host
+# here builds before a cut: a POSIX-only header or call outside an
+# `#ifndef _WIN32` block fails here, named by file and line
+# (scripts/posix-only.sh).
+scripts/posix-only.sh
 # The pure packages' contracts, alone, before the tests.
 moon prove
 # Every scratch directory a test makes is gone after: one the tests leave

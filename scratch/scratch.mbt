@@ -1,4 +1,4 @@
-// tide-cli skeleton 38, 85bb5f342a93dfd0: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 42, a3a71de13c7e8450: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// How the name of every scratch directory starts, and the
@@ -57,15 +57,37 @@ pub async fn dir(name : StringView) -> String {
 }
 
 ///|
+/// A test can replace PATH while another one cleans up. Keep the search
+/// path with which the Windows runner started.
+let initial_path : String = @env.get_env_var("PATH").unwrap_or("")
+
+///|
+/// The `rm` that `remove` runs, `os` the environment's `OS` and `path` the
+/// search path: on Windows Git Bash's, the first `rm.exe` in `path`, else
+/// `rm` by its name; `/bin/rm` on any other system.
+async fn rm_command(os : String?, path : String) -> String {
+  if os is Some("Windows_NT") {
+    for entry in path.split(";") {
+      let exe = "\{entry}/rm.exe"
+      if entry != "" && @fs.exists(exe) {
+        return exe
+      }
+    }
+    return "rm"
+  }
+  "/bin/rm"
+}
+
+///|
 /// Removes `dir`, a scratch directory, with all it holds, the git
 /// repositories among it: git writes its objects read-only, and Windows
 /// deletes a read-only file only once it is made writable, which
-/// `@fs.remove` does not do and Git Bash's `rm -rf` does. It runs
-/// `/bin/rm` where there is one (macOS, Linux), so a test that points
-/// `PATH` elsewhere, in the process every test of the package shares, does
-/// not stop it; Git Bash's is found through `PATH`.
+/// `@fs.remove` does not do and Git Bash's `rm -rf` does. On Windows,
+/// as `OS` says, it runs the `rm.exe` found through the `PATH` this process
+/// started with, elsewhere `/bin/rm`: a test that points `PATH` elsewhere,
+/// in the process every test of the package shares, does not stop it.
 pub async fn remove(dir : String) -> Unit {
-  let rm = if @fs.exists("/bin/rm") { "/bin/rm" } else { "rm" }
+  let rm = rm_command(@env.get_env_var("OS"), initial_path)
   let ran = @process.run(rm, ["-rf", dir], stderr=Collect, accepted_exit_code=_ => {
     true
   })

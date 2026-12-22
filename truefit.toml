@@ -188,6 +188,7 @@ says = "The usual key and revision rules apply, so a retry answers the same brie
 source = "docs/adr/0006-manual-withdrawal.md:7"
 check = ["test a manual report withdraws its own refuted check until a recheck"]
 why = "The real binary replays the key and the older revision one after the other, against one store under its writer lock; no two writers race, so the order is the test's own."
+why_forever = true
 
 [[promise]]
 name = "tracker-grant"
@@ -462,6 +463,7 @@ says = "A due turn of a bound mandate is delivered to its origin, never to an en
 source = "docs/adr/0013-origin-conversation.md:9"
 check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it"]
 why = "Which path a turn takes is decided in one transaction from the bound origin, not by timing: tripwires for stablehand and claude, and the codex stand-in for any call but a queue or a reviewer's exec, record every engine start, and every trial asserts there is none."
+why_forever = true
 
 [[promise]]
 name = "origin-receipt"
@@ -669,6 +671,7 @@ says = "Every turn to a bound origin is typed into its block by `factorium-rex t
 source = "docs/adr/0018-one-rex-delivery.md:7"
 check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it"]
 why = "One function builds the one call per turn, under the pass's write lock; nothing about it runs at once or out of order: the trial records each call's server and block and asserts there is one per delivered turn."
+why_forever = true
 
 [[promise]]
 name = "typed-not-receipt"
@@ -698,8 +701,9 @@ check = ["test an independent review runs once in a labelled Rex terminal of its
 name = "restart-keeps-delivered-turn"
 says = "A turn delivered before the restart stays delivered and is never typed again (ADR 0018)."
 source = "docs/adr/0019-runner-build.md:9"
-check = ["test status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once"]
-why = "the restart is the owner's stop then start, in that order: stop cancels the old job before start queues the new one, so the order is the owner's, not the system's, and the test drives it through the real binary"
+check = ["test status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once", "model wake"]
+why = "The model checks every order; no simulation runs the program under seeded ones yet. The restart is the owner's stop then start, in that order: stop cancels the old job before start queues the new one, so the order is the owner's, not the system's, and the test drives it through the real binary"
+why_until = "2027-03-31"
 
 [[promise]]
 name = "explore-opt-in"
@@ -849,15 +853,17 @@ check = ["test a release's routine life wakes nothing while its installation is 
 name = "action-wakes-at-once"
 says = "These wake at once, during an installation wait too."
 source = "docs/adr/0025-wake-on-action.md:9"
-check = ["test while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too"]
-why = "Each change is read by fresh processes on a fixed clock, the burst and its replay as separate ticks and a restart as a new pass; wakes are counted at the stand-in Rex queue."
+check = ["test while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too", "model wake"]
+why = "The model checks every order; no simulation runs the program under seeded ones yet. Each change is read by fresh processes on a fixed clock, the burst and its replay as separate ticks and a restart as a new pass; wakes are counted at the stand-in Rex queue."
+why_until = "2027-03-31"
 
 [[promise]]
 name = "action-done-where-awaited"
 says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for work only a wait of a goal's member reaches (ADR 0036)."
 source = "docs/adr/0025-wake-on-action.md:10"
-check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once"]
-why = "The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
+check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once", "test an installation whose delivery was refused or deferred stays the news to come: the landing before the retry adds no wake", "model wake"]
+why = "The model checks every order; no simulation runs the program under seeded ones yet. The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
+why_until = "2027-03-31"
 
 [[promise]]
 name = "action-plain-landing-once"
@@ -967,6 +973,7 @@ says = "At upgrade, a choice still pending 2 hours after the last turn, not slow
 source = "docs/adr/0032-pace-chosen-questions-by-benefit.md:9"
 check = ["test at upgrade a choice still pending 2 hours on is due by its benefit after the same last turn, told once at once if that is past, once at eligibility if not, across restarts", "test at upgrade a choice deferred for its busy block, held to a not-before or replaced by an appointment keeps its time"]
 why = "\"At once\" is the next pass on the simulated clock, not concurrency: one migration step in its own transaction, then each pass a fresh process at a set time; the test counts the messages and the due time across restarts."
+why_forever = true
 
 [[promise]]
 name = "backlog-merge"
@@ -1161,6 +1168,7 @@ says = "Twice grounds one question each, naming the step, its count, its cost an
 source = "docs/adr/0041-ask-about-recurring-handoff-friction.md:7"
 check = ["test two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none", "test two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none", "test two checks the agent attested and the owner withdrew ask one question on the origin, naming those turns, the step, its count and the comparison, and restarts and status reads add nothing", "test two handoffs the owner recovered by hand ask one question, naming the step, its count, the time lost and the comparison; one asks nothing"]
 why = "Each pass of the tests is a runner of its own, and the count is read whole from the store at each selection: nothing runs at once, and the order of the owner's steps is the test's own."
+why_forever = true
 
 [[promise]]
 name = "friction-once-is-a-mistake"
@@ -1343,6 +1351,7 @@ says = "A correction question chosen and not delivered, with no turn running, is
 source = "docs/adr/0047-a-row-is-the-turn-that-applied-it.md:9"
 check = ["test an upgrade names the turn of each row its turn's own application wrote, and none of the owner's under a turn's key, from before history.turn and from 0.1.42"]
 why = "The step runs once, in the transaction that opens the store, before any pass: nothing runs beside it, and whether a turn runs is read from its attempts then."
+why_forever = true
 
 [[promise]]
 name = "upgrade-turn-is-its-planned-revision-write"
@@ -1482,6 +1491,7 @@ says = "A reconsideration chosen and not yet delivered is withdrawn with it, and
 source = "docs/adr/0054-judge-a-turns-report-at-its-millisecond.md:9"
 check = ["test a landing 0.1.47 or 0.1.48 judged open against a commit landed after its report is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.48 took a verified landing's coverage from, another commit sharing its digits landed after the report in the same second, asks of that commit alone, then with the next, across restarts; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
+why_forever = true
 
 [[promise]]
 name = "reconsider-only-unshown"
@@ -1531,6 +1541,7 @@ says = "A reconsideration an earlier build chose and has not delivered is judged
 source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:11"
 check = ["test a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays", "test what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly", "test a question an earlier build chose for what a partial answer left open, both changes shown before, is never told; the next landing and the install wait are, once each"]
 why = "The withdrawal, the selection and the claim are one transaction of the one runner that holds the lease: nothing runs at once."
+why_forever = true
 
 [[promise]]
 name = "chosen-before-else-stays"
@@ -1566,6 +1577,7 @@ says = "A reconsideration chosen and not yet delivered is withdrawn, and chosen 
 source = "docs/adr/0062-recover-a-bare-number-another-checkout-landed-later.md:9"
 check = ["test a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
+why_forever = true
 
 [[promise]]
 name = "every-landing-kept"
@@ -1885,6 +1897,7 @@ says = "`runner turn` puts the text back where the number stands: every byte and
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"
 check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
 why = "The order is that of the fields in one JSON object, not of anything that runs; the text's number is written in the one transaction that delivers the turn, and texts are only added."
+why_forever = true
 
 [[promise]]
 name = "relevant-landings-listed"
@@ -1998,6 +2011,18 @@ source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:7"
 check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]
 
 [[promise]]
+name = "slowdown-says-its-size-class"
+says = "The lead says what was compared, in both languages: the median of the slow calls against the median of the first 5, and the size class in bytes, within which sizes may differ."
+source = "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:7"
+check = ["test a slowdown says the size class its calls shared, never equal sizes, and its evidence outlives recovery, a restart and a later episode not told; another class starts its own baseline", "test a slowdown an earlier version recorded says only what it kept"]
+
+[[promise]]
+name = "told-slowdown-evidence-kept"
+says = "The newest told observation is kept beside a later one, one at most, so an episode that recovers untold never replaces what the conversation was told."
+source = "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:9"
+check = ["test a slowdown says the size class its calls shared, never equal sizes, and its evidence outlives recovery, a restart and a later episode not told; another class starts its own baseline"]
+
+[[promise]]
 name = "told-slowdown-asked-once"
 says = "Once a slowdown that was told ends, the calls it was told of ground no slow-operation question."
 source = "docs/adr/0076-ask-nothing-more-of-calls-a-slowdown-was-told-of.md:7"
@@ -2014,3 +2039,37 @@ name = "since-slowdown-is-evidence"
 says = "Only the 3 that ended it and those after are evidence, 5 or more as ever."
 source = "docs/adr/0076-ask-nothing-more-of-calls-a-slowdown-was-told-of.md:7"
 check = ["test calls no told slowdown covers still ground a slow-operation question: scattered ones, one recovered untold, later ones, another operation's or size's", "test a slowdown told once grounds no slow-operation question from the calls it was told of, once recovered; its samples stay, and a relapse is told as it opens"]
+
+# What wakes a mandate that waits for an installation, in every order the
+# tracker, the installation, Rex and a restart may take (models/Wake.tla).
+[[model]]
+name = "wake"
+spec = "models/Wake.tla"
+config = "models/Wake.cfg"
+limit = 60
+commit = "32207cc"
+covers = [
+  { action = "Came", file = "service/await.mbt", function = "check_awaits" },
+  { action = "Observe", file = "service/observe.mbt", function = "observe, awaiting_installation, gained" },
+  { action = "Claim", file = "service/schedule.mbt", function = "claim" },
+  { action = "Defer", file = "service/pass.mbt", function = "Turn::reach, Turn::postpone" },
+  { action = "Prepare", file = "service/agent.mbt", function = "Turn::framed" },
+  { action = "Typed", file = "service/pass.mbt", function = "Turn::deliver" },
+  { action = "Refuse", file = "service/pass.mbt", function = "Turn::deliver" },
+  { action = "Restart", file = "service/runner.mbt", function = "reconcile" },
+  { action = "Resolve", file = "service/runner.mbt", function = "control" },
+  { action = "Answer", file = "service/pass.mbt", function = "Turn::apply, decide_turn" },
+]
+
+[model.trace]
+await = "r.state.await"
+due = "r.state.due"
+turn = "r.state.turn"
+linked = "r.state.linked"
+landed = "r.state.landed"
+seen = "r.state.seen"
+asked = "r.state.asked"
+heard = "r.state.heard"
+typed = "r.state.typed"
+early = "r.state.early"
+slept = "r.state.slept"
