@@ -21,8 +21,7 @@ async fn Trial::repair_beside(
   self.create_in(here, "ship") |> ignore
   self.briefing(["follow", "ship", "--source", source, "--revision", "1"])
   |> ignore
-  self.runner(["grant", "ship", "--checkout", "fixes", "--revision", "1"])
-  |> ignore
+  self.in_project()
   self.briefing(["tick"]) |> ignore
   self.once("delivered") |> ignore
   self.reply_to(

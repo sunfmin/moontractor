@@ -59,6 +59,9 @@ async fn Trial::counted_as_linked(self : Trial, told : Bool) -> Unit {
       "0\n"
     },
   )
+  for undo in before_open_access {
+    self.sql(undo)
+  }
   self.sql("DROP TABLE recounts")
   self.sql("ALTER TABLE backlog DROP COLUMN architecture")
   let step = @core.migrations.search_by(m => m.contains("TABLE recounts"))

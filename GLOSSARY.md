@@ -23,7 +23,7 @@ A timer the agent asks for that new evidence comes before.
 A timer before which nothing, new evidence included, calls the agent.
 
 **Independent review**:
-A review by a fresh agent in a labelled Rex terminal of the **origin**'s session, with the evidence alone; its answer returns to the **origin** once, and it is never one.
+A review by a fresh agent in a labelled Rex terminal of the **origin**'s session, that judges the evidence afresh and may verify, act and file as the origin does; its answer returns to the **origin** once, and it is never one.
 
 **Origin**:
 The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered and whose block's closure stops the mandate. A mandate with none is **parked**.

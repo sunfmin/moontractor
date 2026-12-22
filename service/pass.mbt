@@ -76,7 +76,7 @@ fn prepare_turn(
   tx : @db.Tx,
   turn : Turn,
   o : Origin,
-  tracker~ : Json?,
+  tracker~ : Json,
   first~ : Bool,
   review~ : Bool,
 ) -> Result[(Map[String, Json], Bool), Json] raise {
@@ -155,6 +155,12 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let plan = self.plan
   let b = plan.brief
   let json = reply.report
+  // Whatever a reviewer says of the mandate's state, its answer is the next
+  // thing the origin takes up, and finishing stays with the origin.
+  if plan.phase == "review" && json is Object(fields) {
+    fields["status"] = "ready"
+    fields.remove("finish")
+  }
   let at = @jobs.clock(tx)
   let key = internal_key(tx, b.id, "runner-\{self.number}")
   let review = plan.phase == "review"
@@ -163,16 +169,22 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let same = previous is Some(old) && field(old, "fact") == field(json, "fact")
   let failed = field(json, "failed") != ""
   let invalid = if review {
-    review_fields.iter().any(k => field(json, k) == "") ||
-    field(json, "status") != "ready" ||
+    field(json, "review") == "" ||
+    // The experiment it ran, or a new one for the origin to run.
     (
-      previous is Some(old) &&
-      field(old, "hypothesis") == field(json, "hypothesis")
-    ) ||
-    json is { "check": Number(_, ..), .. } ||
-    json is { "finish": true, .. }
+      field(json, "observation") == "" &&
+      (
+        review_fields.iter().any(k => field(json, k) == "") ||
+        (
+          previous is Some(old) &&
+          field(old, "hypothesis") == field(json, "hypothesis")
+        )
+      )
+    )
   } else {
-    plan.phase == "experiment" && field(json, "observation") == ""
+    plan.phase == "experiment" &&
+    field(json, "observation") == "" &&
+    !reviewer_ran(tx, b.id)
   }
   // What ends the wait, named explicitly; refused when nothing could show
   // it (docs/adr/0014).
@@ -194,7 +206,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let refused = if invalid {
     Some(
       if review {
-        "a review needs nonblank review, hypothesis, experiment and falsifier, status ready, a hypothesis other than the last, and no check or finish"
+        "a review needs a nonblank review, and either observation, what the experiment it ran showed, or hypothesis, experiment and falsifier, the hypothesis other than the last"
       } else {
         no_observation
       },
@@ -392,8 +404,10 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // The review's answer goes to the origin once, on its next turn.
   if review {
     let answer : Map[String, Json] = { "turn": ToJson::to_json(self.number) }
-    for k in [..review_fields, "fact"] {
-      answer[k] = Json::string(field(json, k))
+    for k in [..review_fields, "observation", "acted", "fact", "next"] {
+      if field(json, k) != "" {
+        answer[k] = Json::string(field(json, k))
+      }
     }
     tx.execute("UPDATE enrollment SET pending=? WHERE id=?", [
       Text(
@@ -520,6 +534,19 @@ fn decide_turn(
       )
     None => (phase, due, why, awaits)
   }
+}
+
+///|
+/// Whether the last review of mandate `id` ran its experiment itself: the
+/// origin then goes on from what it showed, and owes no observation.
+fn reviewer_ran(tx : @db.Tx, id : String) -> Bool raise {
+  tx
+  .query(
+    "SELECT detail FROM attempts WHERE id=? AND outcome='reviewed' ORDER BY turn DESC LIMIT 1",
+    [Text(id)],
+  )
+  .get(0)
+  .map_or(false, r => field(parse_json(r.text(0)), "observation") != "")
 }
 
 ///|
@@ -714,6 +741,7 @@ async fn Turn::deliver(
         result
       }).0
   }
+  identify(store, id)
   let secret = token()
   let binary = invoked(@env.args()[0])
   // What the conversation is shown: the same command, as short as it runs.
@@ -737,25 +765,14 @@ async fn Turn::deliver(
         }
       }
       let self : Turn = { ..self, plan, }
-      // The grant the turn is shown, by its serial: its issues are read on
-      // demand (`runner turn --issues`) and again, fresh, at the write.
-      let grant = granted(tx, id)
-      let shown = grant.map(g => g.serial)
       // Named whole: the conversation runs it in a directory of its own.
       let command = "\{binary} --db \{quoted(absolute(db))} runner"
-      let tracker = match grant {
-        Some(g) =>
-          Some(
-            context(
-              tx,
-              id,
-              g,
-              None,
-              hint="\{command} turn \{id} --turn \{self.number} --issues lists the checkout's last \{LISTED}, open and closed",
-            ),
-          )
-        None => None
-      }
+      // Its issues are read on demand and again, fresh, at a write.
+      let tracker = context(
+        tx,
+        id,
+        "\{command} turn \{id} --turn \{self.number} --issues lists the last \{LISTED} of each checkout, open and closed; `factorium issue list CHECKOUT --closed` lists all of one",
+      )
       let first = o.turns == 0
       let (details, fresh) = match
         prepare_turn(tx, self, o, tracker~, first~, review=false) {
@@ -768,7 +785,8 @@ async fn Turn::deliver(
         working_instructions +
         "\n" +
         report_format +
-        (if grant is Some(_) { "\n" + granted_instructions } else { "" }) +
+        "\n" +
+        tracker_instructions +
         (if self.plan.explore { "\n" + exploration_instructions } else { "" }) +
         (if self.plan.explore && proactive(tx, id) {
           "\n" + architecture_instructions
@@ -807,7 +825,6 @@ async fn Turn::deliver(
         details~,
         fresh~,
         origin=o,
-        grant=grant.map(g => (g.serial, g.checkout)),
         retold=!first && o.rules == 0,
         locator="\{short} turn \{id} --turn \{self.number}",
         read="\{short} requests \{id}",
@@ -827,11 +844,10 @@ async fn Turn::deliver(
         Int(self.number),
       ])
       tx.execute(
-        "UPDATE attempts SET outcome='external',origin=?,token=?,shown=?,wake=?,prompt_bytes=? WHERE turn=?",
+        "UPDATE attempts SET outcome='external',origin=?,token=?,wake=?,prompt_bytes=? WHERE turn=?",
         [
           Int(o.serial),
           Text(secret),
-          shown.map_or(Null, n => Int(n)),
           Text(self.plan.due_reason),
           Int(@utf8.encode(message).length()),
           Int(self.number),
@@ -995,43 +1011,26 @@ fn quoted(s : String) -> String {
 
 ///|
 /// Apply each answer an origin sent back (`runner answer`), as a turn's
-/// reply: under the runner's lease, the mandate's revision, its origin
-/// bound still the same, and the tracker grant its turn was shown, read
-/// again. One that no longer holds is superseded, and nothing of it kept.
+/// reply: under the runner's lease, the mandate's revision and its origin
+/// bound still the same. One that no longer holds is superseded, and nothing of it kept.
 /// Answers the result of the first applied, if any.
 async fn receive_answers(job : @jobs.Job) -> Json? {
   let answered = job.store.read(tx => {
     tx
     .query(
-      "SELECT turn,id,phase,revision,answer,origin,shown,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown),COALESCE(wake,'') FROM attempts a WHERE outcome='answered' ORDER BY turn",
+      "SELECT turn,id,phase,revision,answer,origin,COALESCE(wake,'') FROM attempts a WHERE outcome='answered' ORDER BY turn",
       [],
     )
     .map(r => {
-      (
-        r.int(0),
-        r.text(1),
-        r.text(2),
-        r.int(3),
-        r.text(4),
-        r.int(5),
-        opt_int(r, 6),
-        opt_text(r, 7),
-        r.text(8),
-      )
+      (r.int(0), r.text(1), r.text(2), r.int(3), r.text(4), r.int(5), r.text(6))
     })
   })
   let mut first = None
   for row in answered {
-    let (number, id, phase, revision, text, serial, shown, checkout, wake) = row
-    // Read fresh at the write boundary, and only for an answer that asks
-    // for a write: every duplicate check runs on what the tracker holds
-    // now, open and closed (docs/adr/0007).
-    let asks = parse_json(text) is { "tracker": _, .. }
-    let rows = match checkout {
-      Some(c) if asks => issues(c)
-      _ => None
-    }
-    let (result, key) = job.store.write(dry_run=false, tx => {
+    let (number, id, phase, revision, text, serial, wake) = row
+    let report = parse_report(text)
+    let listed = read_targets(job.store, id, report)
+    let (result, keys) = job.store.write(dry_run=false, tx => {
         // Disabled since: no plan to judge it by, nothing of it kept.
         guard plan_for(tx, id, with_problems=true) is Some(p) else {
           tx.execute(
@@ -1042,7 +1041,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
             "runner": "superseded",
             "turn": ToJson::to_json(number),
           }
-          return (superseded, None)
+          return (superseded, [])
         }
         // Judged by why it was due, as it was delivered.
         let turn : Turn = {
@@ -1055,25 +1054,12 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           p.brief.status is ("ready" | "waiting" | "blocked") &&
           bound(tx, id) is Some(o) &&
           o.serial == serial else {
-          return (turn.end(tx, "superseded"), None)
+          return (turn.end(tx, "superseded"), [])
         }
-        let report = parse_report(text)
         let result = turn.apply(tx, { report, usage: Json::null(), })
-        let key = propose(
-          tx,
-          turn,
-          report,
-          shown.map(n => (n, rows)),
-          field(result, "runner"),
-        )
-        (result, key)
+        (result, propose(tx, turn, report, listed, field(result, "runner")))
       }).0
-    if key is Some(key) {
-      send(job, key)
-      if result is Object(fields) {
-        fields["tracker"] = job.store.read(tx => receipt(tx, key))
-      }
-    }
+    send_all(job, keys, result)
     if first is None {
       first = Some(result)
     }
@@ -1094,9 +1080,9 @@ fn keep_rules(tx : @db.Tx, text : String) -> Json raise {
 ///|
 /// `runner turn ID --turn N`: the details of a turn delivered to an
 /// origin, as it was delivered: why it was due, the brief, new evidence,
-/// anything it is told once, the rules, the grant it was shown and how to
-/// report. With `issues`, the shown grant's checkout's last issues, read
-/// now. Reads only: the turn's wake and pending were handed over as it
+/// anything it is told once, the rules, the checkouts and how to
+/// report. With `issues`, the last issues of each checkout its mandate's
+/// context names, read now. Reads only: the turn's wake and pending were handed over as it
 /// was delivered, whether this is read or not.
 async fn details(
   store : @db.Store,
@@ -1107,13 +1093,13 @@ async fn details(
   let found = store.read(tx => {
     tx
     .query(
-      "SELECT a.outcome,a.context,(SELECT checkout FROM grants WHERE id=a.id AND serial=a.shown),(SELECT text FROM turn_rules WHERE serial=json_extract(a.context,'$.rules')) FROM attempts a WHERE turn=? AND id=? AND context IS NOT NULL",
+      "SELECT a.outcome,a.context,(SELECT text FROM turn_rules WHERE serial=json_extract(a.context,'$.rules')) FROM attempts a WHERE turn=? AND id=? AND context IS NOT NULL",
       [Int(turn), Text(id)],
     )
     .get(0)
-    .map(r => (r.text(0), r.text(1), opt_text(r, 2), opt_text(r, 3)))
+    .map(r => (r.text(0), r.text(1), opt_text(r, 2), known_checkouts(tx, id)))
   })
-  guard found is Some((outcome, context, checkout, rules)) else {
+  guard found is Some((outcome, context, rules, checkouts)) else {
     return @core.Answer::usage(
       "turn \{turn} of `\{id}` was never delivered to an origin",
     )
@@ -1128,14 +1114,14 @@ async fn details(
   fields["runner"] = Json::string("turn")
   fields["outcome"] = Json::string(outcome)
   if listing {
-    fields["issues"] = match checkout {
-      None => Json::string("the turn was shown no tracker grant")
-      Some(c) =>
-        match issues(c) {
-          None => Json::string("factorium could not list the issues of \{c}")
-          Some(rows) => inventory(rows)
-        }
+    let lists : Map[String, Json] = Map([])
+    for c in checkouts {
+      lists[c] = match issues(c) {
+        None => Json::string("factorium could not list the issues of \{c}")
+        Some(rows) => inventory(rows)
+      }
     }
+    fields["issues"] = Json::object(lists)
   }
   handoff(Json::object(fields))
 }

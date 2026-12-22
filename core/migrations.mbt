@@ -543,4 +543,22 @@ pub let migrations : Array[String] = [
   // Of a backlog question about the cost of the code's structure, how to
   // check it (docs/adr/0071); NULL for every other, those from before too.
   "ALTER TABLE backlog ADD COLUMN architecture TEXT;",
+  // No permission of Moon Tractor's own (docs/adr/0081). Which checkout each
+  // origin works in, once looked up ("" for none), and those of a followed
+  // goal's members, read again once for it. What a grant named stays as the
+  // mandate's project until a steer; one a steer followed names none. The
+  // grants stay as history that nothing reads. A write kept under a grant
+  // that ended stays unsent. Each conversation that took a turn hears once
+  // that its earlier limits are gone.
+  (
+    #|ALTER TABLE origins ADD COLUMN checkout TEXT;
+    #|ALTER TABLE following ADD COLUMN checkouts TEXT;
+    #|UPDATE following SET retry=1 WHERE source LIKE 'goal:%';
+    #|CREATE TABLE projects(id TEXT PRIMARY KEY, checkout TEXT NOT NULL);
+    #|INSERT INTO projects SELECT id,checkout FROM grants g WHERE COALESCE(why,'')<>'steered'
+    #| AND NOT EXISTS(SELECT 1 FROM history h WHERE h.id=g.id AND h.at>=g.granted/1000 AND json_extract(h.request,'$.verb')='steer');
+    #|UPDATE actions SET status='revoked',ended=CAST(strftime('%s','now') AS INTEGER)*1000,detail='the grant ended before it was sent'
+    #| WHERE status='prepared' AND NOT EXISTS(SELECT 1 FROM grants g WHERE g.id=actions.id AND g.revoked IS NULL AND g.serial=actions.grant_serial);
+    #|UPDATE origins SET rules=0 WHERE turns>0;
+  ),
 ]

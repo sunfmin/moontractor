@@ -1145,6 +1145,9 @@ async test "a landing an earlier build never asked about, 20 unrelated ones rank
     t.crowd(2, "aaa", 21, 1, app=true, others=true)
     t.briefing(["tick"]) |> ignore
     // As the build from before left it: looked at since, nothing chosen.
+    for undo in before_open_access {
+      t.sql(undo)
+    }
     t.sql("DROP INDEX landings_open")
     t.sql("DROP TABLE recounts")
     t.sql("ALTER TABLE backlog DROP COLUMN architecture")

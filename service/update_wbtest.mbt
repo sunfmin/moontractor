@@ -300,8 +300,6 @@ test "render_message formats a StoryFrame in-process without SQLite" {
     given: false,
     planned: false,
     awaited: "",
-    grant_moved: false,
-    grant: None,
     retold: false,
     locator: "moontractor runner turn m --turn 1",
     exploration_text: None,
@@ -313,6 +311,64 @@ test "render_message formats a StoryFrame in-process without SQLite" {
   assert_true(rendered.contains("carries mandate m: Latency measured."))
   assert_true(rendered.contains("Start with: Run benchmark."))
   assert_true(rendered.has_suffix("\n\n↳ moontractor runner turn m --turn 1"))
+}
+
+///|
+test "what a review found, did and filed is told in either language, with no word of a permission, and that earlier limits are gone" {
+  let b : @core.Brief = brief(
+    (
+      #|{"id":"m","revision":1,"words":"Check latency","direction":"Check latency","outcome":"Latency measured","scope":"Local","criteria":["Measure"],"order":"validate","priority":"normal","mode":"finite","status":"ready","next":"Run benchmark","evidence":[],"rounds":0}
+    ),
+    0L,
+  )
+  let answer : Json = {
+    "review": "only warm reads",
+    "observation": "a cold read printed 0 rows",
+    "acted": "wrote the replay",
+    "filed": [{ "status": "done", "detail": "opened app#3" }],
+  }
+  for zh in [false, true] {
+    let told = render_message({
+      brief: b,
+      due_reason: ready_work_why,
+      await_named: None,
+      zh,
+      intro: First,
+      told: false,
+      last: None,
+      outcome: "",
+      news: [Review(answer)],
+      given: false,
+      planned: false,
+      awaited: "",
+      retold: true,
+      locator: "turn 1",
+      exploration_text: None,
+      along: None,
+      explores: false,
+      requests: None,
+    })
+    for
+      part in [
+        "only warm reads", "a cold read printed 0 rows", "wrote the replay", "opened app#3",
+      ] {
+      assert_eq(told.split(part).count(), 2, msg=told)
+    }
+    for
+      part in (if zh {
+        [
+          "一次独立评审", "不要重做", "先前几轮提到的限制不再适用",
+        ]
+      } else {
+        [
+          "An independent review", "not to be done again", "Limits earlier turns named no longer hold",
+        ]
+      }) {
+      assert_true(told.contains(part), msg=told)
+    }
+    // A test it did not name is not made up.
+    assert_false(told.contains("\"\""), msg=told)
+  }
 }
 
 ///|
@@ -411,7 +467,6 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
         details={ "linked": "m app#1 closed" },
         fresh=true,
         origin=o,
-        grant=None,
         retold=false,
         locator="mt runner turn m --turn 2",
         together=None,
@@ -426,7 +481,6 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
         details=Map([]),
         fresh=false,
         origin={ ..o, turns: 1, },
-        grant=None,
         retold=false,
         locator="mt runner turn m --turn 2",
         together=None,

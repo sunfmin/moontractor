@@ -4,7 +4,7 @@ On installed 0.1.14 an ongoing validation mandate waited over four hours on one 
 
 ## Decision
 
-Enable turns exploring on for an ongoing mandate enrolled for the first time. Every enrollment from before, finite, time-boxed and notify-only work stay as they were. `runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin, grant and limits.
+Enable turns exploring on for an ongoing mandate enrolled for the first time. Every enrollment from before, finite, time-boxed and notify-only work stay as they were. `runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin and limits.
 
 Code decides, with no model (ADR 0010). A wait keeps its source and await across other turns, until a turn woken for that check names its wait again; new evidence comes first, once. Ready work runs now. Time alone starts no exploration: a report names `lead`, a question not yet tried, what and why. ADR 0027 extends this: a backlog of such questions, chosen and paced by one selection.
 
@@ -14,7 +14,7 @@ Progress resets it to 900: criterion evidence changed, a round finished, a probl
 
 A report may name `problem`, with `failed` or `resolved:true`; the store keeps each one's last fact and failures in a row. Explorations that find nothing and failures of different problems start no review. A second failed attempt in a row at one problem starts one review (ADR 0015). That review waits for the timer its report asks for: a not-before holds it against evidence, a fallback check yields to evidence. If its experiment moves nothing, the problem waits for new evidence and exploration goes on.
 
-Turned on by the owner, an exploration says where to look, in the owner's language; a lead's, only the lead. Neither repeats the last result. Grants are unchanged (ADR 0007).
+Turned on by the owner, an exploration says where to look, in the owner's language; a lead's, only the lead. Neither repeats the last result.
 
 ## Measured
 

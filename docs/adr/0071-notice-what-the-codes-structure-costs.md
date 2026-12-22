@@ -9,7 +9,7 @@ Extends ADRs 0027, 0056 and 0057. The owner wants maintainability work found bef
 3. Such a lead ranks after every other question, and is the first to go from a full backlog.
 4. An ordinary one goes only with a turn that works on its problem. A high one is asked alone too, once, when nothing else is queued or grounded, at the usual pace, never in a busy block.
 5. The same evidence reworded or counted again brings none back.
-6. The kind permits nothing: a follow-up needs a live grant, as ADR 0007 says.
+6. The kind asks for no extra step: a follow-up is filed as any other write (ADR 0081), once.
 
 ## Enforced or guidance
 

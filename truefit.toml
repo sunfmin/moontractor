@@ -191,16 +191,10 @@ why = "The real binary replays the key and the older revision one after the othe
 why_forever = true
 
 [[promise]]
-name = "tracker-grant"
-says = "Only the owner's `runner grant ID --checkout C --revision N` gives an enrolled validation mandate writes to the tracker of checkout C, at its current revision."
-source = "docs/adr/0007-tracker-grant.md:7"
-check = ["test without a live grant every tracker request stays local", "test steer and disable end a grant and a prepared write is never sent after", "test a granted mandate opens one evidence-backed issue and follows it"]
-
-[[promise]]
 name = "tracker-once"
-says = "A write is never sent again, and one kept under an earlier grant is never sent."
+says = "A write is never sent again, and one kept before a steer, stop, disable or pause is never sent after."
 source = "docs/adr/0007-tracker-grant.md:15"
-check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send", "test a write kept under one grant is never sent under a later one"]
+check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send", "test a write kept before a steer, a stop, a disable or a pause is never sent after"]
 
 [[promise]]
 name = "tracker-refusal"
@@ -221,28 +215,16 @@ source = "docs/adr/0007-tracker-grant.md:13"
 check = ["test an open held as a possible duplicate comes back with its issues and is sent once after the answer"]
 
 [[promise]]
-name = "tracker-none"
-says = "Enable, notify-only work and an upgraded store hold none."
-source = "docs/adr/0007-tracker-grant.md:7"
-check = ["test without a live grant every tracker request stays local"]
-
-[[promise]]
-name = "tracker-not-prose"
-says = "A grant never comes from prose or a model reply."
-source = "docs/adr/0007-tracker-grant.md:7"
-check = ["test without a live grant every tracker request stays local"]
-
-[[promise]]
 name = "tracker-recheck"
-says = "After a successful turn whose report was applied, the runner checks the grant again and validates at most one requested write."
+says = "After a successful turn whose report was applied, the runner validates each requested write by itself."
 source = "docs/adr/0007-tracker-grant.md:9"
-check = ["test without a live grant every tracker request stays local", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
+check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
 
 [[promise]]
 name = "tracker-sandbox"
-says = "The agent never runs the write: it asks, and the runner sends it."
+says = "The runner chooses the command and its fixed flags: the agent asks, and the runner sends it."
 source = "docs/adr/0007-tracker-grant.md:11"
-check = ["test a granted mandate opens one evidence-backed issue and follows it"]
+check = ["test with nothing set up, a turn opens one evidence-backed issue in its project's checkout and follows it"]
 
 [[promise]]
 name = "tracker-marker"
@@ -255,12 +237,6 @@ name = "tracker-text-limit"
 says = "Text fields may hold at most 1200 characters."
 source = "docs/adr/0007-tracker-grant.md:19"
 check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
-
-[[promise]]
-name = "tracker-shown"
-says = "A reply is judged under the grant its turn was shown, never under one made while the agent ran."
-source = "docs/adr/0007-tracker-grant.md:9"
-check = ["test a reply is judged under the grant its turn was shown, not one made meanwhile"]
 
 [[promise]]
 name = "unlimited-calls"
@@ -277,58 +253,40 @@ why = "A pause or disable and the answer it races are each one transaction under
 why_forever = true
 
 [[promise]]
-name = "unlimited-writes"
-says = "`runner grant ID --checkout C --revision N --unlimited` removes the count of writes under that one grant."
-source = "docs/adr/0008-unlimited-mandate.md:9"
-check = ["test an unlimited grant files a 21st write and a finite grant counts again"]
-
-[[promise]]
 name = "unlimited-undo"
 says = "A zero or spent count stays spent."
 source = "docs/adr/0008-unlimited-mandate.md:13"
-check = ["test an unlimited grant files a 21st write and a finite grant counts again", "test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days"]
+check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days"]
 
 [[promise]]
 name = "unlimited-upgrade"
 says = "Stores from before keep their numbers."
 source = "docs/adr/0008-unlimited-mandate.md:13"
-check = ["test a store from before unlimited keeps its finite enrollment and grant"]
-
-[[promise]]
-name = "unlimited-no-grant"
-says = "Enable never grants writes."
-source = "docs/adr/0008-unlimited-mandate.md:9"
-check = ["test an unlimited grant files a 21st write and a finite grant counts again"]
+check = ["test a store from before unlimited keeps its finite enrollment, and its grant as history"]
 
 [[promise]]
 name = "unlimited-null"
-says = "Each is stored as NULL, never as a large number, so nothing counts down and nothing needs renewing."
+says = "Both are stored as NULL, never as a large number, so nothing counts down and nothing needs renewing."
 source = "docs/adr/0008-unlimited-mandate.md:11"
-check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days", "test an unlimited grant files a 21st write and a finite grant counts again", "test a store from before unlimited keeps its finite enrollment and grant"]
+check = ["test an unlimited mandate keeps calling where a finite one is spent, across restarts and two days", "test a store from before unlimited keeps its finite enrollment, and its grant as history"]
 
 [[promise]]
 name = "default-no-quotas"
 says = "`runner enable ID` with no numbers holds no count of calls, no timer on a call and no 80 percent reserve."
 source = "docs/adr/0009-no-local-quotas-by-default.md:7"
-check = ["test plain enable and grant hold no local quotas, and numbers opt back in"]
-
-[[promise]]
-name = "default-no-write-count"
-says = "`runner grant ID --checkout C --revision N` with no `--writes` holds no count of writes."
-source = "docs/adr/0009-no-local-quotas-by-default.md:7"
-check = ["test plain enable and grant hold no local quotas, and numbers opt back in"]
+check = ["test plain enable holds no local quotas, and numbers opt back in"]
 
 [[promise]]
 name = "no-chosen-limit"
 says = "One without the other is refused, so a missing number never brings in a limit nobody chose."
 source = "docs/adr/0009-no-local-quotas-by-default.md:9"
-check = ["test plain enable and grant hold no local quotas, and numbers opt back in"]
+check = ["test plain enable holds no local quotas, and numbers opt back in"]
 
 [[promise]]
 name = "stored-choice"
 says = "Each stored choice stands until the owner changes it, a spent zero among them."
 source = "docs/adr/0009-no-local-quotas-by-default.md:9"
-check = ["test choices a store already holds, a spent zero among them, outlive restarts and others' plain enables", "test a store from before unlimited keeps its finite enrollment and grant"]
+check = ["test choices a store already holds, a spent zero among them, outlive restarts and others' plain enables", "test a store from before unlimited keeps its finite enrollment, and its grant as history"]
 
 [[promise]]
 name = "untimed-wait"
@@ -423,7 +381,7 @@ name = "codex"
 run = ["tests/standins/codex"]
 real = ["codex"]
 version = ["codex", "--version"]
-no_faults = { why = "The runner calls codex only as an independent reviewer, `codex exec` in a Rex terminal of its own; nothing reaches a conversation through codex (docs/adr/0018), and a reviewer that fails is a terminal closed unanswered, held by the rex stand-in.", sha256 = "3ef2eb41bd8d97f74159dc01d95c49da61d6dfb73484f82d8a9a187a762c5350" }
+no_faults = { why = "The runner calls codex only as an independent reviewer, `codex exec` in a Rex terminal of its own; nothing reaches a conversation through codex (docs/adr/0018), and a reviewer that fails is a terminal closed unanswered, held by the rex stand-in.", sha256 = "2abcdcc5b6cf453ee77f8ba00a64068dabc959f2f4750106aa6a8e548d0375ff" }
 
 [[standin.case]]
 name = "exec with an option it does not take"
@@ -453,7 +411,7 @@ args = ["-a", "-g", "999999999", "-Fpn"]
 
 [[promise]]
 name = "origin-identity"
-says = "A binding is identity only: enrollment and grants stay apart."
+says = "A binding is identity only: enrollment stays apart."
 source = "docs/adr/0013-origin-conversation.md:7"
 check = ["test a mandate created in a Rex conversation is bound to it, and one outside Rex or unverified is not"]
 
@@ -475,7 +433,7 @@ check = ["test two wakes reach the creator's conversation once each and its answ
 name = "origin-closure"
 says = "Closure is \"not found\" for the block's full id on the verified host."
 source = "docs/adr/0013-origin-conversation.md:11"
-check = ["test server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure", "test a closed origin block stops its mandate once, keeps its history and revokes its grant, and a late answer changes nothing", "test a watching runner stops a mandate within seconds of its block's closure, with no call, and checks again on restart"]
+check = ["test server loss, a shell and a moved conversation do not close an origin; a rebind outlives its old block's closure", "test a closed origin block stops its mandate once, keeps its history and withdraws its unsent write, and a late answer changes nothing", "test a watching runner stops a mandate within seconds of its block's closure, with no call, and checks again on restart"]
 
 [[promise]]
 name = "origin-shown"
@@ -693,7 +651,7 @@ check = ["test a Claude Code or agy origin on a Rex server not on this machine i
 
 [[promise]]
 name = "review-codex-home"
-says = "`codex exec --ephemeral --sandbox read-only` reviews the evidence alone, in the origin's directory, and its Codex home for a Codex origin."
+says = "`codex exec --ephemeral` runs in the origin's directory, and its Codex home for a Codex origin, and works as the origin may (ADR 0081)."
 source = "docs/adr/0015-bound-conversation.md:11"
 check = ["test an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once"]
 
@@ -715,11 +673,11 @@ check = ["test an existing mandate opted in explores while its check waits, keep
 name = "explore-others-unchanged"
 says = "Every enrollment from before, finite, time-boxed and notify-only work stay as they were."
 source = "docs/adr/0020-explore-while-a-check-waits.md:7"
-check = ["test work that does not explore waits quietly, and a parked or revoked explorer starts no turn and writes nothing", "test an untimed ongoing wait spends no call for six minutes or two days"]
+check = ["test work that does not explore waits quietly, and a parked explorer starts no turn, and one bound again writes at once", "test an untimed ongoing wait spends no call for six minutes or two days"]
 
 [[promise]]
 name = "explore-off-keeps"
-says = "`runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin, grant and limits."
+says = "`runner explore ID` turns it on, due now; `--off` keeps evidence, waits, problems, origin and limits."
 source = "docs/adr/0020-explore-while-a-check-waits.md:7"
 check = ["test an existing mandate opted in explores while its check waits, keeps that check, and takes late evidence once"]
 
@@ -1946,21 +1904,21 @@ check = ["test a reconsideration put off by a busy block or its pace is withheld
 
 [[promise]]
 name = "turn-rules-as-delivered"
-says = "The text is the kept one, never the one this build, grant or policy would give now."
+says = "The text is the kept one, never the one this build or policy would give now."
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"
-check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
+check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, another policy and its undo, and a build whose rules differ"]
 
 [[promise]]
 name = "turn-details-as-delivered"
 says = "`runner turn` puts the text back where the number stands: every byte and the order of the fields are as delivered."
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"
-check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
+check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, another policy and its undo, and a build whose rules differ"]
 why = "The order is that of the fields in one JSON object, not of anything that runs; the text's number is written in the one transaction that delivers the turn, and texts are only added."
 why_forever = true
 
 [[promise]]
 name = "relevant-landings-listed"
-says = "A reconsideration lists the newest 20 landings it may be about: open, since the measurement, in a checkout granted or named by the optimization."
+says = "A reconsideration lists the newest 20 landings it may be about: open, since the measurement, in the project's checkout (ADR 0081) or one the optimization names."
 source = "docs/adr/0069-list-the-landings-a-reconsideration-may-be-about.md:7"
 check = ["test one relevant landing among 20, 21 or 22 is asked about whatever ranks ahead of it, and covered alone when named; unrelated ones and one from before the measurement ask nothing", "test one relevant landing seen with 19 to 21 unrelated ones, wherever listed, named or timed, is asked about once by the first pass, and covered alone; the restarts are quiet, no model runs, and the install wait is told once"]
 why = "The landings are read, and coverage written, in the one transaction of the pass or the report: nothing runs at once."
@@ -2016,10 +1974,10 @@ source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:11"
 check = ["test an architecture lead comes back only on materially new evidence: not reworded, counted again or rated higher"]
 
 [[promise]]
-name = "architecture-kind-permits-nothing"
-says = "The kind permits nothing: a follow-up needs a live grant, as ADR 0007 says."
+name = "architecture-filed-as-any"
+says = "The kind asks for no extra step: a follow-up is filed as any other write (ADR 0081), once."
 source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:12"
-check = ["test an architecture follow-up is filed only under a live grant and never twice; its kind grants nothing, and one that waits for the owner's decision writes nothing"]
+check = ["test an architecture follow-up is filed with nothing set up and never twice, and one that waits for the owner's decision writes nothing"]
 
 [[promise]]
 name = "architecture-direction-every-proactive-turn"
@@ -2145,3 +2103,51 @@ heard = "r.state.heard"
 typed = "r.state.typed"
 early = "r.state.early"
 slept = "r.state.slept"
+
+[[promise]]
+name = "open-by-default"
+says = "Moon Tractor has no permission of its own for Factorium: no grant, revoke, count or prompt, on creation, enabling, a steer, a restart or an upgrade."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:7"
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test Factorium stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation", "test a mandate files as many distinct issues as its turns find, with no count", "test a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed"]
+
+[[promise]]
+name = "review-same-rights"
+says = "No flag narrows or widens them."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:8"
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once"]
+
+[[promise]]
+name = "review-told-once"
+says = "The origin hears its answer once, what it did included, and stays in charge: a review never finishes a mandate."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:8"
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test a review 0.1.65 started is applied once after the upgrade, or discarded when its origin closed meanwhile"]
+
+[[promise]]
+name = "several-writes"
+says = "An open, a comment and an answer to a held open may go through its report, several at once, for the duplicate check, the receipt and the follow-up."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:9"
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test a mandate files as many distinct issues as its turns find, with no count"]
+
+[[promise]]
+name = "checkout-identified"
+says = "Missing or ambiguous, it is refused with what to name."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:10"
+check = ["test a goal's checkouts are named one by one; a missing, ambiguous or issue-named target is refused and nothing is written there"]
+
+[[promise]]
+name = "checkout-untrusted"
+says = "Issue text names none."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:10"
+check = ["test a goal's checkouts are named one by one; a missing, ambiguous or issue-named target is refused and nothing is written there"]
+
+[[promise]]
+name = "uncertain-holds-itself"
+says = "An uncertain one holds back only the same action."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:11"
+check = ["test a lost reply is found by its marker and never sent again"]
+
+[[promise]]
+name = "open-upgrade"
+says = "An upgrade reads no old grant but for its checkout, keeps grants, waits, receipts and history, sends nothing kept under an ended grant, and tells each conversation once that earlier limits are gone."
+source = "docs/adr/0081-local-factorium-is-open-by-default.md:12"
+check = ["test a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed", "test a review 0.1.65 started is applied once after the upgrade, or discarded when its origin closed meanwhile"]

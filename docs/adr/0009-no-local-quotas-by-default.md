@@ -4,9 +4,9 @@ The owner now wants every mandate and every grant to run without local quotas, n
 
 ## Decision
 
-`runner enable ID` with no numbers holds no count of calls, no timer on a call and no 80 percent reserve. `runner grant ID --checkout C --revision N` with no `--writes` holds no count of writes. Enabling or granting again with no numbers does the same. `--unlimited` stays an explicit synonym of either.
+`runner enable ID` with no numbers holds no count of calls, no timer on a call and no 80 percent reserve. Enabling again with no numbers does the same. `--unlimited` stays an explicit synonym. Writes hold no count at all (ADR 0081).
 
-`--budget` and `--seconds` together opt a mandate back into a count, a timer and the reserve. One without the other is refused, so a missing number never brings in a limit nobody chose. `--writes` opts a grant into a count. Numbers beside `--unlimited`, a count below 1, or a timer outside 1 to 900 seconds are refused and change nothing. Each stored choice stands until the owner changes it, a spent zero among them. Neither enables a mandate nor grants writes. Every other rule of ADR 0003, 0007 and 0008 holds.
+`--budget` and `--seconds` together opt a mandate back into a count, a timer and the reserve. One without the other is refused, so a missing number never brings in a limit nobody chose. Numbers beside `--unlimited`, a count below 1, or a timer outside 1 to 900 seconds are refused and change nothing. Each stored choice stands until the owner changes it, a spent zero among them. None enables a mandate. Every other rule of ADR 0003 and 0008 holds.
 
 Engine picks and the reserve are retired: the runner starts no engine and reads no capacity (ADR 0015).
 

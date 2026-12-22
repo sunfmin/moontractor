@@ -22,7 +22,7 @@ no_issue() {
 if [ "${1:-} ${2:-} ${3:-}" = 'issue show PR' ]; then no_issue "$3" "$4"; fi
 : "${TRIAL:?}"
 echo "$*" >> "$TRIAL.tracker"
-# The checkout `fixes`: a tracker kept as files, issue N in $TRIAL.fixes.N.*
+# The checkouts `fixes` and `lib`: each a tracker kept as files, issue N in $TRIAL.<checkout>.N.*
 # (title and body JSON-escaped, comments one JSON object a line, `reason` why it closed). `.lose`
 # loses the reply after the effect, `.dup` refuses an add as a possible duplicate of #1 unless it answers it, `.slow` holds a
 # write before its effect until it is removed.
@@ -39,39 +39,43 @@ fix() {
   printf '{"checkout":"%s","number":%s,"status":"%s","title":"%s","reason":%s,"waits":[],"body":"%s","comments":[%s]}' \
     "${2:-fixes}" "$1" "$status" "$title" "$reason" "$body" "$comments"
 }
-last() { n=0; while [ -e "$TRIAL.fixes.$((n + 1)).title" ]; do n=$((n + 1)); done; echo "$n"; }
+last() { n=0; while [ -e "$TRIAL.$3.$((n + 1)).title" ]; do n=$((n + 1)); done; echo "$n"; }
+# How an effect names an issue of checkout $1: by its number alone in `fixes`.
+of() { [ "$1" = fixes ] || printf "%s#" "$1"; }
 held() { while [ -e "$TRIAL.slow" ]; do sleep 0.05; done; }
 case "$*" in
-  'issue list fixes --closed')
-    printf '['; i=1; n=$(last)
-    while [ "$i" -le "$n" ]; do [ "$i" -gt 1 ] && printf ','; fix "$i"; i=$((i + 1)); done
+  'issue list fixes --closed' | 'issue list lib --closed')
+    printf '['; i=1; n=$(last - - "$3")
+    while [ "$i" -le "$n" ]; do [ "$i" -gt 1 ] && printf ','; fix "$i" "$3"; i=$((i + 1)); done
     echo ']'; exit ;;
-  'issue show fixes '*)
-    [ -e "$TRIAL.fixes.$4.status" ] || no_issue "$3" "$4"
-    fix "$4"; echo; exit ;;
+  'issue show fixes '* | 'issue show lib '*)
+    [ -e "$TRIAL.$3.$4.status" ] || no_issue "$3" "$4"
+    fix "$4" "$3"; echo; exit ;;
   # Another checkout kept the same way, first by name, only read.
   'issue show aaa '*) fix "$4" aaa; echo; exit ;;
-  'issue add fixes '*' --body-file -')
+  'issue add fixes '*' --body-file -' | 'issue add lib '*' --body-file -')
     if [ -e "$TRIAL.dup" ]; then
       case "$*" in *' --distinct-from 1: '*) ;; *)
         printf '%s\n' '{"error":{"code":"maybe_duplicate","message":"- fixes#1 \"Old work\", filed now from worker:\n    seeded"}}'; exit 1 ;;
       esac
     fi
     case "$4" in -*) echo "error: unexpected argument '$4' found" >&2; exit 2 ;; esac
-    held; n=$(($(last) + 1)); f="$TRIAL.fixes.$n"
+    held; n=$(($(last - - "$3") + 1)); f="$TRIAL.$3.$n"
     esc > "$f.body"; printf '%s' "$4" | esc | sed 's/\\n$//' > "$f.title"; echo ready > "$f.status"
-    echo "added $n" >> "$TRIAL.effects.tracker"
+    echo "added $(of "$3")$n" >> "$TRIAL.effects.tracker"
     if [ -e "$TRIAL.lose" ]; then exit 1; fi
-    fix "$n"; echo; exit ;;
-  'issue comment fixes '*' --unless-landing')
-    f="$TRIAL.fixes.$4"
+    fix "$n" "$3"; echo; exit ;;
+  'issue comment fixes '*' --unless-landing' | 'issue comment lib '*' --unless-landing')
+    f="$TRIAL.$3.$4"
     if [ "$(cat "$f.status")" = closed ]; then echo '{"error":{"code":"closed","message":"closed"}}'; exit 1; fi
     held; printf '{"by":"owner","text":"%s"}\n' "$(printf '%s' "$5" | esc)" >> "$f.comments"
-    echo "commented $4" >> "$TRIAL.effects.tracker"
+    echo "commented $(of "$3")$4" >> "$TRIAL.effects.tracker"
     if [ -e "$TRIAL.lose" ]; then exit 1; fi
     echo '{"delivery":"none"}'; exit ;;
 esac
 case "$*" in
+  # The checkouts on the list: none, or as $TRIAL.checkouts holds them.
+  'checkout list') if [ -e "$TRIAL.checkouts" ]; then cat "$TRIAL.checkouts"; else echo '[]'; fi ;;
   'changes --limit 0') echo '{"cursor":"base","changes":[]}' ;;
   'changes --kind notices --limit '*) cat "$TRIAL.cards" ;;
   'changes --kind notices --since '*) cat "$TRIAL.cards.$5" ;;

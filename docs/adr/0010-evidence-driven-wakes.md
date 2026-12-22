@@ -8,7 +8,7 @@ Deterministic code decides whether a call is due. A mandate waiting or blocked w
 
 `wake_seconds` is a fallback check: new evidence comes before it. With `not_before: true` it is a not-before: evidence waits for it, remembered. Stores from before keep each timed wait as a not-before. A review whose experiment changed nothing is not run again until something new arrives. An explicit timer still calls, as ordinary work. Ready work and an ongoing mandate's next round still back off on unchanged results. The deadline and the other rules of ADR 0003 hold.
 
-Status names why each call is due, or what wakes a waiting mandate (`due_reason`, `wakes_on`), a missing source among them. A steer drops the followed source; the owner follows the right one at the new revision. A tracker grant alone makes no link (ADR 0007).
+Status names why each call is due, or what wakes a waiting mandate (`due_reason`, `wakes_on`), a missing source among them. A steer drops the followed source; the owner follows the right one at the new revision. Knowing a checkout alone makes no link (ADR 0081).
 
 ## Considered options
 

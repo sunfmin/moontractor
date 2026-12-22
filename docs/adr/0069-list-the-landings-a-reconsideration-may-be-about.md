@@ -4,7 +4,7 @@ Extends ADRs 0044 and 0063. A reconsideration read the mandate's newest 20 landi
 
 ## Decision
 
-1. A reconsideration lists the newest 20 landings it may be about: open, since the measurement, in a checkout granted or named by the optimization. What lands elsewhere takes none of their places. It still shows three (ADR 0065).
+1. A reconsideration lists the newest 20 landings it may be about: open, since the measurement, in the project's checkout (ADR 0081) or one the optimization names. What lands elsewhere takes none of their places. It still shows three (ADR 0065).
 2. A report covers each landing it names, however many landed since. A number or digits stay ambiguous by every landing kept (ADR 0063).
 3. Neither reads the record of landings. The open ones are found by checkout: one seek for each checkout, then at most 20 rows of each relevant one. Those a report may name are found by the numbers and first seven digits it holds.
 4. At upgrade a proactive mandate that waits, with more than 20 landings and one open, is selected for once more: what was passed over is asked then, once, and not at the next landing.

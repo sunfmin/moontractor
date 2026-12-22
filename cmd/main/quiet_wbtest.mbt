@@ -113,19 +113,14 @@ async test "a release wait calls no one through noise and wakes once for a block
   trial(t => {
     let t = t.with_tool()
     let here = t.bound_waiter("ship")
-    // A tracker of 30 issues, and a grant to write it.
+    // A tracker of 30 issues, in its project.
     for n in 1..<=30 {
       t.seed(n, "Earlier work number \{n}", status="closed")
     }
-    t.runner(["grant", "ship", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     t.once("delivered") |> ignore
     let first = t.queued("thread-a")[0]
     assert_true(@utf8.encode(first).length() <= 2048, msg=first)
-    assert_true(
-      first.contains("You may now ask for one write to fixes"),
-      msg=first,
-    )
     assert_false(first.contains("Earlier work"), msg=first)
     t.reply_to(here, "ship", first, {
       "fact": "tool 1.1 is installed and lacks the fix",
@@ -180,9 +175,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     let second = t.queued("thread-a")[1]
     assert_true(@utf8.encode(second).length() <= 1024, msg=second)
     assert_true(second.contains("app#1"), msg=second)
-    // The same grant as the last turn's: no tracker notice again.
-    assert_false(second.contains("tracker grant"), msg=second)
-    assert_false(second.contains("ask for one write"), msg=second)
+    assert_false(second.contains("grant"), msg=second)
     t.reply_to(here, "ship", second, {
       "fact": "app#1 now waits on api#2, which ships the cursor fix",
       "next": "verify once 1.2 is installed",
@@ -197,7 +190,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     })
     |> ignore
     assert_true(
-      t.once("unchanged") is { "tracker": { "status": "done", .. }, .. },
+      t.once("unchanged") is { "tracker": [{ "status": "done", .. }], .. },
     )
     assert_eq(t.effects(), "added 31\n")
     t.clock(1000000L + 2L * 86400000L + 360000L)

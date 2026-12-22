@@ -188,8 +188,6 @@ pub(all) enum RunnerVerb {
   Once
   Start
   Stop
-  Grant(id~ : String, checkout~ : String, revision~ : Int32, writes~ : Int32?, unlimited~ : Bool)
-  Revoke(id~ : String)
   Bind(id~ : String)
   Unbind(id~ : String)
   Turn(id~ : String, turn~ : Int32, issues~ : Bool)

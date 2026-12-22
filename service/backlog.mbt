@@ -813,7 +813,7 @@ let relevant_query : String =
 /// question is told (docs/adr/0044): its last optimization (measured work
 /// since the last steer, faster after than before, on a case it names)
 /// against the changes that landed since in a checkout it may act on (the
-/// granted one, or one the optimization names), none named by a report
+/// project's, or one the optimization names), none named by a report
 /// since it landed, by issue or commit: as kept with the landing, never
 /// from a window of recent reports (docs/adr/0048). A later measurement had the change
 /// in place; a source the last pass could not read whole is no evidence.
@@ -838,14 +838,10 @@ fn reconsideration(tx : @db.Tx, b : @core.Brief) -> Array[Candidate] raise {
     .is_empty() else {
     return []
   }
-  let granted = tx
-    .query("SELECT checkout FROM grants WHERE id=? AND revoked IS NULL", [
-      Text(b.id),
-    ])
-    .map(r => r.text(0))
+  let home = home_checkouts(tx, b.id)
   let optimized = "\{w.reference} \{w.unknowns}"
   let relevant = checkouts.filter(c => {
-    granted.contains(c) || names_word(optimized, c)
+    home.contains(c) || names_word(optimized, c)
   })
   // Each open change by its whole commit: two that share their first
   // digits are two changes.

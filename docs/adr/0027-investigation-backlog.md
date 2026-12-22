@@ -4,7 +4,7 @@ Extends ADR 0020. Installed 0.1.20 left a healthy exploring mandate waiting with
 
 ## Decision
 
-An ongoing validation mandate explores proactive, evidence-only or off. New enrollments are proactive; older ones keep theirs. `runner explore ID --policy P` sets it in place, keeping origin, evidence, grant, await and history.
+An ongoing validation mandate explores proactive, evidence-only or off. New enrollments are proactive; older ones keep theirs. `runner explore ID --policy P` sets it in place, keeping origin, evidence, await and history.
 
 A report may name `leads`, each with why, benefit, cost, problem and evidence; `lead` stays one, rated high. They persist in a backlog, 12 open and 100 told. A repeat by problem, or a rewording sharing three quarters of its terms, merges; one told, or about a resolved problem, returns only on new evidence. At capacity the lowest ranked gives way.
 

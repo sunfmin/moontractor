@@ -304,8 +304,7 @@ async test "public research of an open problem cites an analogue, rejects an inc
     let t = t.with_tool()
     t.seed(1, "Old work", status="closed")
     t.explorer("alerts", follow=false, policy="proactive")
-    t.runner(["grant", "alerts", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     t.reply(noisy)
     t.once("waiting") |> ignore
     assert_true(
@@ -506,8 +505,7 @@ async test "public research never keeps a query that carries private data, keeps
   trial(t => {
     t.seed(1, "Old work", status="closed")
     t.explorer("private", follow=false, policy="proactive")
-    t.runner(["grant", "private", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     t.reply(noisy)
     t.once("waiting") |> ignore
     t.clock(t.due_at("private"))

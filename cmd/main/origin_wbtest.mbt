@@ -242,15 +242,10 @@ async test "a mandate created in a Rex conversation is bound to it, and one outs
       },
       msg=refused.stringify(),
     )
-    // Identity alone: enrollment and grants are the owner's, apart.
+    // Identity alone: enrollment is the owner's, apart.
     let state = t.runner(["status"])
     assert_true(
-      state
-      is {
-        "origins": [{ "id": "index", "state": "bound", .. }],
-        "grants": [],
-        ..
-      },
+      state is { "origins": [{ "id": "index", "state": "bound", .. }], .. },
       msg=state.stringify(),
     )
   })
@@ -459,7 +454,7 @@ async test "a shell in the block or an unverifiable server defers delivery, and 
 }
 
 ///|
-async test "a closed origin block stops its mandate once, keeps its history and revokes its grant, and a late answer changes nothing" {
+async test "a closed origin block stops its mandate once, keeps its history and withdraws its unsent write, and a late answer changes nothing" {
   trial(t => {
     t.conversation("block:a", "thread-a")
     t.conversation("block:b", "thread-b")
@@ -474,10 +469,10 @@ async test "a closed origin block stops its mandate once, keeps its history and 
     |> ignore
     invoke(t.exe, t.db, ["pause", "paused", "--revision", "1", "--key", "hold"])
     |> ignore
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     assert_true(t.once("delivered") is { "id": "index", .. })
     let message = t.queued("thread-a")[0]
+    t.keep("kept", "held")
     t.close_block("block:a")
     let closed = t.runner(["once", "--wait", "--timeout", "15"])
     assert_true(
@@ -491,7 +486,7 @@ async test "a closed origin block stops its mandate once, keeps its history and 
     assert_true(
       state
       is {
-        "grants": [{ "id": "index", "revoked_ms": Number(_, ..), .. }, ..],
+        "actions": [{ "key": "kept", "status": "withdrawn", .. }],
         "attempts": [_, { "turn": 1, "outcome": "superseded", .. }, ..],
         ..
       },
@@ -996,34 +991,29 @@ async test "a delivery that ends without saying it was typed is held uncertain, 
 }
 
 ///|
-async test "a granted origin's answer opens its issue from the tracker read again, the message names the binary by path, and a watch asks no program" {
+async test "an origin's answer opens its issue from the tracker read again, the message names the binary by path, and a watch asks no program" {
   trial(t => {
     t.seed(1, "Old work", status="closed")
     t.conversation("block:a", "thread-a")
     let here = t.in_rex("block:a", "thread-a")
     t.create_in(here, "index") |> ignore
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     t.once("delivered") |> ignore
     let message = t.queued("thread-a")[0]
     // The inventory is read on demand, never put in the conversation.
     assert_false(message.contains("Old work"), msg=message)
-    assert_true(
-      message.contains("You may now ask for one write to fixes"),
-      msg=message,
-    )
     assert_true(message.contains("/main.exe --db "), msg=message)
     let listed = t.from(here, [
       "runner", "turn", "index", "--turn", "1", "--issues",
     ])
     assert_true(
-      listed is { "issues": [{ "title": "Old work", .. }], .. },
+      listed is { "issues": { "fixes": [{ "title": "Old work", .. }], .. }, .. },
       msg=listed.stringify(),
     )
     t.reply_to(here, "index", message, opening()) |> ignore
     let answer = t.once("waiting")
     assert_true(
-      answer is { "tracker": { "status": "done", "issue": 2, .. }, .. },
+      answer is { "tracker": [{ "status": "done", "issue": 2, .. }], .. },
       msg=answer.stringify(),
     )
     assert_eq(t.effects(), "added 2\n")

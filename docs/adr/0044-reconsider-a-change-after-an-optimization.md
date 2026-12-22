@@ -6,7 +6,7 @@ Extends ADRs 0027 and 0032. On 0.1.37 a mandate with all 17 backlog questions to
 
 A pass keeps a landing as a followed issue goes from not done to done `landed as SHA`, woken or not: commit and time, the newest 20 a mandate. A first read is a baseline: an upgrade keeps none.
 
-When proactive and every grounded question is told on the same evidence, selection asks one reconsideration: the last optimization since the last steer (measured work, after below before, on a named case) against later landings, in the granted checkout or one the optimization names, that no report since names: its issue, or its number unqualified (ADR 0053); or 7+ hex digits its commit starts or extends. It names the case, its numbers, what it left untested and the rerun that tells. Status shows why now.
+When proactive and every grounded question is told on the same evidence, selection asks one reconsideration: the last optimization since the last steer (measured work, after below before, on a named case) against later landings, in the project's checkout or one it names, that no report since names: its issue, or its number unqualified (ADR 0053); or 7+ hex digits its commit starts or extends. It names the case, its numbers, what it left untested and the rerun that tells. Status shows why now.
 
 None for a covered change, one landed before the optimization, another checkout, a closure without a landing, a source last read in part, or a newer measurement. Told once on its evidence (optimization and commits; ADR 0055), kept in the backlog: restarts replay nothing; a new landing renews it.
 

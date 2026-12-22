@@ -170,8 +170,8 @@ async test "a high architecture lead is asked alone once, when its block is free
 }
 
 ///|
-async test "an architecture follow-up is filed only under a live grant and never twice; its kind grants nothing, and one that waits for the owner's decision writes nothing" {
-  trials(["granted", "none", "revoked", "duplicate", "owner"], (t, case) => {
+async test "an architecture follow-up is filed with nothing set up and never twice, and one that waits for the owner's decision writes nothing" {
+  trials(["filed", "duplicate", "owner"], (t, case) => {
     t.seed(
       1,
       if case == "duplicate" {
@@ -181,13 +181,7 @@ async test "an architecture follow-up is filed only under a live grant and never
       },
     )
     t.explorer("app", follow=false, policy="proactive")
-    if case != "none" {
-      t.runner(["grant", "app", "--checkout", "fixes", "--revision", "1"])
-      |> ignore
-    }
-    if case == "revoked" {
-      t.runner(["revoke", "app"]) |> ignore
-    }
+    t.in_project()
     t.reply(
       if case == "owner" {
         {
@@ -206,7 +200,7 @@ async test "an architecture follow-up is filed only under a live grant and never
     t.once("waiting") |> ignore
     assert_eq(
       t.effects(),
-      if case == "granted" {
+      if case == "filed" {
         "added 2\n"
       } else {
         ""

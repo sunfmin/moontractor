@@ -326,8 +326,7 @@ async test "a need's research, local or public, holds its rejection over a repla
       "People trust the handoff",
     ])
     t.runner(["explore", "app", "--research", research]) |> ignore
-    t.runner(["grant", "app", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     let wait = merged(nothing, { "await": "owner" })
     t.reply(merged(wait, { "leads": [need(2)] }))
     t.once("unchanged") |> ignore

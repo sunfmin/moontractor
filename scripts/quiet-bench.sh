@@ -14,7 +14,8 @@
 # answered, Rex calls, the passes' trace, the outcome and the wall seconds.
 #
 # The workload, on a simulated clock: a mandate made in the block's
-# conversation follows the issue, with a grant on a checkout of 30 issues. Its
+# conversation follows the issue, in the project of a checkout of 30 issues
+# (a build from before is granted it). Its
 # first turn finds the release missing and waits for it (await
 # installed:tool>=1.2, which a binary from before ignores). Then noise:
 # passes each minute to 6 min, factorium's review-growth comment, a
@@ -51,6 +52,7 @@ export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" STABLEHAND_CONFIG_DI
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 one=1 two=2
 mt() { "$binary" --db "$db" "$@"; }
+grants() { "$binary" runner --help | grep 'runner grant' > /dev/null; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }
 clock() { sqlite3 -cmd ".timeout 10000" "$db" "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$1)"; }
 # the issue: its status, comments (a JSON array), waits and reason, at event $1.
@@ -87,6 +89,8 @@ start=$(date +%s)
 echo block:a > "$db.rex-blocks"
 echo thread-a > "$db.rex-thread.block:a"
 echo 1.1.0 > "$db.tool-version"
+# The origin's directory, this repository, is the checkout `fixes`.
+jq -n --arg path "$(git rev-parse --path-format=absolute --git-common-dir | sed 's|/\.git$||')" '[{name:"fixes",path:$path}]' > "$db.checkouts"
 i=1
 while [ "$i" -le 30 ]; do
   printf 'Earlier work number %s' "$i" > "$db.fixes.$i.title"
@@ -101,7 +105,8 @@ clock 1000000
 mt runner enable ship > /dev/null
 mt briefing follow ship --source "app#$one" --revision 1 > /dev/null
 mt briefing tick > /dev/null
-mt runner grant ship --checkout fixes --revision 1 > /dev/null
+# A build from before needs a grant to file; this one knows the project.
+if grants; then mt runner grant ship --checkout fixes --revision 1 > /dev/null; fi
 reply='{"fact":"tool 1.1.0 is installed and lacks the fix","next":"verify once 1.2 is installed","status":"waiting","await":"installed:tool>=1.2"}'
 pass 0
 reply='{"fact":"nothing new: still waiting for 1.2","next":"verify once 1.2 is installed","status":"waiting","await":"installed:tool>=1.2","unchanged":true}'

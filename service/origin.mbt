@@ -2,7 +2,7 @@
 /// A mandate's origin: the agent conversation, in a Rex terminal block, that
 /// created it or was bound to it (docs/adr/0013). A wake is delivered there
 /// and its report comes back from there; its block's closure stops the
-/// mandate. Identity alone: it grants nothing, enrolls nothing.
+/// mandate. Identity alone: it enrolls nothing.
 priv struct Origin {
   serial : Int32
   id : String
@@ -21,8 +21,8 @@ priv struct Origin {
   dir : String?
   /// The turns delivered to it.
   turns : Int32
-  /// Whether it has been told the rules that replace the read-only step
-  /// earlier turns asked for (docs/adr/0015).
+  /// Whether it has been told the rules that hold now: 0 while it may still
+  /// hold a limit an earlier build's turns named (docs/adr/0081).
   rules : Int32
 }
 
@@ -611,7 +611,7 @@ fn readiness(o : Origin, seen : String?) -> (Json, Json) {
 ///|
 /// Confirmed closure of origin `serial`'s block: the binding ends, and its
 /// mandate, if still active or paused, stops with a mandate stop's
-/// semantics (its link withdrawn, its grant revoked, its session closed),
+/// semantics (its link withdrawn, its unsent writes withdrawn, its session closed),
 /// its outstanding turns superseded. Rechecked here, under the writer lock:
 /// an origin already ended or rebound changes nothing, so a duplicate or
 /// late closure is no second transition.
@@ -1000,7 +1000,7 @@ fn origins_json(tx : @db.Tx) -> Json raise {
   Json::array(
     tx
     .query(
-      "SELECT \{origin_columns},ended,why,state,bound,shown FROM origins WHERE ended IS NULL OR serial IN (SELECT serial FROM origins ORDER BY serial DESC LIMIT 20) ORDER BY serial DESC",
+      "SELECT \{origin_columns},ended,why,state,bound,shown,checkout FROM origins WHERE ended IS NULL OR serial IN (SELECT serial FROM origins ORDER BY serial DESC LIMIT 20) ORDER BY serial DESC",
       [],
     )
     .map(r => {
@@ -1012,6 +1012,7 @@ fn origins_json(tx : @db.Tx) -> Json raise {
         fields["ended_ms"] = number_at(r, 12)
         fields["why"] = text_at(r, 13)
         fields["checked"] = if live { text_at(r, 14) } else { Json::null() }
+        fields["checkout"] = text_at(r, 17)
         // What its engine can do, apart from what was verified of it.
         fields["delivers"] = Json::boolean(delivers(o.engine))
         let (shown, warning) = readiness(

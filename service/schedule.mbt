@@ -1,5 +1,5 @@
 ///|
-/// A local limit of an enrolled mandate or a grant: a count or a time, or
+/// A local limit of an enrolled mandate: a count or a time, or
 /// none, the owner's explicit choice, never a large number (docs/adr/0008).
 priv enum Limit {
   Finite(Int32)

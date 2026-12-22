@@ -45,10 +45,9 @@ fn reviewing(tx : @db.Tx, turn : Int32) -> String raise {
 /// origin bound and showing its conversation now, as a delivered turn
 /// needs; else deferred, nothing started. The reviewer is Codex, whatever
 /// the origin's engine (with the origin's home when that is Codex),
-/// ephemeral and read-only, with the evidence and
-/// the question alone; it writes its answer to a file of the runner's, which
-/// `settle_reviews` applies once and returns to the origin with the
-/// experiment. Kept `reviewing` before it starts, so a lost receipt or a
+/// ephemeral, with the rights Codex's own configuration gives there and the
+/// evidence, not the history; it writes its answer to a file of the
+/// runner's, which `settle_reviews` applies once and returns to the origin. Kept `reviewing` before it starts, so a lost receipt or a
 /// restart finds it again by its label and never starts a second.
 async fn Turn::review(
   self : Turn,
@@ -61,6 +60,7 @@ async fn Turn::review(
   if self.reach(o, showing(o, meter?)) is Some(result) {
     return result
   }
+  identify(store, id)
   let label = review_label(id, self.number)
   let file = absolute(db) + ".reviews/turn-\{self.number}.json"
   let lifetime = match self.plan.seconds {
@@ -69,12 +69,23 @@ async fn Turn::review(
   }
   let prepared = store.write(dry_run=false, tx => {
       let (context, _) = match
-        prepare_turn(tx, self, o, tracker=None, first=false, review=true) {
+        prepare_turn(
+          tx,
+          self,
+          o,
+          tracker=context(
+            tx, id, "`factorium issue list CHECKOUT --closed` lists a checkout's, open and closed",
+          ),
+          first=false,
+          review=true,
+        ) {
         Ok(prepared) => prepared
         Err(ended) => return Err(ended)
       }
       context["mandate"] = Json::string(id)
       let prompt = review_instructions +
+        "\n" +
+        tracker_instructions +
         "\n" +
         Json::object(context).stringify()
       tx.execute(
@@ -173,8 +184,9 @@ fn unlaunched(
 /// Start the reviewer in origin `o`'s Rex session: a new window, labelled,
 /// taking no focus, started directly (no shell reads its words), in the
 /// origin's directory (and Codex home, for a Codex origin), with its prompt
-/// as one argument and
-/// its answer written to `file`. Answers Rex's exit code, its answer and
+/// as one argument and its answer written to `file`. No flag sets its rights:
+/// it runs with the host's own Codex configuration, as a Codex the person
+/// starts there does (docs/adr/0081). Answers Rex's exit code, its answer and
 /// its words; -1 when it did not answer in time.
 async fn launch_reviewer(
   o : Origin,
@@ -206,9 +218,8 @@ async fn launch_reviewer(
     args.append(["--env", "CODEX_HOME=\{h}"])
   }
   args.append([
-    "--json", "--", codex, "exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
-    "--ignore-user-config", "--no-subagents", "--color", "never", "-o", file, "--",
-    prompt,
+    "--json", "--", codex, "exec", "--ephemeral", "--skip-git-repo-check", "--no-subagents",
+    "--color", "never", "-o", file, "--", prompt,
   ])
   let ran = exec("rex", args, timeout_ms=15000, collect_stderr=true)
   match ran {
@@ -408,7 +419,8 @@ async fn Review::find(self : Review) -> (String?, Bool) {
 ///|
 /// Apply the reviewer's answer `text` once, as the review's reply, under
 /// the runner's lease and the mandate's revision: the review's answer then
-/// goes to the origin with its experiment (`Turn::apply`). An answer that
+/// goes to the origin with what it ran or designed (`Turn::apply`), and the
+/// writes it asks for are sent as any turn's. An answer that
 /// is not one flat JSON object is refused as a review is.
 async fn Review::apply(self : Review, job : @jobs.Job, text : String) -> Json? {
   // A model may wrap its object: the outermost braces hold it.
@@ -417,18 +429,21 @@ async fn Review::apply(self : Review, job : @jobs.Job, text : String) -> Json? {
     _ => ""
   }
   let report = parse_report(object)
-  let applied = job.store.write(dry_run=false, tx => {
+  let listed = read_targets(job.store, self.id, report)
+  let (applied, keys) = job.store.write(dry_run=false, tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) && self.current(tx) is Some(p) else {
-        return None
+        return (None, [])
       }
       let turn : Turn = {
         plan: { ..p, phase: "review", },
         number: self.turn,
         job,
       }
-      Some(turn.apply(tx, { report, usage: Json::null(), }))
+      let result = turn.apply(tx, { report, usage: Json::null(), })
+      (Some(result), propose(tx, turn, report, listed, field(result, "runner")))
     }).0
-  if applied is Some(_) {
+  if applied is Some(result) {
+    send_all(job, keys, result)
     @fs.remove(self.file, allow_missing=true) catch {
       _ => ()
     }

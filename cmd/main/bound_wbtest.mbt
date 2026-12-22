@@ -226,7 +226,7 @@ async test "a bound working turn is never told to stay read-only, and a conversa
     |> ignore
     assert_true(t.pass() is { "runner": "delivered", .. })
     let told = t.queued("thread-a")[1]
-    assert_true(told.contains("no longer holds"), msg=told)
+    assert_true(told.contains("no longer hold"), msg=told)
     t.reply_to(here, "index", told, {
       "fact": "g",
       "next": "m",
@@ -235,7 +235,7 @@ async test "a bound working turn is never told to stay read-only, and a conversa
     |> ignore
     assert_true(t.pass() is { "runner": "progress", .. })
     assert_true(t.pass() is { "runner": "delivered", .. })
-    assert_false(t.queued("thread-a")[2].contains("no longer holds"))
+    assert_false(t.queued("thread-a")[2].contains("no longer hold"))
   })
 }
 

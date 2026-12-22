@@ -104,6 +104,23 @@ async fn refresh(p : Picture, tick : Bool, meter? : Meter) -> Unit {
 }
 
 ///|
+/// The checkouts of the members of `goal`, as Factorium answers it, apart by
+/// a space: context a mandate that follows it holds, which a wait never is
+/// (docs/adr/0081). None for an issue.
+fn member_checkouts(goal : Json) -> String {
+  let found = []
+  for k in ["asks", "waiting", "under_way", "done"] {
+    for row in rows(goal, k) {
+      if issue_ref(reference(row)) is Some((repo, _)) && !found.contains(repo) {
+        found.push(repo)
+      }
+    }
+  }
+  found.sort()
+  found.join(" ")
+}
+
+///|
 async fn Picture::lookup(
   self : Picture,
   key : String,
@@ -647,8 +664,9 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       )
       .is_empty()
     tx.execute(
-      "UPDATE following SET retry=0,observed=?,material=?,action=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
+      "UPDATE following SET retry=0,checkouts=?,observed=?,material=?,action=?,evidence=?,wake=CASE WHEN ? THEN ? ELSE wake END WHERE id=?",
       [
+        Text(member_checkouts(p.cache.get(source).unwrap_or(Json::null()))),
         Text(ToJson::to_json(stamps).stringify()),
         Text(ToJson::to_json(materials).stringify()),
         Text(ToJson::to_json(actions).stringify()),

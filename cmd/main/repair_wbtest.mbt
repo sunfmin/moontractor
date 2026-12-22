@@ -31,7 +31,7 @@ fn repair_opened() -> Json {
 }
 
 ///|
-/// Ongoing mandate `id`, granted the checkout `fixes`, whose check waits on
+/// Ongoing mandate `id` of the project `fixes`, whose check waits on
 /// issue 1 of `app` (followed when `follow`) and whose exploration opened
 /// issue 2 of `fixes`:
 /// answers when its next exploration is due, in clock milliseconds.
@@ -42,7 +42,7 @@ async fn Trial::waits_with_repair(
 ) -> Int64 {
   self.seed(1, "Old work", status="closed")
   self.explorer(id, follow~)
-  self.runner(["grant", id, "--checkout", "fixes", "--revision", "1"]) |> ignore
+  self.in_project()
   let waiting : Json = {
     "fact": "client B is not on this host",
     "next": "run the cross-client check once client B is here",
@@ -61,7 +61,7 @@ async fn Trial::waits_with_repair(
   self.reply(repair_opened())
   let out = self.once("waiting")
   assert_true(
-    out is { "tracker": { "status": "done", "issue": 2, .. }, .. },
+    out is { "tracker": [{ "status": "done", "issue": 2, .. }], .. },
     msg=out.stringify(),
   )
   self.due_at(id)
