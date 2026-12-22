@@ -1,0 +1,7 @@
+{
+  "tree": "ce72cd800bc359d0168806cc20648772084f9f77+d1fba762150c532c",
+  "picker": "codex:01a29f1a-ec25-76c0-8e85-3f6af0c35da0:default",
+  "author": "claude-code:178ab607-5de0-5320-bf66-6efb5b3766dd:opus",
+  "none": "The tests directly distinguish fixed and automatic caps, full and free slots, minimum history age and row count, and projected growth immediately below and at the threshold, covering every listed mutation.",
+  "added_lines": 11
+}
