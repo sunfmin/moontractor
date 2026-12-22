@@ -8,6 +8,7 @@ Extends ADRs 0044 and 0048. A reconsideration shows at most three changes, but w
 2. A change listed but not shown, a fourth, stays unseen: it is asked about once a report leaves it room among the newest three open.
 3. What was left open stays open: the next landing's question shows it beside the new one, as ever.
 4. The evidence kept is unchanged: the optimization and every open commit, those shown first. So the first three commits of each evidence told are what it showed, in a store from before too; seven digits are read by ADR 0051. Nothing migrates.
+5. A reconsideration an earlier build chose and has not delivered is judged by the same rule once it is due: one that would show only shown changes is withdrawn, untold, and its mandate is selected for in the same pass. One with a change not shown, one of a mandate with a turn out, and every other wake stay as they are.
 
 ## Considered options
 

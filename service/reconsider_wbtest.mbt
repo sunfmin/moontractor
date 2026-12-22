@@ -1254,3 +1254,186 @@ async test "a landing 0.1.47 or 0.1.48 judged open against a commit landed after
     })
   }
 }
+
+///|
+/// Mandate `m`, waiting for the tool past 1.0.0, its changes `topics` landed
+/// and shown in one question, and the reconsideration on `evidence` an
+/// earlier build then chose, due at `due` ms.
+fn chosen_before(
+  tx : @db.Tx,
+  topics : Array[String],
+  evidence : String,
+  due : Int64,
+) -> Unit raise {
+  landed_in_turn(tx, topics)
+  tell(tx, "m", reconsiderations(tx)[0])
+  tx.execute(
+    "INSERT INTO history(id,key,at,request,brief) VALUES('m','now',2400,'{}',?)",
+    [Text(ToJson::to_json(waiting_brief("m")).stringify())],
+  )
+  tx.execute(
+    "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound) VALUES('m','s','h','r','b','codex','c',0)",
+    [],
+  )
+  tx.execute(
+    "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome) VALUES(1,'m',1,'',1,'explore',0,0,1000,'waiting')",
+    [],
+  )
+  let chosen : Json = {
+    "source": "runner",
+    "key": Json::string(reconsider_key),
+    "evidence": Json::string(evidence),
+  }
+  tx.execute(
+    "INSERT INTO enrollment(id,revision,phase,changed,explore,awaits,why,due,wake_kind,wake_ref,chosen,looked,last_turn) VALUES('m',1,'explore',0,2,'installed:tool>1.0.0',?,?,'chosen','',?,1,1)",
+    [Text(chosen_why("q")), Int64(due), Text(chosen.stringify())],
+  )
+}
+
+///|
+/// Mandate `m`'s wake as kept: its kind, due time, reason and choice.
+fn wake_kept(tx : @db.Tx) -> Array[String?] raise {
+  let r = tx.query("SELECT wake_kind,due,why,chosen FROM enrollment", [])[0]
+  [
+    opt_text(r, 0),
+    opt_int64(r, 1).map(n => "\{n}"),
+    opt_text(r, 2),
+    opt_text(r, 3),
+  ]
+}
+
+///|
+async test "a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays" {
+  let two = ["app#1", "app#2"]
+  let on = (topics : Array[String]) => {
+    "1000: " + topics.map(commit_of).join(" ")
+  }
+  let first = commit_of("app#1")[:7].to_owned()
+  let told_short = "UPDATE backlog SET evidence='1000: 2abcdef \{first}' WHERE problem='\{reconsider_key}'"
+  let now = 3000000L
+  // (the changes shown, the pending evidence, its due ms, what else holds,
+  // whether it is withdrawn)
+  for
+    case in [
+      (two, on(["app#2"]), now, [], true),
+      (two, on(["app#1"]), now - 1L, [], true),
+      (two, on(["app#1"]), now + 1L, [], false),
+      (two, on(["app#3", "app#1"]), now, [], false),
+      // Listed, but not among the three it would show.
+      (
+        ["app#1", "app#2", "app#3"],
+        on(["app#3", "app#2", "app#1", "app#4"]),
+        now,
+        [],
+        true,
+      ),
+      // By seven digits: known, until another commit shares them.
+      (two, "1000: " + first, now, [told_short], true),
+      (
+        two,
+        "1000: " + first,
+        now,
+        [told_short, "INSERT INTO landings VALUES('m','app#9','\{first}9',1,1)"],
+        false,
+      ),
+      (two, "900: " + commit_of("app#1"), now, [], false),
+      // Its delivery put off, nothing typed.
+      (
+        two,
+        on(["app#1"]),
+        now,
+        ["UPDATE enrollment SET why='delivery to its origin deferred'"],
+        true,
+      ),
+      (
+        two,
+        on(["app#1"]),
+        now,
+        [
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(7,'m',1,'',1,'explore',0,0,'delivered')",
+        ],
+        false,
+      ),
+      // A lead, and the agent's timed wait.
+      (
+        two,
+        on(["app#1"]),
+        now,
+        ["UPDATE enrollment SET wake_kind='lead',wake_ref='1'"],
+        false,
+      ),
+      (
+        two,
+        on(["app#1"]),
+        now,
+        [
+          "UPDATE enrollment SET wake_kind=NULL,wake_ref=NULL,phase='unblock',why='the agent''s fallback check; new evidence comes first'",
+        ],
+        false,
+      ),
+    ] {
+    with_store("reconsider-chosen-before", tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms',?)", [
+        Text("\{now}"),
+      ])
+      chosen_before(tx, case.0, case.1, case.2)
+      for statement in case.3 {
+        tx.execute(statement, [])
+      }
+      let (before, covered) = (wake_kept(tx), covered_landings(tx))
+      select_all(tx)
+      let msg = "\{case.1} at \{case.2}, \{case.3.join("; ")}"
+      assert_eq(
+        wake_kept(tx),
+        if case.4 {
+          [
+            None,
+            None,
+            Some("\{waiting_await_prefix}installed:tool>1.0.0"),
+            None,
+          ]
+        } else {
+          before
+        },
+        msg~,
+      )
+      assert_eq(covered_landings(tx), covered, msg~)
+    })
+  }
+}
+
+///|
+async test "what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly" {
+  let topics = ["app#1", "app#2", "app#3"]
+  for measured in [false, true] {
+    with_store("reconsider-chosen-since", tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms','3000000')", [])
+      chosen_before(
+        tx,
+        topics[:2].to_owned(),
+        "1000: " + commit_of("app#1"),
+        2900000L,
+      )
+      seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
+      if measured {
+        tx.execute(
+          "INSERT INTO signals(id,kind,key,samples,base,opened,offered,episodes) VALUES('m','latency','rex','[900]',10,5,NULL,1)",
+          [],
+        )
+      }
+      select_all(tx)
+      let kept = wake_kept(tx)
+      assert_eq(kept[1], Some("3000000"))
+      if measured {
+        assert_eq(kept[0], Some("measured"))
+      } else {
+        assert_eq(kept[0], Some("chosen"))
+        assert_true(kept[3].unwrap().contains(commit_of("app#3")))
+        assert_eq(
+          topics.filter(t => kept[2].unwrap().contains("\{t} (")),
+          topics,
+        )
+      }
+    })
+  }
+}

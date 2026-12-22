@@ -1461,6 +1461,20 @@ check = ["test what a build from before told shows its first three commits, whol
 why = "The landings and the told evidence are read whole from the store at each selection, in one transaction: nothing runs at once."
 
 [[promise]]
+name = "chosen-before-judged-when-due"
+says = "A reconsideration an earlier build chose and has not delivered is judged by the same rule once it is due: one that would show only shown changes is withdrawn, untold, and its mandate is selected for in the same pass."
+source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:11"
+check = ["test a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays", "test what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly", "test a question an earlier build chose for what a partial answer left open, both changes shown before, is never told; the next landing and the install wait are, once each"]
+why = "The withdrawal, the selection and the claim are one transaction of the one runner that holds the lease: nothing runs at once."
+
+[[promise]]
+name = "chosen-before-else-stays"
+says = "One with a change not shown, one of a mandate with a turn out, and every other wake stay as they are."
+source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:11"
+check = ["test a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays"]
+why = "The withdrawal, the selection and the claim are one transaction of the one runner that holds the lease: nothing runs at once."
+
+[[promise]]
 name = "cores-afresh"
 says = "They are read afresh for each claim they decide, never kept: a host whose cores go on or off line is followed by the next claim."
 source = "docs/adr/0050-read-the-online-cores-in-process.md:8"

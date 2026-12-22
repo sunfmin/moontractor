@@ -792,8 +792,8 @@ fn shown_commits(evidence : String) -> Array[String] {
 ///|
 /// Whether each commit the reconsideration on evidence `now` would show was
 /// shown before, by one or another of those told on `told` for the same
-/// optimization (docs/adr/0055). A build before docs/adr/0048 kept a commit
-/// by its first seven digits: they are the commit only while one whole
+/// optimization (docs/adr/0055). A build before docs/adr/0048 kept a commit,
+/// told or chosen, by its first seven digits: they are the commit only while one whole
 /// commit among the landings mandate `id` keeps has them, under however
 /// many issues (docs/adr/0051).
 fn all_shown(
@@ -810,7 +810,7 @@ fn all_shown(
     }
   }
   for sha in shown_commits(now) {
-    if before.contains(sha) {
+    if sha.length() != 7 && before.contains(sha) {
       continue
     }
     guard before.contains(sha[:sha.length().min(7)].to_owned()) &&
@@ -1324,12 +1324,7 @@ fn untold(
 ) -> Array[Candidate] raise {
   let out = []
   for c in grounded {
-    let told = tx
-      .query(
-        "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
-        [Text(b.id), Text(c.problem)],
-      )
-      .map(r => r.text(0))
+    let told = told_on(tx, b.id, c.problem)
     if told.contains(c.evidence) ||
       (c.problem == reconsider_key && all_shown(tx, b.id, told, c.evidence)) {
       continue
@@ -1345,6 +1340,35 @@ fn untold(
     }
   })
   out
+}
+
+///|
+/// The evidence each question told to mandate `id` under `problem` rests on.
+fn told_on(tx : @db.Tx, id : String, problem : String) -> Array[String] raise {
+  tx
+  .query(
+    "SELECT evidence FROM backlog WHERE id=? AND problem=? AND state='tried'",
+    [Text(id), Text(problem)],
+  )
+  .map(r => r.text(0))
+}
+
+///|
+/// Withdraw each reconsideration now due, none of its mandate's turns out,
+/// that would show only changes shown before: one an earlier build chose
+/// (docs/adr/0055). Its mandate waits again and is selected for, its
+/// landings as they were. With none due it reads the enrollments alone.
+fn withdraw_shown(tx : @db.Tx) -> Unit raise {
+  for
+    r in tx.query(
+      "SELECT id,json_extract(chosen,'$.evidence') FROM enrollment e WHERE due<=? AND wake_kind='chosen' AND json_extract(chosen,'$.key')=? AND NOT EXISTS (SELECT 1 FROM attempts a WHERE a.id=e.id AND ended IS NULL)",
+      [Int64(@jobs.clock(tx)), Text(reconsider_key)],
+    ) {
+    let id = r.text(0)
+    if all_shown(tx, id, told_on(tx, id, reconsider_key), r.text(1)) {
+      reset_to_wait(tx, id, Chosen)
+    }
+  }
 }
 
 ///|
@@ -1633,8 +1657,9 @@ fn paced(c : Candidate, slowed~ : Bool) -> String {
 /// last turn, that a measured anomaly waits for, or, proactive and
 /// waiting, that a change landed for since it was (docs/adr/0044): as a
 /// pass begins, so that a check's evidence goes first. Every other pass
-/// reads two columns and an index.
+/// reads a few columns and an index.
 fn select_all(tx : @db.Tx) -> Unit raise {
+  withdraw_shown(tx)
   let due = tx.query(
     "SELECT id FROM enrollment e WHERE explore>0 AND ((due IS NULL AND looked IS NULL) OR EXISTS (SELECT 1 FROM signals s WHERE s.id=e.id AND opened IS NOT NULL AND offered IS NULL) OR (explore>=2 AND due IS NULL AND EXISTS (SELECT 1 FROM landings l WHERE l.id=e.id AND l.at>e.looked)))",
     [],
