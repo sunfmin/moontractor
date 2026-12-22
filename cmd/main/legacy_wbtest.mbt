@@ -31,6 +31,9 @@ async fn Trial::from_before(
       // What later steps added is undone, so they run again as on 0.1.19.
       tx.execute("ALTER TABLE following DROP COLUMN action", [])
       tx.execute("DROP TABLE signals", [])
+      for undo in before_rules {
+        tx.execute(undo, [])
+      }
       tx.execute("DROP TABLE backlog", [])
       tx.execute("ALTER TABLE enrollment DROP COLUMN chosen", [])
       tx.execute("ALTER TABLE enrollment DROP COLUMN looked", [])
@@ -196,3 +199,11 @@ async test "at upgrade a legacy exploration of a ready mandate keeps its time as
     ])
   })
 }
+
+///|
+/// What takes a store back before the step of docs/adr/0056, so that it
+/// runs again.
+let before_rules : Array[String] = [
+  "ALTER TABLE enrollment DROP COLUMN rule", "ALTER TABLE backlog DROP COLUMN product",
+  "DROP TABLE left_choices",
+]

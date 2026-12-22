@@ -59,6 +59,8 @@ priv struct Plan {
   /// Whether it explores other directions while a check waits: enrolled
   /// so, and ongoing validation work (docs/adr/0020).
   explore : Bool
+  /// Its exploration policy, and which rule set it (docs/adr/0056).
+  explore_rule : String?
   /// The explorations in a row that found nothing.
   quiet : Int32
   /// The concrete problems its turns named, open first.
@@ -299,6 +301,11 @@ fn plan_row(
     interventions: r.int(8),
     held,
     explore,
+    explore_rule: if with_status {
+      Some(rule_of(b, r.int(20), r.int(24)))
+    } else {
+      None
+    },
     quiet: r.int(21),
     await_named: named,
     problems: if with_status && explore {
@@ -338,7 +345,7 @@ let enrolled_select : String =
   #|  WHERE a.ended IS NULL AND a.outcome<>'reviewing' AND a.id<>e.id AND s.block=o.block AND s.conversation=o.conversation),
   #| e.awaits,e.awaited,
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
-  #| e.explore,e.quiet,e.chosen,e.research
+  #| e.explore,e.quiet,e.chosen,e.research,e.rule
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
 

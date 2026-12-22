@@ -385,10 +385,46 @@ pub let migrations : Array[String] = [
     #| AND EXISTS(SELECT 1 FROM landings l WHERE l.id=enrollment.id AND l.covered IS NULL)
     #| AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.id=enrollment.id AND a.ended IS NULL);
   ),
+  // Whose choice an exploration policy is (`rule`, docs/adr/0056): 0 the
+  // shared default, inherited; 1 the owner's; 2 a restriction from before
+  // whose choice is not on record, kept. Read once from the log of changes,
+  // since the mandate was last disabled: a policy named there is the
+  // owner's; a bare `runner explore`, or a log pruned past the mandate's
+  // creation, leaves a restriction unexplained. An inherited one of an
+  // ongoing validation mandate not ended takes the shared default. What a
+  // disabled mandate's owner had chosen is kept for its next enable
+  // (`left_choices`: `explore` NULL when inherited). `product` marks a
+  // backlog question about the product or its use.
+  (
+    #|ALTER TABLE enrollment ADD COLUMN rule INTEGER NOT NULL DEFAULT 0;
+    #|ALTER TABLE backlog ADD COLUMN product INTEGER NOT NULL DEFAULT 0;
+    #|CREATE TABLE left_choices(id TEXT PRIMARY KEY, explore INTEGER, rule INTEGER NOT NULL, research INTEGER);
+    #|CREATE TEMP TABLE said AS SELECT cursor,id,
+    #| CASE WHEN json_extract("to",'$.off')=1 THEN 0 ELSE CASE json_extract("to",'$.policy') WHEN 'off' THEN 0 WHEN 'evidence' THEN 1 WHEN 'proactive' THEN 2 END END AS level,
+    #| CASE json_extract("to",'$.research') WHEN 'local' THEN 0 WHEN 'public' THEN 1 END AS research
+    #| FROM changes WHERE kind='runner' AND json_extract("to",'$.verb')='explore';
+    #|INSERT INTO left_choices SELECT id,
+    #| (SELECT level FROM said l WHERE l.id=s.id AND level IS NOT NULL ORDER BY cursor DESC LIMIT 1),
+    #| MAX(level IS NOT NULL),
+    #| (SELECT research FROM said r WHERE r.id=s.id AND research IS NOT NULL ORDER BY cursor DESC LIMIT 1)
+    #| FROM said s WHERE id NOT IN (SELECT id FROM enrollment) GROUP BY id;
+    #|DELETE FROM said WHERE cursor<(SELECT MAX(cursor) FROM changes c WHERE c.kind='runner' AND c.id=said.id AND json_extract(c."to",'$.verb')='disable');
+    #|UPDATE enrollment SET rule=CASE
+    #| WHEN explore=(SELECT level FROM said WHERE said.id=enrollment.id AND level IS NOT NULL ORDER BY cursor DESC LIMIT 1) THEN 1
+    #| WHEN explore=2 THEN 0
+    #| WHEN EXISTS(SELECT 1 FROM said WHERE said.id=enrollment.id AND level IS NULL AND research IS NULL) THEN 2
+    #| WHEN EXISTS(SELECT 1 FROM changes c WHERE c.kind='mandate' AND c.id=enrollment.id AND c."from" IS NULL) THEN 0
+    #| ELSE 2 END;
+    #|DROP TABLE said;
+    #|UPDATE enrollment SET explore=2,looked=NULL WHERE rule=0 AND explore<2 AND EXISTS(
+    #| SELECT 1 FROM history h WHERE h.seq=(SELECT MAX(seq) FROM history WHERE id=enrollment.id AND brief IS NOT NULL)
+    #| AND json_extract(h.brief,'$.mode')='ongoing' AND json_extract(h.brief,'$.order')='validate'
+    #| AND json_extract(h.brief,'$.status') NOT IN ('completed','stopped'));
+  ),
   // Coverage 0.1.49 took back, judging by whole seconds, from a landing
   // whose number another checkout landed after the report that covered it,
-  // in the same second (docs/adr/0056): the step before finds only commits
-  // sharing seven digits. Judged again, once, on the same proof, and with
+  // in the same second (docs/adr/0057): docs/adr/0054's step finds only
+  // commits sharing seven digits. Judged again, once, on the same proof, and with
   // the same withdrawal, as there.
   (
     #|UPDATE landings SET covered=NULL WHERE covered=0 AND instr(topic,'#')>0

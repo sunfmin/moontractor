@@ -50,10 +50,13 @@ A turn of an ongoing **mandate** in another direction of its scope while a check
 An exploring **mandate**'s kept follow-up questions, each with why, benefit, cost and the evidence it rests on: merged by problem or rewording, told one at a time by one selection with no model, and remembered once told so that only new evidence brings one back.
 
 **Exploration policy**:
-How an enrolled ongoing **mandate** explores, set in place by the owner: proactive, evidence-only or off.
+How an enrolled ongoing **mandate** explores: proactive, evidence-only or off. Proactive unless its owner chose another, or an earlier build left a restriction with no record of whose it was.
 
 **Grounded question**:
 A question the runner itself chooses for a proactive **mandate** whose **backlog** is empty, from that mandate's own criteria, measurements and **handoff friction** with their numbers, then a **reconsideration**; none when nothing new is grounded.
+
+**Product question**:
+An **exploration** question about the product or its use, not its internals: a need a report names, seen at least twice, **handoff friction**, or a product choice left open. Next after two technical explorations in a row, unless something severe or measured is.
 
 **Reconsideration**:
 The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells. It shows the newest three such changes, and is asked again only to show one not shown yet.

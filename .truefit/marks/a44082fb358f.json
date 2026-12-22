@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "`scripts/product-bench.sh BINARY tests/standins CASE`: 12 simulated hours, a pass every 5 minutes, two unrelated mandates enabled with no flag, engineering leads that never run out, a tool awaited until 8:00.",
+  "source": "docs/adr/0056-ask-what-people-need-after-looking-inward.md:20"
+}

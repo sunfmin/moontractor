@@ -72,7 +72,7 @@ async fn control(
             calls is None ||
             (calls is Some((b, s)) && b > 0 && s > 0 && s <= 900)
           ) &&
-          latest(tx, id, now(tx)) is Some({ order: "validate", mode, .. }) else {
+          latest(tx, id, now(tx)) is Some({ order: "validate", .. } as b) else {
           return @core.Answer::usage(
             "choose a validation mandate, positive budget and 1 to 900 seconds",
           )
@@ -82,13 +82,13 @@ async fn control(
           Some((b, s)) => (Finite(b), Finite(s))
           None => (Unlimited, Unlimited)
         }
-        // An ongoing mandate enrolled for the first time explores while a
-        // check waits, proactive; enabling again changes no enrollment's
-        // choice (docs/adr/0020, 0027).
-        let ongoing = mode == "ongoing"
+        // Newly enrolled, it takes what its owner had chosen before it was
+        // disabled, else the default every mandate shares; enabling again
+        // changes no enrollment's choice (docs/adr/0056).
         tx.execute(
           (
-            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),?,?)
+            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,rule,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),
+            #| COALESCE((SELECT explore FROM left_choices WHERE id=?1),?),COALESCE((SELECT rule FROM left_choices WHERE id=?1),0),COALESCE((SELECT research FROM left_choices WHERE id=?1),?))
             #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
           ),
           [
@@ -96,13 +96,14 @@ async fn control(
             budget.value(),
             seconds.value(),
             Int64(@jobs.clock(tx)),
-            Int(if ongoing { 2 } else { 0 }),
+            Int(inherited_level(b)),
             // Its research may use the origin's own public search and
             // reading tools; every enrollment from before stays local
             // (docs/adr/0029).
-            Int(if ongoing { 1 } else { 0 }),
+            Int(if b.mode == "ongoing" { 1 } else { 0 }),
           ],
         )
+        tx.execute("DELETE FROM left_choices WHERE id=?", [Text(id)])
         id
       }
       Explore(id~, off~, policy~, research~) => {
@@ -126,6 +127,11 @@ async fn control(
         revoke(tx, id, "disabled") |> ignore
         supersede_delivered(tx, id)
         tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
+        // Its owner's choices outlive the enrollment (docs/adr/0056).
+        tx.execute(
+          "INSERT OR REPLACE INTO left_choices SELECT id,CASE WHEN rule<>0 THEN explore END,rule,research FROM enrollment WHERE id=?",
+          [Text(id)],
+        )
         tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
         id
       }

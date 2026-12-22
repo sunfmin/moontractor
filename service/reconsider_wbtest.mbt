@@ -1314,7 +1314,7 @@ async test "a landing 0.1.49 judged open against another checkout's of its numbe
 }
 
 ///|
-/// What only docs/adr/0056's step has.
+/// What only docs/adr/0057's step has.
 let shared_number : String = "=substr(landings.topic,"
 
 ///|
@@ -1341,6 +1341,169 @@ async test "recovering a bare number's coverage leaves the other checkout's own 
         judge_landings(tx, "m")
         assert_eq(covered_landings(tx), case.1)
       }
+    })
+  }
+}
+
+///|
+/// Mandate `m`, waiting for the tool past 1.0.0, two changes landed
+/// and shown in one question, and the reconsideration on `evidence` an
+/// earlier build then chose, due at `due` ms.
+fn chosen_before(tx : @db.Tx, evidence : String, due : Int64) -> Unit raise {
+  landed_in_turn(tx, ["app#1", "app#2"])
+  tell(tx, "m", reconsiderations(tx)[0])
+  tx.execute(
+    "INSERT INTO history(id,key,at,request,brief) VALUES('m','now',2400,'{}',?)",
+    [Text(ToJson::to_json(waiting_brief("m")).stringify())],
+  )
+  tx.execute(
+    "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound) VALUES('m','s','h','r','b','codex','c',0)",
+    [],
+  )
+  tx.execute(
+    "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,ended,outcome) VALUES(1,'m',1,'',1,'explore',0,0,1000,'waiting')",
+    [],
+  )
+  let chosen : Json = {
+    "source": "runner",
+    "key": Json::string(reconsider_key),
+    "evidence": Json::string(evidence),
+  }
+  tx.execute(
+    "INSERT INTO enrollment(id,revision,phase,changed,explore,awaits,why,due,wake_kind,wake_ref,chosen,looked,last_turn) VALUES('m',1,'explore',0,2,'installed:tool>1.0.0',?,?,'chosen','',?,1,1)",
+    [Text(chosen_why("q")), Int64(due), Text(chosen.stringify())],
+  )
+}
+
+///|
+/// Mandate `m`'s wake as kept: its kind, due ms, reason and choice.
+fn wake_kept(tx : @db.Tx) -> (String?, Int64?, String?, String?) raise {
+  let r = tx.query("SELECT wake_kind,due,why,chosen FROM enrollment", [])[0]
+  (opt_text(r, 0), opt_int64(r, 1), opt_text(r, 2), opt_text(r, 3))
+}
+
+///|
+async test "a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays" {
+  let on = (topics : Array[String]) => {
+    "1000: " + topics.map(commit_of).join(" ")
+  }
+  let stale = on(["app#1"])
+  let told = evidence => {
+    "UPDATE backlog SET evidence='\{evidence}' WHERE problem='\{reconsider_key}'"
+  }
+  let digits = commit_of("app#1")[:7].to_owned()
+  let told_short = told("1000: 2abcdef \{digits}")
+  let now = 3000000L
+  // (the pending evidence, its due ms, what else holds, whether it is
+  // withdrawn), the two landed changes shown unless `told` says otherwise
+  for
+    case in [
+      (on(["app#2"]), now, [], true),
+      (stale, now - 1L, [], true),
+      (stale, now + 1L, [], false),
+      (on(["app#3", "app#1"]), now, [], false),
+      // Listed, but not among the three it would show.
+      (
+        on(["app#3", "app#2", "app#1", "app#4"]),
+        now,
+        [told(on(["app#1", "app#2", "app#3"]))],
+        true,
+      ),
+      // By seven digits: known, until another commit shares them.
+      ("1000: " + digits, now, [told_short], true),
+      (
+        "1000: " + digits,
+        now,
+        [
+          told_short,
+          "INSERT INTO landings VALUES('m','app#9','\{digits}9',1,1)",
+        ],
+        false,
+      ),
+      // Of another optimization.
+      ("900: " + commit_of("app#1"), now, [], false),
+      // Its delivery put off, nothing typed.
+      (
+        stale,
+        now,
+        ["UPDATE enrollment SET why='delivery to its origin deferred'"],
+        true,
+      ),
+      (
+        stale,
+        now,
+        [
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(7,'m',1,'',1,'explore',0,0,'delivered')",
+        ],
+        false,
+      ),
+      // A lead, and the agent's timed wait.
+      (
+        stale,
+        now,
+        ["UPDATE enrollment SET wake_kind='lead',wake_ref='1'"],
+        false,
+      ),
+      (
+        stale,
+        now,
+        [
+          "UPDATE enrollment SET wake_kind=NULL,wake_ref=NULL,phase='unblock',why='the agent''s fallback check; new evidence comes first'",
+        ],
+        false,
+      ),
+    ] {
+    let (evidence, due, holds, withdrawn) = case
+    with_store("reconsider-chosen-before", tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms','\{now}')", [])
+      chosen_before(tx, evidence, due)
+      for statement in holds {
+        tx.execute(statement, [])
+      }
+      let (before, covered) = (wake_kept(tx), covered_landings(tx))
+      select_all(tx)
+      let msg = "\{evidence} at \{due}, \{holds.join("; ")}"
+      let waits = "\{waiting_await_prefix}installed:tool>1.0.0"
+      assert_eq(
+        wake_kept(tx),
+        if withdrawn {
+          (None, None, Some(waits), None)
+        } else {
+          before
+        },
+        msg~,
+      )
+      assert_eq(covered_landings(tx), covered, msg~)
+    })
+  }
+}
+
+///|
+async test "what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly" {
+  for measured in [false, true] {
+    with_store("reconsider-chosen-since", tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms','3000000')", [])
+      chosen_before(tx, "1000: " + commit_of("app#1"), 2900000L)
+      seen_landed(tx, "m", "app#3", commit_of("app#3"), 2500L)
+      if measured {
+        tx.execute(
+          "INSERT INTO signals(id,kind,key,samples,base,opened,offered,episodes) VALUES('m','latency','rex','[900]',10,5,NULL,1)",
+          [],
+        )
+      }
+      select_all(tx)
+      guard wake_kept(tx) is (Some(kind), Some(due), Some(why), _) else {
+        fail("nothing chosen")
+      }
+      assert_eq(
+        (kind, due),
+        (if measured { "measured" } else { "chosen" }, 3000000L),
+      )
+      assert_eq(
+        ["app#1", "app#2", "app#3"].all(t => why.contains("\{t} (")),
+        !measured,
+        msg=why,
+      )
     })
   }
 }

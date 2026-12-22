@@ -283,7 +283,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // The questions the report proposes join the backlog; which is explored
   // next, and when, is selected once the turn has ended (docs/adr/0027).
   if exploring {
-    intake(tx, b.id, json)
+    intake(tx, b, json)
   }
   let awaits = match awaited {
     Ok(Some(a)) if waiting => Some(a)
@@ -730,6 +730,11 @@ async fn Turn::deliver(
         "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person, in their language and a sentence or two, what you actually found or did, what it changes for the work and the next step; or, when they must decide, the choice and its real tradeoff. Say what was verified and what risk remains. Do not restate the update or the report: no JSON, no field names, no greeting or sign-off." +
         (if self.plan.explore { " " + follow_up } else { "" }),
       )
+      // Why this question and not another (docs/adr/0056).
+      if speculative(self.plan.due_reason) &&
+        chosen_json(tx, id) is Some({ "reason": reason, .. }) {
+        details["chosen_because"] = reason
+      }
       let message = self.message(
         tx,
         details~,

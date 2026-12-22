@@ -1461,30 +1461,44 @@ check = ["test what a build from before told shows its first three commits, whol
 why = "The landings and the told evidence are read whole from the store at each selection, in one transaction: nothing runs at once."
 
 [[promise]]
+name = "chosen-before-judged-when-due"
+says = "A reconsideration an earlier build chose and has not delivered is judged by the same rule once it is due: one that would show only shown changes is withdrawn, untold, and its mandate is selected for in the same pass."
+source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:11"
+check = ["test a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays", "test what a withdrawn reconsideration kept back is chosen in the same pass, due at once: a landing since, with what is open, or a measured anomaly", "test a question an earlier build chose for what a partial answer left open, both changes shown before, is never told; the next landing and the install wait are, once each"]
+why = "The withdrawal, the selection and the claim are one transaction of the one runner that holds the lease: nothing runs at once."
+
+[[promise]]
+name = "chosen-before-else-stays"
+says = "One with a change not shown, one of a mandate with a turn out, and every other wake stay as they are."
+source = "docs/adr/0055-ask-again-only-to-show-a-change-not-shown.md:11"
+check = ["test a due reconsideration an earlier build chose that shows only changes shown before is withdrawn, its wait and open landings kept; one not due, with a change not shown, with a turn out, or any other wake stays"]
+why = "The withdrawal, the selection and the claim are one transaction of the one runner that holds the lease: nothing runs at once."
+
+[[promise]]
 name = "recover-bare-number-taken-back"
 says = "At upgrade, a landing left open is judged again, once, where a turn's report of the second another checkout landed its number ended before that landing."
-source = "docs/adr/0056-recover-a-bare-number-another-checkout-landed-later.md:7"
+source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:7"
 check = ["test a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
 [[promise]]
 name = "unordered-number-stays-open"
 says = "What nothing kept orders stays open: a number landed before the report or in its very millisecond, a report by hand, a turn not kept, a mandate keeping 20 landings."
-source = "docs/adr/0056-recover-a-bare-number-another-checkout-landed-later.md:8"
+source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:8"
 check = ["test a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test recovering a bare number's coverage leaves the other checkout's own confirmation and a third checkout's ambiguity as they were", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
 [[promise]]
 name = "other-confirmation-kept"
 says = "Coverage kept is not touched, so the other checkout's own confirmation stays with its time, and no report changes."
-source = "docs/adr/0056-recover-a-bare-number-another-checkout-landed-later.md:9"
+source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:9"
 check = ["test recovering a bare number's coverage leaves the other checkout's own confirmation and a third checkout's ambiguity as they were", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
 [[promise]]
 name = "stale-question-withdrawn-with-number"
 says = "A reconsideration chosen and not yet delivered is withdrawn, and chosen again if it still holds."
-source = "docs/adr/0056-recover-a-bare-number-another-checkout-landed-later.md:9"
+source = "docs/adr/0057-recover-a-bare-number-another-checkout-landed-later.md:9"
 check = ["test a landing 0.1.49 judged open against another checkout's of its number, landed after its report in the same second, is judged again at upgrade, once, its pending question withdrawn; without that proof, or with older landings pushed out, it stays open", "test a store 0.1.49 took a bare number's coverage from, another checkout's landing of it verified by name later that second, asks only of the next landing, across restarts, 0.1.50 between or not; with both there at the report, of both; the install wait is told once"]
 why = "The step runs once, in the transaction that opens the store at its version; the judgment and its write are one transaction of the pass."
 
@@ -1511,3 +1525,21 @@ name = "live-reads-by-index"
 says = "The claim's two reads and `active` add `live` to their terms, the same string, as SQLite uses a partial index only for a query whose terms include the index's own."
 source = "docs/adr/0052-reach-live-jobs-by-a-partial-index.md:8"
 check = ["test a claim and the active runner reach the live jobs by index, never the ended"]
+
+[[promise]]
+name = "proactive-inherited"
+says = "Every ongoing validation mandate inherits proactive, new or upgraded."
+source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:7"
+check = ["test an upgrade gives the shared default to every ongoing mandate nobody restricted, keeps the owner's choices and an unexplained restriction, and status says which rule applied", "test enabled again a mandate keeps its owner's policy and local research and else inherits; a finite one inherits only once steered to ongoing, and finished is asked nothing"]
+
+[[promise]]
+name = "bounded-explores-nothing"
+says = "Finite, time-boxed and notify-only work explores nothing of its own, as before; steered to ongoing it inherits."
+source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:9"
+check = ["test enabled again a mandate keeps its owner's policy and local research and else inherits; a finite one inherits only once steered to ongoing, and finished is asked nothing"]
+
+[[promise]]
+name = "product-after-two-technical"
+says = "After two technical explorations in a row, answered, a proactive mandate's next question is one about the product: such a lead, handoff friction, or a choice left open."
+source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:11"
+check = ["test after two technical explorations a need that recurred goes before a third technical lead, whose turn follows; another project's explorations count for none"]
