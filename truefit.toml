@@ -1739,3 +1739,9 @@ name = "turn-rules-as-delivered"
 says = "The text is the kept one, never the one this build, grant or policy would give now."
 source = "docs/adr/0066-store-a-turns-rules-once.md:8"
 check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]
+
+[[promise]]
+name = "turn-details-as-delivered"
+says = "`runner turn` puts the text back where the number stands: every byte and the order of the fields are as delivered."
+source = "docs/adr/0066-store-a-turns-rules-once.md:8"
+check = ["test each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ"]

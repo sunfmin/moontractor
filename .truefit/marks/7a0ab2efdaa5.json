@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Most of a short turn's details are its rules, the same text turn after turn, and history is never pruned.",
+  "source": "docs/adr/0066-store-a-turns-rules-once.md:3",
+  "why": "Context: why the rules are worth sharing"
+}
