@@ -1501,3 +1501,21 @@ name = "product-after-two-technical"
 says = "After two technical explorations in a row, answered, a proactive mandate's next question is one about the product: such a lead, handoff friction, or a choice left open."
 source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:11"
 check = ["test after two technical explorations a need that recurred goes before a third technical lead, whose turn follows; another project's explorations count for none"]
+
+[[promise]]
+name = "left-out-is-no-news"
+says = "So one left out is no news when room returns, and one that changed meanwhile is told once then."
+source = "docs/adr/0057-keep-linked-evidence-to-whole-lines.md:9"
+check = ["test an unchanged issue the room for linked evidence leaves out is no news, nor when room returns, from an older build's cut too", "test what changed on an issue left out is told once, at once when it permits action and else as room returns"]
+
+[[promise]]
+name = "whole-lines-in-room"
+says = "Evidence holds whole lines and stays under 3600 characters."
+source = "docs/adr/0057-keep-linked-evidence-to-whole-lines.md:7"
+check = ["test linked evidence keeps whole lines within its room, a topic's newest before its oldest, and names what it leaves out"]
+
+[[promise]]
+name = "older-cut-fragment"
+says = "Its last line counts only if its comments had begun, which the whole state comes before."
+source = "docs/adr/0057-keep-linked-evidence-to-whole-lines.md:10"
+check = ["test an older build's cut leaves its last line out unless its comments had begun"]

@@ -603,25 +603,26 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     }
     // While a wake waits for its turn, what woke it stays told though the
     // topic moved on: a risk never vanishes behind a later success. Its
-    // state alone; its comments the current line holds (docs/adr/0025).
-    let heads = [..changed, ..current].map(head_of)
-    let pending = tx
+    // state alone; its comments the current line holds (docs/adr/0025). Its
+    // topics keep their place ahead of the rest, so that the room never
+    // leaves out what woke it for what did not (docs/adr/0057).
+    let waiting = tx
       .query(
         "SELECT evidence FROM following WHERE id=? AND wake IS NOT NULL AND evidence IS NOT NULL",
         [Text(b.id)],
       )
       .get(0)
-      .map_or([], r => {
-        r
-        .text(0)
-        .split("\n")
-        .map(l => head_of(l.to_owned()))
-        .filter(h => h != "" && !heads.contains(h))
-        .collect()
-      })
-    let evidence = String::from_iter(
-      [..changed, ..pending, ..current].join("\n").iter().take(3600),
-    )
+      .map_or([], r => whole_lines(r.text(0)).0)
+    let now = [..changed, ..current]
+    let heads = now.map(head_of)
+    let topics : Map[String, Array[String]] = Map([])
+    for l in [..changed, ..waiting, ..current] {
+      topics[topic(b.id, l).0] = []
+    }
+    for l in [..waiting.map(head_of).filter(h => !heads.contains(h)), ..now] {
+      topics[topic(b.id, l).0].push(l)
+    }
+    let evidence = within_room(topics)
     let wake = !changed.is_empty() &&
       b.status is ("ready" | "waiting" | "blocked") &&
       b.order == "validate" &&

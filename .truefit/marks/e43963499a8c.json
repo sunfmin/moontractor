@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "The search reads five turns at a time, and reads far back only for a topic no recent turn showed.",
+  "source": "docs/adr/0057-keep-linked-evidence-to-whole-lines.md:39"
+}

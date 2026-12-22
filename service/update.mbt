@@ -423,6 +423,41 @@ fn Turn::message(
 }
 
 ///|
+/// What earlier turns last showed of the topics of linked evidence `now`:
+/// each topic's line from the newest turn that showed it whole. A turn that
+/// showed all there was ends the search, since a topic it lacks is new; one
+/// that left topics out does not (docs/adr/0057).
+fn Turn::last_shown(self : Turn, tx : @db.Tx, now : String) -> String raise {
+  let id = self.plan.brief.id
+  let wanted = whole_lines(now).0.map(l => topic(id, l).0)
+  let found : Map[String, String] = Map([])
+  let mut before = self.number
+  for ;; {
+    let rows = tx.query(
+      "SELECT turn,context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
+      [Text(id), Int(before)],
+    )
+    let mut done = rows.is_empty()
+    for r in rows {
+      before = r.int(0)
+      guard !done && linked_text(json_at(r, 1)) is Some(text) else { continue }
+      let (lines, whole) = whole_lines(text)
+      // Of a topic's lines in one turn, the last is the newest.
+      for l in lines.rev() {
+        let link = topic(id, l).0
+        if !found.contains(link) {
+          found[link] = l
+        }
+      }
+      done = whole || wanted.iter().all(t => found.contains(t))
+    }
+    if done {
+      return found.values().collect().join("\n")
+    }
+  }
+}
+
+///|
 fn Turn::load_story(
   self : Turn,
   tx : @db.Tx,
@@ -443,17 +478,9 @@ fn Turn::load_story(
     )
     .get(0)
     .map(r => (json_at(r, 0), r.int64(1), opt_int(r, 2), r.int(3) == 1))
-  let mut shown = None
-  for
-    r in tx.query(
-      "SELECT context FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? AND context IS NOT NULL ORDER BY turn DESC LIMIT 5",
-      [Text(b.id), Int(self.number)],
-    ) {
-    shown = linked_text(@json.parse(r.text(0)))
-    if shown is Some(_) {
-      break
-    }
-  }
+  let shown = linked_text(Json::object(details)).map(now => {
+    self.last_shown(tx, now)
+  })
   let other = tx
     .query(
       "SELECT a.id FROM attempts a JOIN origins s ON s.serial=a.origin WHERE s.block=? AND s.conversation=? AND a.phase<>'review' AND a.turn<? ORDER BY a.turn DESC LIMIT 1",
