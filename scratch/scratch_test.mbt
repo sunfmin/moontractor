@@ -1,4 +1,4 @@
-// tide-cli skeleton 38, 6ee7823dfa16e517: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 42, dd1908bfba7c3717: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 async test "a scratch directory is new and empty, named by the prefix, and gone after" {
@@ -11,7 +11,12 @@ async test "a scratch directory is new and empty, named by the prefix, and gone 
     @fs.readdir(dir)
   })
   assert_eq(held, ["nested"])
-  assert_true(seen.contains("/\{@scratch.prefix}scratch-test."), msg=seen)
+  assert_true(
+    seen
+    .replace_all(old="\\", new="/")
+    .contains("/\{@scratch.prefix}scratch-test."),
+    msg=seen,
+  )
   assert_false(@fs.exists(seen))
 }
 
@@ -43,7 +48,12 @@ async test "a test that fails still removes its scratch directory" {
 ///|
 async test "a directory made apart is the prefix's, and remove takes it with what it holds" {
   let dir = @scratch.dir("scratch-apart")
-  assert_true(dir.contains("/\{@scratch.prefix}scratch-apart."), msg=dir)
+  assert_true(
+    dir
+    .replace_all(old="\\", new="/")
+    .contains("/\{@scratch.prefix}scratch-apart."),
+    msg=dir,
+  )
   @fs.mkdir("\{dir}/a", recursive=true)
   @fs.write_text("\{dir}/a/file", "x", permission=0o444)
   @scratch.remove(dir)
