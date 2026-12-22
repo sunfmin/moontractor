@@ -114,6 +114,14 @@
       "end": 412,
       "hash": "0ac745974f00d5cb",
       "reason": "run through the built program by cmd/main/action_wbtest.mbt and cmd/main/briefing_wbtest.mbt against the factorium stand-in, which assert what each read wakes and tells: \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\", \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\", \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\" and \"a missed cut is found on refresh and a full change page takes a fresh fence\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "start": 695,
+      "end": 919,
+      "hash": "c2fdca78a5e99440",
+      "reason": "run through the built program by cmd/main/origin_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\" and \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\""
     }
   ],
   "kept_mutants": [
