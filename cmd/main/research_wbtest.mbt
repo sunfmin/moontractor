@@ -126,13 +126,26 @@ async fn Trial::researched(self : Trial, queries : Array[String]) -> Json {
 /// Passes every 15 minutes from `from` ms to `to` ms, each turn delivered
 /// answered with the report set, as its conversation would.
 async fn Trial::through(self : Trial, from : Int64, to : Int64) -> Unit {
+  let store = jobs_store(self.db)
+  defer store.close()
+  self.through_on(store, from, to)
+}
+
+///|
+/// `through` on the trial's store, already open.
+async fn Trial::through_on(
+  self : Trial,
+  store : @db.Store,
+  from : Int64,
+  to : Int64,
+) -> Unit {
   let mut at = from
   while at <= to {
-    self.clock(at)
-    if self.pass()
+    set_clock(store, at)
+    if self.pass_on(store)
       is { "runner": "delivered", "turn": Number(n, ..), "id": String(id), .. } {
       self.answer_turn(id.to_string(), n.to_int())
-      self.pass() |> ignore
+      self.pass_on(store) |> ignore
     }
     at = at + 900000L
   }

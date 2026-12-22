@@ -1,7 +1,45 @@
 ///|
-/// One pass, as it answers: nothing done for it.
+/// One pass, as it answers: nothing done for it. The job `runner once`
+/// queues, run by the binary's `job run` as its detached runner is, but in
+/// the foreground: one process, where `once --wait` starts five and polls.
+/// A test of the detached pass calls `runner once` itself.
 async fn Trial::pass(self : Trial) -> Json {
-  self.runner(["once", "--wait", "--timeout", "15"])
+  let store = jobs_store(self.db)
+  defer store.close()
+  self.pass_on(store)
+}
+
+///|
+/// `pass` on the trial's store, already open: a simulation of many passes
+/// opens it once, as each open holds up every test of the process.
+async fn Trial::pass_on(self : Trial, store : @db.Store) -> Json {
+  let once : @core.Request = Runner(Once)
+  let id = @jobs.queue(store, ToJson::to_json(once))
+  let ran = @async.with_timeout(END, () => {
+    @process.run(
+      self.exe,
+      ["job", "run", id, "--db", self.db],
+      extra_env=outside_rex({ "PATH": self.path, "TRIAL": self.db }),
+      stdin=Empty,
+      stdout=Collect,
+      stderr=Collect,
+      accepted_exit_code=_ => true,
+    )
+  })
+  // A runner of this store still ending may have taken it: it is that one's
+  // to end, as `once --wait` waits for it.
+  until(
+    "the pass ended",
+    () => !(@jobs.state(store, id).status is ("queued" | "running")),
+    () => @async.sleep(10),
+  )
+  let state = @jobs.state(store, id)
+  guard state is { status: "done", answer: Some(answer), .. } else {
+    fail(
+      ToJson::to_json(state).stringify() + ran.stdout_text() + ran.stderr_text(),
+    )
+  }
+  answer
 }
 
 ///|

@@ -57,32 +57,35 @@ async fn Trial::from_before(
 
 ///|
 async test "a 0.1.19 store's exploration on time alone is retired at upgrade, before or after its deadline, in a working block and in an idle one, its await kept for the installation" {
+  let cases = []
   for state in ["working", "idle"] {
     for first in [1300000L, 1900000L, 1960000L] {
-      trial(t => {
-        let t = t.with_tool()
-        t.installed_waiter("old", state~)
-        t.from_before("old")
-        // The first pass, and every one after (each a process of its own,
-        // a restart), types nothing and calls no model.
-        t.quiet_until(first, 1000000L + 2L * 3600000L)
-        assert_eq(t.messages(), 1)
-        assert_eq(t.reviewers(), 0)
-        assert_false(@fs.exists(t.db + ".launches"))
-        let plan = t.plan("old")
-        assert_true(
-          plan is { "await_named": "installed:tool>1.0.0", .. } &&
-          !plan.stringify().contains("due_ms") &&
-          !plan.stringify().contains("no ready work"),
-          msg=plan.stringify(),
-        )
-        // The installation wakes it, once.
-        @fs.write_text(t.db + ".tool-version", "1.1.0")
-        t.told_once(1000000L + 2L * 3600000L + 60000L)
-        assert_eq(t.messages(), 2)
-      })
+      cases.push((state, first))
     }
   }
+  trials(cases, (t, case) => {
+    let (state, first) = case
+    let t = t.with_tool()
+    t.installed_waiter("old", state~)
+    t.from_before("old")
+    // The first pass, and every one after (each a process of its own,
+    // a restart), types nothing and calls no model.
+    t.quiet_until(first, 1000000L + 2L * 3600000L)
+    assert_eq(t.messages(), 1)
+    assert_eq(t.reviewers(), 0)
+    assert_false(@fs.exists(t.db + ".launches"))
+    let plan = t.plan("old")
+    assert_true(
+      plan is { "await_named": "installed:tool>1.0.0", .. } &&
+      !plan.stringify().contains("due_ms") &&
+      !plan.stringify().contains("no ready work"),
+      msg=plan.stringify(),
+    )
+    // The installation wakes it, once.
+    @fs.write_text(t.db + ".tool-version", "1.1.0")
+    t.told_once(1000000L + 2L * 3600000L + 60000L)
+    assert_eq(t.messages(), 2)
+  })
 }
 
 ///|
