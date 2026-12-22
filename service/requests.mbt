@@ -246,13 +246,14 @@ fn handled(json : Json) -> Result[Array[String]?, String] {
 ///|
 /// Settle what this turn's applied report handled: with `issues`, exactly
 /// the requests on them its turn could have read of; without, those its
-/// turn showed (docs/adr/0060).
+/// turn showed (docs/adr/0060). Whether it settled any by name.
 fn Turn::settle_requests(
   self : Turn,
   tx : @db.Tx,
   issues : Array[String]?,
-) -> Unit raise {
+) -> Bool raise {
   let id = self.plan.brief.id
+  let mut settled = false
   match issues {
     None =>
       tx.execute("DELETE FROM requests WHERE id=? AND turn=?", [
@@ -265,8 +266,10 @@ fn Turn::settle_requests(
           "DELETE FROM requests WHERE id=? AND topic=? AND serial<=(SELECT json_extract(context,'$.requests.upto') FROM attempts WHERE turn=?)",
           [Text(id), Text(issue), Int(self.number)],
         )
+        settled = settled || changes(tx) > 0
       }
   }
+  settled
 }
 
 ///|

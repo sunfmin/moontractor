@@ -880,7 +880,7 @@ check = ["test with no installation awaited, a plain issue's landing wakes once,
 [[promise]]
 name = "measured-lead-once"
 says = "Each episode is one measured lead, an exploration (ADR 0020) told once, only while the mandate waits untimed with nothing due or out, at its cadence."
-source = "docs/adr/0026-measured-leads.md:17"
+source = "docs/adr/0026-measured-leads.md:19"
 check = ["test a sustained Rex slowdown against its baseline gives one measured lead an episode, none for one slow call, and again after recovery", "test turns woken by evidence three times in a row with no progress give one measured lead; two do not, and progress ends it"]
 
 [[promise]]

@@ -131,6 +131,12 @@ fn Turn::report(self : Turn, json : Json, key : String) -> @core.MandateVerb? {
 }
 
 ///|
+/// Whether two next steps are one: a closing 。 alone makes no other.
+fn same_step(a : String, b : String) -> Bool {
+  a.trim_end(chars="。") == b.trim_end(chars="。")
+}
+
+///|
 /// The latest applied working report of mandate `id` and its outcome,
 /// excluding reviews and rejected reports.
 fn last_report(tx : @db.Tx, id : String) -> (Json?, String) raise {
@@ -235,13 +241,14 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     json is { "finish": true, .. } &&
     finish_refused is None
   let current = latest(tx, b.id, now(tx)).unwrap()
+  // The report's own word that nothing moved, which nothing beside it undoes.
+  let said_stalled = json is { "unchanged": true, .. } || failed
   let stalled = same ||
-    json is { "unchanged": true, .. } ||
-    failed ||
+    said_stalled ||
     (
       !finished &&
       current.evidence.length() == b.evidence.length() &&
-      b.next == current.next
+      same_step(b.next, current.next)
     )
   let stalls = if review {
     plan.stalls
@@ -273,9 +280,8 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   let research_found = research is Ok(Some((a, record))) &&
     keep_conclusion(tx, b.id, self.number, a, record)
   settle_answered(tx, settled.unwrap_or(Map([])))
-  if !review {
+  let settled_named = !review &&
     self.settle_requests(tx, handled.unwrap_or(None))
-  }
   // The problem to review, if any.
   let repair = if exploring {
     self.pursue(
@@ -406,7 +412,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       b.id,
       plan.await_named.unwrap_or("linked"),
       plan.due_reason,
-      finished || !stalled,
+      finished || !stalled || (settled_named && !said_stalled),
     )
   }
   let result = self.end(
