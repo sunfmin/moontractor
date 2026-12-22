@@ -1,0 +1,34 @@
+{
+  "tip": "c4ff7b14fdd87f6025b6828db4529cf1d157fb4b",
+  "from": "271d7aead12f377cf1d73fd06ec83178338b05d2",
+  "pool": 9,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/runner.mbt:398:23: replace && with || in stamp [m-1b21b7364b5f9152]",
+        "outcome": "killed",
+        "at": "398:23"
+      },
+      {
+        "name": "service/runner.mbt:285:8: replace job.status == \"running\" && mismatch(job.id, driving, build) is Some(why) with false in builds_json [m-ca09a2ab69486fa3]",
+        "outcome": "unviable",
+        "at": "285:8"
+      },
+      {
+        "name": "service/runner.mbt:243:31: replace + with - in mismatch [m-ef82d5041b1da367]",
+        "outcome": "unviable",
+        "at": "243:31"
+      },
+      {
+        "name": "service/runner.mbt:285:8: replace job.status == \"running\" && mismatch(job.id, driving, build) is Some(why) with true in builds_json [m-f1b22ef8f3686136]",
+        "outcome": "unviable",
+        "at": "285:8"
+      },
+      {
+        "name": "service/runner.mbt:285:19: replace == with != in builds_json [m-ef595119df5a051f]",
+        "outcome": "killed",
+        "at": "285:19"
+      }
+    ]
+  }
+}
