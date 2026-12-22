@@ -278,7 +278,10 @@ fn context(tx : @db.Tx, id : String, hint : String) -> Json raise {
     })
   let known = known_checkouts(tx, id)
   {
-    "checkout": ToJson::to_json(usual(home_checkouts(tx, id), known)),
+    "checkout": usual(home_checkouts(tx, id), known).map_or(
+      Json::null(),
+      Json::string,
+    ),
     "checkouts": ToJson::to_json(known),
     "issues": Json::string(hint),
     "followed": ToJson::to_json(follows(tx, id)),

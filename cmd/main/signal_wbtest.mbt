@@ -431,6 +431,9 @@ async fn Trial::slow_at(self : Trial, class : Int32, at : Int64) -> Unit {
 /// The store as 0.1.65 left it before docs/adr/0080's step, which runs again
 /// at the next pass.
 fn Trial::before_sizes(self : Trial) -> Unit raise {
+  for undo in before_open_access {
+    self.sql(undo)
+  }
   let step = @core.migrations
     .search_by(m => m.contains("'runner:slow:*'"))
     .unwrap()

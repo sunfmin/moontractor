@@ -116,7 +116,10 @@ async test "in each of two projects, with nothing set up, a turn and an independ
     }
     let prompt = @fs.read_text(t.db + ".review-prompts")
     assert_true(prompt.contains("Local Factorium is open"), msg=prompt)
-    assert_true(prompt.contains("\"checkout\":\"\{name}\""), msg=prompt)
+    assert_true(
+      prompt.contains("\"tracker\":{\"checkout\":\"\{name}\""),
+      msg=prompt,
+    )
     assert_false(prompt.contains("grant"), msg=prompt)
     // The origin hears it once, and owes no experiment already run.
     assert_true(t.pass() is { "runner": "delivered", .. })
