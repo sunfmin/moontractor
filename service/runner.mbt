@@ -234,19 +234,26 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
 }
 
 ///|
+/// Why the running runner job `job`, `driving` the build it recorded, is
+/// behind `build`: named with its own, or none when they are the same
+/// (docs/adr/0019).
+fn mismatch(job : String, driving : String?, build : String) -> String? {
+  guard driving != Some(build) else { None }
+  Some(
+    "runner job \{job} runs " +
+    (match driving {
+      Some(b) => "\{@core.binary} \{b}"
+      None => "a build from before runners recorded theirs"
+    }),
+  )
+}
+
+///|
 /// The running runner jobs a build other than `build` drives, each named
 /// with its build (docs/adr/0019). No build of a job not running is read.
 fn behind(tx : @db.Tx, build : String) -> Array[String] raise {
   runner_jobs(tx, @jobs.running).filter_map(job => {
-    let driving = driving(tx, job)
-    guard driving != Some(build) else { None }
-    Some(
-      "runner job \{job} runs " +
-      (match driving {
-        Some(b) => "\{@core.binary} \{b}"
-        None => "a build from before runners recorded theirs"
-      }),
-    )
+    mismatch(job, driving(tx, job), build)
   })
 }
 
@@ -268,16 +275,22 @@ let restart : String = "\{@core.binary} runner stop, then \{@core.binary} runner
 /// for a job a build from before drives, which recorded none), and the
 /// `upgrade` to take when a running one is not `build`, the binary
 /// answering: why, each answer held for it, and how (docs/adr/0019,
-/// 0035). Nothing is canceled for it.
+/// 0035). Nothing is canceled for it. Both are told from one read of each
+/// job: a lease that expires meanwhile leaves none listed as running and
+/// not named.
 fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
+  let behind = []
   let jobs = runner_jobs(tx, @jobs.active).map(job => {
+    let driving = driving(tx, job.id)
+    if job.status == "running" && mismatch(job.id, driving, build) is Some(why) {
+      behind.push(why)
+    }
     let json = ToJson::to_json(job)
     if json is Object(fields) {
-      fields["build"] = driving(tx, job.id).map_or(Json::null(), Json::string)
+      fields["build"] = driving.map_or(Json::null(), Json::string)
     }
     json
   })
-  let behind = behind(tx, build)
   if behind.is_empty() {
     return (Json::array(jobs), Json::null())
   }

@@ -1690,6 +1690,13 @@ check = ["test which builds are behind is told with no build of a queued or lost
 why = "It is about which rows one read reaches, in one transaction; the test fails any read of the others' builds."
 
 [[promise]]
+name = "upgrade-from-listed-jobs"
+says = "Status names in `upgrade` exactly the jobs it lists as running another build or an unknown one, from one read of each job, though a lease expires meanwhile."
+source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:8"
+check = ["test the upgrade names exactly the jobs listed as running another build, though leases expire as status reads", "test status lists each runner job's build and names the running ones of another, start first, then the held answers, and changes nothing"]
+why = "Status is one read transaction, so only the clock moves within it; the test has a lease expire every millisecond as it reads."
+
+[[promise]]
 name = "release-as-before"
 says = "Unchanged: ownership, the record and the release are one write transaction; a lost job holds nothing back; a running job whose build is unknown does; and what status prints."
 source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:9"

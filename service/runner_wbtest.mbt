@@ -123,6 +123,111 @@ async test "a resident runner whose lease expired as the host slept stops once a
 }
 
 ///|
+/// Sets the runner jobs `rows` yields, each its command's verb, status,
+/// lease and recorded build, null for none, in the order of its ids.
+fn set_runner_jobs(tx : @db.Tx, rows : String) -> Unit raise {
+  tx.execute("CREATE TEMP TABLE made AS \{rows}", [])
+  tx.execute(
+    "INSERT INTO jobs(id,command,status,runner,lease_until) SELECT rowid,json_object('command','runner','verb',verb),status,1,lease FROM made",
+    [],
+  )
+  tx.execute(
+    "INSERT INTO runner_builds(job,build) SELECT rowid,build FROM made WHERE build IS NOT NULL",
+    [],
+  )
+  tx.execute("DROP TABLE made", [])
+}
+
+///|
+async test "the upgrade names exactly the jobs listed as running another build, though leases expire as status reads" {
+  let store = migrated()
+  defer store.close()
+  // A lease expires every 1 ms for 5 s: whenever status reads, some
+  // expire between its first read of a job and its last.
+  store.write(dry_run=false, tx => {
+    set_runner_jobs(
+      tx,
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5000) SELECT 'once' AS verb,'running' AS status,\{@jobs.clock(tx)}+i AS lease,'0.9.0' AS build FROM n",
+    )
+  })
+  |> ignore
+  let (jobs, upgrade) = store.read(tx => builds_json(tx, "1.0.0"))
+  guard jobs is Array(jobs) else { fail("no jobs listed") }
+  assert_eq(jobs.length(), 5000)
+  let running = jobs.filter_map(job => {
+    guard job is { "job": String(id), "status": "running", .. } else { None }
+    Some("runner job \{id} runs moontractor 0.9.0")
+  })
+  let named = match upgrade {
+    { "why": String(why), .. } =>
+      why.split(", not this binary's").to_array()[0].to_owned()
+    _ => ""
+  }
+  // Compared whole, but told by their counts: each is thousands long.
+  assert_true(
+    named == running.join("; "),
+    msg="\{running.length()} listed running, \{named.split("; ").count()} named",
+  )
+}
+
+///|
+async test "status lists each runner job's build and names the running ones of another, start first, then the held answers, and changes nothing" {
+  @scratch.with_dir("status-builds", async fn(root) {
+    let open = () => {
+      @db.open("\{root}/moontractor.db", migrations=@core.migrations, tables~)
+    }
+    let store = open()
+    store.write(dry_run=false, tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms',1000)", [])
+      set_runner_jobs(
+        tx,
+        (
+          #|SELECT 'once' AS verb,'running' AS status,1000 AS lease,'0.9.0' AS build
+          #|UNION ALL SELECT 'start','running',2000,NULL
+          #|UNION ALL SELECT 'once','running',999,'0.9.0'
+          #|UNION ALL SELECT 'start','running',NULL,'2.0.0'
+          #|UNION ALL SELECT 'once','running',2000,'1.0.0'
+          #|UNION ALL SELECT 'start','queued',NULL,'0.9.0'
+          #|UNION ALL SELECT 'once','queued',NULL,NULL
+          #|UNION ALL SELECT 'start','done',NULL,'0.9.0'
+        ),
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'b',1,'1',1,'act',0,0,'held'),(2,'c',1,'1',1,'act',0,0,'answered'),(3,'a',1,'1',1,'act',0,0,'held')",
+        [],
+      )
+    })
+    |> ignore
+    let before = store.dump()
+    let (jobs, upgrade) = store.read(tx => builds_json(tx, "1.0.0"))
+    guard jobs is Array(jobs) else { fail("no jobs listed") }
+    assert_eq(
+      jobs.map(job => {
+        guard job
+          is { "job": String(id), "status": String(status), "build": build, .. } else {
+          fail(job.stringify())
+        }
+        "\{id} \{status} \{build.stringify()}"
+      }),
+      [
+        "2 running null", "4 running \"2.0.0\"", "6 queued \"0.9.0\"", "1 running \"0.9.0\"",
+        "3 lost \"0.9.0\"", "5 running \"1.0.0\"", "7 queued null",
+      ],
+    )
+    guard upgrade is { "why": String(why), "fix": String(_), .. } else {
+      fail("no upgrade named")
+    }
+    assert_eq(
+      why, "runner job 2 runs a build from before runners recorded theirs; runner job 4 runs moontractor 2.0.0; runner job 1 runs moontractor 0.9.0, not this binary's 1.0.0: its deliveries and await checks are that build's until it restarts; the answer to turn 1 of `b` waits for it; the answer to turn 3 of `a` waits for it",
+    )
+    store.close()
+    let reopened = open()
+    defer reopened.close()
+    assert_eq(reopened.dump(), before)
+  })
+}
+
+///|
 async test "runner status, builds_json, reviews_json, sessions_json and reconcile handle stale jobs and held answers" {
   let store = migrated()
   defer store.close()
