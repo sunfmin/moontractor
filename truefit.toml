@@ -1501,3 +1501,51 @@ name = "product-after-two-technical"
 says = "After two technical explorations in a row, answered, a proactive mandate's next question is one about the product: such a lead, handoff friction, or a choice left open."
 source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:11"
 check = ["test after two technical explorations a need that recurred goes before a third technical lead, whose turn follows; another project's explorations count for none"]
+
+[[promise]]
+name = "related-leads-one-message"
+says = "Leads of one mandate that name the same problem go in one message."
+source = "docs/adr/0057-tell-related-leads-together.md:7"
+check = ["test three leads about one problem reach an idle conversation as one message with their common question and all their evidence, none while it is busy, and are never asked one by one after", "test only leads that name the same problem go together: no research, no unnamed one, none on another problem"]
+
+[[promise]]
+name = "together-never-across-mandates"
+says = "Never across mandates."
+source = "docs/adr/0057-tell-related-leads-together.md:7"
+check = ["test two mandates of disjoint scopes in one conversation never share a message, though both name the same problem"]
+
+[[promise]]
+name = "carried-by-a-related-turn"
+says = "A turn that goes out anyway carries them when its next step names the problem in the same words, two or more, or is the ready step of the report that worked on it."
+source = "docs/adr/0057-tell-related-leads-together.md:8"
+check = ["test leads about the problem the next step works on go with that step, no message of their own; an unrelated lead stays queued and an urgent mandate's step goes alone", "test a step works on a problem it names side by side or goes on with, never one its waiting report only happened to name"]
+
+[[promise]]
+name = "maybe-typed-never-again"
+says = "A refused or deferred delivery leaves all queued; one that may have been typed, a killed runner's too, is never sent again."
+source = "docs/adr/0057-tell-related-leads-together.md:10"
+check = ["test a refused or deferred delivery keeps the whole group for the next try, one maybe typed is never sent again, and a switched or closed origin loses none of it", "test a runner killed while it types a group sends none of it again: after a restart and the turn given up by hand, each question stays unanswered with its evidence"]
+
+[[promise]]
+name = "another-question-kept"
+says = "Another question about a queued problem is kept beside it, no longer merged away."
+source = "docs/adr/0057-tell-related-leads-together.md:11"
+check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]
+
+[[promise]]
+name = "answered-by-number"
+says = "A report settles questions by number in `answered`, each on a fact of its own."
+source = "docs/adr/0057-tell-related-leads-together.md:12"
+check = ["test a report settles only its own mandate's questions, by number, each once and on a fact of its own", "test an answer that covers part of a group leaves the rest kept and unasked; new evidence asks that one once more, and an answer that claims what it may not is refused"]
+
+[[promise]]
+name = "unanswered-kept"
+says = "The rest stay unanswered: kept with their evidence, listed in status and later turns' details, asked again once, on new evidence."
+source = "docs/adr/0057-tell-related-leads-together.md:12"
+check = ["test an answer that covers part of a group leaves the rest kept and unasked; new evidence asks that one once more, and an answer that claims what it may not is refused", "test three leads about one problem reach an idle conversation as one message with their common question and all their evidence, none while it is busy, and are never asked one by one after"]
+
+[[promise]]
+name = "told-needs-new-evidence"
+says = "Once one was told, only new evidence adds another."
+source = "docs/adr/0057-tell-related-leads-together.md:11"
+check = ["test another question about a queued problem is kept beside it; once one was told, only new evidence adds one, and one left unanswered takes it in where it stands"]

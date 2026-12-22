@@ -47,7 +47,13 @@ What a waiting **mandate** names as the end of its wait: an installed version th
 A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.
 
 **Backlog**:
-An exploring **mandate**'s kept follow-up questions, each with why, benefit, cost and the evidence it rests on: merged by problem or rewording, told one at a time by one selection with no model, and remembered once told so that only new evidence brings one back.
+An exploring **mandate**'s kept follow-up questions, each with why, benefit, cost and the evidence it rests on: a rewording merged, those about one problem **told together**, by one selection with no model, and remembered once told so that only new evidence brings one back.
+
+**Told together**:
+Of a **mandate**'s **backlog**, the leads that name one problem, in one message: carried by a turn whose step works on that problem, else sent once at idle.
+
+**Unanswered question**:
+A question told together with others, or whose turn ended with no report, that no report has answered by its number: kept with its evidence, asked again only on new evidence.
 
 **Exploration policy**:
 How an enrolled ongoing **mandate** explores: proactive, evidence-only or off. Proactive unless its owner chose another, or an earlier build left a restriction with no record of whose it was.

@@ -182,6 +182,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // A research turn's answer, checked before anything is kept
   // (docs/adr/0029).
   let research = researched(tx, self, json, exploring~)
+  let settled = if review { Ok(Map([])) } else { answers(tx, b.id, json) }
   let refused = if invalid {
     Some(
       if review {
@@ -195,6 +196,8 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   } else if resolutions is Err(why) {
     Some(why)
   } else if research is Err(why) {
+    Some(why)
+  } else if settled is Err(why) {
     Some(why)
   } else {
     match self.report(json, key) {
@@ -266,6 +269,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   // one a local test supported, is a finding handed to pursue (docs/adr/0029).
   let research_found = research is Ok(Some((a, record))) &&
     keep_conclusion(tx, b.id, self.number, a, record)
+  settle_answered(tx, settled.unwrap_or(Map([])))
   // The problem to review, if any.
   let repair = if exploring {
     self.pursue(
@@ -631,10 +635,12 @@ fn Turn::postpone(
   why : String,
 ) -> Unit raise {
   let id = self.plan.brief.id
+  let due_reason = self.plan.due_reason
   tx.execute("UPDATE enrollment SET revision=?,due=?,why=? WHERE id=?", [
     Int(self.plan.brief.revision),
     Int64(@jobs.clock(tx) + wait),
-    Text(why),
+    // A question keeps its own reason, else the next try asks nothing.
+    Text(if speculative(due_reason) { due_reason } else { why }),
     Text(id),
   ])
   tx.execute(
@@ -735,8 +741,21 @@ async fn Turn::deliver(
         chosen_json(tx, id) is Some({ "reason": reason, .. }) {
         details["chosen_because"] = reason
       }
+      // The questions that go with this turn, as they stand now
+      // (docs/adr/0057).
+      let together = self.together(tx, pending=details.contains("pending"))
+      if self.plan.explore {
+        let left = unanswered(tx, id)
+        if !left.is_empty() {
+          details["unanswered"] = Json::array(left)
+        }
+      }
+      if together is Some(t) {
+        details["together"] = t.show(tx)
+      }
       let message = self.message(
         tx,
+        together~,
         details~,
         fresh~,
         origin=o,
