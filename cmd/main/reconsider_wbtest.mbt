@@ -719,51 +719,49 @@ async test "a reconsideration its busy block deferred is typed, on time, once, w
   let day = 1000000L + 4L * DAY
   // (what lands beside the first, when each is read in s after the question is
   // chosen, what the answer says)
-  for
-    case in [
-      ([], [], "verified app#1"),
-      (["fixes#1"], [120L], "nothing new"),
-      (
-        ["fixes#1", "fixes#3"],
-        [120L, 300L],
-        "verified app#1, fixes#1 and fixes#3",
-      ),
-    ] {
+  let cases = [
+    ([], [], "verified app#1"),
+    (["fixes#1"], [120L], "nothing new"),
+    (
+      ["fixes#1", "fixes#3"],
+      [120L, 300L],
+      "verified app#1, fixes#1 and fixes#3",
+    ),
+  ]
+  trials(cases, (t, case) => {
     let (beside, read, says) = case
-    trial(t => {
-      let msg = "\{beside.join(" ")} read at \{read.map(s => s.to_string()).join(" ")}, \{says}"
-      let t = t.batched()
-      let before = reconsidered(t.queued("thread-a")).length()
-      @fs.write_text(t.db + ".rex-state.block:a", "working")
-      t.clock(day)
-      t.checkouts(1, landings_of_two[:1].to_owned())
-      t.once("deferred") |> ignore
-      assert_eq(t.due_at("self"), day + 300000L, msg~)
-      for i, s in read {
-        t.clock(day + s * 1000L)
-        t.checkouts(i + 2, landings_of_two[:i + 2].to_owned())
-        if s < 300L {
-          t.once("idle") |> ignore
-        }
+    let msg = "\{beside.join(" ")} read at \{read.map(s => s.to_string()).join(" ")}, \{says}"
+    let t = t.batched()
+    let before = reconsidered(t.queued("thread-a")).length()
+    @fs.write_text(t.db + ".rex-state.block:a", "working")
+    t.clock(day)
+    t.checkouts(1, landings_of_two[:1].to_owned())
+    t.once("deferred") |> ignore
+    assert_eq(t.due_at("self"), day + 300000L, msg~)
+    for i, s in read {
+      t.clock(day + s * 1000L)
+      t.checkouts(i + 2, landings_of_two[:i + 2].to_owned())
+      if s < 300L {
+        t.once("idle") |> ignore
       }
-      @fs.write_text(t.db + ".rex-state.block:a", "idle")
-      t.reply(merged(tool_waits, { "fact": Json::string(says) }))
-      t.clock(day + 300000L)
-      t.once("unchanged") |> ignore
-      let told = reconsidered(t.queued("thread-a"))
-      assert_eq(told.length(), before + 1, msg~)
-      t.told_whole([..beside.rev(), "app#1"])
-      t.reply(tool_waits)
-      t.through(day + DAY, day + DAY + 15L * MINUTE)
-      assert_eq(reconsidered(t.queued("thread-a")).length(), before + 1, msg~)
-      if beside.length() < 2 {
-        t.lands(landings_of_two, 8, 6L)
-        assert_eq(reconsidered(t.queued("thread-a")).length(), before + 2, msg~)
-      }
-      assert_false(@fs.exists(t.db + ".launches"))
-      t.installed_once()
-    })
-  }
+    }
+    @fs.write_text(t.db + ".rex-state.block:a", "idle")
+    t.reply(merged(tool_waits, { "fact": Json::string(says) }))
+    t.clock(day + 300000L)
+    t.once("unchanged") |> ignore
+    let told = reconsidered(t.queued("thread-a"))
+    assert_eq(told.length(), before + 1, msg~)
+    t.told_whole([..beside.rev(), "app#1"])
+    t.reply(tool_waits)
+    t.through(day + DAY, day + DAY + 15L * MINUTE)
+    assert_eq(reconsidered(t.queued("thread-a")).length(), before + 1, msg~)
+    if beside.length() < 2 {
+      t.lands(landings_of_two, 8, 6L)
+      assert_eq(reconsidered(t.queued("thread-a")).length(), before + 2, msg~)
+    }
+    assert_false(@fs.exists(t.db + ".launches"))
+    t.installed_once()
+  })
 }
 
 ///|
