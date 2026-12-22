@@ -306,8 +306,7 @@ async test "a runner killed mid-write is reconciled after restart without a seco
         @async.sleep(20)
       }
     })
-    let store = jobs_store(t.db)
-    defer store.close()
+    let store = t.store
     let pid = store.read(tx => {
       tx.query("SELECT runner FROM jobs WHERE id=?", [Text(id)])[0].int(0)
     })
@@ -524,8 +523,7 @@ async test "a write kept under one grant is never sent under a later one" {
     t.enroll("index")
     t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
     |> ignore
-    let store = jobs_store(t.db)
-    defer store.close()
+    let store = t.store
     // A write a runner kept and died before sending, under the grant now.
     let keep = (key : String) => {
       store.write(dry_run=false, tx => {
@@ -716,8 +714,7 @@ async test "a write whose sender died before its effect is held, its marker foun
     t.enroll("index")
     t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
     |> ignore
-    let store = jobs_store(t.db)
-    defer store.close()
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute(
         (

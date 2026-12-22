@@ -91,7 +91,7 @@ fn measured(revision~ : Int32 = 1) -> Array[String] {
 
 ///|
 async test "a retry never appends twice and a dry run consumes no key or change" {
-  with_store(db => {
+  with_no_store(db => {
     let exe = binary()
     let preview = invoke(exe, db, [..create(), "--dry-run"])
     assert_true(

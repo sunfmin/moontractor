@@ -412,11 +412,11 @@ async test "a correction told a newer request on the same issue settles both, an
 /// The store as 0.1.54 left it with turn `turn` delivered: it kept every
 /// request the turn's evidence gave whole on `issue` as that turn's, an
 /// older one too. This build opens it next.
-async fn Trial::shown_by_0_1_54(
+fn Trial::shown_by_0_1_54(
   self : Trial,
   turn : Int32,
   issue : String,
-) -> Unit {
+) -> Unit raise {
   let step = @core.migrations
     .search_by(m => m.contains("UPDATE requests SET turn=NULL"))
     .unwrap_or(@core.migrations.length())

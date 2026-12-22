@@ -11,7 +11,7 @@ async fn Trial::rule(self : Trial, id : String) -> String {
 /// Takes the store back to before the step of docs/adr/0056, each mandate
 /// of `levels` holding the level an earlier build kept; the next command,
 /// of this build, upgrades it.
-async fn Trial::earlier(self : Trial, levels : Map[String, Int32]) -> Unit {
+fn Trial::earlier(self : Trial, levels : Map[String, Int32]) -> Unit raise {
   for undo in before_rules {
     self.sql(undo)
   }

@@ -53,7 +53,7 @@ fn frictions(tx : @db.Tx) -> Map[String, Candidate] raise {
 
 ///|
 async test "two turns the owner gave up by hand ask one question with the step, its count, the time lost and the comparison; one, automatic recovery and other mandates ask none" {
-  with_store("friction-recovered", tx => {
+  with_store(tx => {
     turn_ended(tx, "m", 3, "resolved", 0L, 600000L)
     assert_eq(frictions(tx).length(), 0)
     // Recovered on its own: interrupted, superseded, undelivered, refused.
@@ -129,7 +129,7 @@ fn hand_reported(
 
 ///|
 async test "two checks the agent attested and the owner withdrew ask one question naming those turns; milestones, adjacent reports, the owner's own checks, a refusal and a steer ask none" {
-  with_store("friction-corrected", tx => {
+  with_store(tx => {
     hand_wrote(tx, "m", "open", "create", 0L)
     // Adjacent reports by hand, new checks among them, correct nothing.
     hand_reported(tx, "m", "runner-1", 10L, check=1, turn=1)

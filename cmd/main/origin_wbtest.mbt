@@ -224,7 +224,7 @@ async test "a mandate created in a Rex conversation is bound to it, and one outs
       msg=unverified.stringify(),
     )
     // A store that refuses the binding binds nothing, and says so.
-    let store = @db.open(t.db, migrations=@core.migrations)
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute(
         "CREATE TRIGGER refuse BEFORE INSERT ON origins BEGIN SELECT RAISE(ABORT, 'refused'); END",
@@ -232,7 +232,6 @@ async test "a mandate created in a Rex conversation is bound to it, and one outs
       )
     })
     |> ignore
-    store.close()
     t.conversation("block:c", "thread-c")
     let refused = t.create_in(t.in_rex("block:c", "thread-c"), "refused")
     assert_true(
@@ -552,12 +551,11 @@ async test "an origin of an engine no supported path delivers to is parked by th
   trial(t => {
     t.conversation("block:a", "thread-a")
     t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
-    let store = @db.open(t.db, migrations=@core.migrations)
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute("UPDATE origins SET engine='gemini'", [])
     })
     |> ignore
-    store.close()
     assert_true(t.pass() is { "runner": "idle", .. })
     assert_true(
       t.plan("index") is { "due_reason": String(why), .. } &&
@@ -1159,12 +1157,11 @@ async test "a Codex origin whose title names no thread is warned of at create, b
       msg=o.stringify(),
     )
     // A binding from before this check was never verified: status says so.
-    let store = @db.open(t.db, migrations=@core.migrations)
+    let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute("UPDATE origins SET shown=NULL", [])
     })
     |> ignore
-    store.close()
     let upgraded = t.origin(0)
     assert_true(
       upgraded is { "delivers": true, "shown": Null, "warning": String(w), .. } &&
@@ -1248,9 +1245,8 @@ async test "a Claude Code or agy origin on a Rex server not on this machine is w
 ///|
 /// A store write the test makes, as an earlier build's runner would have
 /// left it.
-async fn Trial::sql(self : Trial, statement : String) -> Unit {
-  let store = jobs_store(self.db)
-  defer store.close()
+fn Trial::sql(self : Trial, statement : String) -> Unit raise {
+  let store = self.store
   store.write(dry_run=false, tx => tx.execute(statement, [])) |> ignore
 }
 

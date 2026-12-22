@@ -9,17 +9,17 @@ let legacy_exploration : String = "an exploration of another direction in the ma
 /// it: at that step's version, opened next by this build, unless not
 /// `pending`. With `legacy`, mandate `id`'s wake is the one 0.1.19 wrote,
 /// due at `due` ms, its await kept.
-async fn Trial::from_before(
+fn Trial::from_before(
   self : Trial,
   id : String,
   legacy~ : Bool = true,
   pending~ : Bool = true,
   due~ : Int64 = 1900000L,
-) -> Unit {
+) -> Unit raise {
   let step = @core.migrations
     .search_by(m => m.contains("no ready work"))
     .unwrap_or(@core.migrations.length())
-  let store = @db.open(self.db, migrations=@core.migrations)
+  let store = self.store
   store.write(dry_run=false, tx => {
     if legacy {
       tx.execute(
@@ -52,7 +52,6 @@ async fn Trial::from_before(
     }
   })
   |> ignore
-  store.close()
 }
 
 ///|
@@ -156,7 +155,7 @@ async test "at upgrade an installation at the deadline, a lead and a timer keep 
 
 ///|
 async test "at upgrade a legacy exploration of a ready mandate keeps its time as a backoff, a waiting one waits, and the owner's is kept" {
-  with_store(db => {
+  with_no_store(db => {
     let step = @core.migrations
       .search_by(m => m.contains("no ready work"))
       .unwrap()

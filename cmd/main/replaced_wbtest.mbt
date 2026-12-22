@@ -39,9 +39,8 @@ async fn Trial::delivered(self : Trial) -> String {
 
 ///|
 /// The refusals in a row kept of the trial's server.
-async fn Trial::refusals(self : Trial) -> Int64 {
-  let store = jobs_store(self.db)
-  defer store.close()
+fn Trial::refusals(self : Trial) -> Int64 raise {
+  let store = self.store
   store.read(tx => {
     tx.query("SELECT COALESCE(MAX(failures),0) FROM fast_checks", [])[0].int64(
       0,
@@ -123,20 +122,18 @@ async test "after 10 refused passes, 33 calls, a replaced rex answers on the 11t
 
 ///|
 async test "a rex unchanged, a server that recovers alone, or a record from before keeps the scheduled probe at pass 37" {
-  for case in ["unchanged", "from before"] {
-    trial(t => {
-      let t = t.own_rex()
-      assert_eq(t.refused_for(20), 65, msg=case)
-      if case == "from before" {
-        t.sql("UPDATE fast_checks SET rex=NULL")
-        t.replace_rex()
-      }
-      @fs.remove(t.db + ".rex-do")
-      let want = Array::make(16, 3)
-      want.push(1)
-      assert_eq(t.passes(21, 37), want, msg=case)
-    })
-  }
+  trials(["unchanged", "from before"], (t, case) => {
+    let t = t.own_rex()
+    assert_eq(t.refused_for(20), 65, msg=case)
+    if case == "from before" {
+      t.sql("UPDATE fast_checks SET rex=NULL")
+      t.replace_rex()
+    }
+    @fs.remove(t.db + ".rex-do")
+    let want = Array::make(16, 3)
+    want.push(1)
+    assert_eq(t.passes(21, 37), want, msg=case)
+  })
 }
 
 ///|
@@ -162,28 +159,26 @@ async test "a replacement met by an outage or another host is spent, learns noth
   // Down as it supports `do`: back up, no hint is left, the schedule's
   // probe at 37 answers. Refused while another host answers whoami: no
   // failure learned, so 37 still probes, refused there.
-  for case in [(".rex-down", true, 1), (".rex-host", false, 4)] {
+  trials([(".rex-down", true, 1), (".rex-host", false, 4)], (t, case) => {
     let (fault, supported, at_37) = case
-    trial(t => {
-      let t = t.own_rex()
-      assert_eq(t.refused_for(20), 65, msg=fault)
-      t.replace_rex()
-      if supported {
-        @fs.remove(t.db + ".rex-do")
-      }
-      @fs.write_text(t.db + fault, "host-other")
-      assert_eq(
-        t.idle_calls(),
-        Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
-        msg=fault,
-      )
-      @fs.remove(t.db + fault)
-      let want = Array::make(15, 3)
-      want.push(at_37)
-      assert_eq(t.passes(22, 37), want, msg=fault)
-      assert_eq(t.shown("a"), "waiting", msg=fault)
-    })
-  }
+    let t = t.own_rex()
+    assert_eq(t.refused_for(20), 65, msg=fault)
+    t.replace_rex()
+    if supported {
+      @fs.remove(t.db + ".rex-do")
+    }
+    @fs.write_text(t.db + fault, "host-other")
+    assert_eq(
+      t.idle_calls(),
+      Map::from_array([(glanced("block:a"), 1), ("whoami --json", 1)]),
+      msg=fault,
+    )
+    @fs.remove(t.db + fault)
+    let want = Array::make(15, 3)
+    want.push(at_37)
+    assert_eq(t.passes(22, 37), want, msg=fault)
+    assert_eq(t.shown("a"), "waiting", msg=fault)
+  })
 }
 
 ///|

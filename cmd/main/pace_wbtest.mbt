@@ -97,11 +97,11 @@ async test "a question the runner chooses waits by its benefit, a high research 
 /// Mandate `id`'s pending choice as a build from before this pacing left it:
 /// due, and eligible by status, 2 hours after the last turn; then `extra`,
 /// a store write, and the store back at the step before this pacing.
-async fn Trial::chosen_two_hours(
+fn Trial::chosen_two_hours(
   self : Trial,
   id : String,
   extra~ : String = "",
-) -> Unit {
+) -> Unit raise {
   let old = 1000000L + 2L * HOUR
   self.sql(
     "UPDATE enrollment SET due=\{old},chosen=json_set(chosen,'$.eligible_ms','\{old}') WHERE id='\{id}'",
