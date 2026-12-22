@@ -106,6 +106,14 @@
       "end": 431,
       "hash": "58850d2b0b6c198f",
       "reason": "main itself, argv to answer and exit code, run only as the built program by cmd/main/main_wbtest.mbt: \"a command there is not is refused: usage, exit 2\", \"--help answers the manual's index\", \"a job is answered at once, its runner finishes it, and job wait answers its answer\" and \"job follow prints each step's event as its runner keeps it, then the job's answer\"; no test gives it a malformed --jobs, --timeout, --steps or --interval-ms, whose refusals print and exit the process, so no in-process test can assert them"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "start": 10,
+      "end": 412,
+      "hash": "0ac745974f00d5cb",
+      "reason": "run through the built program by cmd/main/action_wbtest.mbt and cmd/main/briefing_wbtest.mbt against the factorium stand-in, which assert what each read wakes and tells: \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\", \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\", \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\" and \"a missed cut is found on refresh and a full change page takes a fresh fence\""
     }
   ],
   "kept_mutants": [
