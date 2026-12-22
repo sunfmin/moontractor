@@ -1622,9 +1622,15 @@ check = ["test a store made before the index has it from its next open, its jobs
 
 [[promise]]
 name = "live-reads-by-index"
-says = "The claim's two reads and `active` add `live` to their terms, the same string, as SQLite uses a partial index only for a query whose terms include the index's own."
+says = "The claim's reads and `active` add `live` to their terms, the same string, as SQLite uses a partial index only for a query whose terms include the index's own."
 source = "docs/adr/0052-reach-live-jobs-by-a-partial-index.md:8"
 check = ["test a claim and the active runner reach the live jobs by index, never the ended"]
+
+[[promise]]
+name = "claim-unsorted"
+says = "Neither read sorts."
+source = "docs/adr/0073-find-the-job-to-claim-without-sorting.md:7"
+check = ["test a claim and the active runner reach the live jobs by index, never the ended", "test behind a running job, 37 or ten thousand queued, a claim takes the last it names, then the oldest in turn, and leaves the rest as they were"]
 
 [[promise]]
 name = "proactive-inherited"
