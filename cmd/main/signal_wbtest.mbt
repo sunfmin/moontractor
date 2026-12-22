@@ -93,7 +93,9 @@ async test "a sustained Rex slowdown against its baseline gives one measured lea
     assert_false(t.plan("slow").stringify().contains("due_ms"))
     // Five slow in a row: one lead, delivered by the first pass that sees
     // it, ahead of any cadence, its await kept armed (docs/adr/0027).
+    // Their answers are a few bytes longer, in the same size class.
     @fs.write_text(t.db + ".rex-slow", "0.6")
+    @fs.write_text(t.db + ".rex-titled.block:a", "100" + " ".repeat(9))
     t.reply(merged(nothing, { "fact": "Rex was swapping: no tool fault" }))
     let turn = t.slowed_until_delivered("slow", 5)
     assert_true(
@@ -106,7 +108,8 @@ async test "a sustained Rex slowdown against its baseline gives one measured lea
     assert_true(
       told.contains("a lead the runner measured") &&
       told.contains("`rex do`") &&
-      told.contains("5 times in a row"),
+      told.contains("5 times in a row") &&
+      told.contains("64 to 127 bytes"),
       msg=told,
     )
     // The same slowness, again and after restarts: told once.

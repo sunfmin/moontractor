@@ -134,7 +134,7 @@ async test "Meter::for_mandate isolates attribution and with_stage flushes even 
 }
 
 ///|
-test "latency opens only on five slow samples in a row against a baseline, and a changed answer size is other work" {
+test "latency opens only on five slow samples in a row against a baseline, and an answer of another size class is other work" {
   let base = [10L, 12L, 11L, 9L, 10L]
   let slow = [700L, 700L, 700L, 700L]
   // No baseline: no judgement.
@@ -454,6 +454,173 @@ async test "a factorium read whose answer grows for the same work is a costlier 
         t.contains("Test whether reading only what changed")
       }),
       msg=said.unwrap_or("none"),
+    )
+  })
+}
+
+///|
+/// One `rex do` for `m` in a stage of its own at clock `at` ms: `bytes`
+/// answered after `ms`.
+fn answered(
+  store : @db.Store,
+  at : Int64,
+  bytes : Int32,
+  ms : Int64,
+) -> Unit raise {
+  store.write(dry_run=false, tx => {
+    tx.execute("INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',?)", [
+      Int64(at),
+    ])
+  })
+  |> ignore
+  let meter = Meter::new(target="m")
+  note("rex", ["do"], "", true, "s".repeat(bytes), ms, meter~)
+  flush(store, meter)
+}
+
+///|
+/// The slowdown lead of `m` on `key`, in English and in Chinese.
+fn slowdown(store : @db.Store, key : String) -> (String, String) raise {
+  store.read(tx => {
+    let why = measured_why(latency, key, 1)
+    (
+      measured_lead(tx, "m", why, false).unwrap_or(""),
+      measured_lead(tx, "m", why, true).unwrap_or(""),
+    )
+  })
+}
+
+///|
+async test "a slowdown says the size class its calls shared, never equal sizes, and its evidence outlives recovery, a restart and a later episode not told; another class starts its own baseline" {
+  for sizes in [(234, 234), (128, 255), (128, 256)] {
+    @scratch.with_dir("slowdown", async fn(root) {
+      let path = "\{root}/m.db"
+      let open = () => @db.open(path, migrations=@core.migrations, tables~)
+      let store = open()
+      store.write(dry_run=false, tx => {
+        tx.execute(
+          "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'explore',0,1)",
+          [],
+        )
+      })
+      |> ignore
+      for ms in [54L, 50L, 60L, 54L, 58L] {
+        answered(store, 1000L, sizes.0, ms)
+      }
+      for ms in [699L, 690L, 710L, 699L, 705L] {
+        answered(store, 2000L, sizes.1, ms)
+      }
+      if sizes.1 == 256 {
+        assert_eq(kept(store, latency), [
+          ("rex do ~2^8B", false, 0),
+          ("rex do ~2^9B", false, 0),
+        ])
+        store.close()
+        return
+      }
+      let key = "rex do ~2^8B"
+      assert_eq(kept(store, latency), [(key, true, 1)])
+      let (en, zh) = slowdown(store, key)
+      assert_true(
+        en.contains("about 699 ms 5 times in a row, against 54 ms") &&
+        en.contains("first 5") &&
+        en.contains("128 to 255 bytes") &&
+        !en.contains("same size:"),
+        msg=en,
+      )
+      assert_true(
+        zh.contains("连续 5 次耗时约 699 毫秒") &&
+        zh.contains("最初 5 次") &&
+        zh.contains("128 到 255 字节") &&
+        !zh.contains("大小没变"),
+        msg=zh,
+      )
+      store.write(dry_run=false, tx => {
+        told(tx, "m", measured_why(latency, key, 1), 1)
+      })
+      |> ignore
+      // Recovered, the window rolled past every slow call, and restarted.
+      for _ in 0..<12 {
+        answered(store, 3000L, sizes.1, 55L)
+      }
+      store.close()
+      let store = open()
+      defer store.close()
+      guard store.read(tx => signals_of(tx, "m"))
+        is [
+          {
+            "open": false,
+            "answer_bytes": {
+              "from": Number(128.0, ..),
+              "to": Number(255.0, ..),
+              ..
+            },
+            "observed": Object(seen),
+            ..
+          },
+        ] else {
+        fail(Json::array(store.read(tx => signals_of(tx, "m"))).stringify())
+      }
+      let evidence : Json = {
+        "kind": "latency",
+        "key": "rex do ~2^8B",
+        "in_a_row": 5,
+        "median_ms": 699,
+        "baseline_ms": 54,
+        "observed_ms": 2000,
+        "samples_ms": [699, 690, 710, 699, 705],
+        "told_ms": 2000,
+      }
+      assert_eq(Json::object(seen), evidence)
+      // Two more episodes that recover untold keep the told one's evidence,
+      // and it alone.
+      for _ in 0..<2 {
+        for _ in 0..<5 {
+          answered(store, 4000L, sizes.1, 900L)
+        }
+        for _ in 0..<3 {
+          answered(store, 5000L, sizes.1, 55L)
+        }
+      }
+      guard store.read(tx => signals_of(tx, "m"))
+        is [{ "episodes": Number(3.0, ..), "observed": Object(later), .. }] else {
+        fail("no later episode")
+      }
+      assert_true(later.get("told_ms") is None)
+      assert_eq(later.get("last_told"), Some(evidence))
+    })
+  }
+}
+
+///|
+async test "a slowdown an earlier version recorded says only what it kept" {
+  with_explorer(store => {
+    let row = (key : String) => {
+      store.write(dry_run=false, tx => {
+        tx.execute(
+          "INSERT INTO signals(id,kind,key,samples,base,opened,episodes,observed) VALUES('m','latency',?,'[900]',10,5,1,'{\"in_a_row\":5,\"median_ms\":900,\"baseline_ms\":10}')",
+          [Text(key)],
+        )
+      })
+      |> ignore
+      slowdown(store, key)
+    }
+    let (en, zh) = row("rex do ~2^4B")
+    assert_true(en.contains("8 to 15 bytes"), msg=en)
+    assert_true(zh.contains("8 到 15 字节"), msg=zh)
+    let (en, zh) = row("rex do")
+    assert_true(en.contains("sizes were not kept"), msg=en)
+    assert_true(zh.contains("没有记录答复大小"), msg=zh)
+    // Neither a time nor durations are made up for it.
+    assert_true(
+      store
+      .read(tx => signals_of(tx, "m"))
+      .iter()
+      .all(s => {
+        s is { "observed": Object(o), .. } &&
+        !o.contains("observed_ms") &&
+        !o.contains("samples_ms")
+      }),
     )
   })
 }

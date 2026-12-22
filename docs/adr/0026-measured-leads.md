@@ -4,7 +4,7 @@ The owner wants wasted work found while a check waits, never on time alone. In o
 
 ## Decision
 
-Code measures each exploring mandate's own work at the runner's boundaries, as it goes, with no model (ADR 0010): each `rex`, `factorium` and version probe call made for it, by operation and answer size, and each turn evidence woke. One row a condition:
+Code measures each exploring mandate's own work at the runner's boundaries, as it goes, with no model (ADR 0010): each `rex`, `factorium` and version probe call made for it, by operation and answer size class, and each turn evidence woke. One row a condition:
 
 | condition | opens | ends |
 |---|---|---|

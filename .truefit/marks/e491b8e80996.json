@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "After ten healthy calls only the medians were left, so an incident could not be checked once it had passed.",
+  "source": "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:3",
+  "why": "What an earlier version left, before this decision."
+}

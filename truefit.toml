@@ -2010,6 +2010,18 @@ says = "It names the host first, and only on the bound one reads the block's pro
 source = "docs/adr/0072-decide-a-due-question-in-one-fresh-call.md:7"
 check = ["test a due question is decided by one fresh Rex call after the watch's, whatever changed between; no verdict is asked as before, and it is typed once when its block shows it free"]
 
+[[promise]]
+name = "slowdown-says-its-size-class"
+says = "The lead says what was compared, in both languages: the median of the slow calls against the median of the first 5, and the size class in bytes, within which sizes may differ."
+source = "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:7"
+check = ["test a slowdown says the size class its calls shared, never equal sizes, and its evidence outlives recovery, a restart and a later episode not told; another class starts its own baseline", "test a slowdown an earlier version recorded says only what it kept"]
+
+[[promise]]
+name = "told-slowdown-evidence-kept"
+says = "The newest told observation is kept beside a later one, one at most, so an episode that recovers untold never replaces what the conversation was told."
+source = "docs/adr/0075-keep-what-a-slowdown-was-measured-on.md:9"
+check = ["test a slowdown says the size class its calls shared, never equal sizes, and its evidence outlives recovery, a restart and a later episode not told; another class starts its own baseline"]
+
 # What wakes a mandate that waits for an installation, in every order the
 # tracker, the installation, Rex and a restart may take (models/Wake.tla).
 [[model]]
