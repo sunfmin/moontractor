@@ -98,7 +98,7 @@ pub async fn handle(
   try {
     let store = @db.open(db, migrations=@core.migrations, tables~)
     defer store.close()
-    match request {
+    let answer : @core.Answer = match request {
       Doctor => Doctor(findings=[])
       Changes(since~, follow=true) => follow(store, since, events)
       Changes(since~, follow=false) => {
@@ -111,13 +111,7 @@ pub async fn handle(
         )
       }
       Db(Export) => Exported(store=store.dump().stringify())
-      Briefing(verb) => {
-        let answer = briefing(store, verb)
-        if verb is (Follow(..) | Alert(..)) {
-          wake_watcher(store, db)
-        }
-        answer
-      }
+      Briefing(verb) => briefing(store, verb)
       Mandate(Create(id~, dry_run=false, ..) as verb) => {
         let answer = mandate(store, verb)
         // The conversation that created it, if it runs in Rex, is its
@@ -134,15 +128,14 @@ pub async fn handle(
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
       Monitor(..) | Runner(Once | Start) => queued(store, request, db)
-      Runner(verb) => {
-        let answer = control(store, verb, build, db)
-        if verb is (Enable(..) | Bind(..)) {
-          wake_watcher(store, db)
-        }
-        answer
-      }
+      Runner(verb) => control(store, verb, build, db)
       Job(verb) => job(store, verb, events, db)
     }
+    if request
+      is (Briefing(Follow(..) | Alert(..)) | Runner(Enable(..) | Bind(..))) {
+      ensure_watcher(store, db, missed)
+    }
+    answer
   } catch {
     error => refused(error, db)
   }

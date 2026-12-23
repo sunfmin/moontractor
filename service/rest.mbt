@@ -78,7 +78,7 @@ priv struct Rest {
 /// settles what tracker writes a dead runner left, then ends `job` in the
 /// one write that finds no work again: work kept before it holds this
 /// runner, and work kept after it finds the job ended and starts another
-/// (`wake_watcher`). Answers the job's answer once ended.
+/// (`ensure_watcher`). Answers the job's answer once ended.
 async fn Rest::look(self : Rest, job : @jobs.Job) -> @core.Answer? {
   let (at, left) = job.store.read(tx => (@jobs.clock(tx), work_left(tx)))
   if left {
@@ -117,7 +117,8 @@ fn unrest(tx : @db.Tx) -> Unit raise {
 }
 
 ///|
-/// Whether the last runner ended by itself and there is work again.
+/// Whether the last runner ended by itself and there is work again: another
+/// is wanted, as if it had never ended (docs/adr/0084).
 fn missed(tx : @db.Tx) -> Bool raise {
   !tx.query("SELECT 1 FROM store_config WHERE key=?", [Text(rested)]).is_empty() &&
   work_left(tx)
@@ -146,11 +147,4 @@ async fn ensure_watcher(
   if job is Some(job) {
     spawn(job, db)
   }
-}
-
-///|
-/// After a command that may have made work: a runner that ended by itself
-/// is started again, as if it had never ended (docs/adr/0084).
-async fn wake_watcher(store : @db.Store, db : String) -> Unit {
-  ensure_watcher(store, db, missed)
 }

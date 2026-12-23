@@ -617,6 +617,18 @@ fn readiness(o : Origin, seen : String?) -> (Json, Json) {
 }
 
 ///|
+/// Origin `serial`, while it is bound.
+fn live_origin(tx : @db.Tx, serial : Int32) -> Origin? raise {
+  tx
+  .query(
+    "SELECT \{origin_columns} FROM origins WHERE serial=? AND ended IS NULL",
+    [Int(serial)],
+  )
+  .get(0)
+  .map(origin_of)
+}
+
+///|
 /// Confirmed closure of origin `serial`'s block: the binding ends, and its
 /// mandate, if still active or paused, stops with a mandate stop's
 /// semantics (its link withdrawn, its unsent writes withdrawn, its session closed),
@@ -624,16 +636,7 @@ fn readiness(o : Origin, seen : String?) -> (Json, Json) {
 /// an origin already ended or rebound changes nothing, so a duplicate or
 /// late closure is no second transition.
 fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
-  guard tx
-    .query(
-      "SELECT \{origin_columns} FROM origins WHERE serial=? AND ended IS NULL",
-      [Int(serial)],
-    )
-    .get(0)
-    .map(origin_of)
-    is Some(o) else {
-    return None
-  }
+  guard live_origin(tx, serial) is Some(o) else { return None }
   end_origin(tx, o, "its Rex terminal block was closed", "closed")
   let stopped = match latest(tx, o.id, now(tx)) {
     Some(b) if b.status is ("ready" | "waiting" | "blocked" | "paused") => {
@@ -1036,14 +1039,7 @@ fn Away::again(before : Away?, at : Int64) -> Away {
 /// is still to be settled: the next look tries again. Rechecked here, under
 /// the writer lock, as a closure is.
 fn leave_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
-  guard tx
-    .query(
-      "SELECT \{origin_columns} FROM origins WHERE serial=? AND ended IS NULL",
-      [Int(serial)],
-    )
-    .get(0)
-    .map(origin_of)
-    is Some(o) &&
+  guard live_origin(tx, serial) is Some(o) &&
     tx
     .query(
       "SELECT 1 FROM attempts WHERE id=? AND ended IS NULL AND outcome IN (\{settling})",
