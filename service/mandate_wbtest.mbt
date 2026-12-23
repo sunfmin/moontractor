@@ -128,8 +128,7 @@ async test "mandate lifecycle, compare verdicts, totals, claim/valid and measure
     )
   })
   // Manual waiting report parks enrollment; claim/valid/totals/signals_of/measured_lead.
-  let job_id = @jobs.queue(store, Json::object({}))
-  @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
+  in_job(store, job => {
     store.write(dry_run=false, tx => {
       tx.execute(
         "INSERT INTO enrollment(id,budget,seconds,revision,due,phase,changed,explore) VALUES('m',NULL,NULL,7,0,'act',0,2)",
@@ -207,7 +206,5 @@ async test "mandate lifecycle, compare verdicts, totals, claim/valid and measure
       )
     })
     |> ignore
-    Json::null()
   })
-  |> ignore
 }

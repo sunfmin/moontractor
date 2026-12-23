@@ -324,7 +324,11 @@ test "what a review found, did and filed is told in either language, with no wor
     "review": "only warm reads",
     "observation": "a cold read printed 0 rows",
     "acted": "wrote the replay",
-    "filed": [{ "status": "done", "detail": "opened app#3" }],
+    "filed": [
+      { "status": "done", "detail": "opened app#3" },
+      // A receipt with no detail is told by its status.
+      { "status": "unsettled", "detail": "" },
+    ],
   }
   for zh in [false, true] {
     let told = render_message({
@@ -336,6 +340,7 @@ test "what a review found, did and filed is told in either language, with no wor
     for
       part in [
         "only warm reads", "a cold read printed 0 rows", "wrote the replay", "opened app#3",
+        "unsettled",
       ] {
       assert_eq(told.split(part).count(), 2, msg=told)
     }
@@ -423,8 +428,7 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
   defer store.close()
   let raw =
     #|{"id":"m","revision":2,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"n","evidence":[],"rounds":0}
-  let job_id = @jobs.queue(store, Json::object({}))
-  @jobs.run(store, Some(job_id), pid=@jobs.pid(), (job, _) => {
+  in_job(store, job => {
     store.write(dry_run=false, tx => {
       tx.execute(
         "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{\"verb\":\"report\",\"fact\":\"owner update\"}',?)",
@@ -461,6 +465,10 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
       assert_true(f1.news.iter().any(n => n is Installed(_)))
       assert_true(f1.news.iter().any(n => n is Reported("owner update")))
       assert_true(f1.news.iter().any(n => n is Linked(_)))
+      // Answered just now, the exchange before goes on.
+      tx.execute("UPDATE attempts SET started=?,answer='{}' WHERE turn=1", [
+        Int64(@jobs.clock(tx)),
+      ])
       let f2 = turn.load_story(
         tx,
         details=Map([]),
@@ -474,7 +482,5 @@ async test "Turn::awaited and Turn::load_story derive intro, news and awaited fa
       assert_true(f2.intro is Continue)
     })
     |> ignore
-    Json::null()
   })
-  |> ignore
 }
