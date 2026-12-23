@@ -1,0 +1,34 @@
+{
+  "tip": "bfb9dda3f9fa6a34ee5983d171ecb44c7c507559",
+  "from": "1a9422c6fe8b09357964f38d64f95978ed7c041a",
+  "pool": 68,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/engine.mbt:295:19: replace == with != in at_shell [m-083910984d32ab6f]",
+        "outcome": "killed",
+        "at": "295:19"
+      },
+      {
+        "name": "service/rest.mbt:137:33: replace false with true in ensure_watcher [m-5dddb20f3b4bac91]",
+        "outcome": "killed",
+        "at": "137:33"
+      },
+      {
+        "name": "service/engine.mbt:291:7: replace && with || in at_shell [m-e99a8c8dc5d308ea]",
+        "outcome": "unviable",
+        "at": "291:7"
+      },
+      {
+        "name": "service/rest.mbt:45:65: replace || with && in work_left [m-64a3f8daff1407cf]",
+        "outcome": "killed",
+        "at": "45:65"
+      },
+      {
+        "name": "jobs/clock.mbt:27:43: replace && with || in Job::sleep [m-a90aa7aabf8dd9e9]",
+        "outcome": "unviable",
+        "at": "27:43"
+      }
+    ]
+  }
+}
