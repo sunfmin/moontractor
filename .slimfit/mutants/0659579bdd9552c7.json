@@ -1,0 +1,40 @@
+{
+  "tree": "bfb9dda3f9fa6a34ee5983d171ecb44c7c507559+13049b57916299bc",
+  "picker": "codex:01a2a102-8667-7560-9adc-4564b1c4d8e4:default",
+  "author": "claude-code:cfb6f70e-241e-5d13-8680-470df8093ad5:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "jobs/jobs.mbt:388:34: replace && with || in Job::retire [m-a8a5e4e99498dc5f]",
+        "why": "An owning runner could retire without rechecking for newly committed work, a race the concurrent enable test may miss.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/rest.mbt:54:23: replace - with + in work_left [m-26aec76bcb3475b3]",
+        "why": "A recently ended mandate could lose its remaining 27-hour digest window without any test exercising that obligation alone.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/rest.mbt:92:12: replace - with + in Rest::look [m-86ae3558e2dfd33a]",
+        "why": "The runner could retire on its second idle look because the tests check eventual departure without asserting the full ten-second minimum.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/rest.mbt:93:6: replace job.store.read(writes_open) with false in Rest::look [m-b42eda922b6c4055]",
+        "why": "An abandoned tracker write could prevent retirement indefinitely because the shutdown cases leave no such write to settle.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/engine.mbt:308:12: replace false with true in at_shell [m-88ad181f755ca7cb]",
+        "why": "A successful process listing missing the login PID or reporting an unknown terminal could falsely confirm exit, while the stand-in always supplies a valid login terminal.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 275
+}

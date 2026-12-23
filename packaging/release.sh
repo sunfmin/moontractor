@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 42, 18a84937a17f6d34: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 44, 39a09de9b0342db5: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of the tool this repository builds. macOS arm64 (tide-cli's
 # ADR 0006): this repo builds it; sunfmin/homebrew-tap's release workflow,
 # run with `archs=arm64`, signs, notarizes and publishes it. Linux and
@@ -51,15 +51,18 @@
 #                             view` is asked again until then, and a run with
 #                             a job GitHub never gave a runner, and none that
 #                             ran and failed, is dispatched again.
-#                             Prints a red run's annotations. One that fails
-#                             cancels the run it last dispatched, then deletes
-#                             the GitHub release the tag it pushed made and
-#                             takes away that tag; a green one leaves the
-#                             tag, the one push that runs release.yml. On
+#                             Prints a red run's annotations. Fails at once
+#                             when this repo's own release run, which the tag
+#                             it pushed started, ends red: no archive will
+#                             come; prints its URL and failed steps. One that
+#                             fails cancels the run it last dispatched, then
+#                             deletes the GitHub release the tag it pushed
+#                             made and takes away that tag; a green one leaves
+#                             the tag, the one push that runs release.yml. On
 #                             TERM it leaves the tag and the run while that
-#                             run goes on or is green, else takes the tag,
-#                             and its release, away. Publishes nothing from
-#                             this host
+#                             run goes on or is green, else takes the tag, and
+#                             its release, away. Publishes nothing from this
+#                             host
 #   release.sh cut <vX.Y.Z>   prepare, then wait, the limit counted from the
 #                             cut's start: a release by hand, or a
 #                             factorium.toml from before the two
@@ -290,8 +293,10 @@ publish() {
 # the cut is green. dispatched: the last dispatch, `asked` of GitHub or
 # answered `yes`, empty before the first. ended: how the run last dispatched
 # ended, green or red, empty while it goes on. lost: what a cut that fails
-# adds to its reason once a run had a job never given a runner.
-tmp='' pushed='' dispatched='' ended='' run='' before='' lost=''
+# adds to its reason once a run had a job never given a runner. own_before:
+# this repo's own release run on the tag newest before the push, as own_run
+# answers it.
+tmp='' own_before='' pushed='' dispatched='' ended='' run='' before='' lost=''
 
 # finish: what the cut leaves when it ends. A run it asked for that has not
 # completed is cancelled first, looked for once more when it was not seen
@@ -354,6 +359,7 @@ push_tag() {
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
     there=$(git ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" | tail -n1 | cut -f1)
     if [ -z "$there" ]; then
+        own_before=$(own_run)
         pushed=yes
         git push --quiet origin "$head:refs/tags/$1" || {
             pushed=
@@ -378,6 +384,33 @@ latest_run() {
 new_run() {
     newest=$(latest_run "$tag") || return
     [ "$newest" = "$before" ] || echo "$newest"
+}
+
+# own_run: this repo's newest release.yml run that a push of $tag started, as
+# `<id> <url> <status> <conclusion>`, or nothing.
+own_run() {
+    gh run list -R "$SLUG" --event push --branch "$tag" \
+        --json databaseId,displayTitle,status,conclusion,url \
+        --jq "[.[] | select(.displayTitle == \"release $tag\")] | max_by(.databaseId) // empty
+            | \"\(.databaseId) \(.url) \(.status) \(.conclusion)\""
+}
+
+# own_red: the run this cut's push started here ended, and not green, so the
+# archives the tap waits for will not come; says which run, and its failed
+# steps. A failing `gh run list` is no answer: it is asked again.
+own_red() {
+    [ -n "$pushed" ] && own=$(own_run) && [ "${own%% *}" != "${own_before%% *}" ] || return 1
+    case $own in
+    *" completed success") return 1 ;;
+    *" completed "*) ;;
+    *) return 1 ;;
+    esac
+    url=${own#* }
+    echo "release: $NAME $tag's own release run ${url%% *} ended '${own##* }': no archive will come" >&2
+    gh run view "${own%% *}" -R "$SLUG" --json jobs --jq '.jobs[]
+        | select(.conclusion != "success" and .conclusion != "skipped")
+        | "release: \(.name) ended \(.conclusion): " +
+            ([.steps[] | select(.conclusion == "failure") | .name] | join(", "))' >&2 || true
 }
 
 # in_time: the cut's limit is not up.
@@ -468,6 +501,11 @@ wait_for_tap() {
     while :; do
         state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') ||
             state="unknown (gh run view failed)"
+        # Not beside a green run of the tap: that version is published.
+        if [ "$state" != "completed success" ] && own_red; then
+            case "$state" in completed*) ended=red ;; esac
+            exit 1
+        fi
         case "$state" in
         "completed success")
             ended=green

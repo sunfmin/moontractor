@@ -1,4 +1,4 @@
-# tide-cli skeleton 42, ceca9cf0dabaa4a2: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 44, ba535422d2c1a8b2: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The tool this repository builds, for Linux and Windows, published as the
 # repository's GitHub release (tide-cli's ADR 0019). Its name is the last
 # part of moon.mod's `name`, as packaging/release.sh reads it, so tide-cli
@@ -44,6 +44,9 @@ concurrency:
 env:
   # The tag to build; empty for a pull request, which builds its own head.
   TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+  # The one directory the steps write in, `bin`, `pkg`, `dist` and `verify`
+  # under it: moon's own, ignored by git, where no tool keeps a package.
+  OUT: _build/archives
 jobs:
   build:
     name: ${{ matrix.os }}-${{ matrix.arch }}
@@ -95,37 +98,37 @@ jobs:
       - name: Build, and it says its version
         run: |
           s=$(date +%s)
-          packaging/release.sh binary "$BUILD_TAG" bin
+          packaging/release.sh binary "$BUILD_TAG" "$OUT/bin"
           echo "build: $(( $(date +%s) - s ))s"
       - name: Package
         run: |
           base=$NAME-$VERSION-${{ matrix.os }}-${{ matrix.arch }}
-          mkdir -p dist "pkg/$base"
-          cp bin/* README.md "pkg/$base/"
-          [ ! -f LICENSE ] || cp LICENSE "pkg/$base/"
+          mkdir -p "$OUT/dist" "$OUT/pkg/$base"
+          cp "$OUT"/bin/* README.md "$OUT/pkg/$base/"
+          [ ! -f LICENSE ] || cp LICENSE "$OUT/pkg/$base/"
           if [ "${{ matrix.os }}" = windows ]; then
-            (cd pkg && 7z a -tzip -bso0 "../dist/$base.zip" "$base")
+            (cd "$OUT/pkg" && 7z a -tzip -bso0 "../dist/$base.zip" "$base")
           else
-            tar -czf "dist/$base.tar.gz" -C pkg "$base"
+            tar -czf "$OUT/dist/$base.tar.gz" -C "$OUT/pkg" "$base"
           fi
-          ls -l dist
+          ls -l "$OUT/dist"
       - name: Verify the archive layout and run the extracted binary
         run: |
           base=$NAME-$VERSION-${{ matrix.os }}-${{ matrix.arch }}
-          mkdir verify
+          mkdir "$OUT/verify"
           exe=$NAME
           if [ "${{ matrix.os }}" = windows ]; then
-            7z x -bso0 -overify "dist/$base.zip"
+            7z x -bso0 "-o$OUT/verify" "$OUT/dist/$base.zip"
             exe=$NAME.exe
           else
-            tar -xzf "dist/$base.tar.gz" -C verify
+            tar -xzf "$OUT/dist/$base.tar.gz" -C "$OUT/verify"
           fi
-          test -f "verify/$base/README.md"
-          test "$("verify/$base/$exe" --version | tr -d '\r')" = "$NAME $VERSION"
+          test -f "$OUT/verify/$base/README.md"
+          test "$("$OUT/verify/$base/$exe" --version | tr -d '\r')" = "$NAME $VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}-${{ matrix.arch }}
-          path: dist/*
+          path: ${{ env.OUT }}/dist/*
           if-no-files-found: error
           retention-days: 7
   publish:
@@ -144,7 +147,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          path: dist
+          path: ${{ env.OUT }}/dist
           merge-multiple: true
       - name: Publish the release
         # Made or updated, then published: a draft a failed cut left is
@@ -153,5 +156,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          packaging/release.sh publish "$TAG" dist
+          packaging/release.sh publish "$TAG" "$OUT/dist"
           echo "published https://github.com/$GH_REPO/releases/tag/$TAG"

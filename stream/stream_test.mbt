@@ -1,4 +1,4 @@
-// tide-cli skeleton 42, c0f2b93be2ec499e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 44, c0f2b93be2ec499e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 async test "each event is one line {\"event\": …}, then the answer's" {

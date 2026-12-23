@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moontractor/help"
 
 import {
@@ -23,16 +23,12 @@ pub(all) suberror Faults {
 pub impl Show for Faults
 
 // Types and methods
-pub struct Arg {
-  // private fields
-}
+type Arg
 pub fn Arg::flag(String, help~ : String, short? : Char, field? : FieldType, key? : String, verbs? : Array[String]) -> Self
 pub fn Arg::option(String, help~ : String, value_name? : String, default? : String, env? : String, values? : Array[(String, String)], short? : Char, repeatable? : Bool, field? : FieldType, key? : String, verbs? : Array[String]) -> Self
 pub fn Arg::positional(String, help~ : String, required? : Bool, values? : Array[(String, String)], own? : Array[String], field? : FieldType, key? : String, verbs? : Array[String]) -> Self
 
-pub struct CommandHelp {
-  // private fields
-}
+type CommandHelp
 pub fn CommandHelp::new(String, group~ : String, text~ : String, args? : Array[Arg], stream? : Bool, request? : Bool) -> Self
 pub fn CommandHelp::stream(Self) -> Bool
 
@@ -46,9 +42,7 @@ pub(all) enum FieldType {
   List(FieldType)
 }
 
-pub struct Fields {
-  // private fields
-}
+type Fields
 pub fn Fields::command(Self) -> String raise @json.JsonDecodeError
 pub fn Fields::end(Self) -> Unit raise @json.JsonDecodeError
 pub fn[T : @json.FromJson] Fields::need(Self, String) -> T raise @json.JsonDecodeError
@@ -58,9 +52,7 @@ pub fn[T : @json.FromJson] Fields::or(Self, String, T) -> T raise @json.JsonDeco
 pub fn Fields::unknown(Self, String, String?) -> @json.JsonDecodeError
 pub fn Fields::verb(Self) -> String? raise @json.JsonDecodeError
 
-pub struct Help[C] {
-  // private fields
-}
+type Help[C]
 pub fn[C] Help::command_help(Self[C], String) -> String raise Faults
 pub fn[C] Help::command_named(Self[C], Array[String]) -> String?
 pub fn[C, V : Show] Help::constant(Self[C], String, V) -> Self[C]
@@ -82,9 +74,7 @@ pub enum Parsed[C] {
   Refused(String)
 }
 
-pub struct Topic {
-  // private fields
-}
+type Topic
 pub fn Topic::new(String, String) -> Self
 
 // Type aliases
