@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moontractor/stream"
 
 import {
@@ -15,9 +15,7 @@ pub fn nothing() -> &@io.BinaryReader
 pub(all) suberror Closed
 
 // Types and methods
-pub struct Events {
-  // private fields
-}
+type Events
 pub fn Events::discard() -> Self
 pub async fn Events::emit(Self, @json.Json) -> Unit raise Closed
 pub async fn Events::line(Self, @json.Json) -> Unit raise Closed

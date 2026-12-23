@@ -1,4 +1,4 @@
-// tide-cli skeleton 42, 7df2f5c171e0cbda: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 44, a9de8b0d1860415e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The type of a field of a command's `Request`, as its argument declares
@@ -315,10 +315,10 @@ pub fn[T : ToJson] nullable(value : T?) -> Json {
 ///|
 /// A request's JSON as the generated `FromJson` reads it: each key it reads
 /// marked, so that [Fields::end] refuses any other.
-pub struct Fields {
-  priv object : Map[String, Json]
-  priv path : @json.JsonPath
-  priv read : Array[String]
+struct Fields {
+  object : Map[String, Json]
+  path : @json.JsonPath
+  read : Array[String]
 }
 
 ///|

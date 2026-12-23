@@ -1,4 +1,4 @@
-// tide-cli skeleton 42, f88f9ddac700b539: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 44, f88f9ddac700b539: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 // The runtime of the capability `stream`: a stream command's events, one
 // JSON line each, and its run in the process, every rule of `tide-cli help
 // streams` but its HTTP held here; the HTTP is `serve`'s. `tide-cli add

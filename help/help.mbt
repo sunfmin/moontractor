@@ -1,4 +1,4 @@
-// tide-cli skeleton 42, ce186750b1f5d5d4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 44, db42db3c2c4fe82b: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// A tool's command, its help written on its own type: the enum of a tool's
@@ -35,20 +35,20 @@ priv enum Kind {
 
 ///|
 /// One argument of a command, as its help and its parser see it.
-pub struct Arg {
-  priv kind : Kind
-  priv name : String
-  priv help : String
-  priv short : Char?
-  priv value_name : String
-  priv default : String?
-  priv env : String?
-  priv values : Array[(String, String)]
-  priv required : Bool
-  priv field : FieldType?
-  priv key : String
-  priv verbs : Array[String]
-  priv own : Array[String]
+struct Arg {
+  kind : Kind
+  name : String
+  help : String
+  short : Char?
+  value_name : String
+  default : String?
+  env : String?
+  values : Array[(String, String)]
+  required : Bool
+  field : FieldType?
+  key : String
+  verbs : Array[String]
+  own : Array[String]
 }
 
 ///|
@@ -170,13 +170,13 @@ fn Arg::label(self : Arg) -> String {
 ///|
 /// What the manual says of one command: its name, the group of who runs it,
 /// its text and its arguments.
-pub struct CommandHelp {
-  priv name : String
-  priv group : String
-  priv text : String
-  priv args : Array[Arg]
-  priv stream : Bool
-  priv request : Bool
+struct CommandHelp {
+  name : String
+  group : String
+  text : String
+  args : Array[Arg]
+  stream : Bool
+  request : Bool
 }
 
 ///|
@@ -213,9 +213,9 @@ let stream_text : String =
 /// A piece of the manual that belongs to no single command, such as how to
 /// sign in: `<binary> help <name>` answers it. Its name is kebab-case and
 /// never `all`; its Markdown opens with a sentence, its line in the index.
-pub struct Topic {
-  priv name : String
-  priv markdown : String
+struct Topic {
+  name : String
+  markdown : String
 }
 
 ///|
@@ -251,15 +251,15 @@ pub enum Parsed[C] {
 ///|
 /// A tool's manual, assembled from what is written where it lives: its own
 /// text and arguments, its commands' help, its topics and its tables.
-pub struct Help[C] {
-  priv name : String
-  priv text : String
-  priv args : Array[Arg]
-  priv commands : Array[(C, CommandHelp)]
-  priv topics : Array[Topic]
-  priv tables : Array[(String, String)]
-  priv codes : Array[(String, String)]
-  priv constants : Array[(String, String)]
+struct Help[C] {
+  name : String
+  text : String
+  args : Array[Arg]
+  commands : Array[(C, CommandHelp)]
+  topics : Array[Topic]
+  tables : Array[(String, String)]
+  codes : Array[(String, String)]
+  constants : Array[(String, String)]
 }
 
 ///|

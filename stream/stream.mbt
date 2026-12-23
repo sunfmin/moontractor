@@ -1,4 +1,4 @@
-// tide-cli skeleton 42, b9db51b78eac33a4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 44, 2e6d7b99bb32c0e8: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// A stream's reader is gone, `| head -1` or a client that left: the
@@ -9,8 +9,8 @@ pub(all) suberror Closed
 ///|
 /// Where a stream command's events go: stdout here, the response's body
 /// served, nowhere for a command run on a path that is not a stream's.
-pub struct Events {
-  priv sink : async (Bytes) -> Unit
+struct Events {
+  sink : async (Bytes) -> Unit
 }
 
 ///|
