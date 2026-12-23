@@ -152,7 +152,9 @@ async test "the upgrade names exactly the jobs listed as running another build, 
     )
   })
   |> ignore
-  let (jobs, upgrade) = store.read(tx => builds_json(tx, "1.0.0"))
+  let (jobs, upgrade) = store.read(tx => {
+    builds_json(tx, "1.0.0", @jobs.clock(tx))
+  })
   guard jobs is Array(jobs) else { fail("no jobs listed") }
   assert_eq(jobs.length(), 5000)
   let states : Map[Int32, String] = Map([])
@@ -213,7 +215,7 @@ async test "one time decides every runner job's lease, though the clock moves be
           },
         )
         at(1000)
-        runner_jobs(tx, (tx, command, now) => {
+        runner_jobs(tx, @jobs.clock(tx), (tx, command, now) => {
           let jobs = @jobs.active(tx, command, now)
           at(1001)
           jobs
@@ -253,7 +255,9 @@ async test "status lists each runner job's build and names the running ones of a
     })
     |> ignore
     let before = store.dump()
-    let (jobs, upgrade) = store.read(tx => builds_json(tx, "1.0.0"))
+    let (jobs, upgrade) = store.read(tx => {
+      builds_json(tx, "1.0.0", @jobs.clock(tx))
+    })
     guard jobs is Array(jobs) else { fail("no jobs listed") }
     assert_eq(
       jobs.map(job => {
@@ -295,7 +299,7 @@ async test "status reads the builds of its runner jobs in one statement of each 
       "CREATE TEMP VIEW runner_builds AS SELECT job,CASE WHEN job<=200 THEN json('read '||job) ELSE (SELECT hex(randomblob(16))) END AS build FROM main.runner_builds",
       [],
     )
-    builds_json(tx, "1.0.0").0
+    builds_json(tx, "1.0.0", @jobs.clock(tx)).0
   })
   guard listed is Array(jobs) else { fail("no jobs listed") }
   let drawn : Map[String, Unit] = Map([])
@@ -304,6 +308,109 @@ async test "status reads the builds of its runner jobs in one statement of each 
     drawn[build] = ()
   }
   assert_eq((jobs.length(), drawn.length()), (200, 2))
+}
+
+///|
+/// The jobs and the attempts `runner status` answers of `store`: each job's
+/// id and status, each attempt's turn and outcome.
+fn status_of(
+  store : @db.Store,
+) -> (Map[String, String], Map[Int32, String]) raise {
+  let answer = store.read(tx => status(tx, "1.0.0"))
+  guard ToJson::to_json(answer)
+    is { "jobs": Array(jobs), "attempts": Array(attempts), .. } else {
+    fail("no status")
+  }
+  let (states, outcomes) = (Map([]), Map([]))
+  for job in jobs {
+    guard job is { "job": String(id), "status": String(status), .. } else {
+      fail(job.stringify())
+    }
+    states[id] = status
+  }
+  for attempt in attempts {
+    guard attempt
+      is { "turn": Number(turn, ..), "outcome": String(outcome), .. } else {
+      fail(attempt.stringify())
+    }
+    outcomes[turn.to_int()] = outcome
+  }
+  (states, outcomes)
+}
+
+///|
+async test "status tells an external attempt by the lease its job is listed by, though the clock crosses the deadline between any two of its reads" {
+  let store = migrated()
+  defer store.close()
+  store.write(dry_run=false, tx => {
+    set_runner_jobs(
+      tx, "SELECT 'start' AS verb,'running' AS status,1000 AS lease,'0.9.0' AS build UNION ALL SELECT 'once','running',1000,'0.9.0'",
+    )
+    // 40 unfinished external attempts of each job, by its runner.
+    tx.execute(
+      "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<80) INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) SELECT i,'m',1,1+i%2,1,'act',0,0,'external' FROM n",
+      [],
+    )
+    // Each statement that reads the clock finds it at the deadline or 1 ms
+    // past it, drawn anew.
+    tx.execute(
+      "CREATE TEMP VIEW store_config AS SELECT key,value FROM main.store_config UNION ALL SELECT 'job_clock_ms',1000+(random()&1)",
+      [],
+    )
+  })
+  |> ignore
+  for _ in 0..<8 {
+    let (states, outcomes) = status_of(store)
+    assert_eq((states.length(), outcomes.length()), (2, 80))
+    for turn, outcome in outcomes {
+      let expected = match states.get((1 + turn % 2).to_string()) {
+        Some("running") => "external"
+        _ => "uncertain"
+      }
+      assert_eq(outcome, expected, msg="turn \{turn}")
+    }
+  }
+}
+
+///|
+async test "status tells an unfinished external attempt external only while its own runner's lease holds, for start and once, and writes nothing" {
+  // The attempt's job and runner, the outcome stored; then the job's state
+  // and the outcome told. The clock is at 1000, job 1 due then, 2 past.
+  let cases = [
+    ("1", 1, "external", "running", "external"),
+    ("2", 1, "external", "lost", "uncertain"),
+    ("1", 2, "external", "running", "uncertain"),
+    ("99", 1, "external", "", "uncertain"),
+    ("1", 1, "uncertain", "running", "uncertain"),
+  ]
+  for verb in ["start", "once"] {
+    let store = migrated()
+    defer store.close()
+    store.write(dry_run=false, tx => {
+      tx.execute("INSERT INTO store_config VALUES('job_clock_ms',1000)", [])
+      set_runner_jobs(
+        tx,
+        "SELECT '\{verb}' AS verb,'running' AS status,1000 AS lease,NULL AS build UNION ALL SELECT '\{verb}','running',999,NULL",
+      )
+      for i, c in cases {
+        tx.execute(
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(?,'m',1,?,?,'act',0,0,?)",
+          [Int(i + 1), Text(c.0), Int(c.1), Text(c.2)],
+        )
+      }
+    })
+    |> ignore
+    let before = store.dump()
+    let (states, outcomes) = status_of(store)
+    assert_eq(store.dump(), before)
+    for i, c in cases {
+      assert_eq(
+        (states.get(c.0).unwrap_or(""), outcomes.get(i + 1)),
+        (c.3, Some(c.4)),
+        msg="\{verb}, turn \{i + 1}",
+      )
+    }
+  }
 }
 
 ///|
@@ -355,8 +462,8 @@ async test "runner status, builds_json, reviews_json, sessions_json and reconcil
       [],
     )
     // Matching build yields no upgrade warning; newer build names held turn.
-    assert_true(builds_json(tx, "0.1.0").1 is Null)
-    let (_, upgrade) = builds_json(tx, "0.2.0")
+    assert_true(builds_json(tx, "0.1.0", @jobs.clock(tx)).1 is Null)
+    let (_, upgrade) = builds_json(tx, "0.2.0", @jobs.clock(tx))
     assert_true(
       upgrade is { "why": String(why), "fix": String(_), .. } &&
       why.contains("turn 2 of `m`"),

@@ -26,6 +26,8 @@ pub fn list(@db.Store) -> Array[State] raise
 
 pub fn owns(@db.Tx, String, Int32) -> Bool raise
 
+pub fn owns_at(@db.Tx, String, Int32, Int64) -> Bool raise
+
 pub fn pid() -> Int32
 
 pub fn queue(@db.Store, @json.Json) -> String raise @db.StoreError

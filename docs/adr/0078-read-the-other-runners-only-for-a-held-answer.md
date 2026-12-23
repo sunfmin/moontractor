@@ -6,7 +6,8 @@ Amends ADR 0024, whose release of held answers ran with every stamp. A runner re
 
 1. A stamp asks first whether any answer is held, by the index on `outcome`. With none held it reads no other job.
 2. With one held, the running jobs alone are listed, by the read itself: no build of a queued or lost job is read. `runner answer` names the builds behind by the same read. Status names in `upgrade` exactly the jobs it lists as running another build or an unknown one, from one read of each job, though a lease expires meanwhile. Each of these reads judges the leases of `runner start` and `runner once` at one time: two of the same deadline are both running or both lost.
-3. Unchanged: ownership, the record and the release are one write transaction; a lost job holds nothing back; a running job whose build is unknown does; and what status prints.
+3. Status judges the runner of each unfinished external attempt at the time it judges its jobs: `external` while that runner's lease holds then, else `uncertain`. A write, a recovery and a takeover ask the clock afresh.
+4. Unchanged: ownership, the record and the release are one write transaction; a lost job holds nothing back; a running job whose build is unknown does; and what status prints.
 
 ## Considered options
 
