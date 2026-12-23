@@ -347,8 +347,17 @@ async fn source_lack(job : @jobs.Job, id : String) -> (String, String)? {
     _ => false
   }
   // Readable now, though its last read failed: read whole by this process.
+  // A read is dropped when another process wrote meanwhile (`observe`),
+  // which says nothing of the source: read again, a few times at most.
   if read && unread {
-    follow_links(job, Meter::new())
+    let cursor = () => job.store.read(tx => tx.cursor())
+    for _ in 0..<5 {
+      let before = cursor()
+      follow_links(job, Meter::new())
+      if following() is Some((_, false)) || cursor() == before {
+        break
+      }
+    }
   }
   if read && following() is Some((_, false)) {
     return None
