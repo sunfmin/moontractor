@@ -577,4 +577,9 @@ pub let migrations : Array[String] = [
     #| WHERE status='prepared' AND NOT EXISTS(SELECT 1 FROM grants g WHERE g.id=actions.id AND g.revoked IS NULL AND g.serial=actions.grant_serial);
     #|UPDATE origins SET rules=0 WHERE turns>0;
   ),
+  // The first handoff each mandate enrolled from here on owes, one useful
+  // turn to its origin and back (docs/adr/0082): the turn applied, what it
+  // still lacks, its proof and when it was proved and told. Empty for every
+  // mandate from before: an upgrade sends nothing.
+  "CREATE TABLE startups(id TEXT PRIMARY KEY, turn INTEGER, lacks TEXT, proof TEXT, proved INTEGER, told INTEGER);",
 ]

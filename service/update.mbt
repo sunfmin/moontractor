@@ -401,6 +401,9 @@ priv struct StoryFrame {
   along : String?
   /// What it says of open requests it gives no words of (docs/adr/0060).
   requests : String?
+  /// The mandate's first handoff, proved and not told yet: what to tell the
+  /// person (docs/adr/0082).
+  confirmed : String?
 }
 
 ///|
@@ -548,6 +551,7 @@ fn Turn::load_story(
       None
     },
     requests: self.show_requests(tx, details, news, zh, read),
+    confirmed: None,
   }
 }
 
@@ -900,6 +904,14 @@ fn render_message(f : StoryFrame) -> String {
   }
   if f.requests is Some(text) {
     parts.push(text)
+  }
+  if f.confirmed is Some(text) {
+    parts.push(
+      say(
+        "Tell the person this once: \{text}",
+        "请把这件事告诉对方一次：\{text}",
+      ),
+    )
   }
   // Not on an exploration: it says only its question (docs/adr/0020).
   if f.explores && !exploring {

@@ -36,6 +36,8 @@ pub async fn run(@db.Store, String?, pid~ : Int32, async (Job, @json.Json) -> @j
 
 pub fn running(@db.Tx, @json.Json, Int64) -> Array[String] raise
 
+pub fn simulated(@db.Store) -> Bool raise
+
 pub async fn spawn(String, Array[String]) -> Unit
 
 pub fn state(@db.Store, String) -> State raise

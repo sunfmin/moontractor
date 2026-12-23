@@ -30,3 +30,10 @@ pub async fn Job::sleep(self : Job, ms : Int32) -> Unit {
     @async.sleep(HELD_POLL)
   }
 }
+
+///|
+/// Whether a simulation holds the store's clock: it then drives the store's
+/// passes itself, and a runner started beside it would never see time pass.
+pub fn simulated(store : @db.Store) -> Bool raise {
+  held(store) is Some(_)
+}

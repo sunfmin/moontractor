@@ -796,7 +796,12 @@ async fn Turn::deliver(
       )
       details["answer"] = Json::string(
         "When the step is done, send the report once, as one flat JSON object, by running: \{command} answer \{id} --turn \{self.number} --report '<the JSON object>'. Its answer says it was received. Then tell the person, in their language and a sentence or two, what you actually found or did, what it changes for the work and the next step; or, when they must decide, the choice and its real tradeoff. Say what was verified and what risk remains. Do not restate the update or the report: no JSON, no field names, no greeting or sign-off." +
-        (if self.plan.explore { " " + follow_up } else { "" }),
+        (if self.plan.explore { " " + follow_up } else { "" }) +
+        (if startup_of(tx, id) is Some(Lacking(..)) {
+          " " + startup_answer
+        } else {
+          ""
+        }),
       )
       // Why this question and not another (docs/adr/0056).
       if speculative(self.plan.due_reason) &&
@@ -829,6 +834,8 @@ async fn Turn::deliver(
         locator="\{short} turn \{id} --turn \{self.number}",
         read="\{short} requests \{id}",
       )
+      // Proved, and no command was there to take it: told with this turn.
+      let confirmed = take_told(tx, id, waited=true)
       // What its report acknowledges (docs/adr/0061).
       for told in story.news {
         if told is Installed(seen) {
@@ -838,7 +845,7 @@ async fn Turn::deliver(
           }
         }
       }
-      let message = render_message(story)
+      let message = render_message({ ..story, confirmed, })
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
         Text(Json::object(details).stringify()),
         Int(self.number),
@@ -853,9 +860,11 @@ async fn Turn::deliver(
           Int(self.number),
         ],
       )
-      Ok((self, message))
+      Ok((self, message, confirmed))
     }).0
-  guard prepared is Ok((self, message)) else { return prepared.unwrap_err() }
+  guard prepared is Ok((self, message, confirmed)) else {
+    return prepared.unwrap_err()
+  }
   let sent = type_in(o, message)
   // Refused: nothing typed. A block gone is closure, as a watch finds it;
   // else a failure that may pass, tried again a few times.
@@ -889,6 +898,9 @@ async fn Turn::deliver(
       }
       Refused(said) => {
         refund_turn(tx, id)
+        if confirmed is Some(_) {
+          tx.execute("UPDATE startups SET told=NULL WHERE id=?", [Text(id)])
+        }
         if closed {
           close_origin(tx, o.serial) |> ignore
           return self.end(tx, "superseded")
@@ -1057,6 +1069,10 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           return (turn.end(tx, "superseded"), [])
         }
         let result = turn.apply(tx, { report, usage: Json::null(), })
+        if field(result, "runner")
+          is ("progress" | "waiting" | "unchanged" | "verified") {
+          startup_applied(tx, id, number)
+        }
         (result, propose(tx, turn, report, listed, field(result, "runner")))
       }).0
     send_all(job, keys, result)

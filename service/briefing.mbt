@@ -356,6 +356,23 @@ async fn briefing(
         let initial = store.read(tx => snapshot(tx, None, true))
         refresh(initial, true)
         store.write(dry_run=false, tx => observe(tx, initial)) |> ignore
+        // Followed, but not read: said now, while it can still be put right.
+        if verb is Follow(source~, ..) &&
+          initial.partial.contains(mandate) &&
+          result is Handoff(body~) &&
+          @json.parse(body) is Object(fields) {
+          fields["unread"] = Json::string(
+            "\{source} could not be read (\{initial.unavailable.join(", ")}): nothing of it can wake `\{mandate}` until it is",
+          )
+          fields["fix"] = Json::string(
+            if which("factorium") is None {
+              "put factorium on the PATH, here and where the watcher runs, or follow local"
+            } else {
+              "check that `factorium` shows \{source} on this host, or follow the right source"
+            },
+          )
+          return Handoff(body=Json::object(fields).stringify())
+        }
       }
       guard verb is Alert(key~, ..) && result is Handoff(..) else {
         return result

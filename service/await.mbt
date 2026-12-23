@@ -110,8 +110,9 @@ fn may_wake(tx : @db.Tx, id : String) -> Bool raise {
 /// its conversation acknowledged, or one before it, meets the await no more
 /// (docs/adr/0061). A mandate
 /// that has ended, before its turn in the queue or while its program ran,
-/// is not asked, and nothing its program answered is kept.
-async fn check_awaits(job : @jobs.Job, meter : Meter) -> Unit {
+/// is not asked, and nothing its program answered is kept. With `only`, that
+/// mandate's await alone.
+async fn check_awaits(job : @jobs.Job, meter : Meter, only? : String) -> Unit {
   let waiting = job.store.read(tx => {
     guard @jobs.owns(tx, job.id, @jobs.pid()) else { return [] }
     tx
@@ -120,6 +121,7 @@ async fn check_awaits(job : @jobs.Job, meter : Meter) -> Unit {
       [],
     )
     .map(r => (r.text(0), r.text(1), opt_text(r, 2).bind(printed_version)))
+    .filter(w => only is None || only == Some(w.0))
   })
   for pair in waiting {
     let (id, named, acknowledged) = pair

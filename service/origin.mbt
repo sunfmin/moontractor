@@ -139,6 +139,14 @@ async fn rex(
 }
 
 ///|
+/// Whether `self` is the conversation bound as origin `o`, in its block.
+fn Caller::is_origin(self : Caller, o : Origin) -> Bool {
+  self.block == o.block &&
+  self.engine == o.engine &&
+  self.conversation == o.conversation
+}
+
+///|
 /// The calling conversation, verified by its Rex server: the block `rex
 /// whoami` names must be the caller's own.
 async fn capture() -> Result[(Caller, Json), String] {
@@ -1149,14 +1157,7 @@ fn answer(
         "runner status shows the mandate's origin now",
       )
     }
-    guard who is Ok(found) &&
-      found
-      .iter()
-      .any(c => {
-        c.block == o.block &&
-        c.engine == o.engine &&
-        c.conversation == o.conversation
-      }) else {
+    guard who is Ok(found) && found.iter().any(c => c.is_origin(o)) else {
       return @core.Answer::refuse(
         Conflict,
         "this answer does not come from the conversation turn \{turn} was delivered to",
