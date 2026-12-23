@@ -29,10 +29,11 @@ let acted : Json = {
 async test "in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once" {
   trials(["fixes", "lib"], (t, name) => {
     let at = (n : Int32) => if name == "fixes" { "\{n}" } else { "lib#\{n}" }
-    t.in_project(name~)
     let here = t.bound_to("index")
-    // The conversation's own turn files.
+    // The conversation's own turn files, its project put on Factorium's
+    // list only after the turn went out.
     assert_true(t.pass() is { "runner": "delivered", .. })
+    t.in_project(name~)
     t.reply_to(
       here,
       "index",

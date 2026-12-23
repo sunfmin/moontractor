@@ -7,6 +7,20 @@ async fn migrated() -> @db.Store {
 }
 
 ///|
+/// Runs `check` as a job of `store`, which ends an error it raises as a
+/// failed job: raises that, so an assertion in `check` fails the test.
+async fn in_job(store : @db.Store, check : async (@jobs.Job) -> Unit) -> Unit {
+  let id = @jobs.queue(store, Json::object({}))
+  @jobs.run(store, Some(id), pid=@jobs.pid(), (job, _) => {
+    check(job)
+    Json::null()
+  })
+  |> ignore
+  let ended = @jobs.state(store, id)
+  assert_eq(ended.status, "done", msg=ToJson::to_json(ended).stringify())
+}
+
+///|
 /// The file of a store closed at version `known`, as the build of that
 /// version left it, holding what `write` writes on the store in `from`
 /// (a new one when empty): a test of upgrades makes it once and copies it,

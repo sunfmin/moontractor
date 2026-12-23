@@ -103,7 +103,13 @@ async fn Trial::shows(
 async fn Trial::close_block(self : Trial, block : String) -> Unit {
   let path = self.db + ".rex-blocks"
   let kept = @fs.read_text(path).split("\n").filter(l => l != block && l != "")
-  @fs.write_text(path, kept.map(l => l.to_owned() + "\n").to_array().join(""))
+  // Replaced whole: a runner asking as it is written finds no other block
+  // closed.
+  @fs.write_text(
+    path + ".new",
+    kept.map(l => l.to_owned() + "\n").to_array().join(""),
+  )
+  @fs.rename(path + ".new", path, replace=true)
 }
 
 ///|

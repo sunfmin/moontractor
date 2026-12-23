@@ -9,6 +9,10 @@ root = "."
 # anywhere else (by hand, a promotion's mutants), it builds on the toolchain
 # the gate names, not the first moon on PATH (`tide-cli help gate`).
 setup = ". scripts/moon-path"
+# The copy the mutants run in answers git: the tests of a mandate's checkout
+# find it, as the service does, by `git rev-parse --git-common-dir` in their
+# own directory, and without git fail there with no mutant.
+mutants_copy_vcs = true
 
 [check]
 # The mutants of everything since the base run at promotion, picked by a

@@ -1,0 +1,40 @@
+{
+  "tree": "5cd7a82e8e95fa6a417515472b832825a6043055+c258925999af2e34",
+  "picker": "codex:01a2a04c-1439-71f0-a366-c3c3720bc3c3:default",
+  "author": "claude-code:dadb7915-ae75-5baf-8d17-eb264d4dae8c:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/tracker.mbt:167:25: replace again with false in identify [m-f8a222c18a8fd013]",
+        "why": "A checkout discovered after an initially empty lookup would remain unavailable when the first write triggers rediscovery.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/tracker.mbt:210:22: replace && with || in checkout_name [m-0dae2b8e95426e4b]",
+        "why": "An explicitly named checkout could bypass character validation even when the mandate's own words contain the malformed name.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/tracker.mbt:710:42: replace == with != in asked_before [m-f9a1a9d49f35e047]",
+        "why": "Two distinct opens in the same checkout must proceed independently while normalized duplicates of held or unsettled titles must be refused.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/pass.mbt:172:33: replace || with && in Turn::apply [m-770531d1925a7653]",
+        "why": "A reviewer supplying an observation could omit the mandatory review itself and still have its answer and writes accepted.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:615:8: replace detail == \"\" with false in review_said [m-c3395fac3fabee8f]",
+        "why": "A receipt without explanatory detail would silently lose its status when the review is relayed to the origin.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 694
+}
