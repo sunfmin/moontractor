@@ -1,0 +1,10 @@
+{
+  "tree": "a7f3fe748fc26e09a9c875d390e0a75f69ae59aa+2249cecd1ebacd93",
+  "lines": 590,
+  "serves": "moontractor#166",
+  "considered": "the watcher's source refresh (follow_links), check_awaits, plan_for, story rendering, runner_jobs, and the answer's origin check",
+  "reviewer": "codex:01a2a044-a5d0-7180-aaf0-23a74ddd64bf:default",
+  "author": "claude-code:392824af-aff5-5f94-afa4-e44b14653734:opus",
+  "cut": "In service/startup.mbt, reuse the existing source refresh and observation path instead of duplicating Factorium issue/goal reads in source_lack, share the step/why/fix JSON construction between prove_startups and Startup::show, and reuse the source lookup in startup_proof. In service/pass.mbt and service/update.mbt, pass confirmed as an optional render_message argument instead of adding it to StoryFrame, initializing it to None in two constructors and copying the frame. In scripts/startup-bench.sh, factor the repeated watcher start and delivery wait into answer.",
+  "answer": "Made all but one: the lacking step has one JSON shape, the source one lookup, confirmed is an argument, the bench's answer starts the watcher. Kept the one direct read of the source: the refresh keeps nothing when any command writes the store meanwhile, which would tell the person a readable source is unreadable; the refresh is still what reads an unread one whole."
+}

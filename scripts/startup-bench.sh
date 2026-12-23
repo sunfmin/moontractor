@@ -40,7 +40,10 @@ follow() {
     --scope Isolated --criterion 'A receipt' --next 'Check first handoff' > /dev/null
   mt briefing follow "$1" --revision 1 --source "$2" > /dev/null
 }
+# Mandate $1 watched, its turn answered as it comes, and applied.
 answer() {
+  [ -n "$(sql "SELECT 1 FROM jobs WHERE status='running'")" ] || mt runner start > /dev/null
+  settled "SELECT 1 FROM attempts WHERE id='$1' AND outcome='delivered'"
   turn=$(sql "SELECT MAX(turn) FROM attempts WHERE id='$1'")
   mt runner answer "$1" --turn "$turn" \
     --report '{"fact":"read the sample","next":"verify it","status":"waiting","await":"linked"}'
@@ -56,8 +59,6 @@ fi
 if [ "$case" = second ]; then
   follow first "$issue"
   mt runner enable first > /dev/null
-  [ -n "$(sql "SELECT 1 FROM jobs WHERE status='running'")" ] || mt runner start > /dev/null
-  settled "SELECT 1 FROM attempts WHERE outcome='delivered'"
   answer first > /dev/null
   export REX_BLOCK=block:b CODEX_THREAD_ID=thread-b
   rm -f "$db.tracker" "$db.rex-calls" "$db.deliver-calls"
@@ -71,8 +72,6 @@ applied_s=null
 last='{}'
 case "$case" in
   issue | second)
-    [ -n "$(sql "SELECT 1 FROM jobs WHERE status='running'")" ] || mt runner start > /dev/null
-    settled "SELECT 1 FROM attempts WHERE id='trial' AND outcome='delivered'"
     last=$(answer trial)
     applied_s=$(since "$began") ;;
   # Time enough for five looks of a watcher, if there were one.

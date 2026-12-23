@@ -845,7 +845,7 @@ async fn Turn::deliver(
           }
         }
       }
-      let message = render_message({ ..story, confirmed, })
+      let message = render_message(story, confirmed?)
       tx.execute("UPDATE attempts SET context=? WHERE turn=?", [
         Text(Json::object(details).stringify()),
         Int(self.number),

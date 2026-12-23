@@ -17,7 +17,7 @@ A simulation that holds the store's clock drives its own passes: enable starts n
 
 ## Considered options
 
-A diagnostic command is one more thing to know of, and proves no delivery. A test message costs a model turn and proves less than the first real one. Making enable fail on a missing step would tell a script that the enrollment was undone.
+A diagnostic command proves no delivery. A test message costs a model turn and proves less than the first real one. Making enable fail on a missing step would tell a script that the enrollment was undone.
 
 ## Measured
 
@@ -28,12 +28,12 @@ A diagnostic command is one more thing to know of, and proves no delivery. A tes
 | messages | 0 → 1 | 1 → 1 | 1 → 1 |
 | turns beyond the first | 0 → 0 | 0 → 0 | 0 → 0 |
 | told it works, once | no | no → yes | no → yes |
-| create to report applied, s | never | 2.3 → 2.3 | 4.1 → 4.2 |
+| create to report applied, s | none | 2.3 → 2.3 | 4.1 → 4.2 |
 | enable, s | 0.01 → 0.13 | 0.02 → 0.13 | 0.01 → 2.03 |
 | tracker calls | 2 → 4 | 3 → 5 | 2 → 4 |
 | Rex calls | 2 → 11 | 9 → 9 | 11 → 11 |
 
-Of the two tracker calls more, one is the proof's read of the source; the other finds the origin's checkout (ADR 0081). With no Rex and no tracker, enable said nothing before and now names the origin, in 0.02 s.
+Of the two tracker calls more, one is the proof's read of the source; the other finds the origin's checkout (ADR 0081). With no Rex, enable now names the origin, in 0.02 s.
 
 ## Limits and rollback
 

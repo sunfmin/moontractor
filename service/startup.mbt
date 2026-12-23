@@ -282,13 +282,12 @@ async fn prove_startups(job : @jobs.Job, anew~ : Bool = false) -> Unit {
         Some((step, (why, fix))) =>
           (
             "lacks",
-            Json::object({
-              "step": Json::string(step),
-              "why": Json::string(why),
-              "fix": Json::string(
-                "\{fix}, then `\{@core.binary} runner enable \{id}` again: only this is checked again",
-              ),
-            }),
+            Lacking(
+              step~,
+              why~,
+              fix="\{fix}, then `\{@core.binary} runner enable \{id}` again: only this is checked again",
+              soon=false,
+            ).show(id),
           )
         None => ("proof", startup_proof(tx, job, id))
       }
@@ -314,20 +313,23 @@ async fn prove_startups(job : @jobs.Job, anew~ : Bool = false) -> Unit {
 }
 
 ///|
+/// The source mandate `id` follows, but a local one, and whether its last
+/// read was not whole.
+fn followed_source(tx : @db.Tx, id : String) -> (String, Bool)? raise {
+  tx
+  .query(
+    "SELECT source,retry=1 OR observed IS NULL FROM following WHERE id=? AND source<>'local'",
+    [Text(id)],
+  )
+  .get(0)
+  .map(r => (r.text(0), r.int(1) == 1))
+}
+
+///|
 /// Why mandate `id`'s followed source cannot be read by this process now,
 /// and the remedy; None when it can, whole, or none is followed.
 async fn source_lack(job : @jobs.Job, id : String) -> (String, String)? {
-  let following = () => {
-    job.store.read(tx => {
-      tx
-      .query(
-        "SELECT source,retry=1 OR observed IS NULL FROM following WHERE id=? AND source<>'local'",
-        [Text(id)],
-      )
-      .get(0)
-      .map(r => (r.text(0), r.int(1) == 1))
-    })
-  }
+  let following = () => job.store.read(tx => followed_source(tx, id))
   guard following() is Some((source, unread)) else { return None }
   if which("factorium") is None {
     return Some(
@@ -401,12 +403,7 @@ fn startup_proof(tx : @db.Tx, job : @jobs.Job, id : String) -> Json raise {
       "SELECT a.turn,a.outcome,a.detail FROM startups s JOIN attempts a ON a.turn=s.turn WHERE s.id=?",
       [Text(id)],
     )[0]
-  let source = tx
-    .query("SELECT source FROM following WHERE id=? AND source<>'local'", [
-      Text(id),
-    ])
-    .get(0)
-    .map(r => r.text(0))
+  let source = followed_source(tx, id).map(f => f.0)
   let zh = chinese(b.words + b.outcome + b.next)
   let say = (en : String, cn : String) => if zh { cn } else { en }
   // Writing to a tracker cannot be tried without publishing something.

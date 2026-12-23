@@ -401,9 +401,6 @@ priv struct StoryFrame {
   along : String?
   /// What it says of open requests it gives no words of (docs/adr/0060).
   requests : String?
-  /// The mandate's first handoff, proved and not told yet: what to tell the
-  /// person (docs/adr/0082).
-  confirmed : String?
 }
 
 ///|
@@ -551,7 +548,6 @@ fn Turn::load_story(
       None
     },
     requests: self.show_requests(tx, details, news, zh, read),
-    confirmed: None,
   }
 }
 
@@ -631,8 +627,9 @@ fn review_said(zh : Bool, answer : Json) -> String {
 }
 
 ///|
-/// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`.
-fn render_message(f : StoryFrame) -> String {
+/// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`; `confirmed`, what
+/// to tell the person of a first handoff proved since (docs/adr/0082).
+fn render_message(f : StoryFrame, confirmed? : String) -> String {
   let b = f.brief
   let zh = f.zh
   let say = (en : String, cn : String) => if zh { cn } else { en }
@@ -905,7 +902,7 @@ fn render_message(f : StoryFrame) -> String {
   if f.requests is Some(text) {
     parts.push(text)
   }
-  if f.confirmed is Some(text) {
+  if confirmed is Some(text) {
     parts.push(
       say(
         "Tell the person this once: \{text}",
