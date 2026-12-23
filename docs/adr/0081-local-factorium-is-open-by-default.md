@@ -27,7 +27,7 @@ Granting by default keeps a permission to lose, count and explain. A workspace-o
 | messages to the origin | 3 | 3 |
 | messages in two idle days | 0 | 0 |
 | reviewers for one review | 1 | 1 |
-| wall s, filing | 2, 2, 2 | 2, 2, 2 |
+| wall s, filing | 3, 3, 3 | 3, 3, 3 |
 
 ## Limits and rollback
 
