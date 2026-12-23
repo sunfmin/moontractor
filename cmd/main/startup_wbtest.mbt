@@ -221,6 +221,8 @@ async test "every new follow is proved by its first useful turn, for each engine
     for case in cases {
       t.conversation("block:\{case.0}", "thread-\{case.0}", engine=case.0)
     }
+    // One is busy with a turn of the person's: it takes this one after.
+    @fs.write_text(t.db + ".rex-state.block:agy", "working")
     // The first starts the watcher; the others come beside it, at once.
     follow(cases[0])
     @async.all(cases[1:].to_owned().map(case => () => follow(case))) |> ignore
@@ -281,8 +283,14 @@ async test "a switched origin, a refused delivery, a refused report, an unreadab
       why="cannot tell its version",
       fix="put tool on the watcher's PATH",
     )
-    // Killed and started again, it goes on from the same step.
-    t.runner(["stop"]) |> ignore
+    // Its watcher killed, the lease gone stale: enable starts another, which
+    // goes on from the same step.
+    guard t.runner(["status"]) is { "jobs": [{ "job": String(job), .. }], .. } else {
+      fail("no watcher")
+    }
+    let killed = runner_pid(t.db, job.to_string())
+    @process.run("kill", ["-KILL", killed.to_string()]) |> ignore
+    t.sql("UPDATE jobs SET lease_until=0 WHERE status='running'")
     @fs.write_text(t.db + ".tool-version", "1.0.0")
     assert_eq(t.told(), 0)
     let tell = tells(t.enabled(here, "ship"))

@@ -64,7 +64,7 @@ done
 printf '{"goal":7,"of":7,"name":"migration","state":"open","stuck":[],"under_way":[%s]}' "$rows" > "$db.goal"
 here mt mandate create ship --key open --words Review --outcome "Release verified" --scope Samples \
   --criterion "tool verified" --next Start > /dev/null
-mt runner enable ship > /dev/null
+"$(dirname "$0")/enroll.sh" "$binary" "$db" ship
 mt briefing follow ship --source goal:7 --revision 1 > /dev/null
 mt briefing tick > /dev/null
 pass "{$waits,\"await\":\"installed:tool>=1.2\"}"
