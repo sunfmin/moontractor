@@ -54,7 +54,7 @@ echo thread-a > "$db.rex-thread.block:a"
 REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" \
   mt mandate create ship --key open --words Review --outcome "Release verified" \
   --scope Samples --criterion "the replay passes" --next Start > /dev/null
-mt runner enable ship > /dev/null
+"$(dirname "$0")/enroll.sh" "$maker" "$db" ship
 mt job list > /dev/null
 sql "UPDATE store_config SET value = $limit WHERE key = 'jobs_max'"
 sql "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $ended) INSERT INTO jobs (command, status, answer) SELECT '$once', 'done', '{}' FROM n WHERE $ended > 0"

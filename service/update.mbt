@@ -627,8 +627,9 @@ fn review_said(zh : Bool, answer : Json) -> String {
 }
 
 ///|
-/// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`.
-fn render_message(f : StoryFrame) -> String {
+/// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`; `confirmed`, what
+/// to tell the person of a first handoff proved since (docs/adr/0082).
+fn render_message(f : StoryFrame, confirmed? : String) -> String {
   let b = f.brief
   let zh = f.zh
   let say = (en : String, cn : String) => if zh { cn } else { en }
@@ -900,6 +901,14 @@ fn render_message(f : StoryFrame) -> String {
   }
   if f.requests is Some(text) {
     parts.push(text)
+  }
+  if confirmed is Some(text) {
+    parts.push(
+      say(
+        "Tell the person this once: \{text}",
+        "请把这件事告诉对方一次：\{text}",
+      ),
+    )
   }
   // Not on an exploration: it says only its question (docs/adr/0020).
   if f.explores && !exploring {

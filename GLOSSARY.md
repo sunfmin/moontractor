@@ -25,6 +25,9 @@ A timer before which nothing, new evidence included, calls the agent.
 **Independent review**:
 A review by a fresh agent in a labelled Rex terminal of the **origin**'s session, that judges the evidence afresh and may verify, act and file as the origin does; its answer returns to the **origin** once, and it is never one.
 
+**First handoff**:
+The first useful turn of a newly enrolled **mandate**, delivered to its **origin**, answered there and applied once, with its source read and its next **wake** checked: confirmed only then, and told to the person once.
+
 **Origin**:
 The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered and whose block's closure stops the mandate. A mandate with none is **parked**.
 

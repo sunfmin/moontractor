@@ -7,10 +7,21 @@ fn runner_help() -> @help.CommandHelp {
       #|Use on trusted local mandates only. Installing and creating mandates leave automation off. Never enroll tasks owned by Factorium. Moon Tractor runs no model of its own (docs/adr/0015): each due turn of an enrolled mandate goes to its origin, the agent conversation in Rex that created it or was bound to it, and only an independent review starts a fresh reviewer, in a Rex terminal of its own beside it. Whether anything is due is decided without a model or a credential. Enabling authorizes showing the current brief and recent evidence to that conversation, and to a review's reviewer. Keep secrets out. Notify-only work stays manual.
       #|
       #|    moontractor runner enable index
-      #|    moontractor runner once --wait --timeout 180
       #|    moontractor runner status
-      #|    moontractor runner start
       #|    moontractor runner stop
+      #|
+      #|## The first handoff
+      #|
+      #|Enabling is how to start following, from the conversation that should take the turns, after create and briefing follow (docs/adr/0082). Enabled is not followed yet: only `"confirmed": true` in `startup` says that it works. Enable starts a watcher when none runs, has the mandate's first useful turn delivered to its origin, and waits at most 15 seconds for that, never for the report. Its `startup` then names the `step` it stands at (mandate, origin, watcher, delivery, answer, report, source, wake), `why`, and the `fix`; at best `answer`: the turn is in the conversation and comes next. Do that turn. Its `runner answer` waits, as long at most, until the watcher has applied the report, read the followed source and checked what wakes the mandate next (an awaited program is asked its version), then answers `startup` too.
+      #|
+      #|Confirmed, `startup.tell` says in the person's words' language what ran, what came of it and what wakes it next, with what was not tried since trying would publish something, such as a tracker write. Tell the person that, once. It is given once, to a command in the mandate's own conversation, or, when none was there to take it, with the next turn's message; no turn is made for it. Until then tell the person what is lacking, never that the follow works: saved, enabled, queued, typed and received are each no proof.
+      #|
+      #|After the fix, enable again: it goes on from the step that lacked, tries a refused or deferred delivery at once, and repeats nothing done, across restarts, a new origin and an upgrade. A pause, a stop and a wait set before hold: nothing is typed for the proof's sake, and the turn that ends the wait gives it. Status lists each in `startups`, with its proof (turn, origin, watcher, source, `unverified`) for a handover. A mandate enrolled before this existed owes none.
+      #|
+      #|## Watching
+      #|
+      #|    moontractor runner start
+      #|    moontractor runner once --wait --timeout 180
       #|
       #|Start queues a detached Tide job that watches this store. Run start again after interruption or reboot. Stop cancels runner jobs in this store and keeps enrollment. Once queues at most one turn. Both return a job ID. Follow with job show, follow or wait. With --wait, once answers the result instead. Timeout bounds the wait only. Keep a job slot free for other commands.
       #|
@@ -128,7 +139,7 @@ fn runner_help() -> @help.CommandHelp {
     args=[
       @help.Arg::positional("verb", help="Operation.", values=[
         (
-          "enable", "Enroll a mandate, without local quotas unless given numbers.",
+          "enable", "Enroll a mandate, start its watcher and prove its first handoff, without local quotas unless given numbers.",
         ),
         ("disable", "Withdraw a mandate."),
         (

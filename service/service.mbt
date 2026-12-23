@@ -128,7 +128,7 @@ pub async fn handle(
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
       Monitor(..) | Runner(Once | Start) => queued(store, request, db)
-      Runner(verb) => control(store, verb, build)
+      Runner(verb) => control(store, verb, build, db)
       Job(verb) => job(store, verb, events, db)
     }
   } catch {
