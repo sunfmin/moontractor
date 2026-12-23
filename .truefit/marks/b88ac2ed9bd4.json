@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Ten runner jobs of every state beside those queued, half of these with a build:",
+  "source": "docs/adr/0083-read-builds-with-the-jobs-status-lists.md:17",
+  "why": "It describes a measurement."
+}
