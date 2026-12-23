@@ -243,19 +243,70 @@ fn titled(o : Origin, answer : Json, by? : Json) -> String? {
 }
 
 ///|
-/// How the owner goes on when `o`'s block does not show its conversation,
-/// with no setting changed: show it there again, as its client resumes
-/// it, or bind the conversation that should take its turns. Codex names
-/// its thread in its title only with `thread-id` among
-/// `tui.terminal_title`'s items, which `-c` sets for one run (measured on
-/// codex-cli 0.179.0).
-fn go_on(o : Origin) -> String {
-  let again = match o.engine {
+/// The command that shows `o`'s conversation again. Codex names its thread
+/// in its title only with `thread-id` among `tui.terminal_title`'s items,
+/// which `-c` sets for one run (measured on codex-cli 0.179.0).
+fn resumed(o : Origin) -> String {
+  match o.engine {
     "codex" =>
       "`codex resume \{o.conversation} -c 'tui.terminal_title=[\"thread-id\",\"project\"]'`, its thread id in the title for that run only"
     "claude-code" => "`claude --resume \{o.conversation}`"
     "agy" => "`agy --conversation \{o.conversation}`"
     _ => "its client"
   }
-  "To go on, with no setting changed: show it there again (\{again}), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns. Nothing runs anywhere else meanwhile."
+}
+
+///|
+/// How the owner goes on when `o`'s block does not show its conversation,
+/// with no setting changed: show it there again, as its client resumes
+/// it, or bind the conversation that should take its turns.
+fn go_on(o : Origin) -> String {
+  "To go on, with no setting changed: show it there again (\{resumed(o)}), or run `\{@core.binary} runner bind \{o.id}` from the conversation that should take its turns. Nothing runs anywhere else meanwhile."
+}
+
+///|
+/// The shells a block's terminal is left to as its agent exits.
+let shells : Array[String] = [
+  "sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "nu", "pwsh",
+]
+
+///|
+/// Whether nothing but its shell is left in `o`'s live block, on a server of
+/// this machine: a shell is in front, under the terminal's login or as its
+/// first program, and no other process has that terminal. An agent idle,
+/// signed out, showing another conversation, suspended or in the background
+/// is still one of its processes, whatever its title or state says. What
+/// cannot be read is no exit.
+async fn at_shell(
+  o : Origin,
+  asked? : Map[String, (Int32, String)],
+  meter? : Meter,
+) -> Bool {
+  guard o.server.has_prefix("unix://") &&
+    block_call(o, "process", asked?, meter?)
+    is {
+      "child": { "pid": Number(first, ..), "name": String(login), .. },
+      "foreground": { "pid": Number(front, ..), "name": String(shell), .. },
+      ..
+    } &&
+    shells.contains(shell.to_string()) &&
+    (login == "login" || shells.contains(login.to_string())) &&
+    exec("ps", ["-A", "-o", "pid=,tty="], timeout_ms=10000) is Some(ran) &&
+    ran.exit_code == 0 else {
+    return false
+  }
+  let held = []
+  for line in ran.stdout_text().split("\n") {
+    if line.split(" ").filter(w => w != "").to_array() is [pid, tty] {
+      held.push((pid.to_owned(), tty.to_owned()))
+    }
+  }
+  let first = first.to_int().to_string()
+  let front = front.to_int().to_string()
+  guard held.iter().find_first(p => p.0 == first) is Some((_, tty)) &&
+    !(tty is ("?" | "??")) else {
+    return false
+  }
+  let there = held.filter(p => p.1 == tty).map(p => p.0)
+  there.contains(front) && there.iter().all(p => p == first || p == front)
 }

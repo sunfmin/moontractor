@@ -7,7 +7,8 @@
 # block's foreground reports (codex unless set, "none" for a shell),
 # $TRIAL.rex-state.<block> its state (idle unless set), and
 # $TRIAL.rex-pid.<block> its pid (100 unless set), which `process` names
-# as its foreground's (a shell's, pid 1, for "none"). Its title is set by the
+# as its foreground's (a shell's, pid 1, for "none"), its child being the
+# login of pid 2 that holds its terminal (`ps`). Its title is set by the
 # process $TRIAL.rex-titled.<block> names (that pid unless set); it names
 # the thread in $TRIAL.rex-thread.<block>, as Codex's `thread-id` title item
 # does (cut to 29 characters and "..." past 32), else none. Every call is
@@ -138,7 +139,7 @@ case "$*" in
     app=$(front "$6")
     fg=$(pid "$6")
     [ "$app" = none ] && { app=zsh; fg=1; }
-    printf '{"last_exit":null,"foreground":{"pid":%s,"name":"%s"}}\n' "$fg" "$app" ;;
+    printf '{"last_exit":null,"child":{"pid":2,"name":"login"},"foreground":{"pid":%s,"name":"%s"}}\n' "$fg" "$app" ;;
   'block call -s '*' -b '*' title {}')
     inside "$4" "$6" || { echo "Error: block target \"$6\" not found" >&2; exit 3; }
     title "$6"; echo ;;

@@ -18,6 +18,8 @@ pub fn cancel(@db.Store, String) -> State raise
 
 pub fn clock(@db.Tx) -> Int64 raise
 
+pub fn enqueue(@db.Tx, @json.Json) -> String raise
+
 pub fn events(@db.Store, String, Int64) -> (Array[@json.Json], Int64) raise
 
 pub fn limit(@db.Store, Int32) -> Unit raise @db.StoreError
@@ -40,7 +42,7 @@ pub async fn run(@db.Store, String?, pid~ : Int32, async (Job, @json.Json) -> @j
 
 pub fn running(@db.Tx, @json.Json, Int64) -> Array[String] raise
 
-pub fn simulated(@db.Store) -> Bool raise
+pub fn simulated(@db.Tx) -> Bool raise
 
 pub async fn spawn(String, Array[String]) -> Unit
 
@@ -68,6 +70,7 @@ pub struct Job {
 }
 pub fn Job::emit(Self, @json.Json) -> Unit raise @db.StoreError
 pub async fn Job::hand_over(Self, Int32, async () -> Unit) -> Unit
+pub fn Job::retire(Self, Int32, @json.Json, (@db.Tx) -> Bool raise) -> Bool raise
 pub async fn Job::sleep(Self, Int32) -> Unit
 pub async fn Job::step(Self, String, async () -> Unit, repeatable? : Bool) -> Unit
 

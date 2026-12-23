@@ -45,12 +45,17 @@ async fn trial(body : async (Trial) -> Unit) -> Unit {
 }
 
 ///|
-/// A trial of its own for each of `cases`, up to four at once, so a test of
-/// several long simulations does not take their sum.
-async fn[C] trials(cases : Array[C], body : async (Trial, C) -> Unit) -> Unit {
+/// A trial of its own for each of `cases`, up to four at once, or `at_once`
+/// where they mostly wait, so a test of several long simulations does not
+/// take their sum.
+async fn[C] trials(
+  cases : Array[C],
+  body : async (Trial, C) -> Unit,
+  at_once~ : Int32 = 4,
+) -> Unit {
   @async.all(
     cases.map(case => () => trial(t => body(t, case))),
-    max_concurrency=4,
+    max_concurrency=at_once,
   )
   |> ignore
 }

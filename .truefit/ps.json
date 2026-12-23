@@ -1,0 +1,14 @@
+{
+  "by": "truefit 0.1.56",
+  "cases": {
+    "every process and its terminal": "agree"
+  },
+  "date": "2026-12-23",
+  "digest": "9f9cba72fabb4f85a04d25440189b8914ab363fa547758ec0711abaabc569a89",
+  "inputs": {
+    "tests/standins/ps": "c60e7cca9344584be7deaf4a00c646212f367fc88260139c6ed81f52ea8e3018",
+    "truefit.toml [[standin]]": "b15547e05d704a4ab32a1ea3462caae060a9e725a15808e4f27724c7bd09e231"
+  },
+  "target": null,
+  "version": null
+}

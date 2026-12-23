@@ -111,7 +111,13 @@ pub async fn handle(
         )
       }
       Db(Export) => Exported(store=store.dump().stringify())
-      Briefing(verb) => briefing(store, verb)
+      Briefing(verb) => {
+        let answer = briefing(store, verb)
+        if verb is (Follow(..) | Alert(..)) {
+          wake_watcher(store, db)
+        }
+        answer
+      }
       Mandate(Create(id~, dry_run=false, ..) as verb) => {
         let answer = mandate(store, verb)
         // The conversation that created it, if it runs in Rex, is its
@@ -128,7 +134,13 @@ pub async fn handle(
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
       Monitor(..) | Runner(Once | Start) => queued(store, request, db)
-      Runner(verb) => control(store, verb, build, db)
+      Runner(verb) => {
+        let answer = control(store, verb, build, db)
+        if verb is (Enable(..) | Bind(..)) {
+          wake_watcher(store, db)
+        }
+        answer
+      }
       Job(verb) => job(store, verb, events, db)
     }
   } catch {

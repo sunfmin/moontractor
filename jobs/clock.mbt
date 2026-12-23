@@ -5,12 +5,15 @@ const HELD_POLL : Int32 = 10
 ///|
 /// The clock the store's config holds, `job_clock_ms`, when it holds one.
 fn held(store : @db.Store) -> Int64? raise {
-  store.read(tx => {
-    tx
-    .query("SELECT value FROM store_config WHERE key = 'job_clock_ms'", [])
-    .get(0)
-    .map(row => row.int64(0))
-  })
+  store.read(held_in)
+}
+
+///|
+fn held_in(tx : @db.Tx) -> Int64? raise {
+  tx
+  .query("SELECT value FROM store_config WHERE key = 'job_clock_ms'", [])
+  .get(0)
+  .map(row => row.int64(0))
 }
 
 ///|
@@ -34,6 +37,6 @@ pub async fn Job::sleep(self : Job, ms : Int32) -> Unit {
 ///|
 /// Whether a simulation holds the store's clock: it then drives the store's
 /// passes itself, and a runner started beside it would never see time pass.
-pub fn simulated(store : @db.Store) -> Bool raise {
-  held(store) is Some(_)
+pub fn simulated(tx : @db.Tx) -> Bool raise {
+  held_in(tx) is Some(_)
 }

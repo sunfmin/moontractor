@@ -167,6 +167,7 @@ async fn control(
               Text(ToJson::to_json(@core.Request::Runner(Once)).stringify()),
             ],
           )
+          unrest(tx)
           "stop"
         }
         _ => return @core.Answer::usage("see runner --help")
@@ -181,7 +182,10 @@ async fn control(
     }).0
   // Enrolled is not followed yet: its first handoff is (docs/adr/0082).
   guard verb is Enable(id~, ..) && done is Handoff(..) else { return done }
-  start_watcher(store, id, db)
+  ensure_watcher(store, db, tx => {
+    startup_of(tx, id) is Some(Lacking(step="watcher", ..)) &&
+    !@jobs.simulated(tx)
+  })
   with_startup(store, id, done)
 }
 
@@ -429,9 +433,15 @@ async fn drive(
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
   }
-  job.store.write(dry_run=false, reconcile) |> ignore
+  job.store.write(dry_run=false, tx => {
+    reconcile(tx)
+    unrest(tx)
+  })
+  |> ignore
+  let left = Map([])
+  let rest : Rest = { since: None, }
   // A closure missed while no runner watched stops its mandate now.
-  watch_blocks(job)
+  watch_blocks(job, left~)
   for ;; {
     // A lease that expired while the host slept is still this runner's:
     // renewed before it is read, it stops only when canceled or taken over.
@@ -483,7 +493,10 @@ async fn drive(
       // Each origin's block, with no model call: a confirmed closure
       // stops its mandate, and its change ends this wait. A runner
       // stopped meanwhile writes nothing.
-      watch_blocks(job)
+      watch_blocks(job, left~)
+      if rest.look(job) is Some(ended) {
+        return ended
+      }
     }
   }
 }
@@ -508,12 +521,13 @@ async fn take_up(job : @jobs.Job, db : String) -> Unit {
 
 ///|
 /// Check every origin's block while this runner owns its job, emitting
-/// each closure: a runner stopped meanwhile writes nothing.
-async fn watch_blocks(job : @jobs.Job) -> Unit {
+/// each closure and exit: a runner stopped meanwhile writes nothing. `left`
+/// is what its looks before saw at a shell, none for a single pass.
+async fn watch_blocks(job : @jobs.Job, left? : Map[Int32, Away]) -> Unit {
   with_stage(job.store, meter => {
     if job.store.read(tx => @jobs.owns(tx, job.id, @jobs.pid())) {
-      for closed in watch_origins(job.store, meter) {
-        job.emit(closed)
+      for ended in watch_origins(job.store, meter, left?) {
+        job.emit(ended)
       }
     }
   })

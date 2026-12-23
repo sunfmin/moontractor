@@ -1,0 +1,11 @@
+#!/bin/sh
+# ps as the runner calls it, and nothing else: `ps -A -o pid=,tty=`, each
+# process of the host and its terminal. The rex stand-in's blocks run in one
+# terminal, ttys900: their login, pid 2, and their shell, pid 1; $TRIAL.ps
+# holds the lines of any more, as of a client suspended behind the shell.
+# $TRIAL.ps-fail refuses.
+set -eu
+[ $# -eq 3 ] && [ "$1 $2 $3" = "-A -o pid=,tty=" ] || exit 2
+if [ -n "${TRIAL:-}" ] && [ -e "$TRIAL.ps-fail" ]; then exit 1; fi
+printf '    1 ttys900 \n    2 ttys900 \n  300 ??      \n'
+if [ -n "${TRIAL:-}" ] && [ -e "$TRIAL.ps" ]; then cat "$TRIAL.ps"; fi

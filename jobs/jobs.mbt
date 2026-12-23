@@ -170,13 +170,17 @@ fn key(id : String) -> Int64 raise JobError {
 /// Queues the command `command`, its request's JSON, as a job: answers its
 /// id at once. Its runner is spawned by the caller.
 pub fn queue(store : @db.Store, command : Json) -> String raise @db.StoreError {
-  let (id, _) = store.write(dry_run=false, tx => {
-    tx.execute("INSERT INTO jobs (command, status) VALUES (?, 'queued')", [
-      Text(command.stringify()),
-    ])
-    tx.query("SELECT last_insert_rowid()", [])[0].int64(0).to_string()
-  })
+  let (id, _) = store.write(dry_run=false, tx => enqueue(tx, command))
   id
+}
+
+///|
+/// `queue`, in the caller's own write: with what it read there.
+pub fn enqueue(tx : @db.Tx, command : Json) -> String raise {
+  tx.execute("INSERT INTO jobs (command, status) VALUES (?, 'queued')", [
+    Text(command.stringify()),
+  ])
+  tx.query("SELECT last_insert_rowid()", [])[0].int64(0).to_string()
 }
 
 ///|
@@ -366,6 +370,28 @@ pub async fn Job::hand_over(
     take()
   }
   raise Handed
+}
+
+///|
+/// Ends the job its runner `pid` runs, `done` with `answer`, when `idle`
+/// says so in the same write: what another command keeps before it is seen
+/// by `idle`, and one after it finds the job ended. Answers whether it did;
+/// a job no longer this runner's is left as it is. Its `perform` answers
+/// `answer` next.
+pub fn Job::retire(
+  self : Job,
+  pid : Int32,
+  answer : Json,
+  idle : (@db.Tx) -> Bool raise,
+) -> Bool raise {
+  self.store.write(dry_run=false, tx => {
+    guard owns(tx, self.id, pid) && idle(tx) else { return false }
+    tx.execute(
+      "UPDATE jobs SET status = 'done', answer = ?, lease_until = NULL WHERE id = ?",
+      [Text(answer.stringify()), Int64(key(self.id))],
+    )
+    true
+  }).0
 }
 
 ///|
