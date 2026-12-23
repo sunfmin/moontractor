@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 16811,
-      "test_lines": 25557,
-      "tests": 503,
+      "prod_lines": 17007,
+      "test_lines": 26174,
+      "tests": 515,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 4081,
+      "covered_lines": 4158,
       "uncovered_lines": 421
     }
   },
@@ -108,14 +108,6 @@
   "kept_spans": [
     {
       "suite": "moonbit",
-      "file": "service/review.mbt",
-      "start": 185,
-      "end": 471,
-      "hash": "847b7d6606b11eb5",
-      "reason": "run through the built program by cmd/main/bound_wbtest.mbt against the rex and codex stand-ins, which assert each way a review ends: \"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\", \"a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice\", \"a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal\" and \"a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started\""
-    },
-    {
-      "suite": "moonbit",
       "file": "service/notices.mbt",
       "start": 82,
       "end": 241,
@@ -124,51 +116,11 @@
     },
     {
       "suite": "moonbit",
-      "file": "service/tracker.mbt",
-      "start": 827,
-      "end": 1038,
-      "hash": "97af1e6c132ef14b",
-      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt against the factorium stand-in, which assert each write sent once and how it ends: \"a granted mandate opens one evidence-backed issue and follows it\", \"a lost reply is found by its marker and never sent again\", \"a runner killed mid-write is reconciled after restart without a second send\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\" and \"a write kept under one grant is never sent under a later one\""
-    },
-    {
-      "suite": "moonbit",
       "file": "cmd/main/main.mbt",
       "start": 225,
       "end": 431,
       "hash": "58850d2b0b6c198f",
       "reason": "main itself, argv to answer and exit code, run only as the built program by cmd/main/main_wbtest.mbt: \"a command there is not is refused: usage, exit 2\", \"--help answers the manual's index\", \"a job is answered at once, its runner finishes it, and job wait answers its answer\" and \"job follow prints each step's event as its runner keeps it, then the job's answer\"; no test gives it a malformed --jobs, --timeout, --steps or --interval-ms, whose refusals print and exit the process, so no in-process test can assert them"
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/observe.mbt",
-      "start": 10,
-      "end": 412,
-      "hash": "0ac745974f00d5cb",
-      "reason": "run through the built program by cmd/main/action_wbtest.mbt and cmd/main/briefing_wbtest.mbt against the factorium stand-in, which assert what each read wakes and tells: \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\", \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\", \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\" and \"a missed cut is found on refresh and a full change page takes a fresh fence\""
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/pass.mbt",
-      "start": 695,
-      "end": 919,
-      "hash": "c2fdca78a5e99440",
-      "reason": "run through the built program by cmd/main/origin_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\" and \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\""
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/tracker.mbt",
-      "start": 582,
-      "end": 750,
-      "hash": "275b0792da843ac9",
-      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt against the factorium stand-in, which assert what is kept, refused and charged: \"a granted mandate opens one evidence-backed issue and follows it\", \"duplicates, unfollowed issues, other checkouts and leaks are refused and never retried\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\" and \"a reply is judged under the grant its turn was shown, not one made meanwhile\""
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/update.mbt",
-      "start": 624,
-      "end": 769,
-      "hash": "2525320bfb88956e",
-      "reason": "run through the built program by cmd/main/story_wbtest.mbt, which assert the words of each kind of news in both languages: \"a Chinese conversation tells the story: what is new, why it matters and what it enables, once each\", \"an English conversation tells the same story, with nothing repeated across its updates\" and the two of a wait, \"a Chinese wait says each comment once, keeps an unchanged step unchanged and goes on when the release comes\" and its English twin"
     }
   ],
   "kept_mutants": [
@@ -203,8 +155,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 2529,
-      "test_seconds": 566.239
+      "uncovered_lines": 2518,
+      "test_seconds": 563.383
     }
   }
 }

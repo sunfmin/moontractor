@@ -1,0 +1,34 @@
+{
+  "tip": "5cd7a82e8e95fa6a417515472b832825a6043055",
+  "from": "005bbea5720f8c0e2d7bb317659e93f20737b4da",
+  "pool": 146,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/update.mbt:615:15: replace == with != in review_said [m-740929e986fde8bd]",
+        "outcome": "killed",
+        "at": "615:15"
+      },
+      {
+        "name": "service/tracker.mbt:208:17: replace && with || in checkout_name [m-77b2506a8316abf0]",
+        "outcome": "killed",
+        "at": "208:17"
+      },
+      {
+        "name": "service/tracker.mbt:127:12: replace != with == in target [m-943edc9d1622521d]",
+        "outcome": "killed",
+        "at": "127:12"
+      },
+      {
+        "name": "service/tracker.mbt:641:6: replace asks.is_empty() with true in read_targets [m-84e563eb916bebfd]",
+        "outcome": "killed",
+        "at": "641:6"
+      },
+      {
+        "name": "service/review.mbt:445:6: replace applied is Some(result) with false in Review::apply [m-ea8b247eabc91618]",
+        "outcome": "unviable",
+        "at": "445:6"
+      }
+    ]
+  }
+}
