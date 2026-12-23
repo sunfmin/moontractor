@@ -282,6 +282,31 @@ async test "status lists each runner job's build and names the running ones of a
 }
 
 ///|
+async test "status reads the builds of its runner jobs in one statement of each list, however many wait, and no ended job's" {
+  let store = migrated()
+  defer store.close()
+  let (listed, _) = store.write(dry_run=false, tx => {
+    set_runner_jobs(
+      tx, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<400) SELECT CASE WHEN i%2=0 THEN 'start' ELSE 'once' END AS verb,CASE WHEN i<=200 THEN 'done' ELSE 'queued' END AS status,NULL AS lease,'0.9.0' AS build FROM n",
+    )
+    // Each statement draws one build of its own for every job it reads, and
+    // fails at an ended job's.
+    tx.execute(
+      "CREATE TEMP VIEW runner_builds AS SELECT job,CASE WHEN job<=200 THEN json('read '||job) ELSE (SELECT hex(randomblob(16))) END AS build FROM main.runner_builds",
+      [],
+    )
+    builds_json(tx, "1.0.0").0
+  })
+  guard listed is Array(jobs) else { fail("no jobs listed") }
+  let drawn : Map[String, Unit] = Map([])
+  for job in jobs {
+    guard job is { "build": String(build), .. } else { fail(job.stringify()) }
+    drawn[build] = ()
+  }
+  assert_eq((jobs.length(), drawn.length()), (200, 2))
+}
+
+///|
 async test "runner status, builds_json, reviews_json, sessions_json and reconcile handle stale jobs and held answers" {
   let store = migrated()
   defer store.close()

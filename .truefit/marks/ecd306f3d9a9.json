@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Loading every recorded build in one read grows with the history, which ADR 0052 keeps whole.",
+  "source": "docs/adr/0083-read-builds-with-the-jobs-status-lists.md:13",
+  "why": "It describes an option not taken."
+}

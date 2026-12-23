@@ -64,7 +64,7 @@ printf '{"goal":7,"of":7,"name":"migration","state":"open","stuck":[],"under_way
 app 0 ''
 here mt mandate create ship --key open --words Review --outcome "Release verified" --scope Samples \
   --criterion "the app issue landed" --next Start > /dev/null
-mt runner enable ship > /dev/null
+"$(dirname "$0")/enroll.sh" "$binary" "$db" ship
 mt briefing follow ship --source goal:7 --revision 1 > /dev/null
 mt briefing tick > /dev/null
 pass

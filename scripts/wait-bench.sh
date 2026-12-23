@@ -62,7 +62,7 @@ echo thread-a > "$db.rex-thread.block:a"
 printf '{"checkout":"app","number":1,"status":"working","comments":[],"waits":[]}' > "$db.issue"
 here mt mandate create ship --key open --words Review --outcome "Release verified" --scope Samples \
   --criterion "tool 1.2 passes the replay" --next Start > /dev/null
-mt runner enable ship > /dev/null
+"$(dirname "$0")/enroll.sh" "$binary" "$db" ship
 sql "CREATE TABLE IF NOT EXISTS bench_done (job INTEGER, at REAL);
   CREATE TRIGGER IF NOT EXISTS bench_done AFTER UPDATE OF status ON jobs WHEN NEW.status = 'done'
   BEGIN INSERT INTO bench_done VALUES (NEW.id, (julianday('now') - 2440587.5) * 86400.0); END;"

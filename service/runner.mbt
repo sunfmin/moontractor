@@ -18,6 +18,7 @@ async fn control(
   store : @db.Store,
   verb : @core.RunnerVerb,
   build : String,
+  db : String,
 ) -> @core.Answer {
   match verb {
     Compare(id~) => return store.read(tx => compare(tx, id))
@@ -43,132 +44,145 @@ async fn control(
           }
         Some(_) => None
       }
-      return answer(store, id, turn, token, report, build, verified?)
+      return with_startup(
+        store,
+        id,
+        answer(store, id, turn, token, report, build, verified?),
+      )
     }
     Turn(id~, turn~, issues~) => return details(store, id, turn, issues)
     _ => ()
   }
-  store.write(dry_run=false, tx => {
-    let id = match verb {
-      Enable(id~, budget~, seconds~, unlimited~) => {
-        // No count, no timer and no reserve unless the owner gives both
-        // numbers: one alone would bring in a limit nobody chose
-        // (docs/adr/0009).
-        let calls = match (budget, seconds, unlimited) {
-          (None, None, _) => None
-          (Some(b), Some(s), false) => Some((b, s))
-          (_, _, true) =>
+  let done = store.write(dry_run=false, tx => {
+      let id = match verb {
+        Enable(id~, budget~, seconds~, unlimited~) => {
+          // No count, no timer and no reserve unless the owner gives both
+          // numbers: one alone would bring in a limit nobody chose
+          // (docs/adr/0009).
+          let calls = match (budget, seconds, unlimited) {
+            (None, None, _) => None
+            (Some(b), Some(s), false) => Some((b, s))
+            (_, _, true) =>
+              return @core.Answer::usage(
+                "give --budget and --seconds or --unlimited, not both",
+              )
+            _ =>
+              return @core.Answer::usage(
+                "give --budget and --seconds together, or neither for no local quotas",
+              )
+          }
+          guard (
+              calls is None ||
+              (calls is Some((b, s)) && b > 0 && s > 0 && s <= 900)
+            ) &&
+            latest(tx, id, now(tx)) is Some({ order: "validate", .. } as b) else {
             return @core.Answer::usage(
-              "give --budget and --seconds or --unlimited, not both",
+              "choose a validation mandate, positive budget and 1 to 900 seconds",
             )
-          _ =>
+          }
+          // No quota is NULL in both columns, never a large number.
+          let (budget, seconds) = match calls {
+            Some((b, s)) => (Finite(b), Finite(s))
+            None => (Unlimited, Unlimited)
+          }
+          let newly = tx
+            .query("SELECT 1 FROM enrollment WHERE id=?", [Text(id)])
+            .is_empty()
+          // Newly enrolled, it takes what its owner had chosen before it was
+          // disabled, else the default every mandate shares; enabling again
+          // changes no enrollment's choice (docs/adr/0056).
+          tx.execute(
+            (
+              #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,rule,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),
+              #| COALESCE((SELECT explore FROM left_choices WHERE id=?1),?),COALESCE((SELECT rule FROM left_choices WHERE id=?1),0),COALESCE((SELECT research FROM left_choices WHERE id=?1),?))
+              #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
+            ),
+            [
+              Text(id),
+              budget.value(),
+              seconds.value(),
+              Int64(@jobs.clock(tx)),
+              Int(inherited_level(b)),
+              // Its research may use the origin's own public search and
+              // reading tools; every enrollment from before stays local
+              // (docs/adr/0029).
+              Int(if b.mode == "ongoing" { 1 } else { 0 }),
+            ],
+          )
+          tx.execute("DELETE FROM left_choices WHERE id=?", [Text(id)])
+          owe_startup(tx, id, newly~)
+          id
+        }
+        Explore(id~, off~, policy~, research~) => {
+          let policy = match (off, policy, research) {
+            (true, None | Some("off"), _) => "off"
+            (true, Some(_), _) =>
+              return @core.Answer::usage("give --off or --policy, not both")
+            (false, Some(p), _) => p
+            (false, None, Some(_)) => ""
+            (false, None, None) => "on"
+          }
+          if research is Some(r) && research_set(tx, id, r) is Some(refused) {
+            return refused
+          }
+          if policy != "" && explore(tx, id, policy) is Some(refused) {
+            return refused
+          }
+          id
+        }
+        Disable(id~) => {
+          withdraw_writes(tx, id, "disabled")
+          supersede_delivered(tx, id)
+          tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
+          // Its owner's choices outlive the enrollment (docs/adr/0056).
+          tx.execute(
+            "INSERT OR REPLACE INTO left_choices SELECT id,CASE WHEN rule<>0 THEN explore END,rule,research FROM enrollment WHERE id=?",
+            [Text(id)],
+          )
+          tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
+          tx.execute("DELETE FROM startups WHERE id=?", [Text(id)])
+          id
+        }
+        Resolve(id~) => {
+          reconcile(tx)
+          tx.execute(
+            "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome IN ('uncertain','delivered','answered','held')",
+            [Int64(@jobs.clock(tx)), Text(id)],
+          )
+          let attempt = changes(tx)
+          // An uncertain tracker write of that turn is released with it,
+          // never sent again, recording its `tracker` change event.
+          if attempt + resolve_actions(tx, id) == 0 {
             return @core.Answer::usage(
-              "give --budget and --seconds together, or neither for no local quotas",
+              "resolve an uncertain attempt or write by the turn number runner status shows",
             )
+          }
+          id
         }
-        guard (
-            calls is None ||
-            (calls is Some((b, s)) && b > 0 && s > 0 && s <= 900)
-          ) &&
-          latest(tx, id, now(tx)) is Some({ order: "validate", .. } as b) else {
-          return @core.Answer::usage(
-            "choose a validation mandate, positive budget and 1 to 900 seconds",
+        Stop => {
+          tx.execute(
+            "UPDATE jobs SET status='canceled' WHERE status IN ('queued','running') AND command IN (?,?)",
+            [
+              Text(ToJson::to_json(@core.Request::Runner(Start)).stringify()),
+              Text(ToJson::to_json(@core.Request::Runner(Once)).stringify()),
+            ],
           )
+          "stop"
         }
-        // No quota is NULL in both columns, never a large number.
-        let (budget, seconds) = match calls {
-          Some((b, s)) => (Finite(b), Finite(s))
-          None => (Unlimited, Unlimited)
-        }
-        // Newly enrolled, it takes what its owner had chosen before it was
-        // disabled, else the default every mandate shares; enabling again
-        // changes no enrollment's choice (docs/adr/0056).
-        tx.execute(
-          (
-            #|INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,last_turn,explore,rule,research) VALUES(?,?,?,0,'act',?,(SELECT COALESCE(MAX(turn),0) FROM attempts),
-            #| COALESCE((SELECT explore FROM left_choices WHERE id=?1),?),COALESCE((SELECT rule FROM left_choices WHERE id=?1),0),COALESCE((SELECT research FROM left_choices WHERE id=?1),?))
-            #|ON CONFLICT(id) DO UPDATE SET budget=excluded.budget, seconds=excluded.seconds, interventions=interventions+1
-          ),
-          [
-            Text(id),
-            budget.value(),
-            seconds.value(),
-            Int64(@jobs.clock(tx)),
-            Int(inherited_level(b)),
-            // Its research may use the origin's own public search and
-            // reading tools; every enrollment from before stays local
-            // (docs/adr/0029).
-            Int(if b.mode == "ongoing" { 1 } else { 0 }),
-          ],
-        )
-        tx.execute("DELETE FROM left_choices WHERE id=?", [Text(id)])
-        id
+        _ => return @core.Answer::usage("see runner --help")
       }
-      Explore(id~, off~, policy~, research~) => {
-        let policy = match (off, policy, research) {
-          (true, None | Some("off"), _) => "off"
-          (true, Some(_), _) =>
-            return @core.Answer::usage("give --off or --policy, not both")
-          (false, Some(p), _) => p
-          (false, None, Some(_)) => ""
-          (false, None, None) => "on"
-        }
-        if research is Some(r) && research_set(tx, id, r) is Some(refused) {
-          return refused
-        }
-        if policy != "" && explore(tx, id, policy) is Some(refused) {
-          return refused
-        }
-        id
-      }
-      Disable(id~) => {
-        withdraw_writes(tx, id, "disabled")
-        supersede_delivered(tx, id)
-        tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
-        // Its owner's choices outlive the enrollment (docs/adr/0056).
-        tx.execute(
-          "INSERT OR REPLACE INTO left_choices SELECT id,CASE WHEN rule<>0 THEN explore END,rule,research FROM enrollment WHERE id=?",
-          [Text(id)],
-        )
-        tx.execute("DELETE FROM enrollment WHERE id=?", [Text(id)])
-        id
-      }
-      Resolve(id~) => {
-        reconcile(tx)
-        tx.execute(
-          "UPDATE attempts SET outcome='resolved', ended=? WHERE turn=? AND outcome IN ('uncertain','delivered','answered','held')",
-          [Int64(@jobs.clock(tx)), Text(id)],
-        )
-        let attempt = changes(tx)
-        // An uncertain tracker write of that turn is released with it,
-        // never sent again, recording its `tracker` change event.
-        if attempt + resolve_actions(tx, id) == 0 {
-          return @core.Answer::usage(
-            "resolve an uncertain attempt or write by the turn number runner status shows",
-          )
-        }
-        id
-      }
-      Stop => {
-        tx.execute(
-          "UPDATE jobs SET status='canceled' WHERE status IN ('queued','running') AND command IN (?,?)",
-          [
-            Text(ToJson::to_json(@core.Request::Runner(Start)).stringify()),
-            Text(ToJson::to_json(@core.Request::Runner(Once)).stringify()),
-          ],
-        )
-        "stop"
-      }
-      _ => return @core.Answer::usage("see runner --help")
-    }
-    tx.change(
-      kind="runner",
-      id~,
-      from=None,
-      to=Some(ToJson::to_json(@core.Request::Runner(verb))),
-    )
-    status(tx, build)
-  }).0
+      tx.change(
+        kind="runner",
+        id~,
+        from=None,
+        to=Some(ToJson::to_json(@core.Request::Runner(verb))),
+      )
+      status(tx, build)
+    }).0
+  // Enrolled is not followed yet: its first handoff is (docs/adr/0082).
+  guard verb is Enable(id~, ..) && done is Handoff(..) else { return done }
+  start_watcher(store, id, db)
+  with_startup(store, id, done)
 }
 
 ///|
@@ -187,6 +201,7 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
     "plans": ToJson::to_json(plans),
     "sessions": sessions_json(tx),
     "origins": origins_json(tx),
+    "startups": startups_json(tx),
     "reviews": reviews_json(tx),
     "requests": requests_json(tx),
     "attempts": Json::array(
@@ -261,12 +276,16 @@ let restart : String = "\{@core.binary} runner stop, then \{@core.binary} runner
 /// `upgrade` to take when a running one is not `build`, the binary
 /// answering: why, each answer held for it, and how (docs/adr/0019,
 /// 0035). Nothing is canceled for it. Both are told from one read of each
-/// job: a lease that expires meanwhile leaves none listed as running and
-/// not named.
+/// job, its build in the same statement (docs/adr/0083): a lease that
+/// expires meanwhile leaves none listed as running and not named.
 fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
   let behind = []
-  let jobs = runner_jobs(tx, @jobs.active).map(job => {
-    let driving = driving(tx, job.id)
+  let jobs = runner_jobs(tx, (tx, command, at) => {
+    @jobs.active_with(
+      tx, command, at, "(SELECT build FROM runner_builds WHERE job=jobs.id)",
+    )
+  }).map(listed => {
+    let (job, driving) = listed
     if job.status == "running" && mismatch(job.id, driving, build) is Some(why) {
       behind.push(why)
     }
@@ -435,10 +454,12 @@ async fn drive(
       return handoff({ "runner": "stopped" })
     }
     take_up(job, db)
+    prove_startups(job)
     if job.store.read(@jobs.clock) >= check_at {
       check_at = job.store.read(@jobs.clock) + 60000L
       with_stage(job.store, meter => follow_links(job, meter))
       with_stage(job.store, meter => check_awaits(job, meter))
+      prove_startups(job, anew=true)
       continue
     }
     if due is Some(at) && at <= job.store.read(@jobs.clock) {

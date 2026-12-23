@@ -61,7 +61,7 @@ created=$("$real_rex" -S "$server" --autostart=false new proof --json --shell=no
 session=$(printf '%s' "$created" | sed -n 's/.*"session_id": "\([^"]*\)".*/\1/p' | head -1)
 origin=$(printf '%s' "$created" | grep -o 'block:[^"]*' | head -1)
 until [ -s "$work/created.json" ]; do sleep 0.1; done
-mt runner enable proof > /dev/null
+"$repo/scripts/enroll.sh" "$binary" "$db" proof
 bound=$(grep -c '"state":"bound"' "$work/created.json" || true)
 # Two stalls, as the runner would have judged them.
 sql "UPDATE enrollment SET phase='review',stalls=2,due=0 WHERE id='proof'"

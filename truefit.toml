@@ -1669,6 +1669,20 @@ check = ["test a stamp releases a held answer unless a running runner job is ano
 why = "A stamp is one SQLite write transaction, which its one write lock runs after or before any other's, never between; the tests make each state the release may find."
 
 [[promise]]
+name = "status-builds-two-statements"
+says = "Status reads its runner jobs and their builds in two statements, one of `runner start` and one of `runner once`, however many wait. No ended job's build is read."
+source = "docs/adr/0083-read-builds-with-the-jobs-status-lists.md:7"
+check = ["test status reads the builds of its runner jobs in one statement of each list, however many wait, and no ended job's", "test a claim and the active runner reach the live jobs by index, never the ended"]
+why = "It is about which statements one read transaction makes; the test has each draw a build of its own, and fails any read of an ended job's."
+
+[[promise]]
+name = "status-prints-as-before"
+says = "Unchanged: one time judges both lists, and what status prints, its order, its `upgrade` and its held answers."
+source = "docs/adr/0083-read-builds-with-the-jobs-status-lists.md:9"
+check = ["test status lists each runner job's build and names the running ones of another, start first, then the held answers, and changes nothing", "test one time decides every runner job's lease, though the clock moves between the reads of start and once", "test the upgrade names exactly the jobs listed as running another build, and two of one deadline are listed alike, though leases expire as status reads"]
+why = "Status is one read transaction, so only the clock moves within it; the tests move it between and during the reads."
+
+[[promise]]
 name = "proactive-inherited"
 says = "Every ongoing validation mandate inherits proactive, new or upgraded."
 source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:7"
@@ -2191,3 +2205,69 @@ name = "other-checkout-named"
 says = "Another is named, and only from what the mandate follows or its own words."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:10"
 check = ["test a goal's checkouts are named one by one; a missing, ambiguous or issue-named target is refused and nothing is written there", "test a write goes to its project's checkout, to a named one its context or its own words hold, and nowhere else"]
+
+[[promise]]
+name = "startup-proved"
+says = "`runner enable` owes a newly enrolled mandate a first handoff: its first useful turn delivered to its origin, answered from there and applied once."
+source = "docs/adr/0082-prove-the-first-handoff.md:7"
+check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more"]
+why = "One watcher holds the lease and applies an answer in one transaction that also names the turn proved; the proof is written once, where none is."
+why_forever = true
+
+[[promise]]
+name = "startup-watcher"
+says = "Enable starts a watcher when none runs, and waits at most 15 s for the delivery."
+source = "docs/adr/0082-prove-the-first-handoff.md:8"
+check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more"]
+why = "Two enables at once may each queue a watcher: the later one ends as it finds an older running, as two `runner start` do."
+why_forever = true
+
+[[promise]]
+name = "startup-relevant"
+says = "Only what the mandate follows or awaits is checked."
+source = "docs/adr/0082-prove-the-first-handoff.md:9"
+check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more"]
+
+[[promise]]
+name = "startup-no-false-success"
+says = "Confirmed is said only with all of it proved."
+source = "docs/adr/0082-prove-the-first-handoff.md:10"
+check = ["test the reported trial, with no Rex, tracker or watcher: follow and enable name the missing step and its remedy, and nothing claims success", "test a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once", "test a wait set before, a pause, a stop, a closed origin and one unbound are kept, their step named and nothing typed"]
+
+[[promise]]
+name = "startup-told-once"
+says = "The person's confirmation is given once, to a command in the origin's conversation, else with the next turn's message."
+source = "docs/adr/0082-prove-the-first-handoff.md:11"
+check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more", "test rebound before it is proved, the handoff is proved in the new conversation; with no command to take it, the next message tells it, once"]
+why = "It is taken by one update that finds it not told, under the store's writer lock; a message carries it only once every waiting command's time has passed."
+why_forever = true
+
+[[promise]]
+name = "startup-resumes"
+says = "Enabling again goes on from the step that lacked."
+source = "docs/adr/0082-prove-the-first-handoff.md:12"
+check = ["test a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once"]
+
+[[promise]]
+name = "startup-holds"
+says = "A pause, a stop and a wait set before hold."
+source = "docs/adr/0082-prove-the-first-handoff.md:12"
+check = ["test a wait set before, a pause, a stop, a closed origin and one unbound are kept, their step named and nothing typed"]
+
+[[promise]]
+name = "startup-untried"
+says = "What cannot be tried without publishing, a tracker write, is named as not tried."
+source = "docs/adr/0082-prove-the-first-handoff.md:13"
+check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more"]
+
+[[promise]]
+name = "startup-upgrade"
+says = "An upgrade owes nothing to mandates already enrolled, so it sends nothing."
+source = "docs/adr/0082-prove-the-first-handoff.md:14"
+check = ["test a mandate enrolled before the upgrade owes no first handoff, and enabling it again sends nothing; one never answered is taken up"]
+
+[[promise]]
+name = "startup-checked-by-watcher"
+says = "The watcher then reads the followed source and asks an awaited program its version, from its own process, whose PATH and access every later wake uses."
+source = "docs/adr/0082-prove-the-first-handoff.md:9"
+check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more", "test a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once"]
