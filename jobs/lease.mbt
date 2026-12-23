@@ -1,14 +1,23 @@
 ///|
+/// The read of a job by its id and runner, while its lease holds as of
+/// `at`, an SQL expression.
+fn owned(at : String) -> String {
+  "SELECT 1 FROM jobs WHERE id=?1 AND runner=?2 AND \{seen_at(at)}='running'"
+}
+
+///|
 /// Fence a write under the same lock as the lease check, including after
 /// cancellation, loss and takeover by a different runner.
 pub fn owns(tx : @db.Tx, id : String, pid : Int32) -> Bool raise {
-  tx
-  .query("SELECT 1 FROM jobs WHERE id=? AND runner=? AND \{seen}='running'", [
-    Text(id),
-    Int(pid),
-  ])
-  .length() ==
-  1
+  !tx.query(owned(now), [Text(id), Int(pid)]).is_empty()
+}
+
+///|
+/// Whether the runner `pid` held the job `id` as of `at`, a `clock`: for a
+/// reader that tells it beside jobs judged at that time. It fences no
+/// write: `owns` does.
+pub fn owns_at(tx : @db.Tx, id : String, pid : Int32, at : Int64) -> Bool raise {
+  !tx.query(owned("?3"), [Text(id), Int(pid), Int64(at)]).is_empty()
 }
 
 ///|

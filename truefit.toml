@@ -1662,9 +1662,16 @@ check = ["test one time decides every runner job's lease, though the clock moves
 why = "Each is one read transaction, so only the clock moves within it; a test moves it between the two reads."
 
 [[promise]]
+name = "attempt-as-its-job"
+says = "Status judges the runner of each unfinished external attempt at the time it judges its jobs: `external` while that runner's lease holds then, else `uncertain`."
+source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:9"
+check = ["test status tells an external attempt by the lease its job is listed by, though the clock crosses the deadline between any two of its reads", "test status tells an unfinished external attempt external only while its own runner's lease holds, for start and once, and writes nothing"]
+why = "Status is one read transaction, so only the clock moves within it; the test has each statement draw the clock at the deadline or past it."
+
+[[promise]]
 name = "release-as-before"
 says = "Unchanged: ownership, the record and the release are one write transaction; a lost job holds nothing back; a running job whose build is unknown does; and what status prints."
-source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:9"
+source = "docs/adr/0078-read-the-other-runners-only-for-a-held-answer.md:10"
 check = ["test a stamp releases a held answer unless a running runner job is another build's or an unknown one's", "test a stamp with no answer held reads no other job", "test a runner stamps its build only on a job it owns: one another process took over keeps that one's stamp", "test status names the build driving each runner job, an older or unknown one says how to take this one up, and a turn delivered before the restart is typed once and answered once"]
 why = "A stamp is one SQLite write transaction, which its one write lock runs after or before any other's, never between; the tests make each state the release may find."
 

@@ -1,12 +1,12 @@
 ///|
 /// What `read` answers of the runner jobs, those of `runner start` first,
-/// each lease judged at one time: two of the same deadline are both running
-/// or both lost (docs/adr/0078).
+/// each lease judged at one time, `at`: two of the same deadline are both
+/// running or both lost (docs/adr/0078).
 fn[T] runner_jobs(
   tx : @db.Tx,
+  at : Int64,
   read : (@db.Tx, Json, Int64) -> Array[T] raise,
 ) -> Array[T] raise {
-  let at = @jobs.clock(tx)
   [
     ..read(tx, ToJson::to_json(@core.Request::Runner(Start)), at),
     ..read(tx, ToJson::to_json(@core.Request::Runner(Once)), at),
@@ -188,7 +188,9 @@ async fn control(
 ///|
 fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
   let plans = schedule(tx)
-  let (jobs, upgrade) = builds_json(tx, build)
+  // The one time each lease is judged at, a job's and its attempt's alike.
+  let at = @jobs.clock(tx)
+  let (jobs, upgrade) = builds_json(tx, build, at)
   let rows = tx.query(recent, [])
   handoff({
     "runner": "status",
@@ -207,7 +209,7 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
     "attempts": Json::array(
       rows.map(r => {
         let outcome = if r.text(4) == "external" &&
-          !@jobs.owns(tx, r.text(2), r.int(10)) {
+          !@jobs.owns_at(tx, r.text(2), r.int(10), at) {
           "uncertain"
         } else {
           r.text(4)
@@ -252,7 +254,7 @@ fn mismatch(job : String, driving : String?, build : String) -> String? {
 /// The running runner jobs a build other than `build` drives, each named
 /// with its build (docs/adr/0019). No build of a job not running is read.
 fn behind(tx : @db.Tx, build : String) -> Array[String] raise {
-  runner_jobs(tx, @jobs.running).filter_map(job => {
+  runner_jobs(tx, @jobs.clock(tx), @jobs.running).filter_map(job => {
     mismatch(job, driving(tx, job), build)
   })
 }
@@ -271,16 +273,16 @@ fn driving(tx : @db.Tx, job : String) -> String? raise {
 let restart : String = "\{@core.binary} runner stop, then \{@core.binary} runner start"
 
 ///|
-/// The active runner jobs, each with the build driving it (`build`, null
-/// for a job a build from before drives, which recorded none), and the
-/// `upgrade` to take when a running one is not `build`, the binary
-/// answering: why, each answer held for it, and how (docs/adr/0019,
+/// The active runner jobs as of `at`, each with the build driving it
+/// (`build`, null for a job a build from before drives, which recorded
+/// none), and the `upgrade` to take when a running one is not `build`, the
+/// binary answering: why, each answer held for it, and how (docs/adr/0019,
 /// 0035). Nothing is canceled for it. Both are told from one read of each
 /// job, its build in the same statement (docs/adr/0083): a lease that
 /// expires meanwhile leaves none listed as running and not named.
-fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
+fn builds_json(tx : @db.Tx, build : String, at : Int64) -> (Json, Json) raise {
   let behind = []
-  let jobs = runner_jobs(tx, (tx, command, at) => {
+  let jobs = runner_jobs(tx, at, (tx, command, at) => {
     @jobs.active_with(
       tx, command, at, "(SELECT build FROM runner_builds WHERE job=jobs.id)",
     )
