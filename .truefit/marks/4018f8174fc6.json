@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every answer was the same but for the binary's own version, and no store's dump changed.",
+  "source": "docs/adr/0083-read-builds-with-the-jobs-status-lists.md:28",
+  "why": "It describes a measurement."
+}

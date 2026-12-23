@@ -1669,6 +1669,20 @@ check = ["test a stamp releases a held answer unless a running runner job is ano
 why = "A stamp is one SQLite write transaction, which its one write lock runs after or before any other's, never between; the tests make each state the release may find."
 
 [[promise]]
+name = "status-builds-two-statements"
+says = "Status reads its runner jobs and their builds in two statements, one of `runner start` and one of `runner once`, however many wait. No ended job's build is read."
+source = "docs/adr/0083-read-builds-with-the-jobs-status-lists.md:7"
+check = ["test status reads the builds of its runner jobs in one statement of each list, however many wait, and no ended job's", "test a claim and the active runner reach the live jobs by index, never the ended"]
+why = "It is about which statements one read transaction makes; the test has each draw a build of its own, and fails any read of an ended job's."
+
+[[promise]]
+name = "status-prints-as-before"
+says = "Unchanged: one time judges both lists, and what status prints, its order, its `upgrade` and its held answers."
+source = "docs/adr/0083-read-builds-with-the-jobs-status-lists.md:9"
+check = ["test status lists each runner job's build and names the running ones of another, start first, then the held answers, and changes nothing", "test one time decides every runner job's lease, though the clock moves between the reads of start and once", "test the upgrade names exactly the jobs listed as running another build, and two of one deadline are listed alike, though leases expire as status reads"]
+why = "Status is one read transaction, so only the clock moves within it; the tests move it between and during the reads."
+
+[[promise]]
 name = "proactive-inherited"
 says = "Every ongoing validation mandate inherits proactive, new or upgraded."
 source = "docs/adr/0056-ask-what-people-need-after-looking-inward.md:7"

@@ -276,12 +276,16 @@ let restart : String = "\{@core.binary} runner stop, then \{@core.binary} runner
 /// `upgrade` to take when a running one is not `build`, the binary
 /// answering: why, each answer held for it, and how (docs/adr/0019,
 /// 0035). Nothing is canceled for it. Both are told from one read of each
-/// job: a lease that expires meanwhile leaves none listed as running and
-/// not named.
+/// job, its build in the same statement (docs/adr/0083): a lease that
+/// expires meanwhile leaves none listed as running and not named.
 fn builds_json(tx : @db.Tx, build : String) -> (Json, Json) raise {
   let behind = []
-  let jobs = runner_jobs(tx, @jobs.active).map(job => {
-    let driving = driving(tx, job.id)
+  let jobs = runner_jobs(tx, (tx, command, at) => {
+    @jobs.active_with(
+      tx, command, at, "(SELECT build FROM runner_builds WHERE job=jobs.id)",
+    )
+  }).map(listed => {
+    let (job, driving) = listed
     if job.status == "running" && mismatch(job.id, driving, build) is Some(why) {
       behind.push(why)
     }
