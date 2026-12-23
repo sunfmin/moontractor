@@ -570,25 +570,6 @@ fn startups_json(tx : @db.Tx) -> Json raise {
 }
 
 ///|
-/// Starts the watcher mandate `id`'s first handoff lacks, when that is what
-/// it lacks: none runs, or the one queued has lost its process. Not in a
-/// store whose clock a simulation holds, which drives its own passes.
-async fn start_watcher(store : @db.Store, id : String, db : String) -> Unit {
-  let lacks = store.read(tx => {
-    guard startup_of(tx, id) is Some(Lacking(step="watcher", ..)) else {
-      return None
-    }
-    Some(watcher(tx).map(j => j.id))
-  })
-  guard lacks is Some(queued) && !@jobs.simulated(store) else { return }
-  let job = match queued {
-    Some(job) => job
-    None => @jobs.queue(store, ToJson::to_json(@core.Request::Runner(Start)))
-  }
-  spawn(job, db)
-}
-
-///|
 /// `answer`, of a command about mandate `id`, with `startup`: where its
 /// first handoff stands once the watcher has done what it does within
 /// seconds, waited for at most `STARTUP_WAIT_MS`. Confirmed and not told,

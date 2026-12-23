@@ -98,7 +98,7 @@ pub async fn handle(
   try {
     let store = @db.open(db, migrations=@core.migrations, tables~)
     defer store.close()
-    match request {
+    let answer : @core.Answer = match request {
       Doctor => Doctor(findings=[])
       Changes(since~, follow=true) => follow(store, since, events)
       Changes(since~, follow=false) => {
@@ -131,6 +131,11 @@ pub async fn handle(
       Runner(verb) => control(store, verb, build, db)
       Job(verb) => job(store, verb, events, db)
     }
+    if request
+      is (Briefing(Follow(..) | Alert(..)) | Runner(Enable(..) | Bind(..))) {
+      ensure_watcher(store, db, missed)
+    }
+    answer
   } catch {
     error => refused(error, db)
   }

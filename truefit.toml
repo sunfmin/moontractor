@@ -409,6 +409,18 @@ no_faults = { why = "A process group it cannot list is one answer, nothing and e
 name = "a process group with no process"
 args = ["-a", "-g", "999999999", "-Fpn"]
 
+[[standin]]
+name = "ps"
+run = ["tests/standins/ps"]
+real = ["/bin/ps"]
+no_faults = { why = "A process list that cannot be read is one answer, a nonzero exit, which no call the runner makes can bring about in the real ps; the trial's file ps-fail gives it to the test of an unread list.", sha256 = "c60e7cca9344584be7deaf4a00c646212f367fc88260139c6ed81f52ea8e3018" }
+# Which processes a host runs is its own: what is held is the form of a line.
+normalise = [{ pattern = '(?:[ ]*[0-9]+[ ]+[^ \n]+[ ]*\n)+', replace = "<pid> <tty> lines\n" }]
+
+[[standin.case]]
+name = "every process and its terminal"
+args = ["-A", "-o", "pid=,tty="]
+
 [[promise]]
 name = "origin-identity"
 says = "A binding is identity only: enrollment stays apart."
@@ -2278,3 +2290,47 @@ name = "startup-checked-by-watcher"
 says = "The watcher then reads the followed source and asks an awaited program its version, from its own process, whose PATH and access every later wake uses."
 source = "docs/adr/0082-prove-the-first-handoff.md:9"
 check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more", "test a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once"]
+
+[[promise]]
+name = "exit-only-shell"
+says = "An agent has exited only when nothing but its shell is left in its block: the bound host answers, a shell is in front, and `ps` finds no other process on that terminal."
+source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:7"
+check = ["test an origin whose agent left its block to the shell for a minute is parked, not stopped, its runner going on for another; bound again it goes on", "test an agent still in its block's terminal, idle, suspended, showing another chat or failing to sign in, a remote or silent server, and a process list unread never count as its exit"]
+
+[[promise]]
+name = "exit-evidence"
+says = "This must hold at each look for 60 s; looks over 30 s apart start again."
+source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:7"
+check = ["test an origin whose agent left its block to the shell for a minute is parked, not stopped, its runner going on for another; bound again it goes on"]
+
+[[promise]]
+name = "exit-never"
+says = "is never an exit."
+source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:8"
+check = ["test an agent still in its block's terminal, idle, suspended, showing another chat or failing to sign in, a remote or silent server, and a process list unread never count as its exit"]
+
+[[promise]]
+name = "exit-parks"
+says = "An exit parks the mandate, as `runner unbind` does, and never stops it"
+source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:9"
+check = ["test an origin whose agent left its block to the shell for a minute is parked, not stopped, its runner going on for another; bound again it goes on"]
+
+[[promise]]
+name = "runner-rests"
+says = "A runner that has found nothing left to do for 10 s ends by itself, its job `done`."
+source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:10"
+check = ["test a runner with nothing left to follow ends by itself within seconds, its process gone and nothing asked after, however its last mandate ended"]
+
+[[promise]]
+name = "runner-rest-waits"
+says = "Nothing due now is not nothing to do."
+source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:10"
+check = ["test a runner with nothing left to follow ends by itself within seconds, its process gone and nothing asked after, however its last mandate ended", "test an agent still in its block's terminal, idle, suspended, showing another chat or failing to sign in, a remote or silent server, and a process list unread never count as its exit"]
+
+[[promise]]
+name = "runner-rest-restarts"
+says = "It ends in the one write that finds no work."
+source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:11"
+check = ["test a runner that ended by itself starts again with the next work: enabled, or bound, by several at once, one runner goes on and each turn is typed once"]
+why = "The store's writer lock orders the end and each enrollment: whichever commits first is seen by the other, and the next runner is queued in the one write that finds none."
+why_forever = true

@@ -29,7 +29,7 @@ A review by a fresh agent in a labelled Rex terminal of the **origin**'s session
 The first useful turn of a newly enrolled **mandate**, delivered to its **origin**, answered there and applied once, with its source read and its next **wake** checked: confirmed only then, and told to the person once.
 
 **Origin**:
-The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered and whose block's closure stops the mandate. A mandate with none is **parked**.
+The agent conversation, in a Rex terminal block, that created a **mandate** or was bound to it: where each **wake** is delivered whose block's closure stops the mandate and whose agent's exit parks it. A mandate with none is **parked**.
 
 **Parked**:
 A **mandate** with no **origin**: kept, read and bindable, it runs and queues nothing until `runner bind` from its conversation.

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A shell that keeps a helper on its terminal, a program other than a shell in front, a block whose first program was the agent, and a remote server never confirm an exit: close the block, or unbind.",
+  "source": "docs/adr/0084-end-what-nothing-is-left-to-follow.md:25",
+  "why": "A limit, what stays unconfirmed; the remote server and a program in front are held by the promise exit-never."
+}

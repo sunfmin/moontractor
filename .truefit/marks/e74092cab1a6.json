@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Ending only runners that enable started would leave those started by hand after an upgrade.",
+  "source": "docs/adr/0084-end-what-nothing-is-left-to-follow.md:17",
+  "why": "An option not taken: ending only runners enable started."
+}

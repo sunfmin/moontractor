@@ -1,0 +1,10 @@
+{
+  "tree": "60ef71d7ee139308c3524d9519543b360c7813db+189e12f31bea1cb9",
+  "lines": 208,
+  "serves": "moontractor#170",
+  "considered": "runner unbind's parking and end_origin, reused for an exit; watcher() and jobs.queue, reused to start one; startup's start_watcher, deleted for ensure_watcher",
+  "reviewer": "codex:01a2a0fc-adee-75f0-91c2-fd7485466873:default",
+  "author": "claude-code:4f1c4317-f3e4-57da-a16a-9728571cb505:opus",
+  "cut": "service/origin.mbt share the live-origin lookup by serial between leave_origin and close_origin. In service/service.mbt combine the two post-command wake checks into one request match and call ensure_watcher directly, deleting the wake_watcher wrapper in service/rest.mbt. In jobs/clock.mbt use store.read(held_in) at the remaining held call sites and delete the forwarding function.",
+  "answer": "All three made: live_origin shared, one request match calling ensure_watcher, held takes the transaction"
+}

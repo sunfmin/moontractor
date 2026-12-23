@@ -617,6 +617,18 @@ fn readiness(o : Origin, seen : String?) -> (Json, Json) {
 }
 
 ///|
+/// Origin `serial`, while it is bound.
+fn live_origin(tx : @db.Tx, serial : Int32) -> Origin? raise {
+  tx
+  .query(
+    "SELECT \{origin_columns} FROM origins WHERE serial=? AND ended IS NULL",
+    [Int(serial)],
+  )
+  .get(0)
+  .map(origin_of)
+}
+
+///|
 /// Confirmed closure of origin `serial`'s block: the binding ends, and its
 /// mandate, if still active or paused, stops with a mandate stop's
 /// semantics (its link withdrawn, its unsent writes withdrawn, its session closed),
@@ -624,16 +636,7 @@ fn readiness(o : Origin, seen : String?) -> (Json, Json) {
 /// an origin already ended or rebound changes nothing, so a duplicate or
 /// late closure is no second transition.
 fn close_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
-  guard tx
-    .query(
-      "SELECT \{origin_columns} FROM origins WHERE serial=? AND ended IS NULL",
-      [Int(serial)],
-    )
-    .get(0)
-    .map(origin_of)
-    is Some(o) else {
-    return None
-  }
+  guard live_origin(tx, serial) is Some(o) else { return None }
   end_origin(tx, o, "its Rex terminal block was closed", "closed")
   let stopped = match latest(tx, o.id, now(tx)) {
     Some(b) if b.status is ("ready" | "waiting" | "blocked" | "paused") => {
@@ -911,7 +914,15 @@ fn fast_check_learned(
 /// (`fast_check_learned`), unless the local `rex` was replaced since: then
 /// once (`fast_checks_now`). Only that capability, and the `rex` refused,
 /// are kept between passes.
-async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
+/// One whose block shows only its shell, look after look for
+/// `EXIT_AFTER_MS`, has exited: its mandate is parked (`leave_origin`).
+/// `left` keeps the origins the last look of one runner found so; without
+/// it, a single pass, no exit could be confirmed and none is asked about.
+async fn watch_origins(
+  store : @db.Store,
+  meter : Meter,
+  left? : Map[Int32, Away],
+) -> Array[Json] {
   let live = store.read(tx => {
     tx
     .query(
@@ -924,8 +935,28 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
       !(latest(tx, o.id, at) is Some(b) && b.ended())
     })
   })
-  let closed = []
+  let ended = []
   let asked = Map([])
+  // Kept on only by a look that finds the shell again.
+  let before = left.map_or(Map([]), l => l.copy())
+  if left is Some(l) {
+    l.clear()
+  }
+  // What the block showed of its conversation, kept for status before a
+  // wake comes; and, when nothing, whether its agent is gone.
+  let watched = async fn(o : Origin, why : String?, m : Meter) {
+    seen(store, o, "live")
+    seen(store, o, why.unwrap_or("shown"), column="shown")
+    if why is Some(_) && left is Some(left) && at_shell(o, asked~, meter=m) {
+      let now = Away::again(before.get(o.serial), store.read(@jobs.clock))
+      left[o.serial] = now
+      if now.last - now.since >= EXIT_AFTER_MS &&
+        store.write(dry_run=false, tx => leave_origin(tx, o.serial)).0
+        is Some(e) {
+        ended.push(e)
+      }
+    }
+  }
   let here = once_a_pass(rex_on_path)
   let fast = if live.is_empty() {
     Map([])
@@ -947,8 +978,7 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
       _ => ()
     }
     if glanced is Seen(why) {
-      seen(store, o, "live")
-      seen(store, o, why.unwrap_or("shown"), column="shown")
+      watched(o, why, m)
       continue
     }
     let alive = liveness(o, asked~, shared_server~, meter=m)
@@ -965,22 +995,70 @@ async fn watch_origins(store : @db.Store, meter : Meter) -> Array[Json] {
       Closed =>
         if store.write(dry_run=false, tx => close_origin(tx, o.serial)).0
           is Some(c) {
-          closed.push(c)
+          ended.push(c)
         }
-      Live => {
-        seen(store, o, "live")
-        // What a wake would find, kept for status before one comes.
-        seen(
-          store,
-          o,
-          displays(o, asked~, meter=m).unwrap_or("shown"),
-          column="shown",
-        )
-      }
+      Live => watched(o, displays(o, asked~, meter=m), m)
       Unknown(why) => seen(store, o, why)
     }
   }
-  closed
+  ended
+}
+
+///|
+/// How long a block shows only its shell before its agent is taken to have
+/// exited, in milliseconds: a client restarted meanwhile (its own update, a
+/// sign-in) goes on as if it had never left (docs/adr/0084).
+const EXIT_AFTER_MS : Int64 = 60000L
+
+///|
+/// The longest between two looks that still count as one stretch: a gap, as
+/// over a host's sleep, was not watched.
+const LOOK_GAP_MS : Int64 = 30000L
+
+///|
+/// A stretch of looks that each found only the shell in an origin's block.
+priv struct Away {
+  since : Int64
+  last : Int64
+}
+
+///|
+/// The stretch `before`, if any, with a look at `at` that found only the
+/// shell again; else one that begins with it.
+fn Away::again(before : Away?, at : Int64) -> Away {
+  match before {
+    Some(a) if at - a.last <= LOOK_GAP_MS => { ..a, last: at, }
+    _ => { since: at, last: at, }
+  }
+}
+
+///|
+/// Origin `serial`'s agent exited to the shell of its block: the binding
+/// ends and its mandate is parked, as `runner unbind` leaves it, never
+/// stopped: `runner bind` goes on. Not while a report of it, or a review,
+/// is still to be settled: the next look tries again. Rechecked here, under
+/// the writer lock, as a closure is.
+fn leave_origin(tx : @db.Tx, serial : Int32) -> Json? raise {
+  guard live_origin(tx, serial) is Some(o) &&
+    tx
+    .query(
+      "SELECT 1 FROM attempts WHERE id=? AND ended IS NULL AND outcome IN (\{settling})",
+      [Text(o.id)],
+    )
+    .is_empty() else {
+    return None
+  }
+  end_origin(
+    tx,
+    o,
+    "its agent exited, leaving the shell in its block; show it again (\{resumed(o)}), then bind it",
+    "exited",
+  )
+  Some({
+    "runner": "origin exited",
+    "id": Json::string(o.id),
+    "origin": ToJson::to_json(o.serial),
+  })
 }
 
 ///|
