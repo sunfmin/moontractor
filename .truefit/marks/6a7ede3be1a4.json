@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A workspace-only reviewer cannot reach the tracker's store.",
+  "source": "docs/adr/0081-local-factorium-is-open-by-default.md:16"
+}

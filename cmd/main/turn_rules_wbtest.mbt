@@ -21,9 +21,10 @@ async fn Trial::told_rules(self : Trial, n : Int32) -> String {
 }
 
 ///|
-async test "each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, a grant and its revoke, and a build whose rules differ" {
+async test "each distinct rules text is stored once, and every turn's details stay as delivered: an earlier build's whole copy, another policy and its undo, and a build whose rules differ" {
   trial(t => {
-    t.enroll("index")
+    t.enroll("index", options=["--mode", "ongoing"])
+    t.sql("UPDATE enrollment SET explore=0")
     let told = [t.told_rules(1)]
     // As a build before the step kept it: whole, in the turn's own row.
     t.sql(
@@ -38,11 +39,10 @@ async test "each distinct rules text is stored once, and every turn's details st
     told.push(t.told_rules(2))
     told.push(t.told_rules(3))
     assert_eq(t.rows("SELECT count(*) FROM turn_rules"), "1\n")
-    // Another grant, other rules.
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "4"])
-    |> ignore
+    // Another policy, other rules.
+    t.sql("UPDATE enrollment SET explore=2")
     told.push(t.told_rules(4))
-    t.runner(["revoke", "index"]) |> ignore
+    t.sql("UPDATE enrollment SET explore=0")
     assert_eq(t.rows("SELECT count(*) FROM turn_rules"), "2\n")
     for i, details in told {
       assert_eq(t.kept_details(i + 1), details)

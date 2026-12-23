@@ -46,16 +46,6 @@ async fn control(
       return answer(store, id, turn, token, report, build, verified?)
     }
     Turn(id~, turn~, issues~) => return details(store, id, turn, issues)
-    Grant(id~, checkout~, revision~, writes~, unlimited~) => {
-      // No count unless the owner gives one (docs/adr/0009).
-      let writes = match (writes, unlimited) {
-        (Some(n), false) => Finite(n)
-        (None, _) => Unlimited
-        (Some(_), true) =>
-          return @core.Answer::usage("give --writes or --unlimited, not both")
-      }
-      return grant(store, id, checkout, revision, writes, build)
-    }
     _ => ()
   }
   store.write(dry_run=false, tx => {
@@ -132,7 +122,7 @@ async fn control(
         id
       }
       Disable(id~) => {
-        revoke(tx, id, "disabled") |> ignore
+        withdraw_writes(tx, id, "disabled")
         supersede_delivered(tx, id)
         tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
         // Its owner's choices outlive the enrollment (docs/adr/0056).
@@ -156,12 +146,6 @@ async fn control(
           return @core.Answer::usage(
             "resolve an uncertain attempt or write by the turn number runner status shows",
           )
-        }
-        id
-      }
-      Revoke(id~) => {
-        guard revoke(tx, id, "revoked") else {
-          return @core.Answer::usage("mandate `\{id}` holds no live grant")
         }
         id
       }
@@ -192,11 +176,9 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
   let plans = schedule(tx)
   let (jobs, upgrade) = builds_json(tx, build)
   let rows = tx.query(recent, [])
-  let (grants, writes) = tracker_status(tx)
   handoff({
     "runner": "status",
-    "grants": grants,
-    "actions": writes,
+    "actions": tracker_status(tx),
     "totals": totals(tx),
     "build": Json::string(build),
     "jobs": jobs,

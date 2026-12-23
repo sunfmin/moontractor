@@ -1,9 +1,10 @@
 #!/bin/sh
-# Codex as the runner calls it, and nothing else: `codex exec`, an independent reviewer: only in the exact read-only,
-# ephemeral shape, and only in a reviewer's Rex block (REX_BLOCK
+# Codex as the runner calls it, and nothing else: `codex exec`, an independent reviewer: only in the exact ephemeral
+# shape, its rights left to the host's configuration, and only in a reviewer's Rex block (REX_BLOCK
 # block:review-N, as the rex stand-in runs it). Its prompt is appended to
 # $TRIAL.review-prompts, ended by `-- reviewed --`, its CODEX_HOME and
-# directory kept in $TRIAL.review-runs, and $TRIAL.review-reply written as
+# directory kept in $TRIAL.review-runs, $TRIAL.review-acts, a shell script,
+# run once in that directory: what the reviewer does itself, and $TRIAL.review-reply written as
 # its last message to the -o file; none kept, none written. Any other call,
 # a headless engine or a `codex queue` among them, is a launch: kept in
 # $TRIAL.launches and refused. Nothing reaches a conversation but the Rex
@@ -16,12 +17,15 @@ launch() {
 if [ "${1:-}" = exec ]; then
   [ -n "${TRIAL:-}" ] || exit 2
   case "${REX_BLOCK:-}" in block:review-*) ;; *) launch "$@" ;; esac
-  [ $# -eq 13 ] &&
-    [ "$2 $3 $4 $5 $6 $7 $8 $9" = "--ephemeral --sandbox read-only --skip-git-repo-check --ignore-user-config --no-subagents --color never" ] &&
-    [ "${10}" = -o ] && [ "${12}" = -- ] || launch "$@"
-  out=${11}
-  printf '%s\n-- reviewed --\n' "${13}" >> "$TRIAL.review-prompts"
+  [ $# -eq 10 ] &&
+    [ "$2 $3 $4 $5 $6 $7 $9" = "--ephemeral --skip-git-repo-check --no-subagents --color never -o --" ] || launch "$@"
+  out=$8
+  printf '%s\n-- reviewed --\n' "${10}" >> "$TRIAL.review-prompts"
   echo "${CODEX_HOME:-} $(pwd)" >> "$TRIAL.review-runs"
+  if [ -e "$TRIAL.review-acts" ]; then
+    mv "$TRIAL.review-acts" "$TRIAL.review-acted"
+    . "$TRIAL.review-acted"
+  fi
   [ -e "$TRIAL.review-reply" ] || exit 1
   cp "$TRIAL.review-reply" "$out"
   exit 0

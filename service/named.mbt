@@ -48,7 +48,7 @@ fn issues_in(text : String, home : String?) -> Array[String] {
 ///|
 /// The issues the next step `next` of mandate `id` names, beside the source
 /// it follows: those its last read holds, and those never read. `#N` is of
-/// the source's own checkout, else of the one it may write to
+/// the source's own checkout, else of its project's one
 /// (docs/adr/0036).
 fn named_issues(
   tx : @db.Tx,
@@ -58,7 +58,7 @@ fn named_issues(
   guard next.contains("#") &&
     tx
     .query(
-      "SELECT source,observed,(SELECT checkout FROM grants g WHERE g.id=f.id AND revoked IS NULL) FROM following f WHERE id=? AND source<>'local'",
+      "SELECT source,observed FROM following WHERE id=? AND source<>'local'",
       [Text(id)],
     )
     .get(0)
@@ -71,7 +71,11 @@ fn named_issues(
   }
   let home = match issue_ref(row.text(0)) {
     Some((repo, _)) => Some(repo)
-    None => opt_text(row, 2)
+    None =>
+      match home_checkouts(tx, id) {
+        [only] => Some(only)
+        _ => None
+      }
   }
   let named = issues_in(next, home)
   (

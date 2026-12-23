@@ -9,8 +9,8 @@
 # OLD and NEW are moontractor executables, STANDINS the directory of this
 # revision's stand-ins. The same workload runs on a store of OLD and one of
 # NEW, side by side, until TURNS turns are delivered and answered, on a
-# simulated clock: `app` always has ready work and holds a tracker grant
-# for the first half; `lib` waits for its owner and explores. Each turn's
+# simulated clock: `app` always has ready work and, on a build that has them,
+# holds a tracker grant for the first half; `lib` waits for its owner and explores. Each turn's
 # details are read as delivered, and all again at the end. NEW then opens
 # OLD's store, reads them all, and delivers MORE (default 10) turns there.
 # Prints one JSON object: for each of the three, the bytes and pages kept
@@ -30,6 +30,8 @@ now() { perl -MTime::HiRes=time -e 'printf "%d", time*1000'; }
 count() { cat "$db.$1" 2>/dev/null | wc -l | tr -d ' '; }
 sql() { sqlite3 -cmd ".timeout 10000" "$db" "$1"; }
 mt() { "$binary" --db "$db" "$@"; }
+# Whether this build has tracker grants (before docs/adr/0081).
+grants() { "$binary" runner --help | grep 'runner grant' > /dev/null; }
 # In the conversation of mandate $1.
 here() { (export REX_BLOCK="block:$1" CODEX_THREAD_ID="thread-$1" CODEX_HOME="$db.codex-home"; shift; "$@"); }
 # Works on the store in directory $1 with the executable $2.
@@ -49,7 +51,7 @@ begin() {
     sql "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',1000000)"
     mt runner enable "$id" > /dev/null
   done
-  mt runner grant app --checkout fixes --revision 1 > /dev/null
+  if grants; then mt runner grant app --checkout fixes --revision 1 > /dev/null; fi
   pages > "$dir/base"
   echo 0 > "$dir/done"
   echo 1000000 > "$dir/clock"
@@ -86,7 +88,7 @@ work_on() {
     mt runner once --wait --timeout 30 > /dev/null
     clock=$((clock + 300000))
     sql "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$clock)"
-    [ "$n" != "${2:-}" ] || mt runner revoke app > /dev/null
+    [ "$n" != "${2:-}" ] || ! grants || mt runner revoke app > /dev/null
   done
   echo "$n" > "$dir/done"
   echo "$clock" > "$dir/clock"

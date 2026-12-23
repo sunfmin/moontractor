@@ -10,7 +10,7 @@ A report may name `await`: `installed:PROGRAM>=VERSION` (or `>`), `linked` or `o
 
 A deferred delivery holds its linked wake for the same minute, kept.
 
-An origin gets a short update, no JSON, and the grant when it changed; ADR 0016 replaced its form of labelled fields. `runner turn ID --turn N` reads the rest on demand; `--issues` adds the last 30 issues. No token is sent: `rex whoami` confirms an answer's block. A write reads the tracker afresh (ADR 0007).
+An origin gets a short update, no JSON; ADR 0016 replaced its form of labelled fields. `runner turn ID --turn N` reads the rest on demand; `--issues` adds the last 30 issues. No token is sent: `rex whoami` confirms an answer's block. A write reads the tracker afresh (ADR 0007).
 
 ## Measured
 

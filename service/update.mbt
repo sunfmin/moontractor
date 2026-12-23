@@ -7,13 +7,9 @@
 priv enum News {
   /// The last report was refused, and why.
   Correction(String)
-  /// An independent review's objection and its discriminating test.
-  Review(
-    review~ : String,
-    hypothesis~ : String,
-    experiment~ : String,
-    falsifier~ : String,
-  )
+  /// An independent review's answer, as the runner kept it
+  /// (`Turn::apply`), with the receipts of what it filed.
+  Review(Json)
   /// The owner's report, in the owner's words.
   Reported(String)
   /// The owner's new direction, in the owner's words.
@@ -300,15 +296,7 @@ fn Turn::news(
           },
         ),
       )
-    Some({ "independent_review": r, .. }) =>
-      news.push(
-        Review(
-          review=label(r, "review"),
-          hypothesis=label(r, "hypothesis"),
-          experiment=label(r, "experiment"),
-          falsifier=label(r, "falsifier"),
-        ),
-      )
+    Some({ "independent_review": r, .. }) => news.push(Review(r))
     _ => ()
   }
   // An owner update since the last turn: what the owner said.
@@ -403,8 +391,6 @@ priv struct StoryFrame {
   given : Bool
   planned : Bool
   awaited : String
-  grant_moved : Bool
-  grant : (Int32, String)?
   retold : Bool
   locator : String
   exploration_text : String?
@@ -462,7 +448,6 @@ fn Turn::load_story(
   details~ : Map[String, Json],
   fresh~ : Bool,
   origin~ : Origin,
-  grant~ : (Int32, String)?,
   retold~ : Bool,
   locator~ : String,
   together~ : Together?,
@@ -473,11 +458,11 @@ fn Turn::load_story(
   let (last, outcome) = last_report(tx, b.id)
   let previous = tx
     .query(
-      "SELECT context,started,shown,answer IS NOT NULL FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? ORDER BY turn DESC LIMIT 1",
+      "SELECT context,started,answer IS NOT NULL FROM attempts WHERE id=? AND origin IS NOT NULL AND phase<>'review' AND turn<? ORDER BY turn DESC LIMIT 1",
       [Text(b.id), Int(self.number)],
     )
     .get(0)
-    .map(r => (json_at(r, 0), r.int64(1), opt_int(r, 2), r.int(3) == 1))
+    .map(r => (json_at(r, 0), r.int64(1), r.int(2) == 1))
   let shown = linked_text(Json::object(details)).map(now => {
     self.last_shown(tx, now)
   })
@@ -493,7 +478,7 @@ fn Turn::load_story(
     _ if origin.turns == 0 => if last is None { First } else { Rebound }
     _ if news.iter().any(n => n is Steered(_)) => Continue
     None => Back
-    Some((_, at, _, answered)) =>
+    Some((_, at, answered)) =>
       if other.map_or(false, l => l != b.id) ||
         !answered ||
         @jobs.clock(tx) - at >= long_gap_ms {
@@ -548,16 +533,11 @@ fn Turn::load_story(
     last,
     outcome,
     news,
-    given: previous is Some((ctx, _, _, _)) &&
+    given: previous is Some((ctx, _, _)) &&
     property(property(ctx, "brief"), "next") is String(n) &&
     n == b.next,
     planned: last.map_or("", r => label(r, "next")) == b.next,
     awaited: self.awaited(tx, last),
-    grant_moved: match previous {
-      None => grant is Some(_)
-      Some((_, _, serial, _)) => serial != grant.map(g => g.0)
-    },
-    grant,
     retold,
     locator,
     exploration_text,
@@ -575,6 +555,76 @@ fn Turn::load_story(
 /// How many of the topics that moved a message tells; the rest are in its
 /// details.
 const TOPICS_SAID : Int32 = 3
+
+///|
+/// What an independent review, `answer`, found and did, in a few sentences:
+/// one for each field it gave, and its writes' receipts.
+fn review_said(zh : Bool, answer : Json) -> String {
+  let parts = []
+  let add = (text : String, before : (String, String), after : (String, String)) => {
+    if text != "" {
+      parts.push(
+        if zh {
+          before.1 + text + after.1
+        } else {
+          before.0 + text + after.0
+        },
+      )
+    }
+  }
+  let end = (".", "。")
+  for
+    said in [
+      (
+        "review",
+        (
+          "An independent review judged the evidence afresh: ", "一次独立评审重新看了证据：",
+        ),
+        end,
+      ),
+      (
+        "hypothesis",
+        ("Its alternative explanation: ", "它的另一种解释："),
+        end,
+      ),
+      (
+        "experiment",
+        ("The test that tells them apart: ", "能区分两者的实验："),
+        end,
+      ),
+      (
+        "falsifier",
+        ("The alternative is wrong if ", "若结果是"),
+        (".", "，这个解释就不成立。"),
+      ),
+      ("observation", ("It saw: ", "它看到的结果："), end),
+      (
+        "acted",
+        (
+          "It has done this itself, not to be done again: ", "它自己已经做了这些，不要重做：",
+        ),
+        end,
+      ),
+    ] {
+    let (field, before, after) = said
+    let text = label(answer, field)
+    add(if text == "" { "" } else { quote(zh, text) }, before, after)
+  }
+  let filed = rows(answer, "filed").map(r => {
+    let detail = label(r, "detail")
+    if detail == "" {
+      label(r, "status")
+    } else {
+      detail
+    }
+  })
+  add(
+    filed.join(if zh { "；" } else { "; " }),
+    ("On the tracker, for its request: ", "它请求的跟踪器写入："),
+    end,
+  )
+  parts.join(if zh { "" } else { " " })
+}
 
 ///|
 /// Pure EN/ZH story renderer for a pre-loaded `StoryFrame`.
@@ -639,18 +689,20 @@ fn render_message(f : StoryFrame) -> String {
             "。改正这一点后再发一次；属实的部分照旧，没观察到的不要补。",
           ),
         )
-      Review(review~, hypothesis~, experiment~, falsifier~) => {
-        parts.push(
-          say(
-            "An independent review, from the evidence alone, doubts the current explanation: \{quoted_(review)}. Its alternative: \{quoted_(hypothesis)}. The test that tells them apart: \{quoted_(experiment)}; the alternative is wrong if \{quoted_(falsifier)}.",
-            "一次只看证据的独立评审对现在的解释有疑问：\{quoted_(review)}。它的另一种解释：\{quoted_(hypothesis)}。能区分两者的实验：\{quoted_(experiment)}；若结果是\{quoted_(falsifier)}，这个解释就不成立。",
-          ),
-        )
+      Review(answer) => {
+        parts.push(review_said(zh, answer))
         then = Some(
-          say(
-            "Run that test here before changing course, and say what it showed.",
-            "先在这里做这个实验，再决定是否改方向，并说明结果。",
-          ),
+          if label(answer, "observation") != "" {
+            say(
+              "It ran that test already, so go on from its result: \{next}",
+              "实验它已经做过，不用重做，从结果接着走：\{next}",
+            )
+          } else {
+            say(
+              "Run that test here before changing course, and say what it showed.",
+              "先在这里做这个实验，再决定是否改方向，并说明结果。",
+            )
+          },
         )
       }
       Reported(rf) => {
@@ -858,26 +910,11 @@ fn render_message(f : StoryFrame) -> String {
       ),
     )
   }
-  if f.grant_moved {
-    parts.push(
-      match f.grant {
-        Some((_, c)) =>
-          say(
-            "You may now ask for one write to \{c}'s tracker; the details say how.",
-            "现在可以请求向 \{c} 的跟踪器写入一次，做法见细节。",
-          )
-        None =>
-          say(
-            "There is no tracker grant now: ask for no write.", "现在没有跟踪器授权，不要请求写入。",
-          )
-      },
-    )
-  }
   if f.retold {
     parts.push(
       say(
-        "The read-only, no-side-effect step earlier turns asked for no longer holds: make the edits and checks this step needs here, under this project's own rules and the person's scope; the details give the rules.",
-        "先前几轮要求的只读、无副作用的一步不再适用：按本项目自己的规则和对方给的范围，在这里做该做的修改和验证；详情里有规则。",
+        "Limits earlier turns named no longer hold, neither a read-only step nor a tracker grant or count: make the edits and checks this step needs here and use local Factorium, under this project's own rules and the person's scope; the details give the rules.",
+        "先前几轮提到的限制不再适用，包括只读的一步、跟踪器授权和写入次数：按本项目自己的规则和对方给的范围，在这里做该做的修改和验证，也可以直接用本机的 Factorium；详情里有规则。",
       ),
     )
   }

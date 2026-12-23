@@ -19,7 +19,7 @@ fn mandates() -> @help.CommandHelp {
     "mandate",
     group=by_the_agent,
     text=(
-      #|Hand work to the next agent on this machine. Interpret the owner's words yourself. By default pursue the outcome through validation within existing authority. With `--notify-only`, just observe and notify. Nothing here runs the work, grants permission or sends messages.
+      #|Hand work to the next agent on this machine. Interpret the owner's words yourself. By default pursue the outcome through validation within existing authority. With `--notify-only`, just observe and notify. Nothing here runs the work or sends messages.
       #|
       #|    moontractor mandate create index --key start --words 'Which index is faster?' --outcome 'Compare latency' --scope 'Read local samples' --criterion 'Time both indexes' --next 'Benchmark'
       #|    moontractor mandate show index

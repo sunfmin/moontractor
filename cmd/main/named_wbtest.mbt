@@ -1,6 +1,6 @@
 ///|
 /// Mandate `ship`, bound to block:a's conversation and following goal 7 of
-/// the app issue, under way, with writes to `fixes` granted, whose first turn
+/// the app issue, under way, in the project `fixes`, whose first turn
 /// answered `next` and awaits `awaited`; the first issue of `fixes` is open, outside the goal.
 async fn Trial::beside_goal(
   self : Trial,
@@ -15,8 +15,7 @@ async fn Trial::beside_goal(
   self.create_in(here, "ship") |> ignore
   self.briefing(["follow", "ship", "--source", "goal:7", "--revision", "1"])
   |> ignore
-  self.runner(["grant", "ship", "--checkout", "fixes", "--revision", "1"])
-  |> ignore
+  self.in_project()
   self.briefing(["tick"]) |> ignore
   self.once("delivered") |> ignore
   self.answer_next(here, 0, next, awaited~)

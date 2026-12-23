@@ -13,6 +13,27 @@ async fn Trial::seed(
 }
 
 ///|
+/// This test's own directory, the origin's, is checkout `name` of
+/// Factorium's list, by the repository it is a worktree of: the project a
+/// mandate made here is in, with nothing set up in Moon Tractor.
+async fn Trial::in_project(self : Trial, name~ : String = "fixes") -> Unit {
+  let path = @process.run(
+      "git",
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      stdout=Collect,
+    )
+    .stdout_text()
+    .trim()
+    .to_owned()
+  let root = path.strip_suffix("/.git").map_or(path, p => p.to_owned())
+  let list : Json = [
+    { "name": "elsewhere", "path": "/nowhere/elsewhere" },
+    { "name": Json::string(name), "path": Json::string(root) },
+  ]
+  @fs.write_text(self.db + ".checkouts", list.stringify())
+}
+
+///|
 /// What the stand-in tracker did: one line per issue added or comment made.
 async fn Trial::effects(self : Trial) -> String {
   let path = self.db + ".effects.tracker"
@@ -62,171 +83,109 @@ async fn Trial::action(self : Trial) -> Json {
 }
 
 ///|
-async test "a granted mandate opens one evidence-backed issue and follows it" {
-  for _ in [()] {
-    trial(t => {
-      t.seed(1, "Old work", status="closed")
-      t.enroll("index")
-      let granted = t.runner([
-        "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "2",
-      ])
-      assert_true(
-        granted
-        is {
-          "grants": [
-            {
-              "id": "index",
-              "checkout": "fixes",
-              "writes": 2,
-              "revoked_ms": Null,
-              ..
-            },
-          ],
-          "plans": [{ "remaining": "unlimited", "seconds": "unlimited", .. }],
-          ..
-        },
-        msg=granted.stringify(),
-      )
-      t.reply(opening())
-      let answer = t.once("waiting")
-      assert_true(
-        answer is { "tracker": { "status": "done", "issue": 2, .. }, .. },
-        msg=answer.stringify(),
-      )
-      let prompt = @fs.read_text(t.db + ".prompt")
-      assert_true(prompt.contains("Old work"), msg=prompt)
-      assert_true(prompt.contains("tracker_title"))
-      assert_eq(t.effects(), "added 2\n")
-      let body = @fs.read_text(t.db + ".fixes.2.body")
-      for
-        part in [
-          "printed 0 rows", "keep the cursor", "answers the rows after 4", "cannot verify",
-          "moontractor-action: ", "validates no criterion",
-        ] {
-        assert_true(body.contains(part), msg=body)
-      }
-      assert_true(
-        t.runner(["status"])
-        is {
-          "grants": [{ "writes": 1, .. }],
-          "plans": [{ "remaining": "unlimited", .. }],
-          ..
-        },
-      )
-      assert_true(
-        invoke(t.exe, t.db, ["show", "index"])
-        is { "mandate": { "evidence": [], .. }, .. },
-      )
-      let (_, dump, _) = run(["--db", t.db, "db", "export"], exe=t.exe)
-      assert_true(
-        @json.parse(dump)
-        is {
-          "tables": {
-            "following": [{ "id": "index", "source": "fixes#2", .. }],
-            ..
-          },
-          ..
-        },
-        msg=dump,
-      )
-    })
-  }
-}
-
-///|
-async test "without a live grant every tracker request stays local" {
+async test "with nothing set up, a turn opens one evidence-backed issue in its project's checkout and follows it" {
   trial(t => {
+    t.seed(1, "Old work", status="closed")
+    t.in_project()
     t.enroll("index")
-    invoke(t.exe, t.db, [
-      "create", "quiet", "--key", "open", "--words", "Tell", "--outcome", "Told",
-      "--scope", "Samples", "--criterion", "Tell", "--next", "Start", "--notify-only",
-    ])
-    |> ignore
-    let wrong = t.refused([
-      "grant", "index", "--checkout", "fixes", "--revision", "2",
-    ])
-    assert_true(wrong is { "error": _, .. }, msg=wrong.stringify())
-    let quiet = t.refused([
-      "grant", "quiet", "--checkout", "fixes", "--revision", "1",
-    ])
-    assert_true(quiet is { "error": _, .. }, msg=quiet.stringify())
-    let elsewhere = t.refused([
-      "grant", "index", "--checkout", "../other", "--revision", "1",
-    ])
-    assert_true(elsewhere is { "error": _, .. }, msg=elsewhere.stringify())
     t.reply(opening())
+    let answer = t.once("waiting")
     assert_true(
-      t.once("waiting") is { "tracker": { "status": "refused", .. }, .. },
-    )
-    assert_false(@fs.read_text(t.db + ".prompt").contains("tracker_title"))
-    assert_eq(t.effects(), "")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "2"])
-    |> ignore
-    t.runner(["revoke", "index"]) |> ignore
-    t.clock(1100000L)
-    t.reply(opening(fact="still replays", next="wait for it"))
-    invoke(t.exe, t.db, [
-      "report", "index", "--revision", "2", "--key", "manual", "--fact", "back",
-      "--next", "go", "--status", "ready",
-    ])
-    |> ignore
-    t.once("waiting") |> ignore
-    assert_eq(t.effects(), "")
-    assert_true(
-      t.runner(["status"])
+      answer
       is {
-        "grants": [{ "revoked_ms": Number(_, ..), "why": "revoked", .. }],
+        "tracker": [{ "status": "done", "checkout": "fixes", "issue": 2, .. }],
         ..
       },
+      msg=answer.stringify(),
+    )
+    let prompt = @fs.read_text(t.db + ".prompt")
+    assert_true(prompt.contains("Old work"), msg=prompt)
+    assert_true(prompt.contains("tracker_title"))
+    assert_true(prompt.contains("\"checkouts\":[\"fixes\"]"), msg=prompt)
+    assert_eq(t.effects(), "added 2\n")
+    let body = @fs.read_text(t.db + ".fixes.2.body")
+    for
+      part in [
+        "printed 0 rows", "keep the cursor", "answers the rows after 4", "cannot verify",
+        "moontractor-action: ", "validates no criterion",
+      ] {
+      assert_true(body.contains(part), msg=body)
+    }
+    let state = t.runner(["status"])
+    assert_true(
+      state is { "origins": [{ "checkout": "fixes", .. }], .. } &&
+      !state.stringify().contains("\"grants\""),
+      msg=state.stringify(),
+    )
+    assert_true(
+      invoke(t.exe, t.db, ["show", "index"])
+      is { "mandate": { "evidence": [], .. }, .. },
+    )
+    let (_, dump, _) = run(["--db", t.db, "db", "export"], exe=t.exe)
+    assert_true(
+      @json.parse(dump)
+      is {
+        "tables": {
+          "following": [{ "id": "index", "source": "fixes#2", .. }],
+          ..
+        },
+        ..
+      },
+      msg=dump,
     )
   })
 }
 
 ///|
-async test "steer and disable end a grant and a prepared write is never sent after" {
-  trial(t => {
+async test "a write kept before a steer, a stop, a disable or a pause is never sent after" {
+  trials(["steer", "stop", "disable", "pause"], (t, how) => {
+    t.in_project()
     t.enroll("index")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
-    invoke(t.exe, t.db, [
-      "steer", "index", "--revision", "1", "--key", "redirect", "--words", "new",
-      "--outcome", "new", "--scope", "local", "--criterion", "new", "--next", "new",
-    ])
-    |> ignore
+    t.keep("kept", "prepared")
+    match how {
+      "steer" =>
+        invoke(t.exe, t.db, [
+          "steer", "index", "--revision", "1", "--key", "k", "--words", "new", "--outcome",
+          "new", "--scope", "local", "--criterion", "new", "--next", "new",
+        ])
+        |> ignore
+      "disable" => t.runner(["disable", "index"]) |> ignore
+      _ =>
+        invoke(t.exe, t.db, [how, "index", "--revision", "1", "--key", "k"])
+        |> ignore
+    }
+    // A pass, whatever it delivers, settles what was kept.
+    t.pass() |> ignore
+    let kept = t.action()
     assert_true(
-      t.runner(["status"])
-      is {
-        "grants": [{ "revoked_ms": Number(_, ..), "why": "steered", .. }],
-        ..
-      },
+      kept is { "key": "kept", "status": "withdrawn", .. },
+      msg=how + kept.stringify(),
     )
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "2"])
-    |> ignore
-    t.runner(["disable", "index"]) |> ignore
-    assert_true(
-      t.runner(["status"])
-      is {
-        "grants": [{ "revoked_ms": Number(_, ..), "why": "disabled", .. }],
-        ..
-      },
-    )
-    t.runner(["enable", "index"]) |> ignore
-    t.reply(opening())
-    t.once("waiting") |> ignore
-    assert_eq(t.effects(), "")
+    assert_eq(t.effects(), "", msg=how)
   })
+}
+
+///|
+/// A write of `index` to `fixes` as a runner now gone left it, `status`.
+fn Trial::keep(self : Trial, key : String, status : String) -> Unit raise {
+  self.store.write(dry_run=false, tx => {
+    tx.execute(
+      "INSERT INTO actions(key,id,turn,checkout,kind,title,body,marker,status,job,runner,prepared) VALUES(?1,'index',0,'fixes','open','Kept by a runner now gone','body','m-'||?1,?2,'gone',0,1)",
+      [Text(key), Text(status)],
+    )
+  })
+  |> ignore
 }
 
 ///|
 async test "a lost reply is found by its marker and never sent again" {
   trial(t => {
     t.enroll("index", options=["--mode", "ongoing"])
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     @fs.write_text(t.db + ".lose", "")
     t.reply(opening())
     assert_true(
-      t.once("waiting") is { "tracker": { "status": "uncertain", .. }, .. },
+      t.once("waiting") is { "tracker": [{ "status": "uncertain", .. }], .. },
     )
     @fs.remove(t.db + ".lose")
     // The next pass reads the tracker first: the marker settles it.
@@ -270,10 +229,26 @@ async test "a lost reply is found by its marker and never sent again" {
       "tracker_seen": "a third replay",
       "tracker_why": "still broken",
     })
+    // Another evidence goes on; the uncertain one is never sent again.
     assert_true(
-      t.once("waiting") is { "tracker": { "status": "refused", .. }, .. },
+      t.once("waiting") is { "tracker": [{ "status": "done", .. }], .. },
     )
-    assert_eq(t.effects(), "added 1\ncommented 1\n")
+    assert_eq(t.effects(), "added 1\ncommented 1\ncommented 1\n")
+    t.clock(2600000L)
+    t.reply({
+      "fact": "and again",
+      "next": "wait on",
+      "status": "waiting",
+      "wake_seconds": 60,
+      "tracker": "comment",
+      "tracker_issue": 1,
+      "tracker_seen": "second restart replayed again",
+      "tracker_why": "the repair is not in yet",
+    })
+    assert_true(
+      t.once("waiting") is { "tracker": [{ "status": "refused", .. }], .. },
+    )
+    assert_eq(t.effects(), "added 1\ncommented 1\ncommented 1\n")
     t.runner(["resolve", "2"]) |> ignore
     let resolved = t.runner(["status"])
     assert_true(
@@ -281,6 +256,7 @@ async test "a lost reply is found by its marker and never sent again" {
       is {
         "actions": [
           { "status": "refused", .. },
+          { "status": "done", .. },
           { "status": "resolved", .. },
           ..,
         ],
@@ -295,8 +271,7 @@ async test "a lost reply is found by its marker and never sent again" {
 async test "a runner killed mid-write is reconciled after restart without a second send" {
   trial(t => {
     t.enroll("index")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     t.reply(opening())
     t.answer_due("index")
     @fs.write_text(t.db + ".slow", "")
@@ -357,10 +332,7 @@ async test "duplicates, unfollowed issues, other checkouts and leaks are refused
     t.seed(1, "Old work on cursors", status="closed")
     t.seed(2, "Open elsewhere")
     t.enroll("index", options=["--mode", "ongoing"])
-    t.runner([
-      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "9",
-    ])
-    |> ignore
+    t.in_project()
     let cases : Array[Json] = [
       opening(title=" old work on CURSORS"),
       comment(2, "not followed"),
@@ -380,19 +352,21 @@ async test "duplicates, unfollowed issues, other checkouts and leaks are refused
       let answer = t.once("waiting")
       assert_true(
         answer
-        is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+        is {
+          "tracker": [{ "status": "refused", "detail": String(why), .. }],
+          ..
+        } &&
         (i != cases.length() - 1 || why.contains("at most 1200")),
         msg=answer.stringify(),
       )
     }
     t.once("idle") |> ignore
     assert_eq(t.effects(), "")
-    // None was sent, and none charged.
+    // None was sent.
     assert_true(
       !@fs.exists(t.db + ".tracker") ||
       !@fs.read_text(t.db + ".tracker").contains("issue add"),
     )
-    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 9, .. }], .. })
   })
 }
 
@@ -404,10 +378,7 @@ async fn Trial::busy(self : Trial) -> Unit {
   self.seed(2, "QA trial of 0.1.22")
   @fs.write_text(self.db + ".dup", "")
   self.enroll("index", options=["--mode", "ongoing"])
-  self.runner([
-    "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "9",
-  ])
-  |> ignore
+  self.in_project()
 }
 
 ///|
@@ -433,7 +404,7 @@ async test "an open with tracker_distinct passes --distinct-from for each and is
     t.reply(reply)
     let answer = t.once("waiting")
     assert_true(
-      answer is { "tracker": { "status": "done", "issue": 3, .. }, .. },
+      answer is { "tracker": [{ "status": "done", "issue": 3, .. }], .. },
       msg=answer.stringify(),
     )
     let adds = t.adds()
@@ -455,7 +426,7 @@ async test "an open held as a possible duplicate comes back with its issues and 
     let first = t.once("waiting")
     assert_true(
       first
-      is { "tracker": { "status": "held", "detail": String(why), .. }, .. } &&
+      is { "tracker": [{ "status": "held", "detail": String(why), .. }], .. } &&
       why.contains("#1") &&
       why.contains("Old work"),
       msg=first.stringify(),
@@ -474,13 +445,13 @@ async test "an open held as a possible duplicate comes back with its issues and 
     let partial = t.once("waiting")
     assert_true(
       partial
-      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+      is { "tracker": [{ "status": "refused", "detail": String(why), .. }], .. } &&
       why.contains("#1 not answered"),
       msg=partial.stringify(),
     )
     let prompt = @fs.read_text(t.db + ".prompt")
     assert_true(
-      prompt.contains("\"held\"") && prompt.contains("\"answer\":[1]"),
+      prompt.contains("\"held\":[{") && prompt.contains("\"answer\":[1]"),
       msg=prompt,
     )
     assert_eq(t.adds().length(), 1)
@@ -497,7 +468,7 @@ async test "an open held as a possible duplicate comes back with its issues and 
     })
     let sent = t.once("waiting")
     assert_true(
-      sent is { "tracker": { "status": "done", "issue": 3, .. }, .. },
+      sent is { "tracker": [{ "status": "done", "issue": 3, .. }], .. },
       msg=sent.stringify(),
     )
     let adds = t.adds()
@@ -507,99 +478,11 @@ async test "an open held as a possible duplicate comes back with its issues and 
       msg=adds[1],
     )
     assert_eq(t.effects(), "added 3\n")
-    // Sent once: a later turn sends nothing more, and the write was
-    // charged once.
+    // Sent once: a later turn sends nothing more.
     t.clock(1300000L)
     t.reply({ "fact": "quiet", "next": "wait", "status": "waiting" })
     t.once("waiting") |> ignore
     assert_eq(t.adds().length(), 2)
-    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 8, .. }], .. })
-  })
-}
-
-///|
-async test "a write kept under one grant is never sent under a later one" {
-  trial(t => {
-    t.enroll("index")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
-    let store = t.store
-    // A write a runner kept and died before sending, under the grant now.
-    let keep = (key : String) => {
-      store.write(dry_run=false, tx => {
-        tx.execute(
-          (
-            #|INSERT INTO actions(key,id,turn,checkout,kind,title,body,marker,status,job,runner,prepared,grant_serial)
-            #|SELECT ?,'index',0,'fixes','open','Kept before the grant changed','body','m-'||?,'prepared','gone',0,1,serial FROM grants WHERE id='index'
-          ),
-          [Text(key), Text(key)],
-        )
-      })
-      |> ignore
-    }
-    keep("old")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
-    t.reply({ "fact": "looked", "next": "wait", "status": "waiting" })
-    t.once("waiting") |> ignore
-    assert_true(
-      t.action() is { "key": "old", "status": "revoked", .. },
-      msg=t.action().stringify(),
-    )
-    assert_eq(t.effects(), "")
-    keep("new")
-    t.once("idle") |> ignore
-    assert_true(
-      t.action() is { "key": "new", "status": "done", "issue": 1, .. },
-    )
-    assert_eq(t.effects(), "added 1\n")
-  })
-}
-
-///|
-async test "a reply is judged under the grant its turn was shown, not one made meanwhile" {
-  trial(t => {
-    t.enroll("index")
-    t.runner([
-      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "3",
-    ])
-    |> ignore
-    t.reply(opening())
-    // Shown the first grant; a new one is made before its answer arrives.
-    assert_true(t.pass() is { "runner": "delivered", .. })
-    t.runner(["revoke", "index"]) |> ignore
-    t.runner([
-      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "1",
-    ])
-    |> ignore
-    t.answer_turn("index", 1)
-    let out = t.pass()
-    assert_true(
-      out is { "tracker": { "status": "refused", .. }, .. },
-      msg=out.stringify(),
-    )
-    assert_eq(t.effects(), "")
-    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 1, .. }], .. })
-  })
-}
-
-///|
-async test "a stop ends a grant as stopped, not steered" {
-  trial(t => {
-    t.enroll("index")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
-    invoke(t.exe, t.db, ["stop", "index", "--revision", "1", "--key", "end"])
-    |> ignore
-    let state = t.runner(["status"])
-    assert_true(
-      state
-      is {
-        "grants": [{ "revoked_ms": Number(_, ..), "why": "stopped", .. }],
-        ..
-      },
-      msg=state.stringify(),
-    )
   })
 }
 
@@ -607,8 +490,7 @@ async test "a stop ends a grant as stopped, not steered" {
 async test "a rejected report sends none of its tracker request" {
   trial(t => {
     t.enroll("index")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     let reply = opening()
     if reply is Object(fields) {
       fields["status"] = "nonsense"
@@ -630,14 +512,11 @@ async fn Trial::comment_turn(self : Trial, at : Int64, seen : String) -> Json {
 }
 
 ///|
-async test "a comment needs its followed issue open and a write left" {
+async test "a comment needs its followed issue open" {
   trial(t => {
     t.seed(1, "Open elsewhere")
     t.enroll("index", options=["--mode", "ongoing"])
-    t.runner([
-      "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes", "2",
-    ])
-    |> ignore
+    t.in_project()
     t.reply(opening())
     t.once("waiting") |> ignore
     assert_eq(t.effects(), "added 2\n")
@@ -645,20 +524,12 @@ async test "a comment needs its followed issue open and a write left" {
     let closed = t.comment_turn(1600000L, "replayed while closed")
     assert_true(
       closed
-      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
+      is { "tracker": [{ "status": "refused", "detail": String(why), .. }], .. } &&
       why.contains("closed or not listed"),
       msg=closed.stringify(),
     )
     @fs.write_text(t.db + ".fixes.2.status", "ready")
     t.comment_turn(2200000L, "replayed once more") |> ignore
-    assert_eq(t.effects(), "added 2\ncommented 2\n")
-    let spent = t.comment_turn(2800000L, "replayed yet again")
-    assert_true(
-      spent
-      is { "tracker": { "status": "refused", "detail": String(why), .. }, .. } &&
-      why.contains("no writes left"),
-      msg=spent.stringify(),
-    )
     assert_eq(t.effects(), "added 2\ncommented 2\n")
   })
 }
@@ -667,8 +538,7 @@ async test "a comment needs its followed issue open and a write left" {
 async test "a pass beside a live runner's write leaves that write to it" {
   trial(t => {
     t.enroll("index")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
+    t.in_project()
     t.reply(opening())
     t.answer_due("index")
     @fs.write_text(t.db + ".slow", "")
@@ -695,36 +565,11 @@ async test "a pass beside a live runner's write leaves that write to it" {
 }
 
 ///|
-async test "revoke without a live grant is refused" {
-  trial(t => {
-    t.enroll("index")
-    let none = t.refused(["revoke", "index"])
-    assert_true(none is { "error": _, .. }, msg=none.stringify())
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
-    t.runner(["revoke", "index"]) |> ignore
-    let again = t.refused(["revoke", "index"])
-    assert_true(again is { "error": _, .. }, msg=again.stringify())
-  })
-}
-
-///|
 async test "a write whose sender died before its effect is held, its marker found nowhere" {
   trial(t => {
     t.enroll("index")
-    t.runner(["grant", "index", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
-    let store = t.store
-    store.write(dry_run=false, tx => {
-      tx.execute(
-        (
-          #|INSERT INTO actions(key,id,turn,checkout,kind,title,body,marker,status,job,runner,prepared,grant_serial)
-          #|SELECT 'dead','index',0,'fixes','open','Sent by a runner now gone','body','m-dead','sending','gone',0,1,serial FROM grants WHERE id='index'
-        ),
-        [],
-      )
-    })
-    |> ignore
+    t.in_project()
+    t.keep("dead", "sending")
     // Settled before the pass's turn, whatever that turn comes to.
     t.runner(["once", "--wait", "--timeout", "15"]) |> ignore
     let held = t.action()

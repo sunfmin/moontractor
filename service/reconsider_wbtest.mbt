@@ -81,10 +81,10 @@ fn reconsiderations(tx : @db.Tx) -> Array[Candidate] raise {
 }
 
 ///|
-/// A granted mandate `m` whose last optimization ran its healthy case in
+/// A mandate `m` of project `app` whose last optimization ran its healthy case in
 /// 1.4 s, down from 2.0, leaving the compatibility path untested.
 fn optimized(tx : @db.Tx) -> Unit raise {
-  tx.execute("INSERT INTO grants VALUES('m','app',1,NULL,0,NULL,NULL,1)", [])
+  tx.execute("INSERT INTO projects VALUES('m','app')", [])
   kept_report(
     tx,
     "m",
@@ -149,7 +149,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
     tell_grounded(tx, "m")
     // Landed before the optimization: its measurement had it.
     seen_landed(tx, "m", "app#3", "111111111111", 500L)
-    // Another checkout, neither granted nor named by the optimization.
+    // Another checkout, neither its project nor named by the optimization.
     seen_landed(tx, "m", "web#4", "222222222222", 2000L)
     // Another mandate's.
     seen_landed(tx, "other", "app#5", "333333333333", 2000L)
@@ -168,7 +168,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
         before=shape.0,
         after=shape.1,
       )
-      tx.execute("INSERT INTO grants VALUES('m','app',1,NULL,0,NULL,NULL,1)", [])
+      tx.execute("INSERT INTO projects VALUES('m','app')", [])
       seen_landed(tx, "m", "app#7", "96ed321c7cc8", 2000L)
       tell_grounded(tx, "m")
       assert_eq(reconsiderations(tx).length(), 0)
@@ -207,7 +207,7 @@ async test "a covered, earlier, irrelevant or unoptimized change, a refused sour
 ///|
 async test "every distinct commit landed since is named once, newest first, beside the quality the optimization kept" {
   with_store(tx => {
-    tx.execute("INSERT INTO grants VALUES('m','app',1,NULL,0,NULL,NULL,1)", [])
+    tx.execute("INSERT INTO projects VALUES('m','app')", [])
     kept_report(
       tx,
       "m",
@@ -853,7 +853,7 @@ async test "a bare number covers a landing only while one checkout has landed it
     for judged in [false, true] {
       with_store(tx => {
         optimized(tx)
-        // Its case names the second checkout; the first is granted.
+        // Its case names the second checkout; the first is its project.
         tx.execute(
           "UPDATE history SET request=replace(request,'bench','api')",
           [],

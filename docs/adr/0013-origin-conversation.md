@@ -4,9 +4,9 @@ The owner wants a mandate's progress where it was made: the agent conversation i
 
 ## Decision
 
-A mandate created in Rex is bound to its conversation: host, block, engine and conversation id, verified by `rex whoami`. A binding is identity only: enrollment and grants stay apart. No origin is guessed for an older mandate. `runner bind` and `unbind` change it.
+A mandate created in Rex is bound to its conversation: host, block, engine and conversation id, verified by `rex whoami`. A binding is identity only: enrollment stays apart. No origin is guessed for an older mandate. `runner bind` and `unbind` change it.
 
-A due turn of a bound mandate is delivered to its origin, never to an engine the runner starts. A queued message is not a receipt: the turn stays held until `runner answer` brings its report from that block and conversation, once (ADR 0014). The runner applies it under its own lease, revision and shown grant.
+A due turn of a bound mandate is delivered to its origin, never to an engine the runner starts. A queued message is not a receipt: the turn stays held until `runner answer` brings its report from that block and conversation, once (ADR 0014). The runner applies it under its own lease and revision.
 
 Closure is "not found" for the block's full id on the verified host. Then its mandate stops as `mandate stop` does. A closure of an origin since rebound stops nothing.
 

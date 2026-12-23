@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Supersedes the grant of ADR 0007, the write counts of ADRs 0008 and 0009 and the read-only review of ADR 0015.",
+  "source": "docs/adr/0081-local-factorium-is-open-by-default.md:3"
+}

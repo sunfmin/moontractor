@@ -125,7 +125,7 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
       },
       "app",
       Some(rows),
-      [5],
+      ["app#5"],
     )
     is Err(_),
   )
@@ -139,72 +139,116 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
       },
       "app",
       Some(rows),
-      [2],
+      ["app#2"],
     )
     is Ok({ kind: "comment", issue: Some(2), title: None, .. }),
   )
 }
 
 ///|
-async test "tracker grantable, follows, context and revoke manage SQLite state" {
+test "a write goes to its project's checkout, to a named one its context or its own words hold, and nowhere else" {
+  assert_true(target("", ["app"], ["app"], "") is Ok("app"))
+  assert_true(target("", [], ["app"], "") is Ok("app"))
+  // The project's own, beside what it only follows.
+  assert_true(target("", ["app"], ["app", "lib"], "") is Ok("app"))
+  assert_true(target("lib", ["app"], ["app", "lib"], "") is Ok("lib"))
+  assert_true(
+    target("web", ["app"], ["app"], "Ship web, then rest") is Ok("web"),
+  )
+  // Missing, ambiguous, or named by nothing the mandate holds.
+  assert_true(target("", [], [], "app") is Err(_))
+  assert_true(target("", [], ["app", "lib"], "") is Err(_))
+  assert_true(target("", ["app", "lib"], ["app", "lib"], "") is Err(_))
+  assert_true(target("other", ["app"], ["app"], "Ship website") is Err(_))
+  assert_true(target("web", ["app"], ["app"], "Ship webhooks") is Err(_))
+  assert_true(target("../web", ["app"], ["app"], "../web") is Err(_))
+}
+
+///|
+test "a goal's checkouts are its members', each once" {
+  assert_eq(
+    member_checkouts({
+      "asks": [{ "issue": "lib#4" }],
+      "done": [{ "issue": "app#1" }, { "checkout": "lib", "number": 2 }],
+    }),
+    "app lib",
+  )
+  assert_eq(member_checkouts(Json::null()), "")
+}
+
+///|
+test "a report's writes are the one beside it, then each of its list, nothing nested kept" {
+  let report = parse_report(
+    (
+      #|{"fact":"f","tracker":"open","tracker_title":"t","tracker_writes":[{"tracker":"comment","tracker_issue":2,"extra":1,"tracker_seen":{"a":1}},7]}
+    ),
+  )
+  assert_true(
+    asked_writes(report)
+    is [
+      { "tracker": "open", .. },
+      { "tracker": "comment", "tracker_issue": 2, .. } as second,
+      Object(empty),
+    ] &&
+    second is Object(kept) &&
+    kept.length() == 2 &&
+    empty.is_empty(),
+    msg=report.stringify(),
+  )
+}
+
+///|
+async test "known checkouts, follows, the turn's context and withdrawn writes come from SQLite" {
   let store = migrated()
   defer store.close()
   let raw =
     #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"n","evidence":[],"rounds":0}
   store.write(dry_run=false, tx => {
+    for
+      sql in [
+        "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'act',0,2)",
+        "INSERT INTO following(id,source,digest,alerts,checkouts) VALUES('m','goal:7',0,0,'app lib')",
+        "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound,state,checkout) VALUES('m','s','h','s1','b1','codex','c1',0,'bound','web')",
+        "INSERT INTO actions(key,id,turn,checkout,kind,issue,marker,status,prepared) VALUES('runner-1','m',1,'app','open',7,'mk1','done',0)",
+        "INSERT INTO actions(key,id,turn,checkout,kind,issue,marker,status,prepared) VALUES('runner-2','m',2,'app','comment',2,'mk2','prepared',0)",
+        "INSERT INTO actions(key,id,turn,checkout,kind,marker,status,prepared,ended,detail) VALUES('runner-0','m',0,'','open','mk0','refused',0,0,'no live tracker grant')",
+      ] {
+      tx.execute(sql, [])
+    }
+    assert_false(may_write(tx, "none"))
     tx.execute(
       "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
       [Text(raw)],
     )
-    tx.execute(
-      "INSERT INTO enrollment(id,budget,seconds,revision,phase,changed,explore) VALUES('m',NULL,NULL,1,'act',0,2)",
-      [],
-    )
-    tx.execute(
-      "INSERT INTO following(id,source,digest,alerts) VALUES('m','app#2',0,0)",
-      [],
-    )
-    tx.execute(
-      "INSERT INTO grants(id,checkout,revision,writes,granted,revoked,why,serial) VALUES('m','app',1,3,0,NULL,NULL,1)",
-      [],
-    )
-    tx.execute(
-      "INSERT INTO actions(key,id,turn,checkout,kind,issue,marker,status,prepared,grant_serial) VALUES('runner-1','m',1,'app','open',7,'mk1','done',0,1)",
-      [],
-    )
-    tx.execute(
-      "INSERT INTO actions(key,id,turn,checkout,kind,issue,marker,status,prepared,grant_serial) VALUES('runner-2','m',2,'app','comment',2,'mk2','prepared',0,1)",
-      [],
-    )
-  })
-  |> ignore
-  store.read(tx => {
-    assert_true(grantable(tx, "m", Some(1)))
-    assert_false(grantable(tx, "m", Some(2)))
-    let g = granted(tx, "m").unwrap()
-    assert_eq(g.checkout, "app")
-    assert_eq(follows(tx, "m", "app"), [2, 7])
-    let ctx = context(tx, "m", g, Some([]), hint="read via --issues")
+    assert_true(may_write(tx, "m"))
+    assert_eq(home_checkouts(tx, "m"), ["web"])
+    assert_eq(known_checkouts(tx, "m"), ["web", "app", "lib"])
+    assert_eq(follows(tx, "m"), ["app#7"])
+    let ctx = context(tx, "m", "read via --issues")
     assert_true(
       ctx
       is {
-        "checkout": "app",
+        "checkout": "web",
+        "checkouts": ["web", "app", "lib"],
         "issues": "read via --issues",
-        "followed": [2, 7],
+        "followed": ["app#7"],
+        "held": [],
         ..
       },
     )
-  })
-  store.write(dry_run=false, tx => {
-    assert_true(revoke(tx, "m", "owner revoked"))
-    assert_false(revoke(tx, "m", "again"))
-    assert_true(granted(tx, "m") is None)
-    let st = tx.query("SELECT status FROM actions WHERE key='runner-2'", [])[0].text(
-      0,
+    // What an earlier build refused for want of its grant is no news.
+    assert_false(ctx.stringify().contains("grant"), msg=ctx.stringify())
+    withdraw_writes(tx, "m", "stopped")
+    let st = tx.query(
+        "SELECT status,detail FROM actions WHERE key='runner-2'",
+        [],
+      )[0]
+    assert_eq(
+      (st.text(0), st.text(1)),
+      ("withdrawn", "the mandate was stopped before it was sent"),
     )
-    assert_eq(st, "revoked")
     tx.execute(
-      "INSERT INTO actions(key,id,turn,checkout,kind,issue,marker,status,prepared,grant_serial,detail) VALUES('runner-3','m',3,'app','comment',2,'mk3','uncertain',0,1,'lost reply')",
+      "INSERT INTO actions(key,id,turn,checkout,kind,issue,marker,status,prepared,detail) VALUES('runner-3','m',3,'app','comment',2,'mk3','uncertain',0,'lost reply')",
       [],
     )
     assert_eq(resolve_actions(tx, "3"), 1)

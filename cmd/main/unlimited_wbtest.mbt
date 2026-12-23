@@ -84,91 +84,44 @@ fn filing(n : Int32) -> Json {
 }
 
 ///|
-async test "an unlimited grant files a 21st write and a finite grant counts again" {
+async test "a mandate files as many distinct issues as its turns find, with no count" {
   trial(t => {
+    t.in_project()
     t.enroll("index")
     for
       args in [
         ["enable", "index", "--unlimited", "--budget", "3"],
         ["enable", "index", "--unlimited", "--seconds", "60"],
         ["enable", "index", "--budget", "0"],
-        [
-          "grant", "index", "--checkout", "fixes", "--revision", "1", "--unlimited",
-          "--writes", "3",
-        ],
-        [
-          "grant", "index", "--checkout", "fixes", "--revision", "1", "--writes",
-          "0",
-        ],
-        [
-          "grant", "index", "--checkout", "fixes", "--revision", "9", "--unlimited",
-        ],
       ] {
       assert_true(t.refused(args) is { "error": _, .. }, msg=args.join(" "))
     }
-    // Unlimited calls grant no writes.
-    assert_true(
-      t.runner(["enable", "index", "--unlimited"]) is { "grants": [], .. },
-    )
-    assert_true(
-      t.runner([
-        "grant", "index", "--checkout", "fixes", "--revision", "1", "--unlimited",
-      ])
-      is { "grants": [{ "writes": "unlimited", "revoked_ms": Null, .. }], .. },
-    )
-    for n in 1..<=21 {
-      t.reply(filing(n))
-      let answer = t.once("progress")
+    // More in one report than an earlier build allowed under a whole grant.
+    guard filing(1) is Object(report) else { panic() }
+    report["tracker_writes"] = Json::array(Array::makei(21, n => filing(n + 2)))
+    t.reply(Json::object(report))
+    let answer = t.once("progress")
+    guard answer is { "tracker": Array(sent), .. } else {
+      fail(answer.stringify())
+    }
+    assert_eq(sent.length(), 22)
+    for i, r in sent {
       assert_true(
-        answer
-        is { "tracker": { "status": "done", "issue": Number(i, ..), .. }, .. } &&
-        i == n.to_double(),
-        msg=answer.stringify(),
+        r is { "status": "done", "issue": Number(n, ..), .. } &&
+        n.to_int() == i + 1,
+        msg=r.stringify(),
       )
     }
-    assert_true(
-      @fs.read_text(t.db + ".prompt").contains("\"writes_left\":\"unlimited\""),
-    )
-    assert_true(t.effects().contains("added 21\n"))
-    let revision = match invoke(t.exe, t.db, ["show", "index"]) {
-      { "mandate": { "revision": Number(r, ..), .. }, .. } => r.to_int()
-      other => fail(other.stringify())
-    }
-    t.runner([
-      "grant",
-      "index",
-      "--checkout",
-      "fixes",
-      "--revision",
-      revision.to_string(),
-      "--writes",
-      "1",
-    ])
-    |> ignore
-    t.reply(filing(22))
-    assert_true(
-      t.once("progress") is { "tracker": { "status": "done", .. }, .. },
-    )
     t.reply(filing(23))
-    let spent = t.once("progress")
     assert_true(
-      spent
-      is {
-        "tracker": {
-          "status": "refused",
-          "detail": "the grant has no writes left",
-          ..
-        },
-        ..
-      },
-      msg=spent.stringify(),
+      t.once("progress")
+      is { "tracker": [{ "status": "done", "issue": 23, .. }], .. },
     )
-    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 0, .. }], .. })
   })
 }
 
 ///|
-async test "a store from before unlimited keeps its finite enrollment and grant" {
+async test "a store from before unlimited keeps its finite enrollment, and its grant as history" {
   with_no_store(db => {
     let old = @db.open(db, migrations=@core.migrations[:6].to_owned())
     old.write(dry_run=false, tx => {

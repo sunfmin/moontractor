@@ -157,8 +157,11 @@ fn append(
       }
       if verb is (Steer(..) | Stop(..)) {
         withdraw(tx, id)
-        revoke(tx, id, if verb is Steer(..) { "steered" } else { "stopped" })
-        |> ignore
+        let why = if verb is Steer(..) { "steered" } else { "stopped" }
+        withdraw_writes(tx, id, why)
+        // A new direction may be another project's: what an earlier build
+        // was told no longer names it.
+        tx.execute("DELETE FROM projects WHERE id=?", [Text(id)])
       }
       if verb is (Stop(..) | Finish(..)) {
         drop_requests(tx, id)

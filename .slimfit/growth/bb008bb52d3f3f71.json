@@ -1,0 +1,10 @@
+{
+  "tree": "19e63ca277dc25cb7043788289a047dce1f69128+4765ec0ccf6ee61e",
+  "lines": 132,
+  "serves": "moontractor#165",
+  "considered": "Reused the write path of ADR 0007 whole: actions, markers, reconcile, held answers and receipts; the review and the origin now share it. Deleted the grant: its table's reads, grant, revoke, counts, serial checks and prompts. New: which checkout a write goes to, a list of writes in one report, and what a review that acted tells the origin.",
+  "reviewer": "codex:01a2a030-c31d-76b2-a41d-820639877784:default",
+  "author": "claude-code:fd472b90-18bd-5ba5-b660-255492a2fd7a:opus",
+  "cut": "service/update.mbt: replace review_said’s five repeated optional-field checks and pushes with one helper that quotes each nonempty field and applies its bilingual wording. service/mandate.mbt: compute the withdrawal reason once and pass it directly to withdraw_writes. service/update_wbtest.mbt: share the existing StoryFrame fixture between renderer tests and override only the fields that differ.",
+  "answer": "Made all three: review_said adds each nonempty field through one helper; the withdrawal reason is computed once and passed on; both renderer tests share first_frame and override what differs."
+}

@@ -5,7 +5,7 @@ Extends ADR 0014. A delivered turn's details are kept whole, so that `runner tur
 ## Decision
 
 1. A table `turn_rules` keeps each distinct rules text once, whole. A turn's kept details hold that text's number in the place of the text, written in the transaction that delivers the turn.
-2. `runner turn` puts the text back where the number stands: every byte and the order of the fields are as delivered. The text is the kept one, never the one this build, grant or policy would give now.
+2. `runner turn` puts the text back where the number stands: every byte and the order of the fields are as delivered. The text is the kept one, never the one this build or policy would give now.
 3. Details from before hold the text itself. They stay as they are, and read as before.
 4. No kept text is changed or deleted.
 

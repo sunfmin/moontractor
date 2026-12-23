@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Every other rule of ADR 0003 and 0008 holds.",
+  "source": "docs/adr/0009-no-local-quotas-by-default.md:9"
+}

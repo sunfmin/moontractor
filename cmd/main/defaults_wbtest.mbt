@@ -1,5 +1,5 @@
 ///|
-async test "plain enable and grant hold no local quotas, and numbers opt back in" {
+async test "plain enable holds no local quotas, and numbers opt back in" {
   trial(t => {
     // Trial::enroll enables with no numbers.
     t.enroll("open")
@@ -7,11 +7,6 @@ async test "plain enable and grant hold no local quotas, and numbers opt back in
     assert_true(
       plan is { "remaining": "unlimited", "seconds": "unlimited", .. },
       msg=plan.stringify(),
-    )
-    // No numbers on a grant: no count of writes.
-    assert_true(
-      t.runner(["grant", "open", "--checkout", "fixes", "--revision", "1"])
-      is { "grants": [{ "writes": "unlimited", .. }], .. },
     )
     // Numbers are a finite policy, both together; enabling again with none,
     // or with its synonym --unlimited, lifts them.
@@ -24,17 +19,6 @@ async test "plain enable and grant hold no local quotas, and numbers opt back in
         is { "remaining": "unlimited", "seconds": "unlimited", .. },
       )
     }
-    // A grant's numbers, then none again.
-    t.runner([
-      "grant", "open", "--checkout", "fixes", "--revision", "1", "--writes", "2",
-    ])
-    |> ignore
-    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 2, .. }], .. })
-    t.runner(["grant", "open", "--checkout", "fixes", "--revision", "1"])
-    |> ignore
-    assert_true(
-      t.runner(["status"]) is { "grants": [{ "writes": "unlimited", .. }], .. },
-    )
     // One number alone would bring in a limit nobody chose; refused, as are
     // invalid numbers and numbers beside --unlimited. Nothing changes.
     for
@@ -45,22 +29,11 @@ async test "plain enable and grant hold no local quotas, and numbers opt back in
         ["enable", "open", "--budget", "3", "--seconds", "901"],
         ["enable", "open", "--budget", "3", "--seconds", "0"],
         ["enable", "open", "--unlimited", "--budget", "3", "--seconds", "60"],
-        [
-          "grant", "open", "--checkout", "fixes", "--revision", "1", "--writes",
-          "0",
-        ],
-        [
-          "grant", "open", "--checkout", "fixes", "--revision", "1", "--writes",
-          "21",
-        ],
       ] {
       assert_true(t.refused(args) is { "error": _, .. }, msg=args.join(" "))
     }
     assert_true(
       t.plan("open") is { "remaining": "unlimited", "seconds": "unlimited", .. },
-    )
-    assert_true(
-      t.runner(["status"]) is { "grants": [{ "writes": "unlimited", .. }], .. },
     )
   })
 }
@@ -71,8 +44,7 @@ async test "choices a store already holds, a spent zero among them, outlive rest
     t.enroll("spent")
     t.enroll("kept")
     t.enroll("open")
-    // As an earlier version left them: finite numbers, one count spent,
-    // and a spent grant.
+    // As an earlier version left them: finite numbers, one count spent.
     let store = t.store
     store.write(dry_run=false, tx => {
       tx.execute(
@@ -80,10 +52,6 @@ async test "choices a store already holds, a spent zero among them, outlive rest
         [],
       )
       tx.execute("UPDATE enrollment SET budget=5, seconds=60 WHERE id='kept'", [])
-      tx.execute(
-        "INSERT INTO grants VALUES('kept','fixes',1,0,0,NULL,NULL,1)",
-        [],
-      )
     })
     |> ignore
     // A plain enable of another mandate, and passes each in a fresh
@@ -105,6 +73,5 @@ async test "choices a store already holds, a spent zero among them, outlive rest
     )
     assert_true(t.plan("kept") is { "seconds": 60, .. })
     assert_true(t.plan("open") is { "remaining": "unlimited", .. })
-    assert_true(t.runner(["status"]) is { "grants": [{ "writes": 0, .. }], .. })
   })
 }

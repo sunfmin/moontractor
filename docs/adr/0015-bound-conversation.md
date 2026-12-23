@@ -8,7 +8,7 @@ Moon Tractor starts no agent for ordinary work. A mandate with no verified origi
 
 A bound turn asks no read-only step: the agent works under its project's rules and the person's scope. A conversation told otherwise before hears once that it no longer holds.
 
-Only a review phase with a bound, reachable origin starts a reviewer: one `rex run` in the origin's session, labelled `moontractor review ID turn N`, without focus. `codex exec --ephemeral --sandbox read-only` reviews the evidence alone, in the origin's directory, and its Codex home for a Codex origin. The runner applies its answer once, and the origin hears it on its next turn. A reviewer's block is never an origin. Status names each with `rex block focus`.
+Only a review phase with a bound, reachable origin starts a reviewer: one `rex run` in the origin's session, labelled `moontractor review ID turn N`, without focus. `codex exec --ephemeral` runs in the origin's directory, and its Codex home for a Codex origin, and works as the origin may (ADR 0081). The runner applies its answer once, and the origin hears it on its next turn. A reviewer's block is never an origin. Status names each with `rex block focus`.
 
 A launch Rex refuses starts nothing and is tried in a minute. One with no receipt is found by its label, never started twice. A reviewer closed unanswered, or past its lifetime (`--seconds`, else 30 minutes), ends; its review waits for a new signal. A pause, steer, stop, rebind or closed origin discards its answer and closes its terminal.
 
@@ -29,7 +29,7 @@ The upgrade ends engine sessions, keeping their history, and drops capacity read
 
 ## Limits and rollback
 
-No real reviewer ran: no model call. A `rex server run` server tells whoami no block's location; the proof fills it in. An older binary refuses the newer store: roll back by a revert that keeps the migration. To withdraw reviews, defer them, keeping bindings, history and grants; never restore hidden engines.
+No real reviewer ran: no model call. A `rex server run` server tells whoami no block's location; the proof fills it in. An older binary refuses the newer store: roll back by a revert that keeps the migration. To withdraw reviews, defer them, keeping bindings and history; never restore hidden engines.
 
 ## Reproducer
 
