@@ -2251,3 +2251,9 @@ name = "startup-upgrade"
 says = "An upgrade owes nothing to mandates already enrolled, so it sends nothing."
 source = "docs/adr/0082-prove-the-first-handoff.md:14"
 check = ["test a mandate enrolled before the upgrade owes no first handoff, and enabling it again sends nothing; one never answered is taken up"]
+
+[[promise]]
+name = "startup-checked-by-watcher"
+says = "The watcher then reads the followed source and asks an awaited program its version, from its own process, whose PATH and access every later wake uses."
+source = "docs/adr/0082-prove-the-first-handoff.md:9"
+check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more", "test a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once"]

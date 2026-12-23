@@ -23,7 +23,17 @@ A diagnostic command is one more thing to know of, and proves no delivery. A tes
 
 `scripts/startup-bench.sh BINARY tests/standins CASE`, 0.1.65 and this change, release builds, the wall clock:
 
-@@TABLE@@
+| three runs each, before → after | no `runner start` | first project | beside a watcher |
+|---|---|---|---|
+| messages | 0 → 1 | 1 → 1 | 1 → 1 |
+| turns beyond the first | 0 → 0 | 0 → 0 | 0 → 0 |
+| told it works, once | no | no → yes | no → yes |
+| create to report applied, s | never | 2.3 → 2.3 | 4.1 → 4.2 |
+| enable, s | 0.01 → 0.13 | 0.02 → 0.13 | 0.01 → 2.03 |
+| tracker calls | 2 → 4 | 3 → 5 | 2 → 4 |
+| Rex calls | 2 → 11 | 9 → 9 | 11 → 11 |
+
+Of the two tracker calls more, one is the proof's read of the source; the other finds the origin's checkout (ADR 0081). With no Rex and no tracker, enable said nothing before and now names the origin, in 0.02 s.
 
 ## Limits and rollback
 
