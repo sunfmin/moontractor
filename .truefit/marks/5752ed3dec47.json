@@ -1,6 +1,0 @@
-{
-  "mark": "not",
-  "sentence": "Ending when nothing is due would drop every wait.",
-  "source": "docs/adr/0084-end-what-nothing-is-left-to-follow.md:17",
-  "why": "An option not taken: ending when nothing is due."
-}

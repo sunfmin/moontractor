@@ -1,6 +1,0 @@
-{
-  "mark": "not",
-  "sentence": "On 0.1.66 only a closed block ended an origin (ADR 0013): a block back at its shell stayed bound and was tried every minute, and a runner whose last mandate was stopped or disabled looked for work until stopped by hand.",
-  "source": "docs/adr/0084-end-what-nothing-is-left-to-follow.md:3",
-  "why": "What 0.1.66 did, before this decision: history."
-}
