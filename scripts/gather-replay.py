@@ -14,10 +14,12 @@
 # issue its next step names and the checkout's next QA trial. Prints one JSON
 # object: the messages, and of each landing its followed issues made the
 # minutes until a message told its number, and whether a report acted on it.
+import atexit
 import json
 import os
 import pathlib
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -72,6 +74,7 @@ def main() -> None:
             steps.append(e)
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="gather-replay."))
+    atexit.register(shutil.rmtree, work, ignore_errors=True)
     (work / "bin").mkdir()
     subprocess.run(["cc", "-O2", "-x", "c", "-", "-o", str(work / "bin/factorium")], input=STUB, text=True, check=True)
     (work / "base").write_text('{"cursor":"base","changes":[]}')
