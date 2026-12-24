@@ -129,6 +129,14 @@
       "end": 429,
       "hash": "91409d907ec4ad44",
       "reason": "run through the built program against the factorium stand-in by cmd/main/action_wbtest.mbt, cmd/main/named_wbtest.mbt and cmd/main/briefing_wbtest.mbt, which assert what each read wakes, tells and leaves unread: \"a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once\", \"while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too\", \"a named issue that closes before its first read wakes once; one closed before it was named, and one that does not exist, wake nothing and hold nothing up\" and \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/startup.mbt",
+      "start": 268,
+      "end": 557,
+      "hash": "cb0f79ecb33b78c8",
+      "reason": "run through the built program by cmd/main/startup_wbtest.mbt, which assert the step, why and remedy of each lack, the proof and the words told once: \"every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more\", \"a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once\" and \"rebound before it is proved, the handoff is proved in the new conversation; with no command to take it, the next message tells it, once\""
     }
   ],
   "kept_mutants": [
