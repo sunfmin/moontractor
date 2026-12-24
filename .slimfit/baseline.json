@@ -182,15 +182,15 @@
   "kept_levels": [
     {
       "suite": "moonbit",
-      "metric": "uncovered_lines",
-      "level": 2684.0,
-      "reason": "the rise is effect code of the origin conversation (#21, #24, #26), Rex reviews and the bound session (#28, #29) and story-told updates (#31, #33), in service/ and driven by Rex and Codex; cmd/main's tests run it through the built program, which coverage does not record, and assert it there (spans kept in moontractor#35 tasks 1-5)"
-    },
-    {
-      "suite": "moonbit",
       "metric": "test_seconds",
       "level": 92.918,
       "reason": "the rise is cmd/main's trials of what the runner learnt since: exploration, measured leads, the backlog and research with their pace, resolutions, named work and repairs beside a goal. 101 tests of the built program became 210, each driving real processes against the stand-ins, which is what those features are. The run records no time per test; timed file by file the CPU is spread, the largest of 32 files 8% of it, and one start of the program takes 5 to 50 ms, so what costs is the number of trials. The costliest test, a 12-trial matrix, was cut to 6 trials (its file 8.0 to 5.5 CPU s)"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 2755.0,
+      "reason": "the last rise, 2518 to 2755, is two features' effect code: the proof of a follow's first handoff (service/startup.mbt, new) and the end of a mandate whose agent exited and of a runner with nothing left to follow (service/rest.mbt, new, and service/origin.mbt). It asks Rex, factorium and ps and waits on a watcher, so cmd/main's tests run it through the built program, which coverage does not record, and assert it there: cmd/main/startup_wbtest.mbt and cmd/main/rest_wbtest.mbt; what needs no host, a rest's length, last digest and unsent writes, service/rest_wbtest.mbt asserts in process"
     }
   ],
   "measured": {
