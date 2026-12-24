@@ -2564,3 +2564,33 @@ name = "harm-not-a-start"
 says = "A criterion counts as unmeasured only after 20 answered messages, and messages that moved nothing from 5 on."
 source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:24"
 check = ["test the harm to every mandate is counted by its kind, the greatest first and before any cost, with no word of a mandate's"]
+
+[[promise]]
+name = "long-stuck-news"
+says = "Another cause, a later landing, another worker, or being freed and stuck again is news."
+source = "docs/adr/0089-know-a-long-stuck-by-its-start.md:8"
+check = ["test an issue stuck by a long landing wakes its mandate once however its minutes grow, and again for another cause, in a later landing, by another worker or once freed and stuck again"]
+
+[[promise]]
+name = "long-stuck-told-once"
+says = "One that stays stuck is told once, however long."
+source = "docs/adr/0089-know-a-long-stuck-by-its-start.md:10"
+check = ["test an issue stuck by a long landing wakes its mandate once however its minutes grow, and again for another cause, in a later landing, by another worker or once freed and stuck again"]
+
+[[promise]]
+name = "long-stuck-upgrade"
+says = "The upgrade tells it no second time."
+source = "docs/adr/0089-know-a-long-stuck-by-its-start.md:11"
+check = ["test an issue stuck by a long landing, told by a build that knew it by its sentence, is not told once more; one it knew stuck for another cause is"]
+
+[[promise]]
+name = "long-stuck-stages"
+says = "Its other stages (working, queued, waiting for the watch) come and go within the same work, so their starts are none."
+source = "docs/adr/0089-know-a-long-stuck-by-its-start.md:8"
+check = ["test an issue stuck by how long its work takes is told once while its worker waits and goes on"]
+
+[[promise]]
+name = "other-stuck-sentence"
+says = "Every other cause is known by its sentence, as before."
+source = "docs/adr/0089-know-a-long-stuck-by-its-start.md:9"
+check = ["test where each is awaited, a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once"]

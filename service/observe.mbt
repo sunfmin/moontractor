@@ -151,6 +151,7 @@ async fn resolve(
   let stages = Map([])
   let mut completion = None
   let stuck = Map([])
+  let causes = Map([])
   if source.split_once(":") is Some(("goal", n)) {
     let goal = p.lookup(source, ["goal", "show", n.to_owned()], meter?)
     guard goal is { "state": String(state), "of": Number(total, ..), .. } &&
@@ -170,6 +171,7 @@ async fn resolve(
     }
     for row in rows(goal, "stuck") {
       stuck[reference(row)] = label(row, "why")
+      causes[reference(row)] = property(row, "cause")
     }
     work.sort()
     let detail : Json = {
@@ -330,6 +332,25 @@ async fn resolve(
         halted = Some(label(doing, "why"))
       }
     }
+    let stuck_on = match (stuck.get(link_id), causes.get(link_id)) {
+      // Its minutes grow at each read, so it is known by its worker's start
+      // and, landing, that landing's (docs/adr/0089).
+      (Some(_), Some({ "long": _, .. })) => {
+        let now = p.lookup(
+          link_id + " --brief",
+          ["issue", "show", repo, num, "--brief"],
+          meter?,
+        )
+        guard now is { "status": String(_), .. } else {
+          p.unavailable.push(link_id)
+          continue
+        }
+        let known = long_stuck(label(row, "since"), property(now, "doing"))
+        p.carry_stuck(id, link_id, known)
+        Some(known)
+      }
+      (said, _) => said.map(fingerprint)
+    }
     let why = stuck
       .get(link_id)
       .unwrap_or(if ask { label(row, "why") } else { halted.unwrap_or(reason) })
@@ -342,7 +363,7 @@ async fn resolve(
       "waits": Json::array(
         waits.map(w => Json::array([property(w, "on"), property(w, "met")])),
       ),
-      "stuck": ToJson::to_json(stuck.get(link_id)),
+      "stuck": ToJson::to_json(stuck_on),
       "ask": if ask {
         property(row, "why")
       } else {
@@ -360,7 +381,6 @@ async fn resolve(
     } else {
       None
     }
-    let stuck_on = stuck.get(link_id).map(fingerprint)
     let trouble = if stage is ("unfinished" | "closed without landing") {
       Some(stage)
     } else {
@@ -420,6 +440,47 @@ async fn resolve(
       action~,
       card?,
     )
+  }
+}
+
+///|
+/// What an issue stuck by how long it is under way is known by: when its
+/// worker started (`since`) and, where `doing` (`issue show --brief`) says it
+/// lands, when that landing did. Its other stages come and go within the same
+/// work, so their starts are no part of it.
+fn long_stuck(since : String, doing : Json) -> String {
+  let landing = if label(doing, "status") == "landing" {
+    label(doing, "since")
+  } else {
+    ""
+  }
+  "long:\{since}:\{landing}"
+}
+
+///|
+/// Takes over, as `known`, a long stuck of topic `link_id` that a build from
+/// before docs/adr/0089 kept as its sentence's fingerprint, so that the
+/// upgrade tells it no second time: the sentence is found in mandate `id`'s
+/// evidence and is the one kept if its fingerprint is.
+fn Picture::carry_stuck(
+  self : Picture,
+  id : String,
+  link_id : String,
+  known : String,
+) -> Unit {
+  guard self.action.get(id).bind(a => a.get(link_id)) is Some(Object(kept)) &&
+    kept.get("stuck") is Some(String(before)) else {
+    return
+  }
+  let prefix = id + " " + link_id + " "
+  for l in self.evidence.get(id).unwrap_or("").split("\n") {
+    if l.has_prefix(prefix) &&
+      l.split_once("under way ") is Some((_, rest)) &&
+      rest.split_once(" min at most)") is Some((said, _)) &&
+      fingerprint("under way \{said} min at most)") == before {
+      kept["stuck"] = Json::string(known)
+      return
+    }
   }
 }
 
