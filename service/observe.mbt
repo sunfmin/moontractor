@@ -211,7 +211,7 @@ async fn resolve(
     work.push(source)
   }
   work.push_iter(p.repairs.get(id).unwrap_or([]).iter())
-  for link in p.named.get(id).unwrap_or([]) {
+  for link in p.bears.get(id).map_or([], b => b.named) {
     if !work.contains(link) {
       work.push(link)
       p.ties[(id, link)] = Named
@@ -524,6 +524,12 @@ fn action_of(
 }
 
 ///|
+/// Whether part `k` of topic action `now` is there and not as in `before`.
+fn part_changed(before : Json, now : Json, k : String) -> Bool {
+  property(now, k) is String(_) && property(now, k) != property(before, k)
+}
+
+///|
 /// Whether topic action `now` gained on `before` an ask or a person's new or
 /// changed word: at once, whatever the mandate waits for.
 fn spoken_to(before : Json, now : Json) -> Bool {
@@ -534,12 +540,9 @@ fn spoken_to(before : Json, now : Json) -> Bool {
       0.0
     }
   }
-  let new_ = (k : String) => {
-    property(now, k) is String(_) && property(now, k) != property(before, k)
-  }
-  new_("ask") ||
+  part_changed(before, now, "ask") ||
   // A comment taken away is no word of anyone's.
-  (new_("heard") && count(now) >= count(before))
+  (part_changed(before, now, "heard") && count(now) >= count(before))
 }
 
 ///|
@@ -550,14 +553,14 @@ fn spoken_to(before : Json, now : Json) -> Bool {
 /// reason to wake. `before` is null when nothing was kept: then everything shown
 /// is new.
 fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
-  let new_ = (k : String) => {
-    property(now, k) is String(_) && property(now, k) != property(before, k)
-  }
   let kept = rows(before, "blocked")
   spoken_to(before, now) ||
-  ["stuck", "trouble"].iter().any(new_) ||
+  ["stuck", "trouble"].iter().any(k => part_changed(before, now, k)) ||
   // Stopped still, for another reason or by another limit, is no news.
-  (new_("halted") && !(property(before, "halted") is String(_))) ||
+  (
+    property(now, "halted") is String(_) &&
+    !(property(before, "halted") is String(_))
+  ) ||
   rows(now, "blocked").iter().any(w => !kept.contains(w)) ||
   (
     progress &&

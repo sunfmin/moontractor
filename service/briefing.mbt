@@ -30,9 +30,8 @@ priv struct Picture {
   /// The issues each mandate's own writes opened while it followed another
   /// source, followed beside it until read closed (docs/adr/0021).
   repairs : Map[String, Array[String]]
-  /// The issues each mandate's next step names (docs/adr/0036).
-  named : Map[String, Array[String]]
-  /// What of the tracker each mandate's next step waits for
+  /// What of the tracker each mandate's next step waits for, and the issues
+  /// it names, read beside its source
   /// (docs/adr/0086).
   bears : Map[String, Bears]
   /// How each mandate is tied to an issue read for it, where it is only
@@ -139,13 +138,11 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
   let briefs = mandates(tx).filter(b => {
     (id is None || id == Some(b.id)) && (!tick || sources.contains(b.id))
   })
-  let named = Map([])
   let bears = Map([])
   for b in briefs {
-    let (read, unread) = named_issues(tx, b.id, b.next)
-    let all = [..read, ..unread]
-    named[b.id] = all
-    bears[b.id] = Bears::{ awaits: awaits_of(tx, b.id), named: all, }
+    let awaits = awaits_of(tx, b.id)
+    let (read, unread) = named_issues(tx, b.id, b.next, awaits)
+    bears[b.id] = Bears::{ awaits, named: [..read, ..unread], }
   }
   let seen = Map([])
   for r in tx.query("SELECT id,topic,stamp FROM acknowledged", []) {
@@ -185,7 +182,6 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     briefs,
     sources,
     repairs,
-    named,
     bears,
     ties: Map([]),
     stirred: @set.Set([]),

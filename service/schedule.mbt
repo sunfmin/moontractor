@@ -243,7 +243,7 @@ fn plan_row(
   // What can wake it: the source, the repairs beside it and the issues its
   // next step names (docs/adr/0036).
   let watched = source.map(s => {
-    let others = named_issues(tx, b.id, b.next).0.filter(n => {
+    let others = named_issues(tx, b.id, b.next, awaits_of(tx, b.id)).0.filter(n => {
       !s.split(" ").any(w => w.trim_end(chars=",") == n)
     })
     [s, ..others].join(" and ")

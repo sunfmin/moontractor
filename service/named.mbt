@@ -132,7 +132,7 @@ fn issues_in(text : String, home : String?) -> Array[String] {
 }
 
 ///|
-/// The issues the next step `next` of mandate `id`, or its await, names,
+/// The issues the next step `next` of mandate `id`, or its await `awaits`, names,
 /// beside the source it follows: those its last read holds, and those never
 /// read. `#N` is of the source's own checkout, else of its project's one
 /// (docs/adr/0036).
@@ -140,8 +140,9 @@ fn named_issues(
   tx : @db.Tx,
   id : String,
   next : String,
+  awaits : String,
 ) -> (Array[String], Array[String]) raise {
-  let awaited = waited(awaits_of(tx, id)).filter_map(w => {
+  let awaited = waited(awaits).filter_map(w => {
     if w is Issue(i) {
       Some(i)
     } else {
@@ -193,7 +194,8 @@ fn awaits_of(tx : @db.Tx, id : String) -> String raise {
 /// (docs/adr/0036), and one parked again, for whether it stopped; one that came to something meanwhile, kept to be told
 /// with others, is told now (docs/adr/0086).
 fn heed(tx : @db.Tx, id : String, next : String) -> Unit raise {
-  let (read, unread) = named_issues(tx, id, next)
+  let awaits = awaits_of(tx, id)
+  let (read, unread) = named_issues(tx, id, next, awaits)
   let parked = tx
     .query("SELECT evidence FROM following WHERE id=?", [Text(id)])
     .any(r => {
@@ -204,7 +206,7 @@ fn heed(tx : @db.Tx, id : String, next : String) -> Unit raise {
   if !unread.is_empty() || parked {
     tx.execute("UPDATE following SET retry=1 WHERE id=?", [Text(id)])
   }
-  let bears : Bears = { awaits: awaits_of(tx, id), named: read, }
+  let bears : Bears = { awaits, named: read, }
   if gathered(tx, id).0.any(g => bears.on(g.link, g.title)) {
     tx.execute("UPDATE following SET wake=COALESCE(wake,?) WHERE id=?", [
       Int64(@jobs.clock(tx)),

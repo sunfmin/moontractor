@@ -52,33 +52,23 @@ fn gathered(tx : @db.Tx, id : String) -> (Array[Gathered], Int64) raise {
 }
 
 ///|
-/// Forget what waits to be told to mandate `id`, up to `upto` or, with
-/// `topic`, of that issue alone, as it is told or nothing is followed.
-fn ungather(
-  tx : @db.Tx,
-  id : String,
-  upto~ : Int64 = 9223372036854775807L,
-  topic? : String,
-) -> Unit raise {
-  tx.execute(
-    "DELETE FROM gathered WHERE id=?1 AND serial<=?2 AND topic=COALESCE(?3,topic)",
-    [Text(id), Int64(upto), topic.map_or(Null, t => Text(t))],
-  )
+/// Forget what waits to be told to mandate `id` or, with `topic`, of that
+/// issue alone, as it is told at once or nothing is followed.
+fn ungather(tx : @db.Tx, id : String, topic? : String) -> Unit raise {
+  tx.execute("DELETE FROM gathered WHERE id=?1 AND topic=COALESCE(?2,topic)", [
+    Text(id),
+    topic.map_or(Null, t => Text(t)),
+  ])
 }
 
 ///|
 /// Turn `number`'s message was typed: what it listed is told. One that only
 /// may have been keeps it, told again: twice is better than never.
 fn told_gathered(tx : @db.Tx, id : String, number : Int32) -> Unit raise {
-  let upto = tx
-    .query(
-      "SELECT json_extract(context,'$.gathered.upto') FROM attempts WHERE turn=?",
-      [Int(number)],
-    )
-    .get(0)
-  if upto is Some(r) && !r.is_null(0) {
-    ungather(tx, id, upto=r.int64(0))
-  }
+  tx.execute(
+    "DELETE FROM gathered WHERE id=?1 AND serial<=(SELECT json_extract(context,'$.gathered.upto') FROM attempts WHERE turn=?2)",
+    [Text(id), Int(number)],
+  )
 }
 
 ///|
