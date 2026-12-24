@@ -18,11 +18,11 @@ Every turn, whatever woke it, wound back the clock that lets a question out. Thr
 
 ## Considered options
 
-A longer queue only loses questions later. Taking a question with every turn dilutes a person's words and unrelated work. Queueing as the runner applies the report leaves nobody to hear what became of it. The runner sees no releases of a followed project, so landings stand for them.
+A longer queue loses questions later. One on each turn dilutes a person's words. Queueing as the runner applies the report leaves nobody to hear what became of it. The runner sees no releases of a followed project, so landings stand for them.
 
 ## Measured
 
-A day of routine news every 17 minutes, 12 questions open, slowed, none ever settled, c81e9c2→this change: 85→85 messages, 0→3 questions told. `scripts/backlog-bench.sh` healthy and slow, proactive, and `scripts/stall-bench.sh`: the same messages, passes and Rex calls.
+A day of news each 17 minutes, 12 questions open, slowed, none ever settled, c81e9c2→this change: 85→85 messages, 0→3 questions told. `scripts/backlog-bench.sh` healthy and slow, proactive, and `scripts/stall-bench.sh`: the same messages and Rex calls.
 
 ## Limits
 
