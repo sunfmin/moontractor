@@ -558,6 +558,7 @@ fn told(
   arrived~ : Bool = true,
 ) -> Unit raise {
   told_together(tx, id, number)
+  told_moved(tx, id, number)
   told_requests(tx, id, number)
   told_question(tx, id, why, number)
   if arrived {

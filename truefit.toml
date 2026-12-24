@@ -2336,6 +2336,48 @@ why = "The store's writer lock orders the end and each enrollment: whichever com
 why_forever = true
 
 [[promise]]
+name = "question-clock"
+says = "No turn for other work moves it."
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:9"
+check = ["test a question's time counts from the last question, no turn for other work moves it, and alone it waits for rest at most 6 hours more; a slowdown ends with time"]
+
+[[promise]]
+name = "question-goes-along"
+says = "takes along the best question whose time has come"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:11"
+check = ["test a mandate woken by evidence every 17 minutes for a day, slowed and with 12 questions open, is told questions, on turns that go out anyway: not one message more"]
+
+[[promise]]
+name = "question-fate"
+says = "says of each: queued under its number, merged into which, or refused and why"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:13"
+check = ["test runner answer says what became of every question: queued under its number, merged into which, or refused and why; a full queue names what would have to go, none leaves it unsaid, and runner questions lists each by the number answered settles"]
+
+[[promise]]
+name = "question-moved-on"
+says = "Routine news asks once whether to hold or drop it"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:16"
+check = ["test a queued question whose issue landed since is asked about once, hold or drop, on routine news before it is told; held it is told in its turn, unheld it ranks last"]
+
+[[promise]]
+name = "questions-put-back"
+says = "The upgrade puts back, as refused, each question a kept report gave that the backlog has no row of"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:17"
+check = ["test the upgrade puts back as refused, once, the questions an earlier build took and kept no row of"]
+
+[[promise]]
+name = "question-alone"
+says = "Alone, a question waits as before for the mandate to rest, but at most 6 hours past its time."
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:12"
+check = ["test a question's time counts from the last question, no turn for other work moves it, and alone it waits for rest at most 6 hours more; a slowdown ends with time"]
+
+[[promise]]
+name = "question-message-bound"
+says = "one whose news comes sooner than it rests gets none"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:12"
+check = ["test a mandate woken by evidence every 17 minutes for a day, slowed and with 12 questions open, is told questions, on turns that go out anyway: not one message more"]
+
+[[promise]]
 name = "awaited-news-at-once"
 says = "an issue the next step waits for lands, stops or cannot go on; a person's word or an ask on any followed issue"
 source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:7"

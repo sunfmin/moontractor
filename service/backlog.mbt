@@ -60,10 +60,10 @@ fn rule_of(b : @core.Brief, explore : Int32, rule : Int32) -> String {
 }
 
 ///|
-/// How long after the last turn a question of high benefit waits, and an
+/// How long after the last question a question of high benefit waits, and an
 /// ordinary one, whether the agent named it or the runner chose it
-/// (docs/adr/0032); and any speculative investigation after `SLOW_AFTER`
-/// in a row found nothing. A measured anomaly waits for none of them.
+/// (docs/adr/0032, 0085); and any after `SLOW_AFTER` investigations in a row
+/// found nothing. A measured anomaly waits for none of them.
 const HIGH_LEAD_MS : Int64 = 900000L
 
 ///|
@@ -79,6 +79,10 @@ const SLOW_AFTER : Int32 = 3
 /// How many open questions a mandate's backlog keeps, and how many told
 /// ones it remembers: the newest.
 const OPEN_KEPT : Int32 = 12
+
+///|
+/// How many entries of a report's `leads` are taken.
+const LEADS_TAKEN : Int32 = 10
 
 ///|
 const TRIED_KEPT : Int32 = 100
@@ -188,17 +192,23 @@ priv struct Candidate {
   /// Of a lead about the cost of changing or testing the code, how to check
   /// it (docs/adr/0071); None for any other.
   architecture : String?
+  /// What moved on since it was given or last held, or empty (docs/adr/0085).
+  moved : String
+  /// Whether something moved on since its giver was last asked of it.
+  unasked : Bool
 }
 
 ///|
 /// How a candidate ranks: one about architecture after every other, so it
-/// takes no other's turn or room (docs/adr/0071); new evidence first, then
+/// takes no other's turn or room (docs/adr/0071); then one whose subject
+/// moved on (docs/adr/0085); new evidence first, then
 /// twice its benefit less its cost plus its novelty, then the one queued
 /// first, then the row first: the same backlog chooses the same question,
 /// every time.
-fn Candidate::rank(self : Candidate) -> (Bool, Bool, Int32, Int64, Int64) {
+fn Candidate::rank(self : Candidate) -> (Bool, Bool, Bool, Int32, Int64, Int64) {
   (
     self.architecture is None,
+    self.moved == "",
     self.renewed,
     2 * self.value - self.cost + (if self.novel { 1 } else { 0 }),
     -self.seen,
@@ -218,8 +228,13 @@ let costs : Array[String] = ["low", "medium", "high"]
 /// entry of its `leads`, `{question, why, value: high or ordinary, cost:
 /// low, medium or high, problem, evidence}`, the first 10; one of kind
 /// product also rests on one of the mandate's `criteria`, and one of kind
-/// architecture names its problem, cost, evidence and check.
-fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
+/// architecture names its problem, cost, evidence and check. Err is one that
+/// asks nothing the backlog takes: its question and why (docs/adr/0085).
+fn proposed(
+  json : Json,
+  at : Int64,
+  criteria : Int32,
+) -> Array[Result[Candidate, (String, String)]] {
   let entries : Array[Json] = []
   // The one lead a report named before leads were rated was explored 15
   // minutes after its turn (docs/adr/0020): it keeps that.
@@ -228,64 +243,76 @@ fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
     entries.push({ "question": Json::string(lead), "value": "high" })
   }
   if json is Object(obj) && obj.get(leads_field) is Some(Array(listed)) {
-    entries.append(listed[:listed.length().min(10)].to_owned())
+    entries.append(listed)
   }
+  let taken = LEADS_TAKEN + (if lead != "" { 1 } else { 0 })
   let rated = (e : Json, name : String, labels : Array[String]) => {
     labels.search(field(e, name)).unwrap_or(1)
   }
-  entries
-  .filter(e => clipped(e, "question", 200) != "")
   // Research is asked only tied to the work: why it matters here, the
   // decision a result could change, and the problem or evidence it rests
   // on (docs/adr/0029). An unrelated trend is none. A product question
   // rests on evidence of a need that recurred, on a criterion of this
   // mandate; once is no need (docs/adr/0056).
-  .filter(e => {
-    let evidence = field(e, "evidence") != ""
-    let tied = match field(e, "kind") {
-      "research" => field(e, "problem") != "" || evidence
-      "product" =>
-        evidence &&
+  entries.mapi((i, e) => {
+    let has = (name : String) => field(e, name) != ""
+    let question = clipped(e, "question", 200)
+    let unfit = match field(e, "kind") {
+      _ if question == "" => "it asks no question"
+      _ if i >= taken =>
+        "a report gives at most \{LEADS_TAKEN} leads: give it again with the next"
+      "research" if !(has("why") &&
+        has("decides") &&
+        (has("problem") || has("evidence"))) =>
+        "one of kind research needs why, decides, and a problem or evidence"
+      "product" if !(has("why") &&
+        has("decides") &&
+        has("evidence") &&
         e is { "times": Number(times, ..), "criterion": Number(n, ..), .. } &&
         times >= FRICTION_AT.to_double() &&
         n >= 1.0 &&
         n <= criteria.to_double() &&
-        n == n.to_int().to_double()
-      "architecture" =>
-        return ["problem", "why", "evidence", "verify"]
-          .iter()
-          .all(f => field(e, f) != "")
-      _ => return true
+        n == n.to_int().to_double()) =>
+        "one of kind product needs why, decides, evidence, times of \{FRICTION_AT} or more and the number of a criterion"
+      "architecture" if !["problem", "why", "evidence", "verify"]
+        .iter()
+        .all(has) =>
+        "one of kind architecture needs problem, why, evidence and verify"
+      _ => ""
     }
-    tied && field(e, "why") != "" && field(e, "decides") != ""
-  })
-  .map(e => {
-    source: "agent",
-    question: clipped(e, "question", 200),
-    why: clipped(e, "why", 300),
-    said: None,
-    problem: clipped(e, "problem", 80),
-    evidence: clipped(e, "evidence", 300),
-    value: rated(e, "value", benefits).max(1),
-    cost: rated(e, "cost", costs),
-    renewed: false,
-    novel: true,
-    product: field(e, "kind") == "product",
-    seen: at,
-    serial: 0L,
-    // A product question is researched: how others met the need.
-    research: if field(e, "kind") is ("research" | "product") {
-      Some(
-        Json::object({ "decides": Json::string(clipped(e, "decides", 300)) }),
-      )
-    } else {
-      None
-    },
-    architecture: if field(e, "kind") == "architecture" {
-      Some(clipped(e, "verify", 300))
-    } else {
-      None
-    },
+    if unfit != "" {
+      return Err((question, unfit))
+    }
+    Ok({
+      source: "agent",
+      question,
+      why: clipped(e, "why", 300),
+      said: None,
+      problem: clipped(e, "problem", 80),
+      evidence: clipped(e, "evidence", 300),
+      value: rated(e, "value", benefits).max(1),
+      cost: rated(e, "cost", costs),
+      renewed: false,
+      novel: true,
+      product: field(e, "kind") == "product",
+      seen: at,
+      serial: 0L,
+      // A product question is researched: how others met the need.
+      research: if field(e, "kind") is ("research" | "product") {
+        Some(
+          Json::object({ "decides": Json::string(clipped(e, "decides", 300)) }),
+        )
+      } else {
+        None
+      },
+      architecture: if field(e, "kind") == "architecture" {
+        Some(clipped(e, "verify", 300))
+      } else {
+        None
+      },
+      moved: "",
+      unasked: false,
+    })
   })
 }
 
@@ -294,23 +321,22 @@ fn proposed(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
 let leads_field : String = "leads"
 
 ///|
-/// Queue the questions a report of mandate `b` proposes (docs/adr/0027).
+/// Queue `c` for mandate `id`, and answer what became of it (docs/adr/0027).
 /// One already queued, by its problem or reworded, is merged into it, and
 /// renewed when it brings evidence it did not have; one already told, or
-/// about a problem verified resolved, is dropped unless it brings evidence
-/// new since, when it is queued again as renewed. At capacity the lowest
-/// ranked open question gives way, the newcomer among them.
-fn intake(tx : @db.Tx, b : @core.Brief, json : Json) -> Unit raise {
-  for c in proposed(json, @jobs.clock(tx), b.criteria.length()) {
-    take(tx, b.id, c)
-  }
-}
-
-///|
-/// Queue `c` for mandate `id`. Research experiments skip `concluded()` so they
-/// are not dropped against the conclusion just recorded, and dedup only among
-/// `source='research'` rows while sharing `EARLIER_KEPT` and `OPEN_KEPT`.
-fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
+/// about a problem verified resolved (`resolves`, those the same report
+/// resolves), is refused unless it brings evidence new since, when it is
+/// queued again as renewed. Research experiments skip `concluded()` so they
+/// are not dropped against the conclusion just recorded, dedup only among
+/// `source='research'` rows, share `EARLIER_KEPT` and take no place of
+/// `OPEN_KEPT`: the runner's own put no question of a report out.
+fn take(
+  tx : @db.Tx,
+  id : String,
+  c : Candidate,
+  resolves~ : Array[String] = [],
+  leaving~ : Array[Int64] = [],
+) -> Fate raise {
   let at = @jobs.clock(tx)
   let mine = terms(c.question)
   let is_exp = c.source == "research"
@@ -322,7 +348,10 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let reopened = match
     (if is_exp { None } else { concluded(tx, id, c.problem, mine) }) {
     Some((_, before)) if c.evidence == "" || before.contains(c.evidence) =>
-      return
+      return Refused(
+        None,
+        "research already concluded it on this evidence: `runner research` shows how; new evidence reopens it",
+      )
     // An architecture lead stays one: it asks for no research.
     Some(_) if c.architecture is Some(_) => None
     Some((thread, _)) => {
@@ -338,7 +367,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   }
   let c = if reopened is Some(_) { { ..c, research: reopened, } } else { c }
   let rows = tx.query(
-    "SELECT serial,state,terms,COALESCE(problem,''),evidence,earlier,\{unanswered_row},source='agent' AND research IS NULL FROM backlog b WHERE id=? AND (? OR source='research') ORDER BY state='open' DESC,serial DESC",
+    "SELECT serial,state,terms,COALESCE(problem,''),evidence,earlier,\{unanswered_row},source='agent' AND research IS NULL FROM backlog b WHERE id=? AND state<>'refused' AND (? OR source='research') ORDER BY state='open' DESC,serial DESC",
     [Text(id), Int(if is_exp { 0 } else { 1 })],
   )
   // What every retained row of the question rested on, the open one first:
@@ -365,12 +394,15 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
   let fresh = c.evidence != ""
   // A question about a problem verified resolved waits for new evidence.
   let resolved = c.problem != "" &&
-    !tx
-    .query(
-      "SELECT 1 FROM problems WHERE id=? AND problem=? AND status='resolved'",
-      [Text(id), Text(c.problem)],
+    (
+      resolves.contains(c.problem) ||
+      !tx
+      .query(
+        "SELECT 1 FROM problems WHERE id=? AND problem=? AND status='resolved'",
+        [Text(id), Text(c.problem)],
+      )
+      .is_empty()
     )
-    .is_empty()
   // A lead an earlier build explored is tried, as its wake shows.
   let explored = !tx
     .query("SELECT 1 FROM attempts WHERE id=? AND wake=? LIMIT 1", [
@@ -415,7 +447,7 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
         }
         let earlier = earlier[(earlier.length() - EARLIER_KEPT).max(0):]
         tx.execute(
-          "UPDATE backlog SET state=CASE WHEN ? THEN 'open' ELSE state END,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END,product=MAX(product,?),research=COALESCE(research,?),architecture=CASE WHEN NOT ? OR (state='open' AND architecture IS NULL) THEN architecture ELSE ? END WHERE serial=?",
+          "UPDATE backlog SET state=CASE WHEN ? THEN 'open' ELSE state END,value=MAX(value,?),evidence=CASE WHEN ? THEN ? ELSE evidence END,earlier=?,renewed=CASE WHEN ? THEN 1 ELSE renewed END,product=MAX(product,?),research=COALESCE(research,?),architecture=CASE WHEN NOT ? OR (state='open' AND architecture IS NULL) THEN architecture ELSE ? END,held=CASE WHEN ? THEN ? ELSE held END WHERE serial=?",
           [
             Int(if open { 1 } else { 0 }),
             // Rated again on nothing new, an architecture lead is no more.
@@ -441,14 +473,32 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
             // kind does.
             Int(if open { 1 } else { 0 }),
             c.architecture.map_or(Null, v => Text(v)),
+            // What it now rests on is as new as this.
+            Int(if open && news { 1 } else { 0 }),
+            Int64(at),
             Int64(serial),
           ],
         )
-        return
+        return if open {
+          Merged(serial)
+        } else {
+          Refused(
+            Some(serial),
+            "it was asked before, as question \{serial}, and this gives no evidence new since",
+          )
+        }
       }
       true
     }
-    None if (resolved || explored) && !fresh => return
+    None if (resolved || explored) && !fresh =>
+      return Refused(
+        None,
+        if resolved {
+          "its problem \{quote(false, c.problem)} is verified resolved: new evidence reopens it"
+        } else {
+          "it was explored before: new evidence reopens it"
+        },
+      )
     None => resolved || explored
   }
   tx.execute(
@@ -474,14 +524,11 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
       c.architecture.map_or(Null, v => Text(v)),
     ],
   )
-  // At capacity the lowest ranked open question gives way, the newcomer
-  // among them.
-  let open = open_questions(tx, id)
-  if open.length() > OPEN_KEPT {
-    tx.execute("DELETE FROM backlog WHERE serial=?", [
-      Int64(open[open.length() - 1].serial),
-    ])
+  let serial = tx.query("SELECT last_insert_rowid()", [])[0].int64(0)
+  if is_exp {
+    return Queued(serial, None)
   }
+  make_room(tx, id, serial, leaving)
 }
 
 ///|
@@ -489,29 +536,39 @@ fn take(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
 fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
   let open = tx
     .query(
-      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research,product,architecture FROM backlog b WHERE id=? AND state='open'",
+      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research,product,architecture,MAX(seen,COALESCE(held,0)),COALESCE(checked,0) FROM backlog b WHERE id=? AND state='open'",
       [Text(id)],
     )
     .map(r => {
-      serial: r.int64(0),
-      source: r.text(1),
-      question: r.text(2),
-      why: r.text(3),
-      said: None,
-      problem: r.text(4),
-      evidence: r.text(5),
-      value: r.int(6),
-      cost: r.int(7),
-      seen: r.int64(8),
-      renewed: r.int(9) == 1,
-      novel: r.int(10) == 1,
-      product: r.int(12) == 1,
-      research: if r.is_null(11) {
-        None
-      } else {
-        Some(@json.parse(r.text(11)))
-      },
-      architecture: opt_text(r, 13),
+      let moved = moved_since(
+        tx,
+        id,
+        "\{r.text(2)}\n\{r.text(3)}\n\{r.text(5)}",
+        r.int64(14),
+      )
+      {
+        serial: r.int64(0),
+        source: r.text(1),
+        question: r.text(2),
+        why: r.text(3),
+        said: None,
+        problem: r.text(4),
+        evidence: r.text(5),
+        value: r.int(6),
+        cost: r.int(7),
+        seen: r.int64(8),
+        renewed: r.int(9) == 1,
+        novel: r.int(10) == 1,
+        product: r.int(12) == 1,
+        research: if r.is_null(11) {
+          None
+        } else {
+          Some(@json.parse(r.text(11)))
+        },
+        architecture: opt_text(r, 13),
+        moved,
+        unasked: moved != "" && r.int64(15) <= r.int64(14),
+      }
     })
   open.sort_by((a, b) => b.rank().compare(a.rank()))
   open
@@ -556,6 +613,8 @@ fn grounded(
     serial: 0L,
     research: None,
     architecture: None,
+    moved: "",
+    unasked: false,
   }
 }
 
@@ -1669,10 +1728,8 @@ fn next_question(
 ///|
 /// Which of an exploring mandate's questions is next and when it is
 /// eligible, by the one path every source takes (docs/adr/0027): a newly
-/// measured anomaly at once; else its `next_question`, a high one 15
-/// minutes after the last turn and an ordinary one 30.
-/// After `SLOW_AFTER` investigations in a row found nothing, a speculative
-/// one waits 6 hours. Only a mandate free for one is given it: waiting
+/// measured anomaly at once; else its `next_question`, when its pace lets it
+/// go alone (`Pace::alone`). Only a mandate free for one is given it: waiting
 /// with nothing due, out, held, pending or under review, or with only a
 /// speculative wake a measured anomaly now goes before. With none to give
 /// it stays quiet. Code decides, with no model.
@@ -1707,15 +1764,8 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     untold is Some(_) &&
     (lead_of(why) is Some(_) || chosen_of(why) is Some(_))
   guard waits || replaced else { return }
-  let quiet = e.int(1)
-  let slowed = quiet >= SLOW_AFTER
-  // The last turn's end: every delay counts from it.
-  let base = tx
-    .query("SELECT ended FROM attempts WHERE turn=? AND ended IS NOT NULL", [
-      Int(e.int(4)),
-    ])
-    .get(0)
-    .map_or(at, r => r.int64(0))
+  let pace = pace_of(tx, id, e.int(1), e.int(4))
+  let slowed = pace.slowed()
   let open = open_questions(tx, id)
   let (wake, kind_meta, eligible, chosen) : (
     String,
@@ -1772,8 +1822,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
               chosen_why(c.question)
             },
             Some(if queued { Lead(c.serial) } else { Chosen }),
-            // A question chosen now was seen at 0.
-            at.max(base.max(c.seen) + pace(c, slowed~)),
+            at.max(pace.alone(c)),
             asking(c, shown),
           )
         }
@@ -1803,19 +1852,6 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
       Text(id),
     ],
   )
-}
-
-///|
-/// How long after the last turn question `c` waits, by its benefit, from
-/// whichever source: slowed, 6 hours.
-fn pace(c : Candidate, slowed~ : Bool) -> Int64 {
-  if slowed {
-    SLOWED_MS
-  } else if c.value >= 2 {
-    HIGH_LEAD_MS
-  } else {
-    LEAD_MS
-  }
 }
 
 ///|
@@ -2012,11 +2048,11 @@ fn told_question(
 
 ///|
 /// Keep of the questions told mandate `id` the newest `TRIED_KEPT`, one not
-/// answered going last.
+/// answered going last, and as many of those refused: never an open one.
 fn prune_told(tx : @db.Tx, id : String) -> Unit raise {
   tx.execute(
-    "DELETE FROM backlog WHERE id=? AND state<>'open' AND serial NOT IN (SELECT serial FROM backlog b WHERE id=? AND state<>'open' ORDER BY \{unanswered_row} DESC,serial DESC LIMIT ?)",
-    [Text(id), Text(id), Int(TRIED_KEPT)],
+    "DELETE FROM backlog WHERE id=?1 AND state<>'open' AND serial NOT IN (SELECT serial FROM backlog b WHERE id=?1 AND state NOT IN ('open','refused') ORDER BY \{unanswered_row} DESC,serial DESC LIMIT ?2) AND serial NOT IN (SELECT serial FROM backlog WHERE id=?1 AND state='refused' ORDER BY serial DESC LIMIT ?2)",
+    [Text(id), Int(TRIED_KEPT)],
   )
 }
 
@@ -2088,16 +2124,17 @@ fn exploration_of(
   quiet : Int32,
   chosen : String?,
   research : Int32,
+  last_turn : Int32,
 ) -> Json raise {
   let open = open_questions(tx, id)
   let tried = tx.query(
-      "SELECT COUNT(*),COALESCE(SUM(found),0) FROM backlog WHERE id=? AND state<>'open'",
+      "SELECT COUNT(*),COALESCE(SUM(found),0) FROM backlog WHERE id=? AND state NOT IN ('open','refused')",
       [Text(id)],
     )[0]
   let out : Map[String, Json] = {
     "policy": Json::string(policy_name(explore)),
     "quiet": ToJson::to_json(quiet),
-    "slowed": Json::boolean(quiet >= SLOW_AFTER),
+    "slowed": Json::boolean(pace_of(tx, id, quiet, last_turn).slowed()),
     "told": ToJson::to_json(tried.int(0)),
     "found": ToJson::to_json(tried.int(1)),
     "research": research_of(tx, id, research),
@@ -2112,6 +2149,7 @@ fn exploration_of(
     out["queued"] = Json::array(
       open[:open.length().min(5)].map(c => {
         Json::object({
+          "number": Json::number(c.serial.to_double()),
           "question": Json::string(c.question),
           "value": Json::string(benefits[c.value.min(2)]),
           "cost": Json::string(costs[c.cost.min(2)]),
@@ -2127,6 +2165,7 @@ fn exploration_of(
       }),
     )
     out["queued_count"] = ToJson::to_json(open.length())
+    out["read"] = Json::string("\{@core.binary} runner questions \{id}")
   }
   show_unanswered(tx, id, out)
   Json::object(out)

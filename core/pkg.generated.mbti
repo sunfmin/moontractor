@@ -181,6 +181,7 @@ pub(all) enum RunnerVerb {
   Disable(id~ : String)
   Explore(id~ : String, off~ : Bool, policy~ : String?, research~ : String?)
   Research(id~ : String, decision~ : String?, all~ : Bool)
+  Questions(id~ : String)
   Requests(id~ : String)
   Resolve(id~ : String)
   Compare(id~ : String)

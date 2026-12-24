@@ -1,0 +1,10 @@
+{
+  "tree": "bd88bc30cfd7f8bb7adcd468fc79842879be482d+19362060dfa1269d",
+  "lines": 489,
+  "serves": "moontractor#174",
+  "considered": "the queue's take, prune and select in service/backlog.mbt, Turn::together in combine.mbt and open_questions, all reused; the old turn-based wait and the silent drop, replaced",
+  "reviewer": "agy:0abcbb92-4a47-4013-bb28-c25e820a0a47:gemini-4-neon-high",
+  "author": "claude-code:fcdbe1b4-bfa6-592f-91bb-f473d6dda213:opus",
+  "cut": "service/questions.mbt and service/backlog.mbt: delete private Fate and Fate::show by having take/make_room return Json directly via a small refused helper, and delete unasked by reading COALESCE(checked,0)>MAX(seen,COALESCE(held,0)) into Candidate in open_questions's existing SELECT; service/questions.mbt: delete single-use merged_json and hold_field by mutating the object inline in ask_moved and matching hold directly like resolved_problems; service/backlog.mbt: flatten unfit in proposed with match guards and compute the clipped question once per entry; service/pass.mbt and service/update.mbt: pass the solo-lead Candidate found in Turn::deliver to Turn::load_story instead of repeating open_questions().iter().find_first(); service/combine.mbt: collapse along/picked/guard in Turn::together into one match on related.",
+  "answer": "Made: unasked is read with the candidate, hold_field and merged_json are gone, proposed's checks are one guarded match with the question clipped once, the lone lead is looked up once, together is one match on related. Kept: Fate and its show, because take and make_room decide an outcome in six places and show alone spells it for the giver; built as Json at each, its field names would be repeated there."
+}

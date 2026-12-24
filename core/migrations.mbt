@@ -586,4 +586,26 @@ pub let migrations : Array[String] = [
   // wait for, told together (docs/adr/0086): its state as its line of
   // evidence gives it, and since when it waits to be told.
   "CREATE TABLE gathered(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, topic TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(id,topic));",
+  // Of a backlog question (docs/adr/0085): when its giver last held it or
+  // gave it new evidence, when it was last asked whether it still matters,
+  // and why it was refused. Of an attempt, what became of each question its
+  // report gave; NULL where they were never queued as the report came. Those
+  // earlier builds took and kept no row of are put back as refused, matched
+  // by their first 60 characters, so that who gave them can ask again.
+  (
+    #|ALTER TABLE backlog ADD COLUMN held INTEGER;
+    #|ALTER TABLE backlog ADD COLUMN checked INTEGER;
+    #|ALTER TABLE backlog ADD COLUMN fate TEXT;
+    #|ALTER TABLE attempts ADD COLUMN questions TEXT;
+    #|INSERT INTO backlog(id,source,question,why,problem,evidence,terms,value,cost,state,seen,fate)
+    #| SELECT id,'agent',substr(q,1,200),COALESCE(json_extract(lead,'$.why'),''),NULLIF(json_extract(lead,'$.problem'),''),
+    #|  COALESCE(json_extract(lead,'$.evidence'),''),'',CASE json_extract(lead,'$.value') WHEN 'high' THEN 2 ELSE 1 END,1,'refused',MIN(at),
+    #|  'an earlier build merged it as a rewording, or dropped it from a full queue, with no word: give it again if it still matters'
+    #| FROM (SELECT id,at,lead,trim(json_extract(lead,'$.question')) q FROM (
+    #|  SELECT a.id,COALESCE(a.ended,a.started) at,CASE l.type WHEN 'object' THEN l.value ELSE '{}' END lead
+    #|  FROM attempts a,json_each(CASE WHEN json_valid(a.answer) THEN a.answer ELSE '{}' END,'$.leads') l
+    #|  WHERE a.id IN (SELECT id FROM enrollment))) g
+    #| WHERE q<>'' AND NOT EXISTS(SELECT 1 FROM backlog b WHERE b.id=g.id AND substr(b.question,1,60)=substr(g.q,1,60))
+    #| GROUP BY id,substr(q,1,60) ORDER BY MIN(at);
+  ),
 ]
