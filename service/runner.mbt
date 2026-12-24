@@ -135,6 +135,7 @@ async fn control(
           withdraw_writes(tx, id, "disabled")
           supersede_delivered(tx, id)
           tx.execute("UPDATE following SET wake=NULL WHERE id=?", [Text(id)])
+          ungather(tx, id)
           // Its owner's choices outlive the enrollment (docs/adr/0056).
           tx.execute(
             "INSERT OR REPLACE INTO left_choices SELECT id,CASE WHEN rule<>0 THEN explore END,rule,research FROM enrollment WHERE id=?",

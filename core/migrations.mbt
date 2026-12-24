@@ -582,6 +582,10 @@ pub let migrations : Array[String] = [
   // still lacks, its proof and when it was proved and told. Empty for every
   // mandate from before: an upgrade sends nothing.
   "CREATE TABLE startups(id TEXT PRIMARY KEY, turn INTEGER, lacks TEXT, proof TEXT, proved INTEGER, told INTEGER);",
+  // What each mandate's followed issues came to that its next step does not
+  // wait for, told together (docs/adr/0086): its state as its line of
+  // evidence gives it, and since when it waits to be told.
+  "CREATE TABLE gathered(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, topic TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(id,topic));",
   // Of a backlog question (docs/adr/0085): when its giver last held it or
   // gave it new evidence, when it was last asked whether it still matters,
   // and why it was refused. Of an attempt, what became of each question its

@@ -18,6 +18,9 @@ priv enum News {
   Linked(Array[Moved])
   /// The awaited program, as the runner saw it installed.
   Installed(String)
+  /// What followed issues came to that the next step did not wait for, when
+  /// nothing else woke the turn (docs/adr/0086).
+  Others(Array[Gathered])
 }
 
 ///|
@@ -159,6 +162,20 @@ fn wanted(zh : Bool, awaited : String) -> String {
       } else {
         "the owner's answer"
       }
+    None if waited(awaited) is ([_, ..] as issues) =>
+      issues
+      .map(w => {
+        match w {
+          Issue(link) => link
+          Next(repo, title) =>
+            if zh {
+              "\{repo} 下一个「\{title}」"
+            } else {
+              "\{repo}'s next “\{title}”"
+            }
+        }
+      })
+      .join(if zh { "、" } else { ", " })
     None => if zh { "跟踪器上的进展" } else { "news on the tracker" }
   }
 }
@@ -401,6 +418,9 @@ priv struct StoryFrame {
   along : String?
   /// What it says of open requests it gives no words of (docs/adr/0060).
   requests : String?
+  /// What came to be of issues the next step did not wait for, told beside
+  /// its news (docs/adr/0086).
+  beside : Array[Gathered]
 }
 
 ///|
@@ -476,6 +496,40 @@ fn Turn::load_story(
     .get(0)
     .map(r => r.text(0))
   let news = self.news(tx, details, fresh, shown, last)
+  // An exploration says only its question: they wait on (docs/adr/0020).
+  let (gathered, upto) = if speculative(self.plan.due_reason) {
+    ([], 0L)
+  } else {
+    gathered(tx, b.id)
+  }
+  if !gathered.is_empty() {
+    details["gathered"] = {
+      "upto": Json::number(upto.to_double()),
+      "issues": ToJson::to_json(gathered),
+    }
+  }
+  // Told once: by the list, but for someone's word on one.
+  let news = news.filter_map(n => {
+    match n {
+      Linked(topics) => {
+        let rest = topics.filter(t => {
+          !t.comments.is_empty() || !gathered.any(g => g.link == t.link)
+        })
+        if rest.is_empty() {
+          None
+        } else {
+          Some(Linked(rest))
+        }
+      }
+      _ => Some(n)
+    }
+  })
+  let alone = news.is_empty() &&
+    !gathered.is_empty() &&
+    evidence_wake(self.plan.due_reason)
+  if alone {
+    news.push(Others(gathered))
+  }
   let intro = match previous {
     _ if origin.turns == 0 => if last is None { First } else { Rebound }
     _ if news.iter().any(n => n is Steered(_)) => Continue
@@ -562,6 +616,11 @@ fn Turn::load_story(
       None
     },
     requests: self.show_requests(tx, details, news, zh, read),
+    beside: if alone {
+      []
+    } else {
+      gathered
+    },
   }
 }
 
@@ -837,6 +896,14 @@ fn render_message(f : StoryFrame, confirmed? : String) -> String {
           },
         )
       }
+      Others(gathered) => {
+        parts.push(gathered_said(zh, gathered))
+        if !heard {
+          then = Some(
+            say("The next step stands: \{next}", "下一步照旧：\{next}"),
+          )
+        }
+      }
     }
   }
   if f.news.is_empty() && exploring {
@@ -909,6 +976,9 @@ fn render_message(f : StoryFrame, confirmed? : String) -> String {
   }
   if then is Some(t) {
     parts.push(t)
+  }
+  if !f.beside.is_empty() {
+    parts.push(gathered_said(zh, f.beside))
   }
   if f.along is Some(text) {
     parts.push(text)
