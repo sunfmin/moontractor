@@ -211,6 +211,7 @@ test "a topic recalled from a store that kept no action stands alike when its li
     cursor: "",
     briefs: [],
     sources: Map([]),
+    origins: Map([]),
     repairs: Map([]),
     bears: Map([]),
     ties: Map([]),

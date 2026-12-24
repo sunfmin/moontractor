@@ -29,6 +29,9 @@ priv struct Picture {
   /// Each brief as it is told (`told_brief`), when the picture is shown.
   told : Array[Json]
   sources : Map[String, String]
+  /// The conversations each mandate was ever bound to, engine and id: what
+  /// one of them writes is no news to it (docs/adr/0086).
+  origins : Map[String, Array[(String, String)]]
   /// The issues each mandate's own writes opened while it followed another
   /// source, followed beside it until read closed (docs/adr/0021).
   repairs : Map[String, Array[String]]
@@ -121,6 +124,14 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       }
     }
   }
+  let origins : Map[String, Array[(String, String)]] = Map([])
+  for
+    r in tx.query(
+      "SELECT DISTINCT o.id,o.engine,o.conversation FROM origins o JOIN following f ON f.id=o.id",
+      [],
+    ) {
+    origins.get_or_init(r.text(0), () => []).push((r.text(1), r.text(2)))
+  }
   let repairs : Map[String, Array[String]] = Map([])
   for
     r in tx.query(
@@ -188,6 +199,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     },
     briefs,
     sources,
+    origins,
     repairs,
     bears,
     ties: Map([]),

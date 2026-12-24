@@ -209,6 +209,16 @@ fn material_comment(c : Json) -> Bool {
 }
 
 ///|
+/// Whether one of `conversations`, each an engine and its id, wrote comment
+/// `c`, by who the tracker says did, never by its words or its time. One
+/// that names no conversation is a person's (docs/adr/0086).
+fn written_by(c : Json, conversations : Array[(String, String)]) -> Bool {
+  property(c, "conversation")
+  is { "engine": String(engine), "id": String(id), .. } &&
+  conversations.contains((engine, id))
+}
+
+///|
 /// An issue's comments after those factorium wrote as it was filed: the
 /// filer's reasons `issue add --distinct-from` and `--apart` keep, by
 /// owner, before anyone else wrote. Part of the filing, never anyone's

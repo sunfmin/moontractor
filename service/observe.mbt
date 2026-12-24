@@ -296,7 +296,10 @@ async fn resolve(
     let releases = waits
       .map(w => label(w, "on") + " " + label(w, "met"))
       .join(" ")
-    let said = after_filing(comments).filter(material_comment)
+    let own = p.origins.get(id).unwrap_or([])
+    let said = after_filing(comments).filter(c => {
+      material_comment(c) && !written_by(c, own)
+    })
     let card = if ask {
       Some("ask:" + link_id + "@" + label(row, "since"))
     } else if stuck.contains(link_id) && source.split_once(":") is Some((_, n)) {
