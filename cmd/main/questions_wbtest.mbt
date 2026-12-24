@@ -12,6 +12,16 @@ let many : Array[Json] = [
 })
 
 ///|
+/// App#1 drops the wait it declared and declares it again, the `k`th time:
+/// routine news, with no person's word, that wakes its mandate.
+async fn Trial::stirs(self : Trial, k : Int32) -> Unit {
+  self.issue(2 * k - 1)
+  self.briefing(["tick"]) |> ignore
+  self.issue(2 * k, waits=[("api#2", None)])
+  self.briefing(["tick"]) |> ignore
+}
+
+///|
 async test "a mandate woken by evidence every 17 minutes for a day, slowed and with 12 questions open, is told questions, on turns that go out anyway: not one message more" {
   trial(t => {
     t.explorer("busy")
@@ -21,7 +31,7 @@ async test "a mandate woken by evidence every 17 minutes for a day, slowed and w
     t.reply(leaves(many[:10].to_owned()))
     t.once("unchanged") |> ignore
     // Three explorations find nothing: slowed, with 12 left.
-    for leads in [many[10:].to_owned(), [], []] {
+    for leads in [many[10:13].to_owned(), [many[13]], [many[14]]] {
       t.clock(t.due_at("busy"))
       t.reply(leaves(leads))
       t.once("unchanged") |> ignore
@@ -40,8 +50,7 @@ async test "a mandate woken by evidence every 17 minutes for a day, slowed and w
     while at <= start + 24L * HOUR {
       t.clock(at)
       woken = woken + 1
-      t.issue(woken, waits=[("app#\{woken + 1}", None)])
-      t.briefing(["tick"]) |> ignore
+      t.stirs(woken)
       t.reply(leaves([]))
       t.once("unchanged") |> ignore
       t.once("idle") |> ignore
@@ -241,8 +250,7 @@ async test "a queued question whose issue landed since is asked about once, hold
       "INSERT INTO landings(id,topic,sha,at,covered) VALUES('moved','app#7','1111111aaaa',1000001,1),('moved','app#8','2222222bbbb',1000001,1)",
     )
     t.clock(1000000L + MINUTE)
-    t.issue(1, waits=[("app#2", None)])
-    t.briefing(["tick"]) |> ignore
+    t.stirs(1)
     t.reply(merged(nothing, { "await": "linked", "hold": [1] }))
     t.once("unchanged") |> ignore
     let said = t.queued("thread-a")[1]
@@ -266,8 +274,7 @@ async test "a queued question whose issue landed since is asked about once, hold
     )
     // Not asked about again; the one held is told once its time comes.
     t.clock(1000000L + 16L * MINUTE)
-    t.issue(2, waits=[("app#3", None)])
-    t.briefing(["tick"]) |> ignore
+    t.stirs(2)
     t.reply(merged(nothing, { "await": "linked" }))
     t.once("unchanged") |> ignore
     let said = t.queued("thread-a")[2]

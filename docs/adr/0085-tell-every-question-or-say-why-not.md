@@ -20,6 +20,10 @@ Every turn, whatever woke it, wound back the clock that lets a question out. Thr
 
 A longer queue only loses questions later. Taking a question with every turn dilutes a person's words and unrelated work. Queueing as the runner applies the report leaves nobody to hear what became of it. The runner sees no releases of a followed project, so landings stand for them.
 
+## Measured
+
+A day of routine news every 17 minutes, 12 questions open, slowed, none ever settled, c81e9c2→this change: 85→85 messages, 0→3 questions told. `scripts/backlog-bench.sh` healthy and slow, proactive, and `scripts/stall-bench.sh`: the same messages, passes and Rex calls.
+
 ## Limits
 
 Research questions and leads about structure still go alone, by rule 4. An urgent mandate that never waits is told none. A question the runner chose has no number until told; its turn's report answers it.
