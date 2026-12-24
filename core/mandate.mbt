@@ -604,11 +604,9 @@ fn update(
             ),
           )
       }
-      let evidence = match withdraw {
-        Some(n) => evidence.filter(e => e.check != n)
-        None => evidence
-      }
-      let evidence = evidence.filter(e => !dropped.contains("check \{e.check}"))
+      let evidence = evidence.filter(e => {
+        withdraw != Some(e.check) && !dropped.contains("check \{e.check}")
+      })
       let said = (
         name : String,
         given : String?,

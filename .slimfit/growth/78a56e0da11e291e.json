@@ -1,0 +1,10 @@
+{
+  "tree": "06378bb61c7d387743b910a4b8f5ce9c24ce20b3+12cf72cdeb0cc854",
+  "lines": 917,
+  "serves": "moontractor#173",
+  "considered": "evidence and findings in the brief (a latch, one per criterion), the jobs/signals median used for the runner's own slowdowns (compares its own calls, not a goal's series), following/tracker_events (tracker items only)",
+  "reviewer": "agy:0cb8775b-3820-44bf-ba1c-5540f9e4139f:gemini-4-neon-high",
+  "author": "claude-code:7e0a4a8f-5396-5fca-b60f-90d27312164c:opus",
+  "cut": "service/standing.mbt: in measure, reuse the same-source comparison instead of the NOT EXISTS subquery in DELETE FROM observations, replace DELETE+INSERT on readings with if off DELETE else INSERT OR REPLACE, and pass the new reading fields directly to judge instead of re-querying readings(tx, b); in judge, drop the unused \"better\" key from turn_worse's JSON; in read_sources, simplify blob.map_or when unread is None. core/series.mbt: start worsened's loop at NEWEST + BEST_OF - 1 to drop the if last >= BEST_OF - 1 guard and reuse the last iteration's median instead of recomputing it. core/mandate.mbt: fold the withdraw match and dropped filter on evidence into one filter. service/schedule.mbt: replace the match on (opt_int64(r, 11), opt_int64(r, 27)) and its unreachable (None, None) arm with a direct min over the non-null column(s).",
+  "answer": "Made: the observations delete reuses the same-source comparison, readings is one DELETE or INSERT OR REPLACE, judge takes the new reading, the unused key is gone, the series loop starts at 30 values, evidence has one filter, due is a plain minimum. Kept: the blob is stored only when rows were read, so a failed git read is tried again; and the final median, since the loop's own is out of scope after it."
+}

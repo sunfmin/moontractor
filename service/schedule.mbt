@@ -226,13 +226,7 @@ fn plan_row(
   let due = if off is Some(_) || unread is Some(_) {
     None
   } else if linked {
-    Some(
-      match (opt_int64(r, 11), opt_int64(r, 27)) {
-        (Some(a), Some(b)) => a.min(b)
-        (Some(at), None) | (_, Some(at)) => at
-        (None, None) => at
-      },
-    )
+    [11, 27].filter_map(i => opt_int64(r, i)).iter().minimum()
   } else if !changed {
     stored
   } else if b.status == "ready" {

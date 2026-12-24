@@ -237,7 +237,6 @@ fn judge(tx : @db.Tx, r : Reading) -> Unit raise {
         "best": Json::number(w.best),
         "best_of": Json::string(of(w.best_of)),
         "unit": Json::string(r.unit.unwrap_or("")),
-        "better": Json::string(r.better),
       })
     }
   }
@@ -539,37 +538,41 @@ async fn measure(store : @db.Store, verb : @core.MandateVerb) -> @core.Answer {
         ToJson::to_json(r.source) == ToJson::to_json(source) {
         return None
       }
-      // Another file's values are another series.
-      let kept : @moondb.Value = source.map_or(Null, s => {
-        Text(ToJson::to_json(s).stringify())
-      })
-      if !off {
+      if off {
+        tx.execute("DELETE FROM readings WHERE id=? AND criterion=?", [
+          Text(id),
+          Text(criterion),
+        ])
+      } else if better is Some(better) {
+        // Another file's values are another series.
+        if ToJson::to_json(same.bind(r => r.source)) != ToJson::to_json(source) {
+          tx.execute(
+            "DELETE FROM observations WHERE id=? AND criterion=? AND mark NOT LIKE 'report:%'",
+            [Text(id), Text(criterion)],
+          )
+        }
         tx.execute(
-          "DELETE FROM observations WHERE id=? AND criterion=? AND mark NOT LIKE 'report:%' AND NOT EXISTS(SELECT 1 FROM readings r WHERE r.id=observations.id AND r.criterion=observations.criterion AND r.source IS ?)",
-          [Text(id), Text(criterion), kept],
-        )
-      }
-      tx.execute("DELETE FROM readings WHERE id=? AND criterion=?", [
-        Text(id),
-        Text(criterion),
-      ])
-      end_turning(tx, id, criterion, turned_worse)
-      if better is Some(better) && !off {
-        tx.execute(
-          "INSERT INTO readings(id,criterion,better,unit,source) VALUES(?,?,?,?,?)",
+          "INSERT OR REPLACE INTO readings(id,criterion,better,unit,source) VALUES(?,?,?,?,?)",
           [
             Text(id),
             Text(criterion),
             Text(better),
             unit.map_or(Null, u => Text(u)),
-            kept,
+            source.map_or(Null, s => Text(ToJson::to_json(s).stringify())),
           ],
         )
-        for r in readings(tx, b) {
-          if r.criterion == criterion {
-            judge(tx, r)
-          }
-        }
+      }
+      end_turning(tx, id, criterion, turned_worse)
+      if better is Some(better) && !off {
+        judge(tx, {
+          id,
+          criterion,
+          better,
+          unit,
+          source,
+          blob: None,
+          unread: None,
+        })
       }
       tx.change(
         kind="reading",

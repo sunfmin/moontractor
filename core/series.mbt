@@ -41,22 +41,20 @@ pub fn worsened(values : Array[Double], lower~ : Bool) -> Worse? {
   let past = (now : Double, best : Double, by : Double) => {
     best > 0.0 && (if lower { now >= best * by } else { now * by <= best })
   }
-  let mut best : (Double, Int32)? = None
+  let mut best = None
   let mut open = None
-  for i in (NEWEST - 1)..<values.length() {
+  for i in (NEWEST + BEST_OF - 1)..<values.length() {
     let last = i - NEWEST
-    if last >= BEST_OF - 1 {
-      let m = median(values[last - BEST_OF + 1:last + 1])
-      if best is None ||
-        (best is Some((b, _)) && (if lower { m < b } else { m > b })) {
-        best = Some((m, last))
-      }
+    let m = median(values[last - BEST_OF + 1:last + 1])
+    let (b, end) = match best {
+      Some((b, end)) if !(if lower { m < b } else { m > b }) => (b, end)
+      _ => (m, last)
     }
-    let now = median(values[i - NEWEST + 1:i + 1])
-    open = match (open, best) {
-      (Some((b, _)), _) if past(now, b, RECOVERED_UNDER) => open
-      (Some(_), _) => None
-      (None, Some((b, _))) if past(now, b, WORSE_BY) => best
+    best = Some((b, end))
+    let now = median(values[last + 1:i + 1])
+    open = match open {
+      Some((b, _)) if past(now, b, RECOVERED_UNDER) => open
+      None if past(now, b, WORSE_BY) => best
       _ => None
     }
   }
