@@ -582,4 +582,14 @@ pub let migrations : Array[String] = [
   // still lacks, its proof and when it was proved and told. Empty for every
   // mandate from before: an upgrade sends nothing.
   "CREATE TABLE startups(id TEXT PRIMARY KEY, turn INTEGER, lacks TEXT, proof TEXT, proved INTEGER, told INTEGER);",
+  // Of a backlog question (docs/adr/0085): when its giver last held it or
+  // gave it new evidence, when it was last asked whether it still matters,
+  // and why it was refused. Of an attempt, what became of each question its
+  // report gave; NULL where they were never queued as the report came.
+  (
+    #|ALTER TABLE backlog ADD COLUMN held INTEGER;
+    #|ALTER TABLE backlog ADD COLUMN checked INTEGER;
+    #|ALTER TABLE backlog ADD COLUMN fate TEXT;
+    #|ALTER TABLE attempts ADD COLUMN questions TEXT;
+  ),
 ]

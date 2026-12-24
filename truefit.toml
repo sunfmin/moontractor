@@ -2334,3 +2334,27 @@ source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:11"
 check = ["test a runner that ended by itself starts again with the next work: enabled, or bound, by several at once, one runner goes on and each turn is typed once"]
 why = "The store's writer lock orders the end and each enrollment: whichever commits first is seen by the other, and the next runner is queued in the one write that finds none."
 why_forever = true
+
+[[promise]]
+name = "question-clock"
+says = "No turn for other work moves it."
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:9"
+check = ["test a question's time counts from the last question, no turn for other work moves it, and alone it waits for rest at most 6 hours more; a slowdown ends with time"]
+
+[[promise]]
+name = "question-goes-along"
+says = "takes along the best question whose time has come"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:11"
+check = ["test a mandate woken by evidence every 17 minutes for a day, slowed and with 12 questions open, is told questions, on turns that go out anyway: not one message more"]
+
+[[promise]]
+name = "question-fate"
+says = "says of each: queued under its number, merged into which, or refused and why"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:13"
+check = ["test runner answer says what became of every question: queued under its number, merged into which, or refused and why; a full queue names what would have to go, none leaves it unsaid, and runner questions lists each by the number answered settles"]
+
+[[promise]]
+name = "question-moved-on"
+says = "Routine news asks once whether to hold or drop it"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:16"
+check = ["test a queued question whose issue landed since is asked about once, hold or drop, on routine news before it is told; held it is told in its turn, unheld it ranks last"]

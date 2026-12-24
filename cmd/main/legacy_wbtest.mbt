@@ -221,7 +221,14 @@ let before_landings_stay : Array[String] = [
 ///|
 /// Undoes the step that opened Factorium to every mandate (docs/adr/0081),
 /// as 0.1.65 left a store.
+let before_fates : Array[String] = [
+  "ALTER TABLE backlog DROP COLUMN held", "ALTER TABLE backlog DROP COLUMN checked",
+  "ALTER TABLE backlog DROP COLUMN fate", "ALTER TABLE attempts DROP COLUMN questions",
+]
+
+///|
+/// Takes a store back before docs/adr/0081's step.
 let before_open_access : Array[String] = [
   "ALTER TABLE origins DROP COLUMN checkout", "ALTER TABLE following DROP COLUMN checkouts",
-  "DROP TABLE projects", "DROP TABLE startups",
+  "DROP TABLE projects", "DROP TABLE startups", ..before_fates,
 ]

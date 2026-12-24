@@ -1255,6 +1255,13 @@ fn answer(
     }
     tx.change(kind="attempt", id~, from=None, to=Some(result))
     if result is Object(fields) {
+      // What became of each question it gave, now (docs/adr/0085).
+      if plan_for(tx, id) is Some(p) {
+        let given = intake(tx, p.brief, turn, parsed, explores=p.explore)
+        if !given.is_empty() {
+          fields["questions"] = Json::array(given)
+        }
+      }
       fields["next"] = Json::string(
         if behind.is_empty() {
           "the runner applies it on its next pass; runner status shows its outcome"

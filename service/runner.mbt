@@ -25,6 +25,7 @@ async fn control(
     Research(id~, decision~, all~) =>
       return store.read(tx => research_read(tx, id, decision, all))
     Requests(id~) => return store.read(tx => requests_read(tx, id))
+    Questions(id~) => return store.read(tx => questions_read(tx, id))
     Status => return store.read(tx => status(tx, build))
     Bind(id~) => return rebind(store, id, true)
     Unbind(id~) => return rebind(store, id, false)

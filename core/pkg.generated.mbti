@@ -182,6 +182,7 @@ pub(all) enum RunnerVerb {
   Explore(id~ : String, off~ : Bool, policy~ : String?, research~ : String?)
   Research(id~ : String, decision~ : String?, all~ : Bool)
   Requests(id~ : String)
+  Questions(id~ : String)
   Resolve(id~ : String)
   Compare(id~ : String)
   Status

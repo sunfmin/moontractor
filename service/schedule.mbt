@@ -343,6 +343,7 @@ fn plan_row(
           r.int(21),
           opt_text(r, 22),
           r.int(23),
+          r.int(7),
         ),
       )
     } else {

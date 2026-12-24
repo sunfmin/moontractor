@@ -543,7 +543,7 @@ fn keep_conclusion(
   if decision == "experiment" && record is { "experiment": plan, .. } {
     let question = line("Test locally: " + field(plan, "hypothesis"), 200)
     // Route through take() so research experiments share deduplication,
-    // EARLIER_KEPT, and OPEN_KEPT caps (ADRs 0027, 0029, 0030).
+    // and EARLIER_KEPT (ADRs 0027, 0029, 0030).
     take(tx, id, {
       source: "research",
       question,
@@ -572,7 +572,9 @@ fn keep_conclusion(
         }),
       ),
       architecture: None,
+      moved: "",
     })
+    |> ignore
   }
   if field(record, "access") == "denied" {
     tx.execute("UPDATE enrollment SET research=2 WHERE id=? AND research=1", [

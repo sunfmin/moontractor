@@ -9,6 +9,7 @@ fn upkeep_lead(
     ..lead_on(problem, "one home for \{problem}", evidence),
     value,
     architecture: Some("change the rule and run the export test"),
+    moved: "",
   }
 }
 
@@ -36,7 +37,7 @@ test "an architecture lead without its problem, cost, evidence or check is dropp
     "value": "high",
   }
   let kept = (lead : Map[String, Json]) => {
-    proposed({ "leads": Json::array([Json::object(lead)]) }, 0L, 1)
+    leads_of({ "leads": Json::array([Json::object(lead)]) }, 0L, 1)
   }
   assert_eq(kept(whole).map(c => (c.architecture, c.value)), [
     (Some("add a currency in one place"), 2),
@@ -52,14 +53,14 @@ test "an architecture lead without its problem, cost, evidence or check is dropp
 async test "an ordinary architecture lead is never asked alone and hides no other question; a high one is asked only after every other, queued or grounded" {
   with_store(tx => {
     let grounded = asked_next(tx)
-    take(tx, "m", upkeep_lead("rounding rule", "three copies", value=1))
+    queue(tx, "m", upkeep_lead("rounding rule", "three copies", value=1))
     assert_eq(asked_next(tx), grounded)
     tell_grounded(tx, "m")
     assert_eq(asked_next(tx), None)
-    take(tx, "m", upkeep_lead("clock seam", "no test sets the hour", value=2))
+    queue(tx, "m", upkeep_lead("clock seam", "no test sets the hour", value=2))
     assert_eq(asked_next(tx), Some("one home for clock seam"))
     let plain = lead_on("slow status", "is the socket reopened", "9 sockets")
-    take(tx, "m", { ..plain, cost: 2, })
+    queue(tx, "m", { ..plain, cost: 2, })
     assert_eq(asked_next(tx), Some("is the socket reopened"))
   })
   // One the mandate's own evidence grounds goes before it too.
@@ -71,7 +72,7 @@ async test "an ordinary architecture lead is never asked alone and hides no othe
         Text("a request".repeat(20)),
       ])
     }
-    take(tx, "m", upkeep_lead("clock seam", "no test sets the hour", value=2))
+    queue(tx, "m", upkeep_lead("clock seam", "no test sets the hour", value=2))
     let first = asked_next(tx)
     assert_true(first is Some(q) && !q.contains("clock seam"))
     tell_grounded(tx, "m")
@@ -82,13 +83,13 @@ async test "an ordinary architecture lead is never asked alone and hides no othe
 ///|
 async test "a full backlog drops an architecture lead before any other question, however either is rated" {
   with_store(tx => {
-    take(tx, "m", upkeep_lead("clock seam", "no test sets the hour", value=2))
+    queue(tx, "m", upkeep_lead("clock seam", "no test sets the hour", value=2))
     let topics = [
       "parser", "encoder", "journal", "socket", "digest", "terminal", "timer", "queue",
       "grant", "worker", "briefing", "notice",
     ]
     for t in topics {
-      take(tx, "m", { ..lead_on(t, "whether \{t} stalls", t), cost: 2, })
+      queue(tx, "m", { ..lead_on(t, "whether \{t} stalls", t), cost: 2, })
     }
     let open = open_questions(tx, "m")
     assert_eq(open.length(), OPEN_KEPT)
@@ -108,23 +109,23 @@ async test "an architecture lead comes back only on materially new evidence: not
         )[0]
       (r.text(0), r.int(1), r.int(2))
     }
-    take(tx, "m", lead)
+    queue(tx, "m", lead)
     let recounted = "touched 13 times: csv.py, json.py and pdf.py each round half up"
-    take(tx, "m", { ..lead, value: 2, evidence: recounted, })
+    queue(tx, "m", { ..lead, value: 2, evidence: recounted, })
     assert_eq(row(), ("open", 1, 1))
     tx.execute("UPDATE backlog SET state='shown'", [])
-    take(tx, "m", { ..lead, value: 2, evidence: recounted, })
+    queue(tx, "m", { ..lead, value: 2, evidence: recounted, })
     assert_eq(row(), ("shown", 1, 1))
     // Asked as an ordinary lead too, a told one stays what it was.
-    take(tx, "m", { ..lead, architecture: None, })
+    queue(tx, "m", { ..lead, architecture: None, })
     assert_eq(row(), ("shown", 1, 1))
     let fresh = "adding JPY missed the pdf total: invoice 12 was off by one yen"
-    take(tx, "m", { ..lead, value: 2, evidence: fresh, })
+    queue(tx, "m", { ..lead, value: 2, evidence: fresh, })
     assert_eq(row(), ("open", 2, 1))
     // Queued, it goes as an ordinary lead once it is asked as one.
-    take(tx, "m", { ..lead, architecture: None, })
+    queue(tx, "m", { ..lead, architecture: None, })
     assert_eq(row(), ("open", 2, 0))
-    take(tx, "m", lead)
+    queue(tx, "m", lead)
     assert_eq(row(), ("open", 2, 0))
   })
 }

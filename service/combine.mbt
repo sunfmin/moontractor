@@ -6,6 +6,9 @@ priv struct Together {
   problem : String
   /// Each question, best first, with what it rested on before.
   questions : Array[Candidate]
+  /// Whether the turn that carries them works on something else, and they
+  /// only go along (docs/adr/0085).
+  aside : Bool
 }
 
 ///|
@@ -47,7 +50,7 @@ fn names_problem(text : String, problem : String) -> Bool {
 /// The open questions this turn carries together, read as it is prepared:
 /// with a lead that is due, the others about its problem; with any other
 /// turn of an exploring mandate, those about the problem its step works on
-/// (`works_on`), best problem first. None for a lead alone; for another
+/// (`works_on`), best problem first, else one that goes along (`aside`). None for a lead alone; for another
 /// exploration, a correction or a review's experiment (`pending`), whose
 /// answer is spoken for; nor for an urgent mandate's work.
 fn Turn::together(self : Turn, tx : @db.Tx, pending~ : Bool) -> Together? raise {
@@ -60,7 +63,7 @@ fn Turn::together(self : Turn, tx : @db.Tx, pending~ : Bool) -> Together? raise 
   }
   let last = last_report(tx, b.id).0
   let open = open_questions(tx, b.id)
-  guard open
+  let related = open
     .iter()
     .find_first(c => {
       match lead {
@@ -68,14 +71,18 @@ fn Turn::together(self : Turn, tx : @db.Tx, pending~ : Bool) -> Together? raise 
         None => c.shares() && works_on(b.next, last, c.problem)
       }
     })
-    is Some(c) else {
-    return None
+  let along = if related is None && lead is None {
+    self.aside(tx, open)
+  } else {
+    None
   }
+  let picked = if related is None { along } else { related }
+  guard picked is Some(c) else { return None }
   let questions = [c, ..beside(open, c)]
   if lead is Some(_) && questions.length() < 2 {
     return None
   }
-  Some({ problem: c.problem, questions, })
+  Some({ problem: c.problem, questions, aside: along is Some(_), })
 }
 
 ///|
@@ -236,10 +243,24 @@ fn answers(
 /// Settle questions `numbers`: each is told no more on the evidence it
 /// rests on.
 fn settle_answered(tx : @db.Tx, numbers : Map[Int64, String]) -> Unit raise {
-  for number, _ in numbers {
-    tx.execute("UPDATE backlog SET state='answered' WHERE serial=?", [
+  for number, fact in numbers {
+    tx.execute("UPDATE backlog SET state='answered',fate=? WHERE serial=?", [
+      Text(fact),
       Int64(number),
     ])
+  }
+}
+
+///|
+/// What a message says after a question of what `moved` on since it was
+/// given, if anything (docs/adr/0085).
+fn moved_said(zh : Bool, moved : String) -> String {
+  if moved == "" {
+    ""
+  } else if zh {
+    "（之后已有变化：\{moved}；已被回答就按编号了结）"
+  } else {
+    " (since then \{moved}: settle it by its number if that answers it)"
   }
 }
 
@@ -267,7 +288,13 @@ fn Together::said(self : Together, zh : Bool, evidence~ : Bool) -> String {
       } else {
         ""
       }
-      line(c.question, 160).trim_end(chars=".?。？").to_owned() + shows
+      let question = line(c.question, 160).trim_end(chars=".?。？")
+      let moved = moved_said(zh, c.moved)
+      if zh {
+        "问题 \{c.serial}：\{question}\{shows}\{moved}"
+      } else {
+        "question \{c.serial}, \{question}\{shows}\{moved}"
+      }
     })
     .collect()
     .join(if zh { "；" } else { "; " })
@@ -298,6 +325,13 @@ fn Together::asked_alone(self : Together, zh : Bool) -> String {
 /// What a turn with work of its own says of the questions it carries.
 fn Together::on_the_way(self : Together, zh : Bool) -> String {
   let p = quote(zh, self.problem)
+  if self.aside {
+    return if zh {
+      "另外，你留下的问题也到时候了，顺带看一眼：\{self.said(zh, evidence=false)}。能答就按编号在回报里了结；这次没答上的会留下，不单独来问。"
+    } else {
+      "Beside this, what you left to ask is due: \{self.said(zh, evidence=false)}. If you can settle it, answer it by its number in your report; left open it stays kept, with no message of its own."
+    }
+  }
   if zh {
     "这一步正涉及\{p}，你留下的相关问题顺带一起看：\{self.said(zh, evidence=false)}。依据见细节；这次没查清的会留下，不单独来问。"
   } else {

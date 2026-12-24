@@ -33,6 +33,7 @@ test "ranking prefers new evidence, then benefit less cost plus novelty, then th
     serial: 5L,
     research: None,
     architecture: None,
+    moved: "",
   }
   let all = [
     { ..base, serial: 6L, },
@@ -60,12 +61,12 @@ test "a report's lead is rated high and its leads are kept to ten, rated as said
     })
     .collect(),
   )
-  let got = proposed({ "lead": "the one lead", "leads": leads }, 7L, 1)
+  let got = leads_of({ "lead": "the one lead", "leads": leads }, 7L, 1)
   assert_eq(got.length(), 11)
   assert_eq((got[0].value, got[0].cost), (2, 1))
   assert_eq((got[1].value, got[1].cost), (2, 0))
   assert_eq((got[2].value, got[2].cost), (1, 1))
-  assert_eq(proposed({ "lead": "  " }, 7L, 1).length(), 0)
+  assert_eq(leads_of({ "lead": "  " }, 7L, 1).length(), 0)
 }
 
 ///|
@@ -111,10 +112,11 @@ async test "backlog take merges, evicts past capacity and select prioritizes mea
         serial: 0L,
         research: None,
         architecture: None,
+        moved: "",
       }
-      take(tx, "m", base)
+      queue(tx, "m", base)
       // Same problem merges, elevates value, and moves old evidence into earlier.
-      take(tx, "m", { ..base, value: 2, evidence: "e2", })
+      queue(tx, "m", { ..base, value: 2, evidence: "e2", })
       let open = open_questions(tx, "m")
       assert_eq(open.length(), 1)
       assert_eq(open[0].value, 2)
@@ -124,7 +126,7 @@ async test "backlog take merges, evicts past capacity and select prioritizes mea
         "e1",
       )
       // Repeating an already-seen evidence does not add a duplicate row.
-      take(tx, "m", { ..base, evidence: "e1", })
+      queue(tx, "m", { ..base, evidence: "e1", })
       assert_eq(open_questions(tx, "m").length(), 1)
       // Capacity caps open rows at OPEN_KEPT.
       let topics = [
@@ -135,7 +137,7 @@ async test "backlog take merges, evicts past capacity and select prioritizes mea
         "briefing sorts wrong rank", "notice stream skips pages", "signal baseline skews high",
       ]
       for i in 0..<topics.length() {
-        take(tx, "m", {
+        queue(tx, "m", {
           ..base,
           question: topics[i],
           problem: "p-\{i}",
@@ -166,6 +168,7 @@ async test "backlog take merges, evicts past capacity and select prioritizes mea
         2,
         0,
         chosen.map(j => j.stringify()),
+        0,
         0,
       )
       assert_true(
@@ -224,6 +227,7 @@ test "why a question won names a problem already named as such" {
     serial: 0L,
     research: None,
     architecture: None,
+    moved: "",
   }
   assert_eq(
     reason(c, 3, slowed=false),
@@ -267,7 +271,7 @@ fn waiting_brief(id : String) -> @core.Brief raise {
 ///|
 async test "a question repeated without new evidence is kept once: an open one neither renewed nor raised past what it was, a told one not raised" {
   with_store(tx => {
-    let c = proposed(
+    let c = leads_of(
         {
           "leads": [
             {
@@ -286,11 +290,11 @@ async test "a question repeated without new evidence is kept once: an open one n
         )[0]
       (r.int(0), r.int(1), r.int(2))
     }
-    take(tx, "m", c)
-    take(tx, "m", c)
+    queue(tx, "m", c)
+    queue(tx, "m", c)
     assert_eq(row(), (1, 1, 0))
     tx.execute("UPDATE backlog SET state='told' WHERE id='m'", [])
-    take(tx, "m", { ..c, value: 2, })
+    queue(tx, "m", { ..c, value: 2, })
     assert_eq(row(), (1, 1, 0))
   })
 }
@@ -570,9 +574,14 @@ async test "a mandate that waits on its await, with no reason kept, is given its
       "INSERT INTO origins(id,server,host,rex_session,block,engine,conversation,bound) VALUES('m','s','h','r','b','codex','c',0)",
       [],
     )
-    intake(tx, waiting_brief("m"), {
-      "lead": "whether status reads the whole history",
-    })
+    intake(
+      tx,
+      waiting_brief("m"),
+      1,
+      { "lead": "whether status reads the whole history" },
+      explores=true,
+    )
+    |> ignore
     offer(tx, "m")
     let why = tx.query("SELECT why FROM enrollment WHERE id='m'", [])[0]
     assert_false(why.is_null(0))
@@ -742,6 +751,7 @@ test "a runner question's reason is kept as why it was chosen" {
     serial: 0L,
     research: None,
     architecture: None,
+    moved: "",
   }
   assert_true(
     asking(c, {})
@@ -749,4 +759,21 @@ test "a runner question's reason is kept as why it was chosen" {
   )
   // Without a reason, nothing is said.
   assert_false(asking({ ..c, why: "", }, {}).contains("why"))
+}
+
+///|
+/// Queue `c`, whatever becomes of it.
+fn queue(tx : @db.Tx, id : String, c : Candidate) -> Unit raise {
+  take(tx, id, c) |> ignore
+}
+
+///|
+/// The questions report `json` proposes that the backlog takes.
+fn leads_of(json : Json, at : Int64, criteria : Int32) -> Array[Candidate] {
+  proposed(json, at, criteria).filter_map(r => {
+    match r {
+      Ok(c) => Some(c)
+      Err(_) => None
+    }
+  })
 }

@@ -386,7 +386,7 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
   // nothing on record of what became of it.
   for
     r in tx.query(
-      "SELECT problem,state,COALESCE(turn,0) FROM backlog WHERE id=? AND source='agent' AND problem IS NOT NULL ORDER BY state='open',serial",
+      "SELECT problem,state,COALESCE(turn,0) FROM backlog WHERE id=? AND source='agent' AND state<>'refused' AND problem IS NOT NULL ORDER BY state='open',serial",
       [Text(id)],
     ) {
     let key = direction_key(r.text(0))
@@ -434,7 +434,7 @@ fn outcomes(tx : @db.Tx, id : String, series : Series) -> Json raise {
     )
   }
   let told = tx.query(
-      "SELECT COUNT(*),COALESCE(SUM(found),0),COALESCE(SUM(state='answered' OR (state='tried' AND EXISTS(SELECT 1 FROM attempts a WHERE a.turn=b.turn AND a.outcome IN ('verified','progress','unchanged','waiting')))),0) FROM backlog b WHERE id=? AND state<>'open'",
+      "SELECT COUNT(*),COALESCE(SUM(found),0),COALESCE(SUM(state='answered' OR (state='tried' AND EXISTS(SELECT 1 FROM attempts a WHERE a.turn=b.turn AND a.outcome IN ('verified','progress','unchanged','waiting')))),0) FROM backlog b WHERE id=? AND state NOT IN ('open','refused')",
       [Text(id)],
     )[0]
   let wrote = (kind : String) => {
