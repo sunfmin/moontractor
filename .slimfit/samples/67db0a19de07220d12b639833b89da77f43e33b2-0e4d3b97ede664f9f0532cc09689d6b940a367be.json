@@ -1,0 +1,34 @@
+{
+  "tip": "67db0a19de07220d12b639833b89da77f43e33b2",
+  "from": "0e4d3b97ede664f9f0532cc09689d6b940a367be",
+  "pool": 120,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/backlog.mbt:1766:30: replace || with && in select [m-cbb7677f0e991115]",
+        "outcome": "killed",
+        "at": "31:30"
+      },
+      {
+        "name": "service/harm.mbt:100:58: replace == with != in harms [m-384dc4d08fef92ff]",
+        "outcome": "killed",
+        "at": "8:58"
+      },
+      {
+        "name": "service/harm.mbt:400:41: replace && with || in harm_issues [m-2fc1d2309015631a]",
+        "outcome": "killed",
+        "at": "13:41"
+      },
+      {
+        "name": "service/harm.mbt:96:50: replace && with || in harms [m-c15fd0b352b52939]",
+        "outcome": "unviable",
+        "at": "4:50"
+      },
+      {
+        "name": "service/update.mbt:578:19: replace zh with true in Turn::load_story [m-c27f8291c4f3faef]",
+        "outcome": "killed",
+        "at": "112:19"
+      }
+    ]
+  }
+}

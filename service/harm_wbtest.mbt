@@ -104,6 +104,10 @@ async test "harm to a mandate goes before a cost of the machinery and before wha
       )
     }
     assert_eq(next_key(tx, "busy"), "measured")
+    // One that explores on evidence alone is asked of none.
+    tx.execute("UPDATE enrollment SET explore=1 WHERE id='self'", [])
+    assert_eq(next_key(tx, "self"), "measured")
+    tx.execute("UPDATE enrollment SET explore=2 WHERE id='self'", [])
     let tell = (key : String) => {
       assert_eq(next_key(tx, "self"), key)
       let said = chosen_said(tx, "self", false).unwrap() +
@@ -177,6 +181,14 @@ async test "the harm to every mandate is counted by its kind, the greatest first
       "INSERT INTO backlog(id,source,question,why,evidence,terms,value,cost,state,seen) SELECT id,source,question,why,evidence,terms,1,1,'tried',seen FROM backlog WHERE state='refused' LIMIT 1",
       [],
     )
+    // Of leads about architecture, an ordinary one is never late: it goes only
+    // with work on its problem.
+    for i, value in [1, 2, 2] {
+      tx.execute(
+        "INSERT INTO backlog(id,source,question,why,evidence,terms,value,cost,state,seen,architecture) VALUES('busy','agent',?,'','','',?,1,'open',?,'the check')",
+        [Text("structure \{i}"), Int(value), Int64(NOW - 86400000L)],
+      )
+    }
     turn_worse(tx, "busy", "sound", turned_worse, {})
     // Told in time, late, and not yet.
     for told in ["\{NOW - 990000L}", "\{NOW - 100000L}", "NULL"] {
@@ -205,8 +217,8 @@ async test "the harm to every mandate is counted by its kind, the greatest first
         ("busy", "worse", "1", "2"),
         ("busy", "unmeasured", "1", "2"),
         ("busy", "stopped_late", "2", "3"),
-        ("busy", "lost", "1", "4"),
-        ("busy", "starved", "1", "1"),
+        ("busy", "lost", "1", "7"),
+        ("busy", "starved", "3", "4"),
         ("busy", "hindered", "1", "21"),
         ("busy", "idle", "5", "21"),
         ("calm", "repeated", "", ""),
@@ -267,5 +279,30 @@ async test "work the next step waits for that stopped is told by the turn that b
     assert_eq(told(), [None, None])
     told_stops(tx, "busy", linked_evidence_prefix, 1)
     assert_eq(told(), [Some(NOW + 5L), None])
+  })
+}
+
+///|
+async test "a conversation is asked what got in its way in its mandate's language" {
+  let store = migrated()
+  defer store.close()
+  in_job(store, job => {
+    store.write(dry_run=false, tx => {
+      clock(tx, NOW)
+      followed(tx, "english", "app")
+      followed(tx, "chinese", "app", words="验证发布")
+      for i, id in ["english", "chinese"] {
+        messages(tx, id, 1 + i * 100, SETTLED_IN, "waiting")
+        let plan = plan_for(tx, id).unwrap()
+        let turn : Turn = {
+          plan: { ..plan, due_reason: linked_evidence_prefix, },
+          number: 500 + i,
+          job,
+        }
+        let asked = turn.ask_hindered(tx, Map([])).unwrap()
+        assert_eq(chinese(asked), id == "chinese", msg=asked)
+      }
+    })
+    |> ignore
   })
 }
