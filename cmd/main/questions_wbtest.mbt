@@ -51,13 +51,19 @@ async test "a mandate woken by evidence every 17 minutes for a day, slowed and w
       t.clock(at)
       woken = woken + 1
       t.stirs(woken)
-      t.reply(leaves([]))
+      t.reply(nothing)
       t.once("unchanged") |> ignore
+      if woken == 3 {
+        // Three such wakes brought nothing: the runner asks about that stall
+        // by itself, once, as before.
+        t.reply(nothing)
+        t.once("unchanged") |> ignore
+      }
       t.once("idle") |> ignore
       at = at + step
     }
-    // One message for each wake, as before.
-    assert_eq(t.messages(), before + woken)
+    // One message for each wake and one for the stall, as before.
+    assert_eq(t.messages(), before + woken + 1)
     let said = t.queued("thread-a").join("\n")
     let told = many
       .iter()
