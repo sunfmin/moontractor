@@ -103,6 +103,14 @@
       "commits_90d": 17,
       "commits_total": 17,
       "reason": "one home for the owner's tracker grant and each write under it, from asked for to settled, behind grant, revoke, context, propose, settle and tracker_status: only it words a write, charges it, sends it once, finds a lost one by its marker and moves actions.status. Outside it, outcomes.mbt counts the writes done, and briefing.mbt, observe.mbt and schedule.mbt read or end the followed mark of a repair. Splitting the grant from the write would spread the one rule that a write goes only under the grant that kept it"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/runner.mbt",
+      "prod_lines": 475,
+      "commits_90d": 42,
+      "commits_total": 42,
+      "reason": "one home for the runner's verbs, its status and its loop, behind control, drive and status, which service.mbt calls; what a turn, a watch, a rest, a first handoff or a review does is in files of their own, so the loop reads as their order. Its churn is that order and the fields of status changing with each feature. The status rows (builds, reviews, sessions) are its one separable part, but files of a MoonBit package share one scope: moving them would hide nothing more"
     }
   ],
   "kept_spans": [
