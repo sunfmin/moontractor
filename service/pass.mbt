@@ -849,7 +849,14 @@ async fn Turn::deliver(
       } else if asked is Some(c) {
         details["question"] = kept_questions(tx, [c.serial])[0]
       }
-      let moved = self.ask_moved(tx, details, together)
+      if improves_itself(tx, id) {
+        details["harms"] = harms_told(tx)
+      }
+      // One question beside the news, never two.
+      let moved = match self.ask_moved(tx, details, together) {
+        None if together is None => self.ask_hindered(tx, details)
+        said => said
+      }
       let story = self.load_story(
         tx,
         together~,

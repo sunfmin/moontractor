@@ -546,6 +546,18 @@ fn spoken_to(before : Json, now : Json) -> Bool {
 }
 
 ///|
+/// Whether topic action `now` stopped since `before`: a new stuck, trouble or
+/// halt.
+fn newly_stopped(before : Json, now : Json) -> Bool {
+  ["stuck", "trouble"].iter().any(k => part_changed(before, now, k)) ||
+  // Stopped still, for another reason or by another limit, is no news.
+  (
+    property(now, "halted") is String(_) &&
+    !(property(before, "halted") is String(_))
+  )
+}
+
+///|
 /// Whether topic action `now` gained on `before` what permits action
 /// (docs/adr/0025): a new ask, stuck, trouble or stop, a wait not met
 /// before, a person's new or changed word, or, unless `progress` is quiet,
@@ -555,12 +567,7 @@ fn spoken_to(before : Json, now : Json) -> Bool {
 fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
   let kept = rows(before, "blocked")
   spoken_to(before, now) ||
-  ["stuck", "trouble"].iter().any(k => part_changed(before, now, k)) ||
-  // Stopped still, for another reason or by another limit, is no news.
-  (
-    property(now, "halted") is String(_) &&
-    !(property(before, "halted") is String(_))
-  ) ||
+  newly_stopped(before, now) ||
   rows(now, "blocked").iter().any(w => !kept.contains(w)) ||
   (
     progress &&
@@ -671,6 +678,9 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       if moved && at_once {
         changed.push(line)
         ungather(tx, b.id, topic=m.topic)
+        if newly_stopped(was, item.action) {
+          stopped_now(tx, b.id)
+        }
       } else if moved && active {
         kept_back.push(line)
         gather(tx, b.id, {

@@ -161,6 +161,14 @@ async test "a named issue stopped at a usage limit wakes once, with why; one par
     t.answer_next(here, 1, "Read app#1 when it lands", outcome="unchanged")
     t.parked(2, "waiting", limit)
     t.quiet_at(2)
+    // Kept once, and as told (docs/adr/0088).
+    let kept = t.store.read(tx => {
+      tx
+      .query("SELECT id,told>=at FROM stops", [])
+      .map(r => (r.text(0), r.int(1)))
+    })
+    assert_eq(kept.length(), 1)
+    assert_eq(kept[0].1, 1)
   })
   for
     case in [

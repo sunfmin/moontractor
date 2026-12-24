@@ -22,7 +22,7 @@ no_issue() {
 if [ "${1:-} ${2:-} ${3:-}" = 'issue show PR' ]; then no_issue "$3" "$4"; fi
 : "${TRIAL:?}"
 echo "$*" >> "$TRIAL.tracker"
-# The checkouts `fixes` and `lib`: each a tracker kept as files, issue N in $TRIAL.<checkout>.N.*
+# The checkouts `fixes`, `lib` and `moontractor`: each a tracker kept as files, issue N in $TRIAL.<checkout>.N.*
 # (title and body JSON-escaped, comments one JSON object a line, `reason` why it closed). `.lose`
 # loses the reply after the effect, `.dup` refuses an add as a possible duplicate of #1 unless it answers it, `.slow` holds a
 # write before its effect until it is removed.
@@ -44,16 +44,16 @@ last() { n=0; while [ -e "$TRIAL.$3.$((n + 1)).title" ]; do n=$((n + 1)); done; 
 of() { [ "$1" = fixes ] || printf "%s#" "$1"; }
 held() { while [ -e "$TRIAL.slow" ]; do sleep 0.05; done; }
 case "$*" in
-  'issue list fixes --closed' | 'issue list lib --closed')
+  'issue list fixes --closed' | 'issue list lib --closed' | 'issue list moontractor --closed')
     printf '['; i=1; n=$(last - - "$3")
     while [ "$i" -le "$n" ]; do [ "$i" -gt 1 ] && printf ','; fix "$i" "$3"; i=$((i + 1)); done
     echo ']'; exit ;;
-  'issue show fixes '* | 'issue show lib '*)
+  'issue show fixes '* | 'issue show lib '* | 'issue show moontractor '*)
     [ -e "$TRIAL.$3.$4.status" ] || no_issue "$3" "$4"
     fix "$4" "$3"; echo; exit ;;
   # Another checkout kept the same way, first by name, only read.
   'issue show aaa '*) fix "$4" aaa; echo; exit ;;
-  'issue add fixes '*' --body-file -' | 'issue add lib '*' --body-file -')
+  'issue add fixes '*' --body-file -' | 'issue add lib '*' --body-file -' | 'issue add moontractor '*' --body-file -')
     if [ -e "$TRIAL.dup" ]; then
       case "$*" in *' --distinct-from 1: '*) ;; *)
         printf '%s\n' '{"error":{"code":"maybe_duplicate","message":"- fixes#1 \"Old work\", filed now from worker:\n    seeded"}}'; exit 1 ;;

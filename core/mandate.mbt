@@ -126,6 +126,12 @@ const OLD_OBSERVATIONS : Int32 = 10
 const OLD_UPDATES : Int32 = 20
 
 ///|
+/// Whether what was observed is old, `observations` and `updates` later.
+pub fn old(observations : Int32, updates : Int32) -> Bool {
+  observations >= OLD_OBSERVATIONS || updates >= OLD_UPDATES
+}
+
+///|
 /// How what is old is settled, for the agent asked.
 let settling : String = "Each was so when it was observed and is not known to be now: never tell it as present. Settle it with your next report. For failed or hypothesis: hold, once you saw that it still holds, or drop. For a check: verify it again with check, or drop \"check N\"."
 
@@ -165,16 +171,16 @@ pub fn Brief::told(
     over : Bool,
   ) => {
     let age : Map[String, Json] = Map([])
-    let mut old = over || at is None
+    let mut settle = over || at is None
     if at is Some(t) {
       let (observations, releases) = later(t)
       let updates = self.revision - revision.unwrap_or(0)
       age["observations_since"] = ToJson::to_json(observations)
       age["releases_since"] = ToJson::to_json(releases)
       age["updates_since"] = ToJson::to_json(updates)
-      old = old || observations >= OLD_OBSERVATIONS || updates >= OLD_UPDATES
+      settle = settle || old(observations, updates)
     }
-    if old {
+    if settle {
       let entry : Map[String, Json] = {
         "what": Json::string(what),
         "was": Json::string(said),

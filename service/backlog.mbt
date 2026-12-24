@@ -1758,12 +1758,15 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     p.due_ms is None &&
     p.awaits is Some(_) &&
     is_waiting_wake(why)
-  // A speculative wake not yet told gives way to a measured anomaly.
+  // A speculative wake not yet told gives way to a measured anomaly, but for
+  // harm to a mandate, which goes before it (docs/adr/0088).
   let replaced = e.int(3) == 0 &&
     (p.due_ms is Some(_) || p.unread is Some(_)) &&
     untold is Some(_) &&
-    (lead_of(why) is Some(_) || chosen_of(why) is Some(_))
+    (lead_of(why) is Some(_) || chosen_of(why) is Some(_)) &&
+    !(chosen_json(tx, id) is Some(c) && field(c, "key").has_prefix(harm_key))
   guard waits || replaced else { return }
+  let harm = if e.int(0) >= 2 { harm_question(tx, p.brief) } else { None }
   let pace = pace_of(tx, id, e.int(1), e.int(4))
   let slowed = pace.slowed()
   let open = open_questions(tx, id)
@@ -1773,7 +1776,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
     Int64,
     Map[String, Json],
   ) = match untold {
-    Some(r) =>
+    Some(r) if harm is None =>
       (
         measured_why(r.text(0), r.text(1), r.int(2)),
         Some(Measured(r.text(0), r.text(1), r.int(2))),
@@ -1787,8 +1790,20 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
           ),
         },
       )
-    None =>
-      match next_question(tx, p.brief, open, proactive=e.int(0) >= 2, slowed~) {
+    _ => {
+      let next = match harm {
+        Some(c) =>
+          Some(
+            (
+              c,
+              "harm done to a mandate, ahead of \{open.length()} queued question(s) and of any cost of the runner's own: " +
+              paced(c, slowed~),
+            ),
+          )
+        None =>
+          next_question(tx, p.brief, open, proactive=e.int(0) >= 2, slowed~)
+      }
+      match next {
         Some((c, reason)) => {
           // Queued, it has a row; chosen from the evidence now, none.
           let queued = c.serial > 0L
@@ -1828,6 +1843,7 @@ fn select(tx : @db.Tx, p : Plan) -> Unit raise {
         }
         None => ("", None, 0L, Map([]))
       }
+    }
   }
   guard kind_meta is Some(k) else {
     // A source read in part may hide what a reconsideration rests on: not
@@ -1964,6 +1980,7 @@ fn paced(c : Candidate, slowed~ : Bool) -> String {
 /// reads a few columns and an index.
 fn select_all(tx : @db.Tx) -> Unit raise {
   withdraw_shown(tx)
+  look_for_harm(tx)
   let due = tx.query(
     "SELECT id FROM enrollment e WHERE explore>0 AND ((due IS NULL AND looked IS NULL) OR EXISTS (SELECT 1 FROM signals s WHERE s.id=e.id AND opened IS NOT NULL AND offered IS NULL) OR (explore>=2 AND due IS NULL AND EXISTS (SELECT 1 FROM landings l WHERE l.id=e.id AND l.at>e.looked)))",
     [],

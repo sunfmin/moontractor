@@ -2468,3 +2468,65 @@ name = "observation-upgrade"
 says = "An upgrade dates the past from the reports that said it."
 source = "docs/adr/0087-tell-the-latest-observation.md:7"
 check = ["test at upgrade what a brief said is dated from the reports that said it"]
+
+[[promise]]
+name = "harm-counted"
+says = "Harm to each enrolled mandate is counted from the store over 14 days, with no model."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:7"
+check = ["test the harm to every mandate is counted by its kind, the greatest first and before any cost, with no word of a mandate's"]
+
+[[promise]]
+name = "harm-before-cost"
+says = "harm to a mandate goes before a cost of the machinery"
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:8"
+check = ["test the harm to every mandate is counted by its kind, the greatest first and before any cost, with no word of a mandate's"]
+
+[[promise]]
+name = "harm-asked-first"
+says = "is asked about the greatest harm to another, ahead of its queue and of any measured lead."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:9"
+check = ["test harm to a mandate goes before a cost of the machinery and before what is queued, the greatest first, each once until it doubles; only the mandate that improves Moon Tractor is asked"]
+why = "\"Ahead\" is a rank, not a race: one write picks one question from the store."
+
+[[promise]]
+name = "harm-asked-once"
+says = "Once in 14 days each, unless it doubled."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:9"
+check = ["test harm to a mandate goes before a cost of the machinery and before what is queued, the greatest first, each once until it doubles; only the mandate that improves Moon Tractor is asked"]
+
+[[promise]]
+name = "harm-named-by-issue"
+says = "says in `tracker_lessens` whose harm it lessens, or `none`."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:10"
+check = ["test an issue on Moon Tractor itself says whose harm it lessens, or none, and one that lessens none waits behind those still open that do"]
+
+[[promise]]
+name = "harm-goes-first"
+says = "One that lessens none waits behind those still open that do."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:10"
+check = ["test an issue on Moon Tractor itself says whose harm it lessens, or none, and one that lessens none waits behind those still open that do"]
+
+[[promise]]
+name = "hindered-asked"
+says = "Once in 14 days, on routine news and after 20 messages, a conversation is asked what of Moon Tractor got in its way."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:11"
+check = ["test a conversation is asked once in 14 days, with routine news and after 20 messages, what of Moon Tractor got in its way; its answer stays with it but for the way"]
+
+[[promise]]
+name = "hindered-private"
+says = "No word of one mandate goes to another's: counts, numbers, and of `hindered` its way, one of eight fixed words."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:12"
+check = ["test the harm to every mandate is counted by its kind, the greatest first and before any cost, with no word of a mandate's"]
+
+[[promise]]
+name = "harm-order"
+says = "The greatest first: `worse`, `unmeasured`, `stopped_late`, `lost`, `starved`, `hindered`, `idle`. Within a kind, the most first."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:7"
+check = ["test the harm to every mandate is counted by its kind, the greatest first and before any cost, with no word of a mandate's"]
+why = "It is the order of a list sorted from one read of the store."
+
+[[promise]]
+name = "harm-not-a-start"
+says = "A criterion counts as unmeasured only after 20 answered messages, and messages that moved nothing from 5 on."
+source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:24"
+check = ["test the harm to every mandate is counted by its kind, the greatest first and before any cost, with no word of a mandate's"]

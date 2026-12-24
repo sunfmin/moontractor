@@ -75,6 +75,9 @@ pub(all) enum RunnerVerb {
   /// `runner questions`: Read a mandate's open questions, each by its number,
   /// and those told and not answered or refused, with why.
   Questions(id~ : String)
+  /// `runner harms`: Read the harm done to every followed mandate, the greatest
+  /// first, then what the runner's own calls cost.
+  Harms
   /// `runner requests`: Read what people wrote on a mandate's followed issues
   /// that no report has settled, whole, with no tracker.
   Requests(id~ : String)
@@ -184,6 +187,7 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("off", ToJson::to_json(off)), ("policy", @help.nullable(policy)), ("research", @help.nullable(research))], verb="explore")
     Runner(Research(id~, decision~, all~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("decision", @help.nullable(decision)), ("all", ToJson::to_json(all))], verb="research")
+    Runner(Harms) => @help.tagged("runner", [], verb="harms")
     Runner(Questions(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="questions")
     Runner(Requests(id~)) =>
@@ -271,6 +275,7 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("runner", Some("research")) =>
       Runner(Research(id=fields.need("id"), decision=fields.optional("decision"), all=fields.or("all", false)))
     ("runner", Some("questions")) => Runner(Questions(id=fields.need("id")))
+    ("runner", Some("harms")) => Runner(Harms)
     ("runner", Some("requests")) => Runner(Requests(id=fields.need("id")))
     ("runner", Some("resolve")) => Runner(Resolve(id=fields.need("id")))
     ("runner", Some("compare")) => Runner(Compare(id=fields.need("id")))

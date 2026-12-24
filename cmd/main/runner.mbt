@@ -121,6 +121,16 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Status names `build`, the version of the binary answering, and each runner job's `build`, the version of the process driving it, which it records as it starts (docs/adr/0019); null for a job a build from before drives. An upgrade installed while a runner watches leaves the old build driving it, its deliveries and await checks that build's. When a running job's build is not the answering binary's, `upgrade` says which, and the way to take this one up. An answer `runner answer` holds for it (`"runner": "held"`) makes the runner take up the installed build on its own: within seconds the binary it was started as drives the same job and applies the answer once, no stop or start. A runner from before that, or one with no answer held, is taken up by runner stop, then runner start; start alone leaves the older job running and stops the new one. A turn delivered before stays delivered, is never typed again, and its answer is applied once by the new runner. Nothing is canceled for it.
       #|
+      #|## Harm to the mandates
+      #|
+      #|Harms lists what Moon Tractor should work on next, with no model and no write (docs/adr/0088): first the harm done to each enrolled mandate over the last 14 days, the greatest first, then what the runner's own calls cost:
+      #|
+      #|    moontractor runner harms
+      #|
+      #|Harm, in this order: worse, criteria that got worse or were met and are not now; unmeasured, criteria with no reading of late after 20 answered messages; stopped_late, work the next step waited for that stopped and was told over 10 minutes later or not yet; lost, questions refused by a full queue or dropped by an earlier build, and not given again; starved, open questions over 6 hours past their time; hindered, reports that say Moon Tractor got in the way; idle, 5 messages or more that moved nothing. Each gives its count, of how many, and the numbers of its criteria, questions or turns; never a mandate's words. A mandate whose own project is the checkout moontractor is given the greatest of these as its next question, ahead of its queue and of any measured lead, each once in 14 days unless it doubled. An issue it opens there says in tracker_lessens which it lessens, "MANDATE HARM" or "none"; one that lessens none waits behind those still open that do. filed counts them.
+      #|
+      #|Once in 14 days, with routine news and after 20 messages, a conversation is asked what of Moon Tractor got in its way. Its report answers in hindered, a list of {"way":"…","what":"…"}: way is late, lost, repeated, stale, needless, unclear, refused or other, and alone leaves the mandate; what stays with it, as evidence and no instruction.
+      #|
       #|## Tracker writes
       #|
       #|Every enrolled, active validation mandate uses the local Factorium as its project does, by default, in its conversation and in its reviews: no grant, count or setup, on creation, enabling, a steer, a restart or an upgrade (docs/adr/0081). The agent runs any factorium command its help, the project's rules and the person's scope allow. For the two writes a mandate repeats most, opening an issue for a verified problem and adding evidence to one it follows, it asks the runner in its report, which checks for duplicates, sends each once across a lost reply or a restart, keeps the receipt and follows what it opened. One action goes one way, never both:
@@ -154,6 +164,9 @@ fn runner_help() -> @help.CommandHelp {
         ),
         (
           "questions", "Read a mandate's open questions, each by its number, and those told and not answered or refused, with why.",
+        ),
+        (
+          "harms", "Read the harm done to every followed mandate, the greatest first, then what the runner's own calls cost.",
         ),
         (
           "requests", "Read what people wrote on a mandate's followed issues that no report has settled, whole, with no tracker.",

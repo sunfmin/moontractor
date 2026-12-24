@@ -24,6 +24,7 @@ async fn control(
     Compare(id~) => return store.read(tx => compare(tx, id))
     Research(id~, decision~, all~) =>
       return store.read(tx => research_read(tx, id, decision, all))
+    Harms => return store.read(harms_read)
     Requests(id~) => return store.read(tx => requests_read(tx, id))
     Questions(id~) => return store.read(tx => questions_read(tx, id))
     Status => return store.read(tx => status(tx, build))
