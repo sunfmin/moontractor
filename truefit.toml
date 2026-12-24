@@ -2364,3 +2364,15 @@ name = "questions-put-back"
 says = "The upgrade puts back, as refused, each question a kept report gave that the backlog has no row of"
 source = "docs/adr/0085-tell-every-question-or-say-why-not.md:17"
 check = ["test the upgrade puts back as refused, once, the questions an earlier build took and kept no row of"]
+
+[[promise]]
+name = "question-alone"
+says = "Alone, a question waits as before for the mandate to rest, but at most 6 hours past its time."
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:12"
+check = ["test a question's time counts from the last question, no turn for other work moves it, and alone it waits for rest at most 6 hours more; a slowdown ends with time"]
+
+[[promise]]
+name = "question-message-bound"
+says = "one whose news comes sooner than it rests gets none"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:12"
+check = ["test a mandate woken by evidence every 17 minutes for a day, slowed and with 12 questions open, is told questions, on turns that go out anyway: not one message more"]
