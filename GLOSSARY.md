@@ -56,10 +56,10 @@ What a waiting **mandate** names as the end of its wait: an installed version th
 A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.
 
 **Backlog**:
-An exploring **mandate**'s kept follow-up questions, each numbered, with why, benefit, cost and evidence: a rewording merged, one problem's **told together**, chosen with no model, told again only on new evidence.
+An exploring **mandate**'s kept questions, each numbered, with why, benefit, cost and evidence: a rewording merged, one problem's **told together**, chosen with no model, told again on new evidence.
 
 **Moved on**:
-Of a **backlog** question: an issue it names, or many, landed since given or held.
+Of a **backlog** question: an issue it names, or many, landed since.
 
 **Told together**:
 Of a **mandate**'s **backlog**, the leads that name one problem, in one message: carried by a turn whose step works on that problem, else sent once at idle.
