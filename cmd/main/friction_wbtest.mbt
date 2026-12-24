@@ -220,16 +220,17 @@ async fn Trial::handed(
 }
 
 ///|
-/// Mandate `hand`'s checks kept and its status.
+/// How many of mandate `hand`'s two criteria its checks still stand for, told
+/// as so now or, once old, as to settle (docs/adr/0087), and its status.
 async fn Trial::kept(self : Trial) -> (Int32, String) {
   guard invoke(self.exe, self.db, ["show", "hand"])
     is {
-      "mandate": { "evidence": Array(evidence), "status": String(status), .. },
+      "mandate": { "missing": Array(missing), "status": String(status), .. },
       ..
     } else {
     fail("no mandate")
   }
-  (evidence.length(), status)
+  (2 - missing.length(), status)
 }
 
 ///|
