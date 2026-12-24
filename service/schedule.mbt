@@ -39,6 +39,9 @@ priv struct Plan {
   brief : @core.Brief
   phase : String
   due_ms : Int64?
+  /// When what its next step does not wait for is told, unless another wake
+  /// takes it along first (docs/adr/0086).
+  gathered_ms : Int64?
   /// Whether `due_ms` is a not-before that new evidence waits for, rather
   /// than a fallback check it pre-empts.
   hold : Bool
@@ -152,11 +155,13 @@ fn plan_row(
   let active = b.status is ("ready" | "waiting" | "blocked")
   // New linked evidence ends a wait, and comes before a fallback check;
   // a not-before keeps it, remembered, until then.
+  let review = r.text(3) == "review"
+  let gathered = opt_int64(r, 27).filter(_ => active).map(t => t + GATHER_MS)
+  let ripe = gathered.filter(t => t <= at && !review)
   let comes = active && (changed || stored is None || !hold)
   // So does a criterion that turned for the worse, once (docs/adr/0087).
-  let turned = comes && !r.is_null(27)
-  let linked = (comes && !r.is_null(11)) || turned
-  let review = r.text(3) == "review"
+  let turned = comes && !r.is_null(28)
+  let linked = (comes && (!r.is_null(11) || ripe is Some(_))) || turned
   let phase = if review {
     "review"
   } else if linked {
@@ -226,7 +231,10 @@ fn plan_row(
   let due = if off is Some(_) || unread is Some(_) {
     None
   } else if linked {
-    [11, 27].filter_map(i => opt_int64(r, i)).iter().minimum()
+    [opt_int64(r, 11).map_or(ripe, t => Some(t)), opt_int64(r, 28)]
+    .iter()
+    .filter_map(t => t)
+    .minimum()
   } else if !changed {
     stored
   } else if b.status == "ready" {
@@ -239,7 +247,7 @@ fn plan_row(
   // What can wake it: the source, the repairs beside it and the issues its
   // next step names (docs/adr/0036).
   let watched = source.map(s => {
-    let others = named_issues(tx, b.id, b.next).0.filter(n => {
+    let others = named_issues(tx, b.id, b.next, awaits_of(tx, b.id)).0.filter(n => {
       !s.split(" ").any(w => w.trim_end(chars=",") == n)
     })
     [s, ..others].join(" and ")
@@ -299,6 +307,8 @@ fn plan_row(
     brief: b,
     phase,
     due_ms: due,
+    // Past it, a hold or what is still unread decides, not this time.
+    gathered_ms: gathered.filter(t => t > at),
     hold: hold && due is Some(_) && !linked && !changed,
     due_reason,
     unread,
@@ -367,6 +377,7 @@ let enrolled_select : String =
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
   #| e.explore,e.quiet,e.chosen,e.research,e.rule,e.acknowledged,
   #| (SELECT source FROM following WHERE id=e.id AND retry=1),
+  #| (SELECT MIN(at) FROM gathered WHERE id=e.id),
   #| (SELECT MIN(due) FROM turnings WHERE id=e.id AND told IS NULL)
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
@@ -425,9 +436,12 @@ fn next_due(tx : @db.Tx) -> Int64? raise {
     Some(@jobs.clock(tx) + REVIEW_POLL_MS)
   }
   for p in schedule(tx, with_status=false) {
-    guard p.due_ms is Some(t) else { continue }
-    if due is None || due.unwrap() > t {
-      due = Some(t)
+    // Held or handed off, only its due time says when to look.
+    let gathered = if p.held { None } else { p.gathered_ms }
+    for t in [p.due_ms, gathered].iter().filter_map(t => t) {
+      if due is None || due.unwrap() > t {
+        due = Some(t)
+      }
     }
   }
   due

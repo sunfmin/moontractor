@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "The reports as written name nearly every open issue in `next`, so little is gathered: the saving comes with an `await` that names what is waited for, which the report's instructions now ask.",
+  "source": "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:28"
+}

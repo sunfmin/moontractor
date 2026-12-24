@@ -292,6 +292,7 @@ fn first_frame() -> StoryFrame raise {
     brief: b,
     due_reason: ready_work_why,
     await_named: None,
+    beside: [],
     zh: false,
     intro: First,
     told: false,

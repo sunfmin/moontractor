@@ -10,9 +10,14 @@ let await_unfollowed : String = "await linked needs a followed source, and none 
 /// What a report's `await` names, checked: `linked` (a material change of
 /// the followed source), `owner`, or `installed:PROGRAM>=VERSION` (or `>`),
 /// a program the runner finds on its PATH and asks only `--version`
-/// (docs/adr/0014). None when the report names none; Err says why one is
+/// (docs/adr/0014), or what of the tracker wakes it at once: `each` or the
+/// issues of `waited` (docs/adr/0086). None when the report names none; Err says why one is
 /// refused.
-fn awaited_of(json : Json, followed : Bool) -> Result[String?, String] {
+fn awaited_of(
+  json : Json,
+  followed : Bool,
+  goal~ : Bool = true,
+) -> Result[String?, String] {
   let named = field(json, "await")
   if named == "" {
     return Ok(None)
@@ -22,14 +27,20 @@ fn awaited_of(json : Json, followed : Bool) -> Result[String?, String] {
   }
   match named {
     "owner" => Ok(Some(named))
-    "linked" if followed => Ok(Some(named))
-    "linked" => Err(await_unfollowed)
+    "linked" | "each" if followed => Ok(Some(named))
+    "linked" | "each" => Err(await_unfollowed)
     _ =>
-      match installed(named) {
-        Some(_) => Ok(Some(named))
-        None =>
+      match (installed(named), waited(named)) {
+        (Some(_), _) => Ok(Some(named))
+        (_, [_, ..]) if !followed => Err(await_unfollowed)
+        (_, [_, ..] as issues) if !goal && issues.any(w => w is Next(_, _)) =>
           Err(
-            "await is linked, owner, or installed:PROGRAM>=VERSION (or >), PROGRAM a plain name on the PATH and VERSION digits and dots",
+            "await next:CHECKOUT:TITLE is told of the issues of a followed goal, and none is: name the issue by its number, or follow its goal",
+          )
+        (_, [_, ..]) => Ok(Some(named))
+        _ =>
+          Err(
+            "await is linked, each, owner, installed:PROGRAM>=VERSION (or >), PROGRAM a plain name on the PATH and VERSION digits and dots, or issues a comma apart, each CHECKOUT#N or next:CHECKOUT:START OF ITS TITLE",
           )
       }
   }

@@ -113,7 +113,7 @@ async fn Trial::still_waiting(
 }
 
 ///|
-async test "a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work" {
+async test "a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a word or an ask; a new blocker, stuck or closure without its work is told with the next message" {
   let note = said("owner", split_note)
   let cases : Array[
     (String, String, Array[String], Array[Json], Array[Json], Int32),
@@ -123,7 +123,7 @@ async test "a goal's new member wakes nothing for the order it was filed in or a
     ("a wait on a member's cut", "ready", ["api#2@cut"], [], [], 1),
     ("a note already heard", "ready", [], [note], [], 1),
     ("both", "ready", ["api#2"], [note], [], 1),
-    ("a wait outside the goal", "ready", ["fixes#1"], [], [], 2),
+    ("a wait outside the goal", "ready", ["fixes#1"], [], [], 1),
     (
       "a word not heard",
       "ready",
@@ -139,9 +139,9 @@ async test "a goal's new member wakes nothing for the order it was filed in or a
       ["api#2"],
       [note],
       [{ "issue": "app#1", "why": "waits for a cut app does not make" }],
-      2,
+      1,
     ),
-    ("closed without its work", "closed", [], [note], [], 2),
+    ("closed without its work", "closed", [], [note], [], 1),
   ]
   for case in cases {
     let (name, status, waits, comments, stuck, expected) = case
@@ -183,12 +183,17 @@ async test "a goal's new member wakes nothing for the order it was filed in or a
         t.queued("thread-a")[expected].contains("tool 1.2.0"),
         msg=name,
       )
+      if ["a wait outside the goal", "stuck", "closed without its work"].contains(
+          name,
+        ) {
+        assert_true(t.queued("thread-a")[expected].contains("app#1"), msg=name)
+      }
     })
   }
 }
 
 ///|
-async test "after a new member's quiet first read, a later wait on it and the owner's request each wake once" {
+async test "after a new member's quiet first read, a later wait on it is told with the owner's request, which wakes once" {
   trial(t => {
     let (t, here) = t.goal_waiter(api_comments=[said("owner", split_note)])
     let note = said("owner", split_note)
@@ -200,24 +205,22 @@ async test "after a new member's quiet first read, a later wait on it and the ow
     t.clock(1120000L)
     t.app(2, "ready", comments=[note], waits=["api#2", "fixes#1"])
     t.goal_of(2, members)
-    t.once("delivered") |> ignore
-    assert_eq(t.messages(), 2)
-    assert_true(
-      t.queued("thread-a")[1].contains("fixes#1"),
-      msg=t.queued("thread-a")[1],
-    )
-    t.still_waiting(here, 1, "app#1 waits for fixes#1 too", "unchanged")
+    t.once("idle") |> ignore
     t.clock(1180000L)
     t.app(3, "ready", comments=[note, said("owner", "also check Windows")], waits=[
       "api#2", "fixes#1",
     ])
     t.goal_of(3, members)
     t.once("delivered") |> ignore
-    assert_eq(t.messages(), 3)
+    assert_eq(t.messages(), 2)
+    let told = t.queued("thread-a")[1]
     assert_true(
-      t.queued("thread-a")[2].contains("also check Windows"),
-      msg=t.queued("thread-a")[2],
+      told.contains("also check Windows") && told.contains("fixes#1"),
+      msg=told,
     )
+    t.still_waiting(here, 1, "app#1 waits for fixes#1 too", "unchanged")
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 2)
   })
 }
 

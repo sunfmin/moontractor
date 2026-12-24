@@ -1,0 +1,10 @@
+{
+  "tree": "9a1fa74bf4d13c3437da22f00fa9d6f81a22b3b2+0989b8e008b2887b",
+  "lines": 337,
+  "serves": "moontractor#175",
+  "considered": "the signals and requests tables with told_together and told_requests for the list (each keeps its own kind of row and is dropped by another rule); issues_in for the await's issues",
+  "reviewer": "agy:abf82d0e-7af6-4f31-801d-c16e367e3234:gemini-4-neon-high",
+  "author": "claude-code:fe873177-5c4f-5b05-8fa1-ff5af36eaae4:opus",
+  "cut": "service/gather.mbt and service/signals.mbt: delete told_gathered and run one DELETE FROM gathered WHERE id=?1 AND serial<=(SELECT json_extract(context,'$.gathered.upto') FROM attempts WHERE turn=?2) (SQLite deletes nothing when NULL); service/observe.mbt: share the new_ closure duplicated verbatim in spoken_to and gained and simplify the halted check where before is already checked not String; service/briefing.mbt and service/named.mbt: stop storing each mandate's named list twice across Picture.named and Picture.bears (reuse bears[id].named or drop Bears for an awaits map) and pass awaits into named_issues instead of calling awaits_of twice in snapshot and heed.",
+  "answer": "All three cuts made: told_gathered is one DELETE, the shared closure is part_changed and the halted check is plain, Picture.named is gone and named_issues takes the await."
+}

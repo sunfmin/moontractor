@@ -463,6 +463,16 @@ fn turnings_said(
 }
 
 ///|
+/// Hold what turned for the worse of mandate `id`, untold, at least `wait`
+/// ms more: its delivery was put off.
+fn put_off_turnings(tx : @db.Tx, id : String, wait : Int64) -> Unit raise {
+  tx.execute("UPDATE turnings SET due=MAX(due,?) WHERE id=? AND told IS NULL", [
+    Int64(@jobs.clock(tx) + wait),
+    Text(id),
+  ])
+}
+
+///|
 /// What turn `number` said turned for the worse is told, never again until
 /// it has recovered.
 fn told_turnings(tx : @db.Tx, id : String, number : Int32) -> Unit raise {

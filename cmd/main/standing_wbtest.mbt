@@ -172,3 +172,33 @@ async test "at upgrade what a brief said is dated from the reports that said it"
     )
   })
 }
+
+///|
+async test "a turn for the worse outlives an origin that refuses every delivery, tried again an hour later and not at once" {
+  trial(t => {
+    t.enroll("speed", options=["--mode", "ongoing"])
+    t.reply({ "fact": "looked", "next": "Wait", "status": "waiting" })
+    t.once("waiting") |> ignore
+    t.sql(
+      "INSERT INTO turnings(id,criterion,kind,said,due) VALUES('speed','Verify','unmet','{\"why\":\"slow\",\"met_on\":\"0.1.1\"}',1)",
+    )
+    @fs.write_text(t.db + ".deliver-fail", "")
+    let mut at = 1000000L
+    let mut refused = 0
+    while t.runner(["once", "--wait"]) is { "runner": "undelivered", .. } {
+      refused += 1
+      assert_true(refused < 20)
+      at += HOUR / 2L
+      t.clock(at)
+    }
+    // The last refusal was half an hour ago: held, not tried again.
+    @fs.remove(t.db + ".deliver-fail")
+    let before = t.queued("thread-main").length()
+    t.once("idle") |> ignore
+    t.clock(at + HOUR)
+    t.runner(["once", "--wait"]) |> ignore
+    let told = t.queued("thread-main")
+    assert_eq(told.length(), before + 1)
+    assert_true(told[before].has_prefix("Criterion 1 of speed was met (0.1.1)"))
+  })
+}

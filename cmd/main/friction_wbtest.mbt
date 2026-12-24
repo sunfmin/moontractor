@@ -59,6 +59,10 @@ async test "an origin awaiting the owner beside a followed goal says the goal st
     t.quiet_at(1)
     t.app(2, "closed", reason="landed as abc")
     t.goal_of(2, [("app#1", "cut"), ("api#2", "waiting")])
+    // Nothing waits for it: told within the hour.
+    t.quiet_at(1)
+    @process.run("sqlite3", [t.db, "UPDATE gathered SET at=at-3600000"])
+    |> ignore
     t.once("delivered") |> ignore
     assert_eq(t.messages(), 2)
     // Answered, then every pass a restart: still one.

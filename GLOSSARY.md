@@ -44,10 +44,13 @@ What a person wrote on a followed issue of a **mandate** that no report has sett
 An issue a **mandate**'s own tracker write opened while it followed another source: followed beside that source, its first read a baseline, until a turn has read it closed.
 
 **Named issue**:
-An issue a **mandate**'s next step names, as `checkout#N` or `#N`: followed beside its source while named, its first read a baseline.
+An issue a **mandate**'s next step or **await** names, as `checkout#N` or `#N`: followed beside its source while named, its first read a baseline.
+
+**Gathered**:
+A **material change** of a followed issue the next step does not wait for: kept, and told in one list with the next **wake**, or within the hour.
 
 **Await**:
-What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, a **material change** of its followed source, or the owner.
+What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, issues by number or by how the next one's title begins, any **material change** of its followed source, or the owner.
 
 **Exploration**:
 A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.
@@ -89,13 +92,13 @@ An **exploration** the runner itself proposes, with no model, when its own measu
 A concrete problem a **mandate**'s turns name in their reports, kept with its last evidence; two failed attempts in a row at one start an **independent review**.
 
 **Runner build**:
-The version of the process driving a runner job, which it records as it starts; status sets it beside the answering binary's and names the **upgrade** when they differ.
+The version of the process driving a runner job, which it records as it starts; status names the **upgrade** when the answering binary's differs.
 
 **Upgrade**:
-What puts a newer installed build in place of the one still driving the runner: on its own when an answer is held, the binary the runner was started as taking up the same job; otherwise `runner stop` then `runner start`.
+What puts a newer installed build in place of the one still driving the runner: on its own, in the same job, when an answer is held; otherwise `runner stop` then `runner start`.
 
 **Held answer**:
-A report `runner answer` took while an older **runner build** drove the runner: applied by none until the **upgrade**, then once by the new build.
+A report `runner answer` took while an older **runner build** drove the runner: applied once, by the new build, after the **upgrade**.
 
 **Research**:
 An **exploration** that asks how others solved a problem the **mandate** has now, or handle a product choice its work left open, tied to that problem, choice or its evidence and to the decision a result could change: answered by the **origin** with its own tools, public or kept local, and kept as a **conclusion**.
@@ -107,10 +110,7 @@ What one **research** turn decided, kept with the **mandate** on its thread with
 What a **mandate** brought and cost, read on demand from its own evidence: reliability, human time, **directions** verified, comparable performance, then exploration. Issues are activity, never an outcome.
 
 **Direction**:
-A **problem**, or a subject of **research**, that a **mandate**'s turns or leads name, counted once however often or in whatever words it is told.
+A **problem**, or a subject of **research**, that a **mandate**'s turns or leads name, counted once in whatever words it is told.
 
 **Observation**:
-A criterion seen met, failed or at a value, dated, on a version or run. A **mandate** tells only the latest as so now.
-
-**Turning**:
-A criterion that got worse or failed after a pass, told once until it recovers.
+A criterion seen met, failed or at a value, dated. Only the latest is told as so now.
