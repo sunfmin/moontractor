@@ -20,6 +20,17 @@ no_issue() {
   exit 1
 }
 if [ "${1:-} ${2:-} ${3:-}" = 'issue show PR' ]; then no_issue "$3" "$4"; fi
+# What a comment says of who wrote it, and the words of its help that name the engines.
+if [ -z "${TRIAL:-}" ] && [ "$*" = 'issue show moontractor 175' ]; then
+  printf '{\n  "comments": [\n    {\n      "at": 1,\n      "by": "owner",\n      "conversation": null,\n      "text": "x"\n    }\n  ]\n}\n'
+  exit
+fi
+if [ -z "${TRIAL:-}" ] && [ "$*" = 'issue show --help' ]; then
+  cat <<'EOF'
+A comment's `conversation` is the agent conversation the owner's command that wrote it ran in, `engine` and `id`, while `by` stays `owner`: an agent wrote it, working for the owner. It is read from the command's environment: `CODEX_THREAD_ID` (`codex`), `CLAUDE_CODE_SESSION_ID` (`claude-code`) or `ANTIGRAVITY_CONVERSATION_ID` (`agy`);
+EOF
+  exit
+fi
 : "${TRIAL:?}"
 echo "$*" >> "$TRIAL.tracker"
 # The checkouts `fixes` and `lib`: each a tracker kept as files, issue N in $TRIAL.<checkout>.N.*
@@ -38,6 +49,15 @@ fix() {
   fi
   printf '{"checkout":"%s","number":%s,"status":"%s","title":"%s","reason":%s,"waits":[],"body":"%s","comments":[%s]}' \
     "${2:-fixes}" "$1" "$status" "$title" "$reason" "$body" "$comments"
+}
+# The conversation a command is run in, by its environment: null, none.
+conversation() {
+  set -- agy "${ANTIGRAVITY_CONVERSATION_ID:-}" codex "${CODEX_THREAD_ID:-}" claude-code "${CLAUDE_CODE_SESSION_ID:-}"
+  while [ $# -gt 0 ]; do
+    if [ -n "$2" ]; then printf '{"engine":"%s","id":"%s"}' "$1" "$2"; return; fi
+    shift 2
+  done
+  printf null
 }
 last() { n=0; while [ -e "$TRIAL.$3.$((n + 1)).title" ]; do n=$((n + 1)); done; echo "$n"; }
 # How an effect names an issue of checkout $1: by its number alone in `fixes`.
@@ -68,7 +88,7 @@ case "$*" in
   'issue comment fixes '*' --unless-landing' | 'issue comment lib '*' --unless-landing')
     f="$TRIAL.$3.$4"
     if [ "$(cat "$f.status")" = closed ]; then echo '{"error":{"code":"closed","message":"closed"}}'; exit 1; fi
-    held; printf '{"by":"owner","text":"%s"}\n' "$(printf '%s' "$5" | esc)" >> "$f.comments"
+    held; printf '{"by":"owner","conversation":%s,"text":"%s"}\n' "$(conversation)" "$(printf '%s' "$5" | esc)" >> "$f.comments"
     echo "commented $(of "$3")$4" >> "$TRIAL.effects.tracker"
     if [ -e "$TRIAL.lose" ]; then exit 1; fi
     echo '{"delivery":"none"}'; exit ;;

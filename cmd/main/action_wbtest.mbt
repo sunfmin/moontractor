@@ -31,18 +31,33 @@ async fn Trial::app(
 }
 
 ///|
-/// A comment as the tracker answers it: `decided` names a worker's decision.
-fn said(by : String, text : String, decided? : String) -> Json {
-  match decided {
-    Some(d) =>
-      {
-        "by": Json::string(by),
-        "text": Json::string(text),
-        "decided": Json::string(d),
-        "at": 1,
-      }
-    None => { "by": Json::string(by), "text": Json::string(text), "at": 1 }
+/// A comment as the tracker answers it: `decided` names a worker's decision,
+/// `conversation` the engine and id of the agent conversation that wrote it,
+/// `Some(None)` none known; without it, as a factorium of before answers.
+fn said(
+  by : String,
+  text : String,
+  decided? : String,
+  conversation? : (String, String)?,
+) -> Json {
+  let c : Map[String, Json] = {
+    "by": Json::string(by),
+    "text": Json::string(text),
+    "at": 1,
   }
+  if decided is Some(d) {
+    c["decided"] = Json::string(d)
+  }
+  match conversation {
+    Some(Some((engine, id))) =>
+      c["conversation"] = {
+        "engine": Json::string(engine),
+        "id": Json::string(id),
+      }
+    Some(None) => c["conversation"] = Json::null()
+    None => ()
+  }
+  Json::object(c)
 }
 
 ///|
@@ -436,6 +451,77 @@ async test "the notes factorium writes as the origin files an issue wake nothing
     |> ignore
     t.once("waiting") |> ignore
   })
+}
+
+///|
+async test "what an origin writes on a followed issue, while its turn is out, after it and once another is bound, wakes nothing and opens no request" {
+  trial(t => {
+    let here = t.bound_waiter("ship")
+    t.once("delivered") |> ignore
+    let mine = [
+      said("owner", "I take the schema half", conversation=Some(origin_a)),
+    ]
+    t.app(1, "working", comments=mine.copy())
+    t.briefing(["tick"]) |> ignore
+    t.reply_to(here, "ship", t.queued("thread-a")[0], {
+      "fact": "the schema half is under way",
+      "next": "verify once it lands",
+      "status": "waiting",
+      "await": "linked",
+    })
+    |> ignore
+    t.once("waiting") |> ignore
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    mine.push(said("owner", "It is half done", conversation=Some(origin_a)))
+    t.app(2, "working", comments=mine.copy())
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    // An origin that ended wrote as the mandate's all the same.
+    t.conversation("block:b", "thread-b")
+    t.from(t.in_rex("block:b", "thread-b"), ["runner", "bind", "ship"])
+    |> ignore
+    mine.push(said("owner", "I leave it here", conversation=Some(origin_a)))
+    mine.push(
+      said("owner", "I go on", conversation=Some(("codex", "thread-b"))),
+    )
+    t.app(3, "working", comments=mine.copy())
+    t.once("idle") |> ignore
+    assert_eq(t.messages(), 1)
+    assert_eq(t.rows("SELECT COUNT(*) FROM requests").trim(), "0")
+  })
+}
+
+///|
+/// The conversation `release_waiter` binds, as a comment names it.
+let origin_a : (String, String) = ("codex", "thread-a")
+
+///|
+async test "the words an origin wrote wake it once when a person, another conversation or a factorium that does not say who wrote them" {
+  let words = "please keep the old format"
+  let cases = [
+    said("owner", words, conversation=None),
+    said("owner", words, conversation=Some(("codex", "thread-z"))),
+    // The same id under another engine is another conversation.
+    said("owner", words, conversation=Some(("claude-code", "thread-a"))),
+    said("owner", words),
+  ]
+  for theirs in cases {
+    trial(t => {
+      t.release_waiter("linked") |> ignore
+      let mine = said("owner", words, conversation=Some(origin_a))
+      t.app(1, "working", comments=[mine])
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 1)
+      t.app(2, "working", comments=[mine, theirs])
+      t.once("delivered") |> ignore
+      let told = t.queued("thread-a")[1]
+      assert_eq(told.split(words).count(), 2, msg=told)
+      t.once("idle") |> ignore
+      assert_eq(t.messages(), 2)
+      assert_eq(t.rows("SELECT COUNT(*) FROM requests").trim(), "1")
+    })
+  }
 }
 
 ///|

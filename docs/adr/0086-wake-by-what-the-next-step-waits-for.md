@@ -8,8 +8,7 @@ Amends ADRs 0025 and 0036, by which a wake was decided by the kind of a change. 
 2. Any other material change of a followed issue is gathered: kept with its number, title and state, and told as one list with the next message that is no question of the runner's own, else an hour after the first of it. It is dropped only once a message that lists it was typed.
 3. What the next step waits for is the issues the report's `await` names, else those `next` names. `await` takes `CHECKOUT#N`, `next:CHECKOUT:START OF ITS TITLE` for one of a followed goal not filed yet, a comma apart, or `each` for every landing at once. A report that names something already gathered is told it at once.
 4. Such an issue parked with no wait of its own open is asked who goes on with it: `issue show --brief`, whose `doing` says whether its worker waits, and why. A worker that waits wakes the mandate once, with that why; one that works, its heavy command queued, does not.
-
-What the origin itself wrote is still taken for a person's word: the tracker does not say which conversation wrote a comment, and a guess by wording or time would hide a real one.
+5. A comment whose `conversation`, as `factorium issue show` gives it, is one the mandate is or was bound to is no person's word: it wakes nothing, opens no request and is not counted. One by any other conversation, by none, or with no such field, is read as a person's. Never by wording or time, which would hide a real one. ADR 0034's rule by form stays: a note another conversation files names that one.
 
 ## Considered options
 

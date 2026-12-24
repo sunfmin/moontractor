@@ -74,7 +74,13 @@ run = ["tests/standins/factorium"]
 real = ["factorium"]
 version = ["factorium", "--version"]
 faults = ["bad_cursor", "no_issue"]
-normalise = [{ pattern = '"cursor":\s*"[^"]+"', replace = '"cursor":"opaque"' }]
+normalise = [
+  { pattern = '"cursor":\s*"[^"]+"', replace = '"cursor":"opaque"' },
+  # Of an issue, who wrote its first comment, by the fields the runner reads.
+  { pattern = '(?s)^\{.*?"comments": \[\s*\{\s*"at": \d+,\s*"by": "(\w+)",\s*"conversation": (null|\{[^}]*\}),\s*"text": ".*$', replace = "by $1, conversation $2" },
+  # Of the help, the shape of a conversation and the engines it names.
+  { pattern = "(?s)^.*?(A comment's `conversation` is [^:]*:)[^:]*(: [^;]*;).*$", replace = "$1$2" },
+]
 
 [[standin.case]]
 name = "take a fence"
@@ -89,6 +95,16 @@ fault = "no_issue"
 name = "rejected cursor"
 args = ["changes", "--since", "invalid"]
 fault = "bad_cursor"
+
+[[standin.case]]
+name = "a comment by no known conversation"
+args = ["issue", "show", "moontractor", "175"]
+ready = ["factorium", "issue", "show", "moontractor", "175"]
+needs = "the host whose tracker holds that issue"
+
+[[standin.case]]
+name = "how a comment names its conversation"
+args = ["issue", "show", "--help"]
 
 [[promise]]
 name = "linked-wake"
@@ -2407,6 +2423,24 @@ name = "stopped-issue-wakes-once"
 says = "A worker that waits wakes the mandate once, with that why; one that works, its heavy command queued, does not."
 source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:10"
 check = ["test a named issue stopped at a usage limit wakes once, with why; one parked behind the heavy queue, or that nothing names, does not"]
+
+[[promise]]
+name = "own-comment-no-news"
+says = "A comment whose `conversation`, as `factorium issue show` gives it, is one the mandate is or was bound to is no person's word: it wakes nothing, opens no request and is not counted."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:11"
+check = ["test what an origin writes on a followed issue, while its turn is out, after it and once another is bound, wakes nothing and opens no request"]
+
+[[promise]]
+name = "other-comment-heard"
+says = "One by any other conversation, by none, or with no such field, is read as a person's."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:11"
+check = ["test the words an origin wrote wake it once when a person, another conversation or a factorium that does not say who wrote them"]
+
+[[promise]]
+name = "own-comment-by-writer"
+says = "Never by wording or time, which would hide a real one."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:11"
+check = ["test the words an origin wrote wake it once when a person, another conversation or a factorium that does not say who wrote them"]
 
 [[promise]]
 name = "await-forms"
