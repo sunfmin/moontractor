@@ -101,8 +101,9 @@ async test "a landing the next step does not name waits an hour, then is told wi
     t.quiet_at(1)
     t.clock(1000000L + 3700000L)
     let told = t.message(2)
-    assert_true(told.contains("api#2"), msg=told)
-    assert_true(told.contains("QA trial of v2"), msg=told)
+    for part in ["api#2", "QA trial of v2", "has landed"] {
+      assert_true(told.contains(part), msg=told)
+    }
     t.answer_next(here, 1, "Read app#1 when it lands", outcome="unchanged")
     t.clock(1000000L + 9000000L)
     t.quiet_at(2)
@@ -208,5 +209,82 @@ async test "what waits to be told outlives a delivery refused" {
     t.clock(1000000L + 3900000L)
     let told = t.message(2)
     assert_true(told.contains("QA trial of v2"), msg=told)
+  })
+}
+
+///|
+async test "an owner's report whose next step names what already landed has it told at once" {
+  trial(t => {
+    let here = t.two_under_way("Read app#1 when it lands")
+    t.landing(1, ["api#2"])
+    t.quiet_at(1)
+    t.from(here, [
+      "mandate", "report", "ship", "--key", "turn", "--revision", "2", "--fact",
+      "the trial matters first", "--next", "Read api#2 when it lands", "--status",
+      "waiting",
+    ])
+    |> ignore
+    let told = t.message(2)
+    assert_true(told.contains("QA trial of v2"), msg=told)
+  })
+}
+
+///|
+async test "an exploration says nothing of what landed meanwhile, which is told at its hour" {
+  trial(t => {
+    t.explorer("ship", follow=false)
+    t.outside()
+    t.landing(0, [])
+    t.briefing(["follow", "ship", "--source", "goal:7", "--revision", "1"])
+    |> ignore
+    t.briefing(["tick"]) |> ignore
+    let waits : Json = {
+      "fact": "both issues are under way",
+      "next": "Read app#1 when it lands",
+      "status": "waiting",
+      "await": "linked",
+    }
+    t.reply(merged(waits, { "lead": "whether status reads its config twice" }))
+    t.once("waiting") |> ignore
+    t.landing(1, ["api#2"])
+    t.quiet_at(1)
+    t.reply(merged(waits, { "unchanged": true }))
+    t.clock(t.due_at("ship"))
+    t.once("unchanged") |> ignore
+    let explores = t.queued("thread-a")[1]
+    assert_true(explores.contains("reads its config twice"), msg=explores)
+    assert_false(explores.contains("api#2"), msg=explores)
+    t.clock(1000000L + 3700000L)
+    t.once("unchanged") |> ignore
+    let told = t.queued("thread-a")[2]
+    assert_true(told.contains("QA trial of v2"), msg=told)
+  })
+}
+
+///|
+async test "what waits to be told keeps its place in evidence too long for the room, read again before its hour" {
+  trial(t => {
+    t.finished_beside(String::make(510, 'w')) |> ignore
+    let members = [("app#1", "under_way")]
+    // The goal's last in order, and too long for the room the others leave.
+    t.seed(7, "Work number 7", status="closed")
+    @fs.write_text(
+      t.db + ".fixes.7.reason",
+      "landed as " + String::make(450, 'a'),
+    )
+    for n in 1..<=7 {
+      members.push(("fixes#\{n}", "finished"))
+    }
+    let told = t.messages()
+    for n in 1..<=2 {
+      t.goal_of(n, members)
+      t.briefing(["tick"]) |> ignore
+    }
+    t.clock(1000000L + 3700000L)
+    t.once("unchanged") |> ignore
+    assert_eq(t.messages(), told + 1)
+    let kept = t.last_evidence()
+    assert_true(kept.contains("left out here"), msg=kept)
+    assert_true(kept.contains("fixes#7 finished in tracker"), msg=kept)
   })
 }
