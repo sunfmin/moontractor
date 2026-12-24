@@ -9,8 +9,8 @@ const DAY : Int64 = 86400000L
 /// after the landing `says` when given. App#1 lands at `landing` ms as
 /// `sha`, unless None; two hours after, when `fillers` is above 0, the owner
 /// reports that many waits naming nothing, and it lands again as
-/// abcdef012345, the answer naming nothing. Passes every 15 minutes for the first 12 hours
-/// and the 12 after it lands, else every 3 hours, to day 9: a question's pace
+/// abcdef012345, the answer naming nothing. Passes every 15 minutes for the first 2 hours
+/// and the 2 after it lands, every hour to the 12th, else every 3 hours, to day 9: a question's pace
 /// is 15 minutes to 6 hours, so one due is told whichever pass comes next. Answers the messages typed to the origin.
 async fn Trial::optimized(
   self : Trial,
@@ -87,7 +87,14 @@ async fn Trial::optimized(
         Some(l) if at >= l => l
         _ => 1000000L
       })
-    at = at + (if since < 12L * HOUR { 15L * MINUTE } else { 3L * HOUR })
+    at = at +
+      (if since < 2L * HOUR {
+        15L * MINUTE
+      } else if since < 12L * HOUR {
+        HOUR
+      } else {
+        3L * HOUR
+      })
   }
   assert_false(@fs.exists(t.db + ".launches"))
   t.queued("thread-a")
