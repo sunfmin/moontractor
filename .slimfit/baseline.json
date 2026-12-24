@@ -111,6 +111,14 @@
       "commits_90d": 42,
       "commits_total": 42,
       "reason": "one home for the runner's verbs, its status and its loop, behind control, drive and status, which service.mbt calls; what a turn, a watch, a rest, a first handoff or a review does is in files of their own, so the loop reads as their order. Its churn is that order and the fields of status changing with each feature. The status rows (builds, reviews, sessions) are its one separable part, but files of a MoonBit package share one scope: moving them would hide nothing more"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/runner.mbt",
+      "prod_lines": 262,
+      "commits_90d": 56,
+      "commits_total": 56,
+      "reason": "no logic: one value, runner_help, the manual page of the runner command and the table of its arguments, which the help package renders and parses the command line by. It changes with every feature of the runner because it is that feature's only manual; splitting the page would put one command's manual in two homes"
     }
   ],
   "kept_spans": [
