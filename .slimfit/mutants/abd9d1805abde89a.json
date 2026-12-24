@@ -1,0 +1,40 @@
+{
+  "tree": "67db0a19de07220d12b639833b89da77f43e33b2+b623c8d0ae0d561c",
+  "picker": "grok:01a2a969-9d62-7470-97ad-8c9a19b5cd4e:grok-4.7-build",
+  "author": "claude-code:0f52d6dc-bcdd-51d3-8803-539c3451e597:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/harm.mbt:182:42: replace >= with < in harms_of [m-c905b60163c7b46c]",
+        "why": "Starved questions in the tests are ordinary ones, so architecture is absent and the value cutoff that keeps a low-value architecture lead off the list stays unevaluated.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/backlog.mbt:1769:17: replace e.int(0) >= 2 with true in select [m-f066b423fa223dd8]",
+        "why": "The mandate whose harm question is asserted already has explore at least 2, and harm_question still yields none for every other checkout, so the widened gate matches the runs the tests make.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/harm.mbt:482:14: replace - with + in stopped_now [m-ac6969cc938e0a63]",
+        "why": "A stop is inserted once and read back as that row, so clearing every earlier stop first leaves the same stops the tests count.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/harm.mbt:429:14: replace hindrances.contains(way) with true in hindered [m-320522431a1b73f0]",
+        "why": "The reported way is late, already one of the eight allowed words, so keeping it as given matches the hindered list the tests read.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/harm.mbt:468:8: replace chinese(b.words + b.outcome + b.next) with false in Turn::ask_hindered [m-398573ce401553ef]",
+        "why": "The ask is asserted on an English brief, so the English question is the wording the test looks for.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 533
+}
