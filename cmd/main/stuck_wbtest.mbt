@@ -1,7 +1,7 @@
 ///|
-/// Goal 7 at event `n`, its member app#1's worker at `status` since `landing`,
+/// Goal 7 at event `n`, its member the app issue's worker at `status` since `landing`,
 /// started at `started`, stuck as `stuck` gives its `cause` and `why`
-/// (not at all, where `None`), its member api#2 waiting.
+/// (not at all, where `None`), its member the api issue waiting.
 async fn Trial::landing_stuck(
   self : Trial,
   n : Int32,
@@ -72,7 +72,7 @@ fn long(minutes : Int32) -> (Json, String) {
 }
 
 ///|
-/// Mandate `ship`, awaiting each landing of goal 7, told nothing yet of app#1,
+/// Mandate `ship`, awaiting each landing of goal 7, told nothing yet of the app issue,
 /// whose landing is under way.
 async fn Trial::landing_waiter(self : Trial) -> Map[String, String] {
   self.api()
