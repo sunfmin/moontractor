@@ -14,7 +14,6 @@ Every turn, whatever woke it, wound back the clock that lets a question out. Thr
 6. Past 12 open the lowest ranked goes, kept as refused. The answer names it, or, when the newcomer is lowest, those that would have to go first. The runner's own experiments take no place.
 7. Each question told or listed carries its number; `runner questions ID` lists the open, unanswered and refused. `answered` settles an open one too.
 8. A question has moved on when an issue it names landed since it was given or last held, or 50 changes did. It ranks last. Routine news asks once whether to hold or drop it; told with no such news before, it says what landed.
-
 9. The upgrade puts back, as refused, each question a kept report gave that the backlog has no row of, to be listed and given again.
 
 ## Considered options
