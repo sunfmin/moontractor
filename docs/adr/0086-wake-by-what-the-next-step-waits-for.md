@@ -22,6 +22,7 @@ Every landing at once, as before; the goal's trials alone at once, which misses 
 | | messages | landings told | median | longest |
 |---|---|---|---|---|
 | 0.1.70 | 64 | 63 | 0.1 min | 0.5 min |
+| this change, the reports as written | 61 | 66 | 0.1 min | 69 min |
 | this change, each report awaiting its first named issue and the next QA trial | 33 | 70 | 31 min | 75 min |
 
-No landing of a goal's member went untold. Past the hour, the message waited for a turn under way.
+The reports as written name nearly every open issue in `next`, so little is gathered: the saving comes with an `await` that names what is waited for, which the report's instructions now ask. No landing of a goal's member went untold. Past the hour, the message waited for a turn under way.
