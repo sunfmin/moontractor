@@ -147,8 +147,8 @@ async test "at upgrade what a brief said is dated from the reports that said it"
     let step = @core.migrations
       .search_by(m => m.contains("CREATE TABLE observations"))
       .unwrap()
-    for table in ["observations", "readings", "turnings"] {
-      t.sql("DROP TABLE \{table}")
+    for undo in before_standing {
+      t.sql(undo)
     }
     t.sql(
       "UPDATE history SET brief=json_remove(brief,'$.evidence[0].at','$.evidence[0].revision','$.findings.failed_since','$.findings.hypothesis_since') WHERE brief IS NOT NULL",

@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A longer queue only loses questions later.",
+  "source": "docs/adr/0085-tell-every-question-or-say-why-not.md:21"
+}

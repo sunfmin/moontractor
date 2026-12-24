@@ -17,6 +17,8 @@ fn lead_on(problem : String, question : String, evidence : String) -> Candidate 
     serial: 0L,
     research: None,
     architecture: None,
+    moved: "",
+    unasked: false,
   }
 }
 
@@ -67,12 +69,12 @@ async test "another question about a queued problem is kept beside it; once one 
     let count = () => open_questions(tx, "m").length()
     let first = lead_on("slow status", "whether history is read whole", "")
     let second = lead_on("slow status", "does the parser run per plan", "")
-    take(tx, "m", first)
-    take(tx, "m", second)
-    take(tx, "m", { ..second, question: "does the parser run each plan", })
+    queue(tx, "m", first)
+    queue(tx, "m", second)
+    queue(tx, "m", { ..second, question: "does the parser run each plan", })
     assert_eq(count(), 2)
     // One that asks for research cannot share a turn: merged, as ever.
-    take(tx, "m", {
+    queue(tx, "m", {
       ..first,
       question: "how do others page theirs",
       research: Some({}),
@@ -80,17 +82,17 @@ async test "another question about a queued problem is kept beside it; once one 
     assert_eq(count(), 2)
     tx.execute("UPDATE backlog SET state='shown'", [])
     // Reworded or another, on nothing new: told is told.
-    take(tx, "m", first)
-    take(tx, "m", { ..first, question: "is the socket reopened", })
+    queue(tx, "m", first)
+    queue(tx, "m", { ..first, question: "is the socket reopened", })
     assert_eq(count(), 0)
-    take(tx, "m", { ..first, evidence: "40 MB read", })
+    queue(tx, "m", { ..first, evidence: "40 MB read", })
     assert_eq(
       tx
       .query("SELECT state,evidence,renewed FROM backlog ORDER BY serial", [])
       .map(r => (r.text(0), r.text(1), r.int(2))),
       [("open", "40 MB read", 1), ("shown", "", 0)],
     )
-    take(tx, "m", {
+    queue(tx, "m", {
       ..first,
       question: "is the socket reopened",
       evidence: "9 sockets",
@@ -102,8 +104,8 @@ async test "another question about a queued problem is kept beside it; once one 
 ///|
 async test "a report settles only its own mandate's questions, by number, each once and on a fact of its own" {
   with_store(tx => {
-    take(tx, "m", lead_on("p q", "whether history is read whole", "a"))
-    take(tx, "other", lead_on("p q", "whether history is read whole", "a"))
+    queue(tx, "m", lead_on("p q", "whether history is read whole", "a"))
+    queue(tx, "other", lead_on("p q", "whether history is read whole", "a"))
     let given = (entries : Json) => {
       answers(tx, "m", Json::object({ "answered": entries }))
     }
@@ -145,13 +147,17 @@ test "a message names three questions and says how many more the details hold, i
   let t : Together = {
     problem: "slow status",
     questions: ["one?", "two", "three", "four", "five"].map(q => {
-      lead_on("slow status", q, "seen in " + q)
+      ..lead_on("slow status", q, "seen in " + q),
+      serial: 7L,
     }),
+    aside: false,
   }
   let en = t.asked_alone(false)
   assert_true(
     en.contains("5 leads you named") &&
-    en.contains("one (seen in one?); two (seen in two); three (seen in three)") &&
+    en.contains(
+      "question 7, one (seen in one?); question 7, two (seen in two); question 7, three (seen in three)",
+    ) &&
     en.contains("and 2 more in the details"),
     msg=en,
   )

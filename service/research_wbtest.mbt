@@ -348,7 +348,7 @@ async test "keep_conclusion routes research experiments through take() without s
       [],
     )
     for i in 0..<topics.length() {
-      take(tx, "m", {
+      queue(tx, "m", {
         source: "agent",
         question: topics[i],
         why: "w",
@@ -364,12 +364,15 @@ async test "keep_conclusion routes research experiments through take() without s
         serial: 0L,
         research: None,
         architecture: None,
+        moved: "",
+        unasked: false,
       })
     }
     assert_eq(open_questions(tx, "m").length(), OPEN_KEPT)
     assert_true(keep_conclusion(tx, "m", 1, ask, rec))
+    // The runner's own experiment puts no question of a report out.
     let open = open_questions(tx, "m")
-    assert_eq(open.length(), OPEN_KEPT)
+    assert_eq(open.length(), OPEN_KEPT + 1)
     assert_true(open.iter().any(c => c.source == "research"))
     // Repeating the same experiment on the same evidence does not add a duplicate row.
     assert_true(keep_conclusion(tx, "m", 2, ask, rec))

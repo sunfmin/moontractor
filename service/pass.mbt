@@ -320,16 +320,23 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       current,
       finished~,
       failed~,
-      found=research_found,
+      // A question settled on evidence is a finding (docs/adr/0085).
+      found=research_found || !settled.unwrap_or(Map([])).is_empty(),
       resolutions=resolutions.unwrap_or(Map([])),
     )
   } else {
     None
   }
-  // The questions the report proposes join the backlog; which is explored
-  // next, and when, is selected once the turn has ended (docs/adr/0027).
-  if exploring {
-    intake(tx, b, json)
+  // The questions the report proposes joined the backlog as it came, but
+  // one an earlier build received (docs/adr/0085); which is explored next,
+  // and when, is selected once the turn has ended (docs/adr/0027).
+  if exploring &&
+    !tx
+    .query("SELECT 1 FROM attempts WHERE turn=? AND questions IS NULL", [
+      Int(self.number),
+    ])
+    .is_empty() {
+    intake(tx, b, self.number, json, explores=true) |> ignore
   }
   let awaits = match awaited {
     Ok(Some(a)) if waiting => Some(a)
@@ -834,12 +841,20 @@ async fn Turn::deliver(
       if self.plan.explore {
         show_unanswered(tx, id, details)
       }
+      let asked = lead_of(self.plan.due_reason).bind(q => {
+        open_questions(tx, id).iter().find_first(c => c.question == q)
+      })
       if together is Some(t) {
         details["together"] = t.show(tx)
+      } else if asked is Some(c) {
+        details["question"] = kept_questions(tx, [c.serial])[0]
       }
+      let moved = self.ask_moved(tx, details, together)
       let story = self.load_story(
         tx,
         together~,
+        queued?=asked,
+        moved?,
         details~,
         fresh~,
         origin=o,

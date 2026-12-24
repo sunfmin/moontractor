@@ -56,7 +56,10 @@ What a waiting **mandate** names as the end of its wait: an installed version th
 A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.
 
 **Backlog**:
-An exploring **mandate**'s kept follow-up questions, each with why, benefit, cost and the evidence it rests on: a rewording merged, those about one problem **told together**, by one selection with no model, and remembered once told so that only new evidence brings one back.
+An exploring **mandate**'s kept questions, each numbered, with why, benefit, cost and evidence: a rewording merged, one problem's **told together**, chosen with no model, told again on new evidence.
+
+**Moved on**:
+Of a **backlog** question: an issue it names, or many, landed since.
 
 **Told together**:
 Of a **mandate**'s **backlog**, the leads that name one problem, in one message: carried by a turn whose step works on that problem, else sent once at idle.
@@ -113,4 +116,4 @@ What a **mandate** brought and cost, read on demand from its own evidence: relia
 A **problem**, or a subject of **research**, that a **mandate**'s turns or leads name, counted once in whatever words it is told.
 
 **Observation**:
-A criterion seen met, failed or at a value, dated. Only the latest is told as so now.
+A criterion seen met, failed or at a value, dated. The latest alone is so now.

@@ -473,6 +473,8 @@ fn Turn::load_story(
   retold~ : Bool,
   locator~ : String,
   together~ : Together?,
+  queued? : Candidate,
+  moved? : String,
   read~ : String,
 ) -> StoryFrame raise {
   let b = self.plan.brief
@@ -551,11 +553,19 @@ fn Turn::load_story(
       Some(t.asked_alone(zh))
     } else if lead_of(self.plan.due_reason) is Some(lead) {
       let because = lead_rationale(tx, b.id, lead, zh)
+      let number = queued.map_or("", c => {
+        if zh {
+          "（问题 \{c.serial}）"
+        } else {
+          ", question \{c.serial}"
+        }
+      })
+      let since = moved_said(zh, queued.map_or("", c => c.moved))
       Some(
         if zh {
-          "眼下没有别的现成工作，去查你提到的线索：\{sentence(true, lead)}\{because} 没有发现就用一句话说明。"
+          "眼下没有别的现成工作，去查你提到的线索\{number}：\{sentence(true, lead)}\{because}\{since} 没有发现就用一句话说明。"
         } else {
-          "Time to follow the lead you named, while nothing else is ready: \{sentence(false, lead)}\{because} If nothing turns up, say so in one sentence."
+          "Time to follow the lead you named\{number}, while nothing else is ready: \{sentence(false, lead)}\{because}\{since} If nothing turns up, say so in one sentence."
         },
       )
     } else if chosen_of(self.plan.due_reason) is Some(_) &&
@@ -599,7 +609,11 @@ fn Turn::load_story(
     exploration_text,
     explores: self.plan.explore,
     along: if exploration_text is None {
-      together.map(t => t.on_the_way(zh))
+      match (together.map(t => t.on_the_way(zh)), moved) {
+        (Some(a), Some(m)) => Some(if zh { a + m } else { "\{a} \{m}" })
+        (a, None) => a
+        (None, m) => m
+      }
     } else {
       None
     },
