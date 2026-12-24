@@ -153,6 +153,14 @@
       "end": 486,
       "hash": "94f1ad6b67fc467a",
       "reason": "run through the built program by cmd/main/bound_wbtest.mbt against the rex and codex stand-ins, which assert how a reviewer is launched and each way it is settled: \"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\", \"a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice\", \"a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal\" and \"a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "start": 722,
+      "end": 947,
+      "hash": "4968f177564a42db",
+      "reason": "run through the built program by cmd/main/origin_wbtest.mbt and cmd/main/startup_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\", \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\" and \"rebound before it is proved, the handoff is proved in the new conversation; with no command to take it, the next message tells it, once\""
     }
   ],
   "kept_mutants": [
