@@ -91,8 +91,7 @@ fn schedule(tx : @db.Tx, with_status~ : Bool = true) -> Array[Plan] raise {
 }
 
 ///|
-/// Scheduling view of one enrolled mandate without scanning the whole store
-/// or building unused status JSON.
+/// `p` with the problems its turns named, open first, when it explores.
 fn attach_problems(tx : @db.Tx, p : Plan) -> Plan raise {
   if p.explore {
     {
@@ -105,6 +104,8 @@ fn attach_problems(tx : @db.Tx, p : Plan) -> Plan raise {
 }
 
 ///|
+/// The plan of mandate `id` alone, without scanning the whole store or
+/// building unused status JSON; with its problems when `with_problems`.
 fn plan_for(
   tx : @db.Tx,
   id : String,

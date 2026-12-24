@@ -1,4 +1,4 @@
-# tide-cli skeleton 44, bdd7c45e19e81cde: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 48, 692ebb201d3350dc: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # Sourced (`. scripts/moon-path`), never run: the one place that says which
 # moon builds this repository, and where it is. It puts first on PATH, and in
 # MOON_HOME, the toolchain MoonBit's default channel offers now, whatever the
@@ -105,6 +105,20 @@ _tm_install() {
     }
 }
 
+# _tm_rename <stage> <home>: <stage> renamed <home>, tried six times, a second
+# apart: Windows can refuse it for a moment just after the install's last
+# program ends ("Permission denied"). Fails, saying why, when the sixth does,
+# and at once when another install named <home> first.
+_tm_rename() (
+    for try in 1 2 3 4 5 6; do
+        [ "$try" = 1 ] || sleep 1
+        [ ! -e "$2" ] || exit 1
+        said=$(mv "$1" "$2" 2>&1) && exit 0
+    done
+    echo "moon-path: cannot rename $1 to $2, tried $try times: $said" >&2
+    exit 1
+)
+
 # _tm_resolve: TIDE_CLI_MOON, TIDE_CLI_MOONC and TIDE_CLI_MOON_HOME set to
 # the channel's toolchain, installed when this host has none.
 _tm_resolve() {
@@ -148,7 +162,7 @@ _tm_resolve() {
     # install named it first (-n: a link to a directory is not followed into
     # it); on Windows, where a link is a copy, a rename.
     case $(uname -s) in
-    MINGW* | MSYS*) [ ! -e "$TIDE_CLI_MOON_HOME" ] && mv "$_tm_stage" "$TIDE_CLI_MOON_HOME" ;;
+    MINGW* | MSYS*) _tm_rename "$_tm_stage" "$TIDE_CLI_MOON_HOME" ;;
     *) ln -sn "$_tm_stage" "$TIDE_CLI_MOON_HOME" 2>/dev/null ;;
     esac || {
         rm -rf "$_tm_stage"
@@ -163,12 +177,12 @@ if [ -n "${TIDE_CLI_MOON_HOME:-}" ] &&
 elif _tm_resolve; then
     :
 else
-    unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_resolve
+    unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_rename _tm_resolve
     unset _tm_url _tm_tar _tm_json _tm_moon _tm_moonc _tm_version _tm_root _tm_stage
     unset TIDE_CLI_MOON TIDE_CLI_MOONC TIDE_CLI_MOON_HOME
     return 1
 fi
-unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_resolve
+unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_rename _tm_resolve
 unset _tm_url _tm_tar _tm_json _tm_moon _tm_moonc _tm_version _tm_root _tm_stage
 PATH="$TIDE_CLI_MOON_HOME/bin:$PATH"
 # moon.exe, a Windows program, reads MOON_HOME as Windows writes a path.

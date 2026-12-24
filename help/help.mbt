@@ -1,4 +1,4 @@
-// tide-cli skeleton 44, db42db3c2c4fe82b: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 48, db42db3c2c4fe82b: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// A tool's command, its help written on its own type: the enum of a tool's

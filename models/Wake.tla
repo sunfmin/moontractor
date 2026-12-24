@@ -99,6 +99,13 @@ Refuse ==
   /\ UNCHANGED <<await, linked, landed, seen, asked, heard, typed, early,
                  slept>>
 
+\* The owner enables it again, its first handoff not yet proved: a delivery
+\* put off or refused, given up too, is due now (docs/adr/0082).
+Enable ==
+  /\ turn = "none" /\ ~due /\ due' = TRUE
+  /\ UNCHANGED <<await, turn, tries, linked, landed, seen, asked, heard, owed,
+                 typed, early, slept>>
+
 \* The runner dies, stopped or killed, and another reconciles.
 Restart ==
   /\ turn' = CASE turn = "checking" -> "none"
@@ -125,7 +132,7 @@ Answer ==
 
 Next ==
   \/ Land \/ Ask \/ Came \/ Observe \/ Claim \/ Defer \/ Prepare \/ Typed
-  \/ Refuse \/ Restart \/ Resolve \/ Answer
+  \/ Refuse \/ Enable \/ Restart \/ Resolve \/ Answer
 
 Spec == Init /\ [][Next]_vars
 
