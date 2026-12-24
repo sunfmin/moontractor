@@ -270,10 +270,10 @@ fn pace_of(
       "SELECT ended FROM attempts WHERE turn=? AND ended IS NOT NULL",
       Int(last_turn),
     ),
-    slow_until: if quiet >= SLOW_AFTER {
-      explored.unwrap_or(told.unwrap_or(now)) + SLOW_ENDS_MS
-    } else {
-      0L
+    // Counted from an exploration, never from a question told along.
+    slow_until: match explored {
+      Some(at) if quiet >= SLOW_AFTER => at + SLOW_ENDS_MS
+      _ => 0L
     },
   }
 }

@@ -1,8 +1,8 @@
 ///|
-/// Twelve questions of ordinary benefit, no two worded alike.
-let twelve : Array[Json] = [
+/// Fifteen questions of ordinary benefit, no two worded alike.
+let many : Array[Json] = [
   "parser", "socket", "index", "logger", "scheduler", "encoder", "watcher", "renderer",
-  "uploader", "resolver", "compactor", "throttle",
+  "uploader", "resolver", "compactor", "throttle", "decoder", "allocator", "profiler",
 ].map(n => {
   Json::object({
     "question": Json::string("whether the \{n} allocates per call"),
@@ -15,28 +15,47 @@ let twelve : Array[Json] = [
 async test "a mandate woken by evidence every 17 minutes for a day, slowed and with 12 questions open, is told questions, on turns that go out anyway: not one message more" {
   trial(t => {
     t.explorer("busy")
-    t.reply(
-      merged(nothing, { "await": "linked", "leads": Json::array(twelve) }),
-    )
+    let leaves = (leads : Array[Json]) => {
+      merged(nothing, { "await": "linked", "leads": Json::array(leads) })
+    }
+    t.reply(leaves(many[:10].to_owned()))
     t.once("unchanged") |> ignore
-    t.sql("UPDATE enrollment SET quiet=3 WHERE id='busy'")
+    // Three explorations find nothing: slowed, with 12 left.
+    for leads in [many[10:].to_owned(), [], []] {
+      t.clock(t.due_at("busy"))
+      t.reply(leaves(leads))
+      t.once("unchanged") |> ignore
+    }
+    let e = t.exploration("busy")
+    assert_true(
+      e is { "quiet": 3, "slowed": true, "queued_count": 12, .. },
+      msg=e.stringify(),
+    )
+    let before = t.messages()
+    let asked = t.queued("thread-a").join("\n")
+    let start = 1000000L + 90L * MINUTE
     let step = 17L * MINUTE
     let mut woken = 0
-    let mut at = 1000000L + step
-    while at <= 1000000L + 24L * HOUR {
+    let mut at = start + step
+    while at <= start + 24L * HOUR {
       t.clock(at)
       woken = woken + 1
       t.issue(woken, waits=[("app#\{woken + 1}", None)])
       t.briefing(["tick"]) |> ignore
-      t.reply(merged(nothing, { "await": "linked" }))
+      t.reply(leaves([]))
       t.once("unchanged") |> ignore
       t.once("idle") |> ignore
       at = at + step
     }
-    // One message for each wake, as before, and the first.
-    assert_eq(t.messages(), woken + 1)
+    // One message for each wake, as before.
+    assert_eq(t.messages(), before + woken)
     let said = t.queued("thread-a").join("\n")
-    let told = twelve.iter().filter(l => said.contains(question_of(l))).count()
+    let told = many
+      .iter()
+      .filter(l => {
+        said.contains(question_of(l)) && !asked.contains(question_of(l))
+      })
+      .count()
     assert_true(told >= 3, msg="told \{told} of 12")
   })
 }
@@ -81,7 +100,7 @@ async test "runner answer says what became of every question: queued under its n
       "q",
       leaving(
         [
-          ..twelve[:9],
+          ..many[:9],
           asks("does the parser allocate for each call?", "ordinary"),
           asks("an eleventh", "high"),
         ],
@@ -105,7 +124,7 @@ async test "runner answer says what became of every question: queued under its n
       "q",
       leaving(
         [
-          ..twelve[9:],
+          ..many[9:12],
           asks("whether a cold cache slows starts", "ordinary"),
           asks("whether the disk fills in a year", "ordinary"),
           { "question": "how do others do it", "kind": "research" },

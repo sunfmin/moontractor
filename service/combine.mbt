@@ -50,8 +50,8 @@ fn names_problem(text : String, problem : String) -> Bool {
 /// The open questions this turn carries together, read as it is prepared:
 /// with a lead that is due, the others about its problem; with any other
 /// turn of an exploring mandate, those about the problem its step works on
-/// (`works_on`), best problem first, else one that goes along (`aside`). None for a lead alone; for another
-/// exploration, a correction or a review's experiment (`pending`), whose
+/// (`works_on`), best problem first, else one that goes along (`aside`).
+/// None for a lead alone; for another exploration, a correction or a review's experiment (`pending`), whose
 /// answer is spoken for; nor for an urgent mandate's work.
 fn Turn::together(self : Turn, tx : @db.Tx, pending~ : Bool) -> Together? raise {
   let b = self.plan.brief
