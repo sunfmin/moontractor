@@ -119,6 +119,14 @@
       "commits_90d": 56,
       "commits_total": 56,
       "reason": "no logic: one value, runner_help, the manual page of the runner command and the table of its arguments, which the help package renders and parses the command line by. It changes with every feature of the runner because it is that feature's only manual; splitting the page would put one command's manual in two homes"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/schedule.mbt",
+      "prod_lines": 421,
+      "commits_90d": 34,
+      "commits_total": 34,
+      "reason": "one home for when an enrolled mandate is due and why, behind schedule, plan_for, next_due and claim: status, the pass, a review and a first handoff read the same Plan, made in plan_row alone, so what status says and what a pass does cannot differ. plan_row is long because each wait is one more case of that one decision; splitting its due time from its reason would let the two disagree"
     }
   ],
   "kept_spans": [
