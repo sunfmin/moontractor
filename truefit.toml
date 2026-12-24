@@ -2334,3 +2334,57 @@ source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:11"
 check = ["test a runner that ended by itself starts again with the next work: enabled, or bound, by several at once, one runner goes on and each turn is typed once"]
 why = "The store's writer lock orders the end and each enrollment: whichever commits first is seen by the other, and the next runner is queued in the one write that finds none."
 why_forever = true
+
+[[promise]]
+name = "observation-kept"
+says = "None replaces another."
+source = "docs/adr/0087-tell-the-latest-observation.md:7"
+check = ["test a criterion verified once and then observed to fail is not told as verified, and is told once"]
+
+[[promise]]
+name = "observation-latest"
+says = "A pass holds until its criterion is observed again. One observed since is missing, and finishes nothing."
+source = "docs/adr/0087-tell-the-latest-observation.md:8"
+check = ["test a criterion verified once and then observed to fail is not told as verified, and is told once", "test a pass its criterion was observed after finishes nothing"]
+
+[[promise]]
+name = "observation-aged"
+says = "From 10 observations or 20 updates on, or undated, each moves to `to_settle`, to be held, dropped or verified again."
+source = "docs/adr/0087-tell-the-latest-observation.md:9"
+check = ["test what is old is asked about, not told: held it stands, dropped it goes"]
+
+[[promise]]
+name = "observation-clears"
+says = "A check verified clears the failure that named it."
+source = "docs/adr/0087-tell-the-latest-observation.md:9"
+check = ["test a criterion verified once and then observed to fail is not told as verified, and is told once"]
+
+[[promise]]
+name = "observation-read"
+says = "The watcher reads it each minute with git and no model."
+source = "docs/adr/0087-tell-the-latest-observation.md:10"
+check = ["test a criterion read from a file at a ref wakes its mandate once when it got worse, said first with both figures"]
+
+[[promise]]
+name = "observation-worse"
+says = "A quantity got worse when the median of its newest 10 values is 1.75 times worse than the best median of 20 in a row before them."
+source = "docs/adr/0087-tell-the-latest-observation.md:11"
+check = ["test over a real ledger row by row, the time getting worse is told once, at its row, with both figures", "test a quantity better when higher is worse once clearly lower, until it recovers"]
+
+[[promise]]
+name = "observation-recovers"
+says = "It has recovered under 1.375 times that best, half the way back."
+source = "docs/adr/0087-tell-the-latest-observation.md:11"
+check = ["test a quantity better when higher is worse once clearly lower, until it recovers"]
+
+[[promise]]
+name = "observation-told-once"
+says = "That, or a criterion last judged met and now failed, wakes the mandate and is the first thing its message says, with both figures."
+source = "docs/adr/0087-tell-the-latest-observation.md:12"
+check = ["test a criterion read from a file at a ref wakes its mandate once when it got worse, said first with both figures", "test over a real ledger row by row, the time getting worse is told once, at its row, with both figures", "test a criterion verified once and then observed to fail is not told as verified, and is told once"]
+
+[[promise]]
+name = "observation-upgrade"
+says = "An upgrade dates the past from the reports that said it."
+source = "docs/adr/0087-tell-the-latest-observation.md:7"
+check = ["test at upgrade what a brief said is dated from the reports that said it"]

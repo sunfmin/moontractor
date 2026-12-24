@@ -31,7 +31,7 @@ fn mandate(store : @db.Store, verb : @core.MandateVerb) -> @core.Answer raise {
     List =>
       store.read(tx => {
         handoff({
-          "mandates": Json::array(mandates(tx).map(b => b.show())),
+          "mandates": Json::array(mandates(tx).map(b => told_brief(tx, b))),
           "cursor": Json::string(tx.cursor()),
         })
       })
@@ -44,7 +44,10 @@ fn mandate(store : @db.Store, verb : @core.MandateVerb) -> @core.Answer raise {
             "run moontractor mandate list",
           )
         }
-        handoff({ "mandate": b.show(), "cursor": Json::string(tx.cursor()) })
+        handoff({
+          "mandate": told_brief(tx, b),
+          "cursor": Json::string(tx.cursor()),
+        })
       })
     History(id~, since~) =>
       store.read(tx => {
@@ -75,6 +78,7 @@ fn mandate(store : @db.Store, verb : @core.MandateVerb) -> @core.Answer raise {
     | Resume(id~, key~, dry_run~, ..)
     | Finish(id~, key~, dry_run~, ..)
     | Stop(id~, key~, dry_run~, ..) => record(store, verb, id, key, dry_run)
+    Measure(..) => @core.Answer::usage("mandate measure reads a file")
   }
 }
 
@@ -105,10 +109,15 @@ fn append(
   let request = ToJson::to_json(@core.Request::Mandate(verb))
   if request is Object(fields) {
     fields.remove("dry_run")
-    // Absent before `--withdraw` existed: a retry of an older report keeps
-    // matching its key.
-    if fields.get("withdraw") is Some(Null) {
-      fields.remove("withdraw")
+    // Absent before each existed: a retry of an older report keeps matching
+    // its key.
+    for
+      name in [
+        "withdraw", "measured", "value", "unit", "subject", "hold", "drop",
+      ] {
+      if fields.get(name) is Some(Null) {
+        fields.remove(name)
+      }
     }
   }
 
@@ -132,7 +141,13 @@ fn append(
       "stale": Json::boolean(row.int(1) == 1),
     })
   }
-  let next = match @core.decide(verb, before, at, agent_failed~) {
+  // A pass its criterion was observed after stands for no finish.
+  let judged = if verb is Finish(..) && before is Some(b) {
+    Some(b.standing(superseded(tx, b)))
+  } else {
+    before
+  }
+  let next = match @core.decide(verb, judged, at, agent_failed~) {
     Err(refusal) => return refusal
     Ok(next) => next
   }
@@ -149,6 +164,7 @@ fn append(
   )
   if verb is Report(..) && next is Some(_) {
     cover(tx, id, at, request.stringify())
+    observe_report(tx, verb, key, next.unwrap(), agent_failed~)
   }
   let current = match next {
     Some(b) => {
@@ -162,6 +178,13 @@ fn append(
         // A new direction may be another project's: what an earlier build
         // was told no longer names it.
         tx.execute("DELETE FROM projects WHERE id=?", [Text(id)])
+      }
+      if verb is Steer(..) {
+        // A criterion it no longer states has nothing to tell.
+        tx.execute(
+          "DELETE FROM turnings WHERE id=? AND criterion NOT IN (SELECT value FROM json_each(?))",
+          [Text(id), Text(ToJson::to_json(b.criteria).stringify())],
+        )
       }
       if verb is (Stop(..) | Finish(..)) {
         drop_requests(tx, id)

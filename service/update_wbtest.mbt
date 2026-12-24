@@ -306,6 +306,7 @@ fn first_frame() -> StoryFrame raise {
     exploration_text: None,
     along: None,
     explores: false,
+    turned: None,
     requests: None,
   }
 }

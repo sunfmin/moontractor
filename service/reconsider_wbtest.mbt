@@ -563,6 +563,12 @@ async test "a kept steer naming a landing leaves it uncovered; a kept report nam
         resources=None,
         quality=None,
         unknowns=None,
+        measured=None,
+        value=None,
+        unit=None,
+        subject=None,
+        hold=None,
+        drop=None,
       ),
     )
     is Handoff(..),

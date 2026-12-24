@@ -21,6 +21,7 @@ let report_fields_format : String =
   #|Give before and after together or neither: one alone is refused, and never invent the missing one. finish:true is accepted only with status ready and a successful check recorded for every criterion; beside waiting or blocked it is refused. When pending holds a correction, your last report was refused for the reason it gives: send that report again, corrected.
   #|Use failed for a failure of this step. If a check failed, give its number in check and the reason in failed. This withdraws any earlier evidence for that check. Omit validation and finish until a separate successful check. Describe past failures in fact.
   #|Use a FLAT object. For example {"fact":"observation and verification","next":"done","status":"ready","check":1,"validation":"observation","reference":"source","finish":true}. Never nest check. The validation field MUST be exactly one of "observation", "test", "measurement". Put the actual verification steps and their results in fact. Omit optional fields when not applicable.
+  #|The brief gives what is so now, with its age. What its to_settle lists only was so: never tell it as present, and settle it in this report by hold or drop, strings naming failed, hypothesis or "check N", or by a new check. When you observe a criterion's quantity, give value (a string number) with unit and subject, the version or run it was observed on, beside check, or beside measured (the criterion's number) when it is no pass. Where a criterion is a quantity kept in a JSON-lines file of a local git repository and the brief's measured does not list it, have the runner read it itself: `moontractor mandate measure --help`.
   #|For explore, look for a new path without waiting for tickets. For experiment, run the experiment an independent review designed, from pending, and include what you observed as a nonblank string named observation; one whose observation the review gives already ran: go on from that result, and repeat nothing it says it did.
 
 ///|
@@ -61,7 +62,7 @@ fn Turn::framed(
   let context : Map[String, Json] = {
     "phase": Json::string(self.plan.phase),
     "trigger": Json::string(self.plan.due_reason),
-    "brief": self.plan.brief.show(),
+    "brief": told_brief(tx, self.plan.brief),
   }
   let opening = first || review
   // Kept with every turn, told only when fresh: what woke nothing is read

@@ -1,7 +1,8 @@
 ///|
 let report_fields : Array[String] = [
   "fact", "next", "status", "check", "reference", "validation", "failed", "hypothesis",
-  "before", "after", "timing", "quality", "resources", "unknowns",
+  "before", "after", "timing", "quality", "resources", "unknowns", "measured", "value",
+  "unit", "subject", "hold", "drop",
 ]
 
 ///|
@@ -225,7 +226,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     match self.report(json, key) {
       None =>
         Some(
-          "the report does not parse: fact, next and status are strings, check a whole number, validation exactly test, measurement or observation, before and after strings of seconds",
+          "the report does not parse: fact, next and status are strings, check and measured whole numbers, value a string, validation exactly test, measurement or observation, before and after strings of seconds",
         )
       Some(verb) =>
         refusal(
@@ -697,6 +698,10 @@ fn Turn::postpone(
     "UPDATE following SET wake=MAX(wake,?) WHERE id=? AND wake IS NOT NULL",
     [Int64(@jobs.clock(tx) + wait), Text(id)],
   )
+  tx.execute("UPDATE turnings SET due=MAX(due,?) WHERE id=? AND told IS NULL", [
+    Int64(@jobs.clock(tx) + wait),
+    Text(id),
+  ])
 }
 
 ///|

@@ -5,6 +5,23 @@ struct Evidence {
   validation : String
   reference : String
   fact : String
+  /// When it was observed, Unix seconds, and at which revision.
+  at : Double?
+  revision : Int32?
+  /// What it was made on: a version, a run.
+  subject : String?
+  value : Double?
+  unit : String?
+}
+
+///|
+/// When a failure or a hypothesis was last said to hold, and the criterion
+/// the failure is of.
+#derive(ToJson, @json.FromJson)
+struct Since {
+  at : Double
+  revision : Int32
+  check : Int32?
 }
 
 ///|
@@ -13,7 +30,9 @@ struct Findings {
   fact : String
   reference : String?
   failed : String?
+  failed_since : Since?
   hypothesis : String?
+  hypothesis_since : Since?
   before_seconds : Double?
   after_seconds : Double?
   timing : String?
@@ -98,6 +117,129 @@ pub fn Brief::show(self : Brief) -> Json {
 }
 
 ///|
+/// How many later observations of a mandate's goal, or later writes to it,
+/// make what was said of it old: told no more as so now, but asked about
+/// (docs/adr/0087).
+const OLD_OBSERVATIONS : Int32 = 10
+
+///|
+const OLD_UPDATES : Int32 = 20
+
+///|
+/// How what is old is settled, for the agent asked.
+let settling : String = "Each was so when it was observed and is not known to be now: never tell it as present. Settle it with your next report. For failed or hypothesis: hold, once you saw that it still holds, or drop. For a check: verify it again with check, or drop \"check N\"."
+
+///|
+/// When check `n` of this brief was verified, Unix seconds.
+pub fn Brief::verified_at(self : Brief, n : Int32) -> Double? {
+  self.evidence.iter().find_first(e => e.check == n).bind(e => e.at)
+}
+
+///|
+/// This brief without the passes of `superseded` checks, each observed
+/// again since: a pass holds until its criterion's next observation.
+pub fn Brief::standing(self : Brief, superseded : Array[Int32]) -> Brief {
+  {
+    ..self,
+    evidence: self.evidence.filter(e => !superseded.contains(e.check)),
+  }
+}
+
+///|
+/// This brief as it is told: what is so now, each with its age, and apart,
+/// under `to_settle`, what only was so. `later` counts the observations made
+/// after a time, and the releases or runs they were made on.
+pub fn Brief::told(
+  self : Brief,
+  superseded : Array[Int32],
+  later : (Double) -> (Int32, Int32) raise,
+) -> Json raise {
+  let to_settle : Array[Json] = []
+  // Its age, once it may still be told as present.
+  let age = (
+    what : String,
+    said : String,
+    at : Double?,
+    revision : Int32?,
+    subject : String?,
+    over : Bool,
+  ) => {
+    let age : Map[String, Json] = Map([])
+    let mut old = over || at is None
+    if at is Some(t) {
+      let (observations, releases) = later(t)
+      let updates = self.revision - revision.unwrap_or(0)
+      age["observations_since"] = ToJson::to_json(observations)
+      age["releases_since"] = ToJson::to_json(releases)
+      age["updates_since"] = ToJson::to_json(updates)
+      old = old || observations >= OLD_OBSERVATIONS || updates >= OLD_UPDATES
+    }
+    if old {
+      let entry : Map[String, Json] = {
+        "what": Json::string(what),
+        "was": Json::string(said),
+        "age": Json::object(age),
+      }
+      if at is Some(t) {
+        entry["at"] = Json::number(t)
+      }
+      if subject is Some(s) {
+        entry["subject"] = Json::string(s)
+      }
+      to_settle.push(Json::object(entry))
+      return None
+    }
+    Some(Json::object(age))
+  }
+  let evidence : Array[Json] = []
+  for e in self.evidence {
+    let over = superseded.contains(e.check)
+    if age("check \{e.check}", e.fact, e.at, e.revision, e.subject, over)
+      is Some(a) &&
+      ToJson::to_json(e) is Object(fields) {
+      fields["age"] = a
+      evidence.push(Json::object(fields))
+    }
+  }
+  guard self.standing(superseded).show() is Object(fields) else {
+    return Json::null()
+  }
+  fields["evidence"] = Json::array(evidence)
+  if self.findings is Some(f) && fields.get("findings") is Some(Object(told)) {
+    for
+      said in [
+        ("failed", f.failed, f.failed_since),
+        ("hypothesis", f.hypothesis, f.hypothesis_since),
+      ] {
+      let (name, text, since) = said
+      guard text is Some(t) && !blank(t) else { continue }
+      match
+        age(
+          name,
+          t,
+          since.map(s => s.at),
+          since.map(s => s.revision),
+          None,
+          false,
+        ) {
+        Some(a) => told[name + "_age"] = a
+        None => {
+          told.remove(name)
+          told.remove(name + "_since")
+        }
+      }
+    }
+  }
+  if !to_settle.is_empty() {
+    fields["to_settle"] = {
+      "how": Json::string(settling),
+      "items": Json::array(to_settle),
+    }
+  }
+  Json::object(fields)
+}
+
+///|
 fn may_finish(
   current : Int32,
   expected : Int32,
@@ -145,10 +287,22 @@ pub fn timing_guide() -> String {
 }
 
 ///|
-fn timing(text : String) -> Double {
+/// The number `text` gives, or not a number.
+fn number(text : String) -> Double {
   @string.parse_double(text) catch {
-    _ => -1.0
+    _ => 0.0 / 0.0
   }
+}
+
+///|
+/// The names a report's hold or drop gives, a comma between.
+fn names(given : String?) -> Array[String] {
+  given
+  .unwrap_or("")
+  .split(",")
+  .map(n => n.trim().to_owned())
+  .filter(n => n != "")
+  .collect()
 }
 
 ///|
@@ -304,7 +458,7 @@ pub fn decide(
     }
     _ => {
       guard current is Some(b) else { return Err(conflict("no such mandate")) }
-      update(b, verb, revision, agent_failed~)
+      update(b, verb, revision, now, agent_failed~)
     }
   }
 }
@@ -314,6 +468,7 @@ fn update(
   b : Brief,
   verb : MandateVerb,
   revision : Int32,
+  now : Int64,
   agent_failed~ : Bool,
 ) -> Result[Brief?, Answer] {
   match verb {
@@ -331,6 +486,12 @@ fn update(
       resources~,
       quality~,
       unknowns~,
+      measured=quantity_of,
+      value~,
+      unit~,
+      subject~,
+      hold~,
+      drop~,
       next~,
       status~,
       ..
@@ -344,8 +505,8 @@ fn update(
           ),
         )
       }
-      let baseline = before.map(timing)
-      let measured = after.map(timing)
+      let baseline = before.map(number)
+      let measured = after.map(number)
       match (baseline, measured) {
         (None, None) => ()
         (Some(a), Some(z)) if a >= 0 && z >= 0 && a.is_finite() && z.is_finite() =>
@@ -379,6 +540,37 @@ fn update(
           ),
         )
       }
+      let value = value.map(number)
+      let of_criterion = if quantity_of is None { check } else { quantity_of }
+      if (value is None && (quantity_of is Some(_) || unit is Some(_))) ||
+        (
+          value is Some(v) &&
+          !(v.is_finite() &&
+          of_criterion is Some(n) &&
+          n > 0 &&
+          n <= b.criteria.length())
+        ) {
+        return Err(
+          Answer::usage(
+            "give a value as a number, of the criterion --measured or --check names",
+          ),
+        )
+      }
+      let held = names(hold)
+      let dropped = names(drop)
+      if !held.iter().all(n => n is ("failed" | "hypothesis")) ||
+        !dropped
+        .iter()
+        .all(n => {
+          n is ("failed" | "hypothesis") ||
+          b.criteria.mapi((i, _) => "check \{i + 1}").contains(n)
+        }) {
+        return Err(
+          Answer::usage(
+            "hold names failed or hypothesis, drop those or check N, a comma between; to hold a check, verify it again with --check",
+          ),
+        )
+      }
       let evidence = match (check, validation, reference) {
         (None, None, _) => b.evidence
         (Some(n), _, _) if agent_failed && n > 0 && n <= b.criteria.length() =>
@@ -389,7 +581,21 @@ fn update(
           kind is ("test" | "measurement" | "observation") =>
           [
             ..b.evidence.filter(e => e.check != n),
-            { check: n, validation: kind, reference: location, fact, },
+            {
+              check: n,
+              validation: kind,
+              reference: location,
+              fact,
+              at: Some(now.to_double()),
+              revision: Some(revision),
+              subject,
+              value: if of_criterion == Some(n) {
+                value
+              } else {
+                None
+              },
+              unit,
+            },
           ]
         _ =>
           return Err(
@@ -402,11 +608,56 @@ fn update(
         Some(n) => evidence.filter(e => e.check != n)
         None => evidence
       }
+      let evidence = evidence.filter(e => !dropped.contains("check \{e.check}"))
+      let said = (
+        name : String,
+        given : String?,
+        of_check : Int32?,
+        before : (String?, Since?),
+      ) => {
+        let (kept, since) = before
+        let at = now.to_double()
+        if given is Some(_) {
+          (given, Some({ at, revision, check: of_check, }))
+        } else if dropped.contains(name) ||
+          // Verified since, by the check that failed.
+          (
+            !agent_failed &&
+            check is Some(_) &&
+            since is Some(s) &&
+            s.check == check
+          ) {
+          (None, None)
+        } else if held.contains(name) && kept is Some(_) {
+          (kept, Some({ at, revision, check: since.bind(s => s.check), }))
+        } else {
+          before
+        }
+      }
+      let before = b.findings
+      let (failed, failed_since) = said(
+        "failed",
+        failed,
+        if check is None {
+          withdraw
+        } else {
+          check
+        },
+        (before.bind(f => f.failed), before.bind(f => f.failed_since)),
+      )
+      let (hypothesis, hypothesis_since) = said(
+        "hypothesis",
+        hypothesis,
+        None,
+        (before.bind(f => f.hypothesis), before.bind(f => f.hypothesis_since)),
+      )
       let findings : Findings = {
         fact,
         reference,
-        failed: retain(failed, b.findings.bind(f => f.failed)),
-        hypothesis: retain(hypothesis, b.findings.bind(f => f.hypothesis)),
+        failed,
+        failed_since,
+        hypothesis,
+        hypothesis_since,
         before_seconds: baseline,
         after_seconds: measured,
         timing: kind,

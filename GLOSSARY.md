@@ -108,3 +108,9 @@ What a **mandate** brought and cost, read on demand from its own evidence: relia
 
 **Direction**:
 A **problem**, or a subject of **research**, that a **mandate**'s turns or leads name, counted once however often or in whatever words it is told.
+
+**Observation**:
+A criterion seen met, failed or at a value, dated, on a version or run. A **mandate** tells only the latest as so now.
+
+**Turning**:
+A criterion that got worse or failed after a pass, told once until it recovers.

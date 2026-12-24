@@ -559,6 +559,7 @@ fn told(
 ) -> Unit raise {
   told_together(tx, id, number)
   told_requests(tx, id, number)
+  told_turnings(tx, id, number)
   told_question(tx, id, why, number)
   if arrived {
     asked_slow(tx, id, why)

@@ -172,3 +172,22 @@ test "an active brief expires at the exact deadline before a writer can act" {
   )
   assert_true(@core.decide(pause, Some(b), 100L) is Err(Refused(..)))
 }
+
+///|
+test "a quantity better when higher is worse once clearly lower, until it recovers" {
+  let steady = Array::make(20, 100.0)
+  let fell = [..steady, ..Array::make(10, 50.0)]
+  assert_true(
+    @core.worsened(fell, lower=false)
+    is Some({ now: 50, best: 100, now_of: (20, 29), best_of: (0, 19), }),
+  )
+  assert_true(@core.worsened(fell, lower=true) is None)
+  assert_true(@core.worsened(fell[1:].to_owned(), lower=false) is None)
+  // Under the bound that opens it, and still not recovered.
+  assert_true(
+    @core.worsened([..fell, ..Array::make(10, 70.0)], lower=false) is Some(_),
+  )
+  assert_true(
+    @core.worsened([..fell, ..Array::make(10, 80.0)], lower=false) is None,
+  )
+}
