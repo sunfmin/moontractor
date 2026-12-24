@@ -137,6 +137,14 @@
       "end": 557,
       "hash": "cb0f79ecb33b78c8",
       "reason": "run through the built program by cmd/main/startup_wbtest.mbt, which assert the step, why and remedy of each lack, the proof and the words told once: \"every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more\", \"a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once\" and \"rebound before it is proved, the handoff is proved in the new conversation; with no command to take it, the next message tells it, once\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 639,
+      "end": 894,
+      "hash": "a12d4e201584eca5",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt and cmd/main/open_access_wbtest.mbt against the factorium stand-in, which assert each write kept, refused with why, held, answered and sent once: \"with nothing set up, a turn opens one evidence-backed issue in its project's checkout and follows it\", \"duplicates, unfollowed issues, other checkouts and leaks are refused and never retried\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\", \"a rejected report sends none of its tracker request\" and \"a goal's checkouts are named one by one; a missing, ambiguous or issue-named target is refused and nothing is written there\""
     }
   ],
   "kept_mutants": [
