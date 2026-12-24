@@ -206,7 +206,15 @@ fn status(tx : @db.Tx, build : String) -> @core.Answer raise {
     "jobs": jobs,
     "upgrade": upgrade,
     "cursor": Json::string(tx.cursor()),
-    "plans": ToJson::to_json(plans),
+    "plans": Json::array(
+      plans.map(p => {
+        let json = ToJson::to_json(p)
+        if json is Object(fields) {
+          fields["brief"] = told_brief(tx, p.brief)
+        }
+        json
+      }),
+    ),
     "sessions": sessions_json(tx),
     "origins": origins_json(tx),
     "startups": startups_json(tx),
@@ -378,6 +386,7 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
       if row.text(3) == "external" {
         told_together(tx, row.text(4), row.int(0))
         told_requests(tx, row.text(4), row.int(0))
+        told_turnings(tx, row.text(4), row.int(0))
       }
     }
   }
@@ -431,6 +440,7 @@ async fn drive(
   if !continuous {
     with_stage(job.store, meter => follow_links(job, meter))
     with_stage(job.store, meter => check_awaits(job, meter))
+    read_sources(job.store)
     watch_blocks(job)
     job.step("one pass", repeatable=false, () => result = pass(job, db))
     return result
@@ -473,6 +483,7 @@ async fn drive(
       check_at = job.store.read(@jobs.clock) + 60000L
       with_stage(job.store, meter => follow_links(job, meter))
       with_stage(job.store, meter => check_awaits(job, meter))
+      read_sources(job.store)
       prove_startups(job, anew=true)
       continue
     }

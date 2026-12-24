@@ -608,4 +608,41 @@ pub let migrations : Array[String] = [
     #| WHERE q<>'' AND NOT EXISTS(SELECT 1 FROM backlog b WHERE b.id=g.id AND substr(b.question,1,60)=substr(g.q,1,60))
     #| GROUP BY id,substr(q,1,60) ORDER BY MIN(at);
   ),
+  // What was observed of each criterion, by its words, one row an
+  // observation and none replaced; how the runner reads one itself; and what
+  // turned for the worse, a row until it recovers, `told` by its turn
+  // (docs/adr/0087). The checks of before come from the reports that gave
+  // them, and each latest brief's evidence, failure and hypothesis take the
+  // date and revision of the report that said them.
+  (
+    #|CREATE TABLE observations(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, criterion TEXT NOT NULL, mark TEXT NOT NULL, at INTEGER NOT NULL, value REAL, subject TEXT, met INTEGER, UNIQUE(id,criterion,mark));
+    #|CREATE INDEX observed_at ON observations(id,at);
+    #|CREATE TABLE readings(id TEXT NOT NULL, criterion TEXT NOT NULL, better TEXT NOT NULL, unit TEXT, source TEXT, blob TEXT, unread TEXT, PRIMARY KEY(id,criterion));
+    #|CREATE TABLE turnings(id TEXT NOT NULL, criterion TEXT NOT NULL, kind TEXT NOT NULL, said TEXT NOT NULL, due INTEGER NOT NULL, shown INTEGER, told INTEGER, PRIMARY KEY(id,criterion,kind));
+    #|INSERT INTO observations(id,criterion,mark,at,met)
+    #| SELECT id,criterion,'report:'||key,at,met FROM (
+    #|  SELECT seq,id,key,at,json_extract(brief,'$.criteria['||(json_extract(request,'$.check')-1)||']') AS criterion,
+    #|   NOT (turn IS NOT NULL AND trim(COALESCE(json_extract(request,'$.failed'),''))<>'') AS met
+    #|  FROM history WHERE brief IS NOT NULL AND json_extract(request,'$.verb')='report' AND json_extract(request,'$.check') IS NOT NULL
+    #|  UNION ALL SELECT seq,id,key,at,json_extract(brief,'$.criteria['||(json_extract(request,'$.withdraw')-1)||']'),0
+    #|  FROM history WHERE brief IS NOT NULL AND json_extract(request,'$.verb')='report' AND json_extract(request,'$.withdraw') IS NOT NULL
+    #| ) WHERE criterion IS NOT NULL ORDER BY seq;
+    #|CREATE TEMP TABLE said AS SELECT id,seq,at,json_extract(brief,'$.revision') AS revision,json_extract(request,'$.check') AS n,
+    #| json_extract(request,'$.failed') AS failed,json_extract(request,'$.hypothesis') AS hypothesis
+    #| FROM history WHERE brief IS NOT NULL AND json_extract(request,'$.verb')='report';
+    #|CREATE TEMP TABLE last AS SELECT MAX(seq) AS seq FROM history WHERE brief IS NOT NULL GROUP BY id;
+    #|UPDATE history SET brief=json_set(brief,'$.evidence',json((
+    #| SELECT json_group_array(json_patch(e.value,COALESCE((SELECT json_object('at',s.at,'revision',s.revision) FROM said s WHERE s.id=history.id AND s.n=json_extract(e.value,'$.check') ORDER BY s.seq DESC LIMIT 1),'{}')))
+    #| FROM json_each(history.brief,'$.evidence') e))) WHERE seq IN (SELECT seq FROM last);
+    #|UPDATE history SET brief=json_set(brief,'$.findings.failed_since',json((
+    #| SELECT json_patch('{}',json_object('at',s.at,'revision',s.revision,'check',s.n)) FROM said s WHERE s.id=history.id AND s.failed IS NOT NULL ORDER BY s.seq DESC LIMIT 1)))
+    #| WHERE seq IN (SELECT seq FROM last) AND json_extract(brief,'$.findings.failed') IS NOT NULL
+    #| AND EXISTS(SELECT 1 FROM said s WHERE s.id=history.id AND s.failed IS NOT NULL);
+    #|UPDATE history SET brief=json_set(brief,'$.findings.hypothesis_since',json((
+    #| SELECT json_object('at',s.at,'revision',s.revision) FROM said s WHERE s.id=history.id AND s.hypothesis IS NOT NULL ORDER BY s.seq DESC LIMIT 1)))
+    #| WHERE seq IN (SELECT seq FROM last) AND json_extract(brief,'$.findings.hypothesis') IS NOT NULL
+    #| AND EXISTS(SELECT 1 FROM said s WHERE s.id=history.id AND s.hypothesis IS NOT NULL);
+    #|DROP TABLE said;
+    #|DROP TABLE last;
+  ),
 ]

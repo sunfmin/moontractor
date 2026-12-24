@@ -1,8 +1,10 @@
 ///|
 fn mandates() -> @help.CommandHelp {
   let writes = [
-    "create", "steer", "report", "finish", "pause", "resume", "stop",
+    "create", "steer", "report", "measure", "finish", "pause", "resume", "stop",
   ]
+  let measure = ["measure"]
+  let keyed = writes.filter(v => v != "measure")
   let direction = ["create", "steer"]
   let report = ["report"]
   fn required(
@@ -15,6 +17,9 @@ fn mandates() -> @help.CommandHelp {
   fn detail(name : String, help : String) -> @help.Arg {
     @help.Arg::option(name, help~, field=Optional(Text), verbs=report)
   }
+  fn reading(name : String, help : String) -> @help.Arg {
+    @help.Arg::option(name, help~, field=Optional(Text), verbs=measure)
+  }
   @help.CommandHelp::new(
     "mandate",
     group=by_the_agent,
@@ -26,9 +31,17 @@ fn mandates() -> @help.CommandHelp {
       #|    moontractor mandate report index --key timing --revision 1 --fact 'B was faster on sample A' --check 1 --validation measurement --reference timings.csv --before 3.2 --after 2 --next 'Review'
       #|    moontractor mandate finish index --key review --revision 2
       #|
-      #|For create and steer give words, outcome, scope, at least one criterion and next. Steer keeps the current order, priority, mode and deadline unless explicitly changed. Use `--allow-validation` to lift a notification restriction and `--clear-deadline` to remove a deadline. Change a time box to finite or ongoing in the same call if removing its deadline. For report give fact and next. Use waiting for a named wake event or blocked for an obstacle. The brief keeps the last failure and hypothesis until replaced or steered.
+      #|For create and steer give words, outcome, scope, at least one criterion and next. Steer keeps the current order, priority, mode and deadline unless explicitly changed. Use `--allow-validation` to lift a notification restriction and `--clear-deadline` to remove a deadline. Change a time box to finite or ongoing in the same call if removing its deadline. For report give fact and next. Use waiting for a named wake event or blocked for an obstacle. The brief keeps the last failure and hypothesis until replaced, dropped or steered.
       #|
       #|Report one satisfied criterion at a time with check, validation and reference. You attest that the fact verifies that criterion. Inspect the evidence first. This tool cannot check external artifacts. A failed beside a check describes an earlier attempt and still attests the check. To retire a check you attested and now know is refuted, report `--withdraw N --failed WHY`: its evidence goes, finish refuses until a new check N, the direction and other checks stay, and history keeps the original attestation. Finish from ready. An ongoing round clears validation for the next round.
+      #|
+      #|What a brief says of its goal is the latest observation, dated (docs/adr/0087). Evidence, failure and hypothesis each give their age: the observations, releases and updates since. A pass holds until its criterion is observed again. What is old, or observed again since, moves to `to_settle`: it was so, and is not known to be now. Settle it in a report with `--hold`, `--drop` or a new `--check`. A check verified clears the failure of that check.
+      #|
+      #|A criterion that is a quantity keeps a series. Say once how it is read, at the mandate's current revision; saying it again replaces it:
+      #|
+      #|    moontractor mandate measure index --revision 2 --check 1 --better lower --unit s --repo ~/src/index --git-ref origin/main --file bench/runs.jsonl --value-field 'total_s - queue_s' --subject-field version --time-field start
+      #|
+      #|The file is read at once, then each minute by a running watcher while the mandate is enrolled, with no model. `measured` gives the latest value, and `unread` says why a source gives none. With no file, give each value in a report: `--measured 1 --value 945 --subject 0.1.135`. Once the newest are clearly worse than the best before them, or a verified criterion fails, the mandate is woken and its turn says so first, once each time it turns.
       #|
       #|Reads answer `cursor` for changes alongside `mandates`, one `mandate` or `history` with `after` for the next page. Read show before acting. Respect status, scope and order. An expired mandate is unfinished. Review missing criteria and the last next step. Deadlines are evaluated on access.
       #|
@@ -44,6 +57,9 @@ fn mandates() -> @help.CommandHelp {
           "steer", "Replace the instructions and criteria, keeping omitted constraints. Revalidate all criteria.",
         ),
         ("report", "Record findings and the next step."),
+        (
+          "measure", "Say how a criterion is read: which way is better, and the file its values are in, read by the runner itself.",
+        ),
         (
           "finish", "Require validation of each criterion. Close finite or time-boxed work, or start another ongoing round.",
         ),
@@ -65,7 +81,7 @@ fn mandates() -> @help.CommandHelp {
         default="0",
         verbs=["history"],
       ),
-      required("key", "Unique retry key per mandate and write.", writes),
+      required("key", "Unique retry key per mandate and write.", keyed),
       @help.Arg::option(
         "revision",
         help="Current revision for writes after creation.",
@@ -144,9 +160,9 @@ fn mandates() -> @help.CommandHelp {
       detail("reference", "Evidence location."),
       @help.Arg::option(
         "check",
-        help="Number of a satisfied criterion, starting at 1. Requires validation and reference.",
+        help="Number of a satisfied criterion, starting at 1. Requires validation and reference. For measure, the criterion it reads.",
         field=Optional(Whole),
-        verbs=report,
+        verbs=[..report, ..measure],
       ),
       detail(
         "validation", "For a check, test, measurement or observation of the outcome.",
@@ -169,6 +185,41 @@ fn mandates() -> @help.CommandHelp {
       detail("resources", "Resource use with units."),
       detail("quality", "Quality comparison."),
       detail("unknowns", "What is still unknown."),
+      @help.Arg::option(
+        "measured",
+        help="Number of the criterion that value observes, when check does not name it: an observation, not a pass.",
+        field=Optional(Whole),
+        verbs=report,
+      ),
+      detail("value", "The quantity observed, a number."),
+      @help.Arg::option(
+        "unit",
+        help="The unit of the value.",
+        field=Optional(Text),
+        verbs=[..report, ..measure],
+      ),
+      detail("subject", "What it was observed on: a version or a run."),
+      detail(
+        "hold", "Which of failed and hypothesis you saw still holds, a comma between.",
+      ),
+      detail(
+        "drop", "Which of failed, hypothesis and check N no longer holds or is not known to, a comma between.",
+      ),
+      reading("better", "Which way is better, lower or higher."),
+      reading("repo", "The local git repository its file is in."),
+      reading("git-ref", "The ref the file is read at, such as origin/main."),
+      reading("file", "The JSON-lines file in that repository, a row a line."),
+      reading(
+        "value-field", "The field of a row that holds the value, or one less others: total_s - queue_s.",
+      ),
+      reading("subject-field", "The field that names a row's version or run."),
+      reading("time-field", "The field that dates a row, Unix seconds."),
+      @help.Arg::flag(
+        "off",
+        help="Read this criterion no more. What was observed is kept.",
+        field=Switch,
+        verbs=measure,
+      ),
     ],
   )
 }

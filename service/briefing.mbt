@@ -26,6 +26,8 @@ priv struct Item {
 priv struct Picture {
   cursor : String
   briefs : Array[@core.Brief]
+  /// Each brief as it is told (`told_brief`), when the picture is shown.
+  told : Array[Json]
   sources : Map[String, String]
   /// The issues each mandate's own writes opened while it followed another
   /// source, followed beside it until read closed (docs/adr/0021).
@@ -179,6 +181,11 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     checked: last.map_or(-1L, r => r.int64(1)),
     at: now(tx),
     cursor: tx.cursor(),
+    told: if tick {
+      []
+    } else {
+      briefs.map(b => told_brief(tx, b))
+    },
     briefs,
     sources,
     repairs,
@@ -247,7 +254,7 @@ fn Picture::answer(self : Picture, full : Bool) -> @core.Answer {
     "receipts": ToJson::to_json(self.receipts),
   }
   if full && answer is Object(fields) {
-    fields["mandates"] = Json::array(self.briefs.map(b => b.show()))
+    fields["mandates"] = Json::array(self.told)
     fields["digest"] = ToJson::to_json(self.digest)
     fields["sources"] = ToJson::to_json(self.sources)
     fields["repairs"] = ToJson::to_json(self.repairs)

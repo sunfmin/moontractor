@@ -418,6 +418,8 @@ priv struct StoryFrame {
   along : String?
   /// What it says of open requests it gives no words of (docs/adr/0060).
   requests : String?
+  /// What turned for the worse of the goal, said before anything else.
+  turned : String?
   /// What came to be of issues the next step did not wait for, told beside
   /// its news (docs/adr/0086).
   beside : Array[Gathered]
@@ -616,6 +618,7 @@ fn Turn::load_story(
       None
     },
     requests: self.show_requests(tx, details, news, zh, read),
+    turned: turnings_said(tx, b, self.number, zh),
     beside: if alone {
       []
     } else {
@@ -718,6 +721,9 @@ fn render_message(f : StoryFrame, confirmed? : String) -> String {
   let names_wait = version != "" && b.next.contains(version)
   let came = f.news.iter().any(n => n is Installed(_))
   let parts = []
+  if f.turned is Some(text) {
+    parts.push(text)
+  }
   match f.intro {
     First | Rebound =>
       parts.push(

@@ -20,6 +20,8 @@ pub fn timing_guide() -> String
 
 pub let timings : Array[(String, String)]
 
+pub fn worsened(Array[Double], lower~ : Bool) -> Worse?
+
 // Errors
 
 // Types and methods
@@ -67,6 +69,9 @@ pub fn Brief::at(Self, Int64) -> Self
 pub fn Brief::cites(Self, String) -> Bool
 pub fn Brief::ended(Self) -> Bool
 pub fn Brief::show(Self) -> @json.Json
+pub fn Brief::standing(Self, Array[Int32]) -> Self
+pub fn Brief::told(Self, Array[Int32], (Double) -> (Int32, Int32) raise) -> @json.Json raise
+pub fn Brief::verified_at(Self, Int32) -> Double?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BriefingVerb {
@@ -131,7 +136,8 @@ pub(all) enum MandateVerb {
   History(id~ : String, since~ : Int32)
   Create(id~ : String, key~ : String, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String?, mode~ : String?, deadline~ : String?, notify_only~ : Bool, next~ : String)
   Steer(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, words~ : String, outcome~ : String, scope~ : String, criterion~ : Array[String], priority~ : String?, mode~ : String?, deadline~ : String?, notify_only~ : Bool, allow_validation~ : Bool, clear_deadline~ : Bool, next~ : String)
-  Report(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, next~ : String, status~ : String, fact~ : String, reference~ : String?, check~ : Int32?, validation~ : String?, withdraw~ : Int32?, failed~ : String?, hypothesis~ : String?, before~ : String?, after~ : String?, timing~ : String?, resources~ : String?, quality~ : String?, unknowns~ : String?)
+  Report(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool, next~ : String, status~ : String, fact~ : String, reference~ : String?, check~ : Int32?, validation~ : String?, withdraw~ : Int32?, failed~ : String?, hypothesis~ : String?, before~ : String?, after~ : String?, timing~ : String?, resources~ : String?, quality~ : String?, unknowns~ : String?, measured~ : Int32?, value~ : String?, unit~ : String?, subject~ : String?, hold~ : String?, drop~ : String?)
+  Measure(id~ : String, revision~ : Int32, dry_run~ : Bool, check~ : Int32?, unit~ : String?, better~ : String?, repo~ : String?, git_ref~ : String?, file~ : String?, value_field~ : String?, subject_field~ : String?, time_field~ : String?, off~ : Bool)
   Finish(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
   Pause(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
   Resume(id~ : String, key~ : String, revision~ : Int32, dry_run~ : Bool)
@@ -193,6 +199,16 @@ pub(all) enum RunnerVerb {
   Unbind(id~ : String)
   Turn(id~ : String, turn~ : Int32, issues~ : Bool)
   Answer(id~ : String, turn~ : Int32, token~ : String?, report~ : String)
+}
+
+#derive(@json.FromJson, @json.ToJson)
+type Since
+
+pub(all) struct Worse {
+  now : Double
+  now_of : (Int32, Int32)
+  best : Double
+  best_of : (Int32, Int32)
 }
 
 // Type aliases

@@ -26,6 +26,9 @@ let waiting_outside : String = "the agent waits for outside evidence"
 let linked_evidence_prefix : String = "new linked evidence"
 
 ///|
+let turned_why : String = "a criterion turned for the worse"
+
+///|
 let owner_update_prefix : String = "an owner update"
 
 ///|

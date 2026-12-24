@@ -125,6 +125,7 @@ pub async fn handle(
         fields["origin"] = origin
         Handoff(body=Json::object(fields).stringify())
       }
+      Mandate(Measure(..) as verb) => measure(store, verb)
       Mandate(verb) => mandate(store, verb)
       Briefs => briefs(store, input, events)
       Monitor(..) | Runner(Once | Start) => queued(store, request, db)

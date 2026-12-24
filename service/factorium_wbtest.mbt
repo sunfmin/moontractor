@@ -207,6 +207,7 @@ async test "Picture::recall and observe handle baselines, wakes, awaiting_instal
 ///|
 test "a topic recalled from a store that kept no action stands alike when its line began alike" {
   let p : Picture = {
+    told: [],
     cursor: "",
     briefs: [],
     sources: Map([]),

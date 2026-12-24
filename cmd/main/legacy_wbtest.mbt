@@ -223,6 +223,13 @@ let before_landings_stay : Array[String] = [
 let before_fates : Array[String] = [
   "ALTER TABLE backlog DROP COLUMN held", "ALTER TABLE backlog DROP COLUMN checked",
   "ALTER TABLE backlog DROP COLUMN fate", "ALTER TABLE attempts DROP COLUMN questions",
+  ..before_standing,
+]
+
+///|
+/// Undoes the step that keeps each observation of a goal (docs/adr/0087).
+let before_standing : Array[String] = [
+  "DROP TABLE observations", "DROP TABLE readings", "DROP TABLE turnings",
 ]
 
 ///|

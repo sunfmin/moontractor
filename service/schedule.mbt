@@ -159,9 +159,10 @@ fn plan_row(
   let review = r.text(3) == "review"
   let gathered = opt_int64(r, 27).filter(_ => active).map(t => t + GATHER_MS)
   let ripe = gathered.filter(t => t <= at && !review)
-  let linked = (!r.is_null(11) || ripe is Some(_)) &&
-    active &&
-    (changed || stored is None || !hold)
+  let comes = active && (changed || stored is None || !hold)
+  // So does a criterion that turned for the worse, once (docs/adr/0087).
+  let turned = comes && !r.is_null(28)
+  let linked = (comes && (!r.is_null(11) || ripe is Some(_))) || turned
   let phase = if review {
     "review"
   } else if linked {
@@ -231,7 +232,10 @@ fn plan_row(
   let due = if off is Some(_) || unread is Some(_) {
     None
   } else if linked {
-    opt_int64(r, 11).map_or(ripe, t => Some(t))
+    [opt_int64(r, 11).map_or(ripe, t => Some(t)), opt_int64(r, 28)]
+    .iter()
+    .filter_map(t => t)
+    .minimum()
   } else if !changed {
     stored
   } else if b.status == "ready" {
@@ -289,6 +293,7 @@ fn plan_row(
         _ =>
           "Repeated stalls require evidence review after backoff or any later requested wake."
       }
+    (None, Some(_)) if turned => turned_why
     (None, Some(_)) if linked =>
       "\{linked_evidence_prefix} from \{source.unwrap()}"
     (None, Some(_)) if changed =>
@@ -374,7 +379,8 @@ let enrolled_select : String =
   #| (SELECT why FROM origins WHERE id=e.id AND ended IS NOT NULL ORDER BY serial DESC LIMIT 1),
   #| e.explore,e.quiet,e.chosen,e.research,e.rule,e.acknowledged,
   #| (SELECT source FROM following WHERE id=e.id AND retry=1),
-  #| (SELECT MIN(at) FROM gathered WHERE id=e.id)
+  #| (SELECT MIN(at) FROM gathered WHERE id=e.id),
+  #| (SELECT MIN(due) FROM turnings WHERE id=e.id AND told IS NULL)
   #|FROM enrollment e LEFT JOIN origins o ON o.id=e.id AND o.ended IS NULL JOIN history h ON h.seq=(
   #| SELECT MAX(seq) FROM history WHERE id=e.id AND brief IS NOT NULL)
 
