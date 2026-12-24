@@ -1,0 +1,7 @@
+{
+  "tree": "0b25fb380a60c5ca5b7e1f7e4d498d02ec5ccd9d+d1fba762150c532c",
+  "picker": "grok:01a2a9f6-779c-7ba3-aa94-70c330f9e3ff:grok-4.7-build",
+  "author": "claude-code:c8d9f326-4b91-5ec9-b267-4742575a364a:opus",
+  "none": "The new tests hold long_stuck's landing check and carry_stuck's upgrade match: a later landing, other stages, a sentence takeover and another cause are each asserted, and the string + mutants cannot build.",
+  "added_lines": 49
+}

@@ -1,0 +1,34 @@
+{
+  "tip": "0b25fb380a60c5ca5b7e1f7e4d498d02ec5ccd9d",
+  "from": "43ee6315d4ec48de191f9eef6d48e7609fdf6875",
+  "pool": 14,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/observe.mbt:477:8: replace l.has_prefix(prefix) && l.split_once(\"under way \") is Some((_, rest)) && rest.split_once(\" min at most)\") is Some((said, _)) && fingerprint(\"under way \\{said} min at most)\") == before with false in Picture::carry_stuck [m-4143daee9cf60cb5]",
+        "outcome": "killed",
+        "at": "13:8"
+      },
+      {
+        "name": "service/observe.mbt:478:53: replace && with || in Picture::carry_stuck [m-983b887af81d6a3a]",
+        "outcome": "unviable",
+        "at": "14:53"
+      },
+      {
+        "name": "service/observe.mbt:480:53: replace == with != in Picture::carry_stuck [m-82d51ef32bbe701b]",
+        "outcome": "killed",
+        "at": "16:53"
+      },
+      {
+        "name": "service/observe.mbt:340:19: replace + with - in resolve [m-0722e82bf234bcb3]",
+        "outcome": "unviable",
+        "at": "197:19"
+      },
+      {
+        "name": "service/observe.mbt:475:25: replace + with - in Picture::carry_stuck [m-515d3725ceaaa06f]",
+        "outcome": "unviable",
+        "at": "11:25"
+      }
+    ]
+  }
+}
