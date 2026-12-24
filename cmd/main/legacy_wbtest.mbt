@@ -223,5 +223,5 @@ let before_landings_stay : Array[String] = [
 /// as 0.1.65 left a store.
 let before_open_access : Array[String] = [
   "ALTER TABLE origins DROP COLUMN checkout", "ALTER TABLE following DROP COLUMN checkouts",
-  "DROP TABLE projects", "DROP TABLE startups",
+  "DROP TABLE projects", "DROP TABLE startups", "DROP TABLE gathered",
 ]

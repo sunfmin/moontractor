@@ -831,7 +831,7 @@ why_until = "2027-03-31"
 name = "action-done-where-awaited"
 says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for work only a wait of a goal's member reaches (ADR 0036)."
 source = "docs/adr/0025-wake-on-action.md:10"
-check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once", "test an installation whose delivery was refused or deferred stays the news to come: the landing before the retry adds no wake", "model wake"]
+check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test where each is awaited, a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once", "test an installation whose delivery was refused or deferred stays the news to come: the landing before the retry adds no wake", "model wake"]
 why = "The model checks every order; no simulation runs the program under seeded ones yet. The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
 why_until = "2027-03-31"
 
@@ -863,7 +863,7 @@ check = ["test a store from before keeps no action: its routine change wakes not
 name = "action-every-source"
 says = "This holds for a source, a repair beside it (ADR 0021) and a goal's members, and for every await, `linked` among them."
 source = "docs/adr/0025-wake-on-action.md:13"
-check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once"]
+check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test where each is awaited, a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once"]
 
 [[promise]]
 name = "measured-lead-once"

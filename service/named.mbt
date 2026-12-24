@@ -197,7 +197,10 @@ fn heed(tx : @db.Tx, id : String, next : String) -> Unit raise {
   let awaits = awaits_of(tx, id)
   let (read, unread) = named_issues(tx, id, next, awaits)
   let parked = tx
-    .query("SELECT evidence FROM following WHERE id=?", [Text(id)])
+    .query(
+      "SELECT evidence FROM following WHERE id=? AND evidence IS NOT NULL",
+      [Text(id)],
+    )
     .any(r => {
       whole_lines(r.text(0)).0.any(l => {
         topic(id, head_of(l)).1.has_prefix("parked")

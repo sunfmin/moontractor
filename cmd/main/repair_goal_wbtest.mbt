@@ -66,6 +66,7 @@ async fn Trial::told_of(
   here : Map[String, String],
   n : Int32,
   topic : String,
+  awaited~ : String = "linked",
 ) -> Unit {
   self.once("delivered") |> ignore
   assert_eq(self.messages(), n)
@@ -75,7 +76,7 @@ async fn Trial::told_of(
     "fact": Json::string("read message \{n}"),
     "next": Json::string("verify what message \{n} leaves open"),
     "status": "waiting",
-    "await": "linked",
+    "await": Json::string(awaited),
   })
   |> ignore
   self.once("waiting") |> ignore
