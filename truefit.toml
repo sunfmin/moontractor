@@ -2358,3 +2358,9 @@ name = "question-moved-on"
 says = "Routine news asks once whether to hold or drop it"
 source = "docs/adr/0085-tell-every-question-or-say-why-not.md:16"
 check = ["test a queued question whose issue landed since is asked about once, hold or drop, on routine news before it is told; held it is told in its turn, unheld it ranks last"]
+
+[[promise]]
+name = "questions-put-back"
+says = "The upgrade puts back, as refused, each question a kept report gave that the backlog has no row of"
+source = "docs/adr/0085-tell-every-question-or-say-why-not.md:17"
+check = ["test the upgrade puts back as refused, once, the questions an earlier build took and kept no row of"]

@@ -474,7 +474,7 @@ fn questions_read(tx : @db.Tx, id : String) -> @core.Answer raise {
     "refused": Json::array(
       tx
       .query(
-        "SELECT serial,question,COALESCE(fate,'') FROM backlog WHERE id=? AND state='refused' ORDER BY serial DESC LIMIT \{OPEN_KEPT}",
+        "SELECT serial,question,COALESCE(fate,'') FROM backlog WHERE id=? AND state='refused' ORDER BY serial DESC",
         [Text(id)],
       )
       .map(r => {

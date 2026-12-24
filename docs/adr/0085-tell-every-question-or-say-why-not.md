@@ -15,6 +15,8 @@ Every turn, whatever woke it, wound back the clock that lets a question out. Thr
 7. Each question told or listed carries its number; `runner questions ID` lists the open, unanswered and refused. `answered` settles an open one too.
 8. A question has moved on when an issue it names landed since it was given or last held, or 50 changes did. It ranks last. Routine news asks once whether to hold or drop it; told with no such news before, it says what landed.
 
+9. The upgrade puts back, as refused, each question a kept report gave that the backlog has no row of, to be listed and given again.
+
 ## Considered options
 
 A longer queue only loses questions later. Taking a question with every turn dilutes a person's words and unrelated work. Queueing as the runner applies the report leaves nobody to hear what became of it. The runner sees no releases of a followed project, so landings stand for them.

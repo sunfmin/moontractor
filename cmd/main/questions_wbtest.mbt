@@ -278,3 +278,32 @@ async test "a queued question whose issue landed since is asked about once, hold
     )
   })
 }
+
+///|
+async test "the upgrade puts back as refused, once, the questions an earlier build took and kept no row of" {
+  trial(t => {
+    t.explorer("lost", follow=false)
+    t.reply(leaving(many[:3].to_owned()))
+    t.once("unchanged") |> ignore
+    t.sql("DELETE FROM backlog WHERE serial=2")
+    for undo in before_fates {
+      t.sql(undo)
+    }
+    let step = @core.migrations
+      .search_by(m => m.contains("ADD COLUMN fate"))
+      .unwrap()
+    t.sql("PRAGMA user_version = \{step}")
+    let listed = t.runner(["questions", "lost"])
+    assert_true(
+      listed
+      is {
+        "open": [_, _],
+        "refused": [{ "question": String(q), "why": String(why), .. }],
+        ..
+      } &&
+      q == question_of(many[1]) &&
+      why.contains("give it again"),
+      msg=listed.stringify(),
+    )
+  })
+}
