@@ -164,7 +164,7 @@ async test "a repair that is a goal's member too is read once a pass and wakes o
 async test "beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once" {
   trial(t => {
     t.api()
-    let here = t.repair_beside("goal:7", waits=["api#2"])
+    let here = t.repair_beside("goal:7", awaited="each", waits=["api#2"])
     t.repair_moves(1, "working", "r1")
     t.once("idle") |> ignore
     // The stand-in's api issue, kept no more, has landed.

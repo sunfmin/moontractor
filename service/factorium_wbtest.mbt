@@ -212,6 +212,7 @@ test "a topic recalled from a store that kept no action stands alike when its li
     sources: Map([]),
     repairs: Map([]),
     named: Map([]),
+    bears: Map([]),
     ties: Map([]),
     stirred: @set.Set([]),
     closed: @set.Set([]),

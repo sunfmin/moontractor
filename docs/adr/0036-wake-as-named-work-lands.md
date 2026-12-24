@@ -4,7 +4,7 @@ Changes ADR 0025, which kept a goal member's landing quiet. On mandate tide-xcod
 
 ## Decision
 
-1. A goal member's landing is the work done. It wakes once, as it lands, its cut adding nothing. Members under way, and work only a wait reaches, stay quiet.
+1. A goal member's landing is the work done. It wakes once, as it lands, its cut adding nothing, where the next step waits for it; else ADR 0086 has it told with others. Members under way, and work only a wait reaches, stay quiet.
 2. An issue the mandate's next step names, `checkout#N` or `#N`, is followed beside the source while it is named. `#N` is of the source's own checkout, else of the checkout the mandate may write to; with neither it names nothing. The next step itself is the only record: no copy is kept.
 3. A named issue's first read is a baseline, so one closed long before is no news. One whose change is in the stream since the last pass is read as it closed, and wakes.
 4. A name the tracker does not know is left out and holds nothing up.
@@ -21,4 +21,4 @@ Waking for named issues alone keeps a goal quieter, but a mandate that waits for
 
 ## Limits and rollback
 
-A range (`#588 to #622`) names its ends. On upgrade a member landed and waiting for its cut wakes its mandate once. A revert: the store's shape is unchanged.
+A range (`#588 to #622`) names each issue in it, one of over 50 its ends (ADR 0086). On upgrade a member landed and waiting for its cut wakes its mandate once. A revert: the store's shape is unchanged.

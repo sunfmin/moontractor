@@ -188,12 +188,21 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
   }
   // What ends the wait, named explicitly; refused when nothing could show
   // it (docs/adr/0014).
-  let followed = !tx
-    .query("SELECT 1 FROM following WHERE id=? AND source<>'local'", [
+  let followed = tx
+    .query("SELECT source FROM following WHERE id=? AND source<>'local'", [
       Text(b.id),
     ])
-    .is_empty()
-  let awaited = if review { Ok(None) } else { awaited_of(json, followed) }
+    .get(0)
+    .map(r => r.text(0))
+  let awaited = if review {
+    Ok(None)
+  } else {
+    awaited_of(
+      json,
+      followed is Some(_),
+      goal=followed.map_or(false, s => s.has_prefix("goal:")),
+    )
+  }
   // An exploring mandate goes on elsewhere while a check waits, and
   // reviews only a repair that failed twice (docs/adr/0020).
   let exploring = plan.explore && !review
@@ -389,6 +398,7 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
       Text(b.id),
     ],
   )
+  heed(tx, b.id, current.next)
   // A finish refused beside a report that was kept: the origin is
   // told why once, and may finish properly at once.
   // When only the status stood in its way, at once; when evidence is
@@ -697,6 +707,7 @@ fn Turn::postpone(
     "UPDATE following SET wake=MAX(wake,?) WHERE id=? AND wake IS NOT NULL",
     [Int64(@jobs.clock(tx) + wait), Text(id)],
   )
+  put_off_gathered(tx, id, wait)
 }
 
 ///|
@@ -934,6 +945,7 @@ async fn Turn::deliver(
               Text(id),
             ],
           )
+          put_off_gathered(tx, id, GATHER_MS)
         }
         let result = self.end(tx, "undelivered")
         if result is Object(fields) {

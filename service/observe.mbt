@@ -43,6 +43,9 @@ async fn checkpoint(p : Picture) -> Bool {
                 "goal:" + label(property(event, "data"), "goal") =>
                 p.fetch.insert(id)
               "issue" if known.contains(reference(event)) => p.fetch.insert(id)
+              // A worker stopped at its limit changes no issue.
+              "worker" if label(event, "event") == "WorkerLimited" &&
+                known.contains(reference(event)) => p.fetch.insert(id)
               "line" if known.keys().any(topic => topic.has_prefix(repo + "#")) =>
                 p.fetch.insert(id)
               _ => ()
@@ -303,9 +306,30 @@ async fn resolve(
     } else {
       None
     }
+    // Parked with nothing left to wait for on the tracker, by an issue the
+    // next step waits for: whether its worker still goes on, and why not
+    // (docs/adr/0086).
+    let mut halted = None
+    if status == "parked" &&
+      !waits.iter().any(w => property(w, "met") is Null) &&
+      p.bears.get(id).map_or(false, b => b.on(link_id, label(issue, "title"))) {
+      let now = p.lookup(
+        link_id + " --brief",
+        ["issue", "show", repo, num, "--brief"],
+        meter?,
+      )
+      guard now is { "status": String(_), .. } else {
+        p.unavailable.push(link_id)
+        continue
+      }
+      let doing = property(now, "doing")
+      if doing is { "status": "waiting", .. } {
+        halted = Some(label(doing, "why"))
+      }
+    }
     let why = stuck
       .get(link_id)
-      .unwrap_or(if ask { label(row, "why") } else { reason })
+      .unwrap_or(if ask { label(row, "why") } else { halted.unwrap_or(reason) })
     // What can end or change a wait: churn among the statuses of work
     // under way, factorium's and workers' progress notes and echoes of our
     // own writes are no part of it (docs/adr/0014).
@@ -352,6 +376,7 @@ async fn resolve(
       ask?=asked,
       stuck?=stuck_on,
       trouble?,
+      halted?=halted.map(fingerprint),
       blocked=unmet.map(w => w.0),
       people=people.map(c => c.2),
       done~,
@@ -469,13 +494,14 @@ fn Picture::recall(
 /// typed facts the tracker gives, each a fingerprint or a name, never a
 /// copy of what someone wrote: a request of the owner (`ask`), what keeps
 /// it from moving (`stuck`), a closure without its work or a goal dropped
-/// (`trouble`), the waits not met (`blocked`), how many comments people
-/// made (`people`) and what they said (`heard`, of their texts `people`)
-/// and whether it is done.
+/// (`trouble`), its worker stopped with nobody going on (`halted`), the
+/// waits not met (`blocked`), how many comments people made (`people`) and
+/// what they said (`heard`, of their texts `people`) and whether it is done.
 fn action_of(
   ask? : String,
   stuck? : String,
   trouble? : String,
+  halted? : String,
   blocked~ : Array[String] = [],
   people~ : Array[String] = [],
   done~ : Bool,
@@ -485,6 +511,7 @@ fn action_of(
     "ask": text(ask),
     "stuck": text(stuck),
     "trouble": text(trouble),
+    "halted": text(halted),
     "blocked": ToJson::to_json(blocked),
     "people": Json::number(people.length().to_double()),
     "heard": if people.is_empty() {
@@ -497,14 +524,9 @@ fn action_of(
 }
 
 ///|
-/// Whether topic action `now` gained on `before` what permits action
-/// (docs/adr/0025): a new ask, stuck or trouble, a wait not met before, a
-/// person's new or changed word, or, unless `progress` is quiet, being
-/// done. A
-/// loss (a wait met, an ask answered) is progress, never a reason to
-/// wake. `before` is null when nothing was kept: then everything shown
-/// is new.
-fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
+/// Whether topic action `now` gained on `before` an ask or a person's new or
+/// changed word: at once, whatever the mandate waits for.
+fn spoken_to(before : Json, now : Json) -> Bool {
   let count = (j : Json) => {
     if property(j, "people") is Number(n, ..) {
       n
@@ -515,10 +537,27 @@ fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
   let new_ = (k : String) => {
     property(now, k) is String(_) && property(now, k) != property(before, k)
   }
-  let kept = rows(before, "blocked")
-  ["ask", "stuck", "trouble"].iter().any(new_) ||
+  new_("ask") ||
   // A comment taken away is no word of anyone's.
-  (new_("heard") && count(now) >= count(before)) ||
+  (new_("heard") && count(now) >= count(before))
+}
+
+///|
+/// Whether topic action `now` gained on `before` what permits action
+/// (docs/adr/0025): a new ask, stuck, trouble or stop, a wait not met
+/// before, a person's new or changed word, or, unless `progress` is quiet,
+/// being done. A loss (a wait met, an ask answered) is progress, never a
+/// reason to wake. `before` is null when nothing was kept: then everything shown
+/// is new.
+fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
+  let new_ = (k : String) => {
+    property(now, k) is String(_) && property(now, k) != property(before, k)
+  }
+  let kept = rows(before, "blocked")
+  spoken_to(before, now) ||
+  ["stuck", "trouble"].iter().any(new_) ||
+  // Stopped still, for another reason or by another limit, is no news.
+  (new_("halted") && !(property(before, "halted") is String(_))) ||
   rows(now, "blocked").iter().any(w => !kept.contains(w)) ||
   (
     progress &&
@@ -563,7 +602,11 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     let materials = Map([])
     let actions = Map([])
     let changed = []
+    let kept_back = []
     let current = []
+    let active = b.status is ("ready" | "waiting" | "blocked") &&
+      b.order == "validate"
+    let waiting_told = gathered(tx, b.id).0.map(g => g.link)
     for item in p.items {
       let m = item.mark
       if m.id != b.id || m.topic == "local" {
@@ -598,9 +641,12 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       // material baseline, and its whole read stands in once (docs/adr/0014).
       let moved = match (before, previous) {
         _ if first =>
-          p.closed.contains(m.topic) &&
-          (repairs.contains(m.topic) || p.stirred.contains(m.topic)) &&
-          gained(Json::null(), item.action, progress~)
+          (
+            p.closed.contains(m.topic) &&
+            (repairs.contains(m.topic) || p.stirred.contains(m.topic)) &&
+            gained(Json::null(), item.action, progress~)
+          ) ||
+          property(item.action, "halted") is String(_)
         (Some(kept), _) =>
           (
             kept.get(m.topic) != Some(item.material) ||
@@ -610,8 +656,27 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
         (None, Some(old)) => old.get(m.topic) != Some(m.stamp)
         (None, None) => false
       }
-      if moved {
+      // At once, what bears on the next step: the source itself, a repair,
+      // what it waits for, and a person's word or an ask on any. The rest
+      // is told together (docs/adr/0086).
+      let title = label(item.detail, "title")
+      let at_once = m.topic == source ||
+        repairs.contains(m.topic) ||
+        before is None ||
+        spoken_to(was, item.action) ||
+        p.bears.get(b.id).map_or(false, w => w.on(m.topic, title))
+      if moved && at_once {
         changed.push(line)
+        ungather(tx, b.id, topic=m.topic)
+      } else if moved && active {
+        kept_back.push(line)
+        gather(tx, b.id, {
+          link: m.topic,
+          title,
+          state: topic(b.id, head_of(line)).1,
+        })
+      } else if waiting_told.contains(m.topic) {
+        kept_back.push(line)
       } else {
         current.push(line)
       }
@@ -642,10 +707,10 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       )
       .get(0)
       .map_or([], r => whole_lines(r.text(0)).0)
-    let now = [..changed, ..current]
+    let now = [..changed, ..kept_back, ..current]
     let heads = now.map(head_of)
     let topics : Map[String, Array[String]] = Map([])
-    for l in [..changed, ..waiting, ..current] {
+    for l in [..changed, ..waiting, ..kept_back, ..current] {
       topics[topic(b.id, l).0] = []
     }
     for l in [..waiting.map(head_of).filter(h => !heads.contains(h)), ..now] {
@@ -653,8 +718,7 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
     }
     let evidence = within_room(topics)
     let wake = !changed.is_empty() &&
-      b.status is ("ready" | "waiting" | "blocked") &&
-      b.order == "validate" &&
+      active &&
       !tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(b.id)]).is_empty()
     // Read whole again: what was selected without it is selected for now.
     let passed_over = !tx

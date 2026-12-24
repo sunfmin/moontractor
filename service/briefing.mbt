@@ -32,6 +32,9 @@ priv struct Picture {
   repairs : Map[String, Array[String]]
   /// The issues each mandate's next step names (docs/adr/0036).
   named : Map[String, Array[String]]
+  /// What of the tracker each mandate's next step waits for
+  /// (docs/adr/0086).
+  bears : Map[String, Bears]
   /// How each mandate is tied to an issue read for it, where it is only
   /// named or waited for.
   ties : Map[(String, String), Tie]
@@ -137,9 +140,12 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     (id is None || id == Some(b.id)) && (!tick || sources.contains(b.id))
   })
   let named = Map([])
+  let bears = Map([])
   for b in briefs {
     let (read, unread) = named_issues(tx, b.id, b.next)
-    named[b.id] = [..read, ..unread]
+    let all = [..read, ..unread]
+    named[b.id] = all
+    bears[b.id] = Bears::{ awaits: awaits_of(tx, b.id), named: all, }
   }
   let seen = Map([])
   for r in tx.query("SELECT id,topic,stamp FROM acknowledged", []) {
@@ -180,6 +186,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     sources,
     repairs,
     named,
+    bears,
     ties: Map([]),
     stirred: @set.Set([]),
     closed: @set.Set([]),
@@ -267,6 +274,7 @@ fn acknowledge(tx : @db.Tx, marks : Array[Mark]) -> Unit raise {
 ///|
 fn withdraw(tx : @db.Tx, id : String) -> Unit raise {
   tx.execute("DELETE FROM following WHERE id=?", [Text(id)])
+  ungather(tx, id)
   tx.execute("UPDATE actions SET followed=0 WHERE id=? AND followed=1", [
     Text(id),
   ])
