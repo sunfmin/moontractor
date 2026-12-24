@@ -71,18 +71,16 @@ fn Turn::together(self : Turn, tx : @db.Tx, pending~ : Bool) -> Together? raise 
         None => c.shares() && works_on(b.next, last, c.problem)
       }
     })
-  let along = if related is None && lead is None {
-    self.aside(tx, open)
-  } else {
-    None
+  let (c, aside) = match related {
+    Some(c) => (c, false)
+    None if lead is None && self.aside(tx, open) is Some(c) => (c, true)
+    None => return None
   }
-  let picked = if related is None { along } else { related }
-  guard picked is Some(c) else { return None }
   let questions = [c, ..beside(open, c)]
   if lead is Some(_) && questions.length() < 2 {
     return None
   }
-  Some({ problem: c.problem, questions, aside: along is Some(_), })
+  Some({ problem: c.problem, questions, aside, })
 }
 
 ///|

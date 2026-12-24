@@ -451,6 +451,7 @@ fn Turn::load_story(
   retold~ : Bool,
   locator~ : String,
   together~ : Together?,
+  queued? : Candidate,
   moved? : String,
   read~ : String,
 ) -> StoryFrame raise {
@@ -496,17 +497,14 @@ fn Turn::load_story(
       Some(t.asked_alone(zh))
     } else if lead_of(self.plan.due_reason) is Some(lead) {
       let because = lead_rationale(tx, b.id, lead, zh)
-      let asked = open_questions(tx, b.id)
-        .iter()
-        .find_first(c => c.question == lead)
-      let number = asked.map_or("", c => {
+      let number = queued.map_or("", c => {
         if zh {
           "（问题 \{c.serial}）"
         } else {
           ", question \{c.serial}"
         }
       })
-      let since = moved_said(zh, asked.map_or("", c => c.moved))
+      let since = moved_said(zh, queued.map_or("", c => c.moved))
       Some(
         if zh {
           "眼下没有别的现成工作，去查你提到的线索\{number}：\{sentence(true, lead)}\{because}\{since} 没有发现就用一句话说明。"

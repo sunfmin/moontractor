@@ -365,6 +365,7 @@ async test "keep_conclusion routes research experiments through take() without s
         research: None,
         architecture: None,
         moved: "",
+        unasked: false,
       })
     }
     assert_eq(open_questions(tx, "m").length(), OPEN_KEPT)

@@ -18,6 +18,7 @@ fn lead_on(problem : String, question : String, evidence : String) -> Candidate 
     research: None,
     architecture: None,
     moved: "",
+    unasked: false,
   }
 }
 

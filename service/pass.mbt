@@ -828,18 +828,19 @@ async fn Turn::deliver(
       if self.plan.explore {
         show_unanswered(tx, id, details)
       }
+      let asked = lead_of(self.plan.due_reason).bind(q => {
+        open_questions(tx, id).iter().find_first(c => c.question == q)
+      })
       if together is Some(t) {
         details["together"] = t.show(tx)
-      } else if self.plan.explore &&
-        lead_of(self.plan.due_reason) is Some(q) &&
-        open_questions(tx, id).iter().find_first(c => c.question == q)
-        is Some(c) {
+      } else if asked is Some(c) {
         details["question"] = kept_questions(tx, [c.serial])[0]
       }
       let moved = self.ask_moved(tx, details, together)
       let story = self.load_story(
         tx,
         together~,
+        queued?=asked,
         moved?,
         details~,
         fresh~,

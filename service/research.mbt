@@ -573,6 +573,7 @@ fn keep_conclusion(
       ),
       architecture: None,
       moved: "",
+      unasked: false,
     })
     |> ignore
   }

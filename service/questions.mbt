@@ -11,11 +11,6 @@ priv enum Fate {
 }
 
 ///|
-/// The report field naming the queued questions its giver still wants
-/// asked, by number (docs/adr/0085).
-let hold_field : String = "hold"
-
-///|
 /// How many landings after a question was given, or last held, make its
 /// subject one that moved on, whatever it names: several releases' worth.
 const LANDINGS_MOVED : Int32 = 50
@@ -71,7 +66,7 @@ fn intake(
 ) -> Array[Json] raise {
   let at = @jobs.clock(tx)
   let out : Array[Json] = []
-  if json is Object(obj) && obj.get(hold_field) is Some(given) {
+  if json is { "hold": given, .. } {
     let held = if given is Array(all) { all } else { [given] }
     for n in held {
       let known = n is Number(d, ..) &&
@@ -344,36 +339,16 @@ fn Turn::aside(
   let id = self.plan.brief.id
   let pace = pace_of(tx, id, self.plan.quiet, self.plan.last_turn)
   let routine = self.routine(tx)
-  let unasked = unasked(tx, id, open)
   open
   .iter()
   .find_first(c => {
     c.research is None &&
     c.architecture is None &&
     (
-      (routine && pace.due(c) <= pace.now && !unasked.contains(c.serial)) ||
+      (routine && pace.due(c) <= pace.now && !c.unasked) ||
       pace.due(c) + PATIENCE_MS <= pace.now
     )
   })
-}
-
-///|
-/// The numbers of those of `open` that moved on and whose giver was not
-/// asked since whether they still matter.
-fn unasked(
-  tx : @db.Tx,
-  id : String,
-  open : Array[Candidate],
-) -> Array[Int64] raise {
-  let asked = tx
-    .query(
-      "SELECT serial FROM backlog WHERE id=? AND state='open' AND checked>MAX(seen,COALESCE(held,0))",
-      [Text(id)],
-    )
-    .map(r => r.int64(0))
-  open
-  .filter(c => c.moved != "" && !asked.contains(c.serial))
-  .map(c => c.serial)
 }
 
 ///|
@@ -400,13 +375,15 @@ fn Turn::ask_moved(
   }
   let open = open_questions(tx, b.id)
   let carried = together.map_or([], t => t.questions.map(c => c.serial))
-  let numbers = unasked(tx, b.id, open).filter(n => !carried.contains(n))
-  guard !numbers.is_empty() else { return None }
-  let moved = open.filter(c => numbers.contains(c.serial))
+  let moved = open.filter(c => c.unasked && !carried.contains(c.serial))
+  guard !moved.is_empty() else { return None }
   details["moved_on"] = {
     "questions": Json::array(
       kept_questions(tx, moved.map(c => c.serial)).mapi((i, q) => {
-        merged_json(q, "since", moved[i].moved)
+        if q is Object(fields) {
+          fields["since"] = Json::string(moved[i].moved)
+        }
+        q
       }),
     ),
     "report": Json::string(holding),
@@ -425,15 +402,6 @@ fn Turn::ask_moved(
       "Work has landed since you left \{n} of your queued questions: \{named}. Hold or drop each; the details give their words and how."
     },
   )
-}
-
-///|
-/// `json` with string field `name` set to `value`.
-fn merged_json(json : Json, name : String, value : String) -> Json {
-  if json is Object(fields) {
-    fields[name] = Json::string(value)
-  }
-  json
 }
 
 ///|

@@ -194,6 +194,8 @@ priv struct Candidate {
   architecture : String?
   /// What moved on since it was given or last held, or empty (docs/adr/0085).
   moved : String
+  /// Whether something moved on since its giver was last asked of it.
+  unasked : Bool
 }
 
 ///|
@@ -252,51 +254,38 @@ fn proposed(
   // on (docs/adr/0029). An unrelated trend is none. A product question
   // rests on evidence of a need that recurred, on a criterion of this
   // mandate; once is no need (docs/adr/0056).
-  let unfit = (i : Int32, e : Json) => {
+  entries.mapi((i, e) => {
     let has = (name : String) => field(e, name) != ""
-    if clipped(e, "question", 200) == "" {
-      return "it asks no question"
-    }
-    if i >= taken {
-      return "a report gives at most \{LEADS_TAKEN} leads: give it again with the next"
-    }
-    match field(e, "kind") {
-      "research" =>
-        if has("why") && has("decides") && (has("problem") || has("evidence")) {
-          ""
-        } else {
-          "one of kind research needs why, decides, and a problem or evidence"
-        }
-      "product" =>
-        if has("why") &&
-          has("decides") &&
-          has("evidence") &&
-          e is { "times": Number(times, ..), "criterion": Number(n, ..), .. } &&
-          times >= FRICTION_AT.to_double() &&
-          n >= 1.0 &&
-          n <= criteria.to_double() &&
-          n == n.to_int().to_double() {
-          ""
-        } else {
-          "one of kind product needs why, decides, evidence, times of \{FRICTION_AT} or more and the number of a criterion"
-        }
-      "architecture" =>
-        if ["problem", "why", "evidence", "verify"].iter().all(has) {
-          ""
-        } else {
-          "one of kind architecture needs problem, why, evidence and verify"
-        }
+    let question = clipped(e, "question", 200)
+    let unfit = match field(e, "kind") {
+      _ if question == "" => "it asks no question"
+      _ if i >= taken =>
+        "a report gives at most \{LEADS_TAKEN} leads: give it again with the next"
+      "research" if !(has("why") &&
+        has("decides") &&
+        (has("problem") || has("evidence"))) =>
+        "one of kind research needs why, decides, and a problem or evidence"
+      "product" if !(has("why") &&
+        has("decides") &&
+        has("evidence") &&
+        e is { "times": Number(times, ..), "criterion": Number(n, ..), .. } &&
+        times >= FRICTION_AT.to_double() &&
+        n >= 1.0 &&
+        n <= criteria.to_double() &&
+        n == n.to_int().to_double()) =>
+        "one of kind product needs why, decides, evidence, times of \{FRICTION_AT} or more and the number of a criterion"
+      "architecture" if !["problem", "why", "evidence", "verify"]
+        .iter()
+        .all(has) =>
+        "one of kind architecture needs problem, why, evidence and verify"
       _ => ""
     }
-  }
-  entries.mapi((i, e) => {
-    let why = unfit(i, e)
-    if why != "" {
-      return Err((clipped(e, "question", 200), why))
+    if unfit != "" {
+      return Err((question, unfit))
     }
     Ok({
       source: "agent",
-      question: clipped(e, "question", 200),
+      question,
       why: clipped(e, "why", 300),
       said: None,
       problem: clipped(e, "problem", 80),
@@ -322,6 +311,7 @@ fn proposed(
         None
       },
       moved: "",
+      unasked: false,
     })
   })
 }
@@ -546,35 +536,39 @@ fn take(
 fn open_questions(tx : @db.Tx, id : String) -> Array[Candidate] raise {
   let open = tx
     .query(
-      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research,product,architecture,MAX(seen,COALESCE(held,0)) FROM backlog b WHERE id=? AND state='open'",
+      "SELECT serial,source,question,why,COALESCE(problem,''),evidence,value,cost,seen,renewed,(problem IS NULL OR NOT EXISTS (SELECT 1 FROM problems p WHERE p.id=b.id AND p.problem=b.problem)),research,product,architecture,MAX(seen,COALESCE(held,0)),COALESCE(checked,0) FROM backlog b WHERE id=? AND state='open'",
       [Text(id)],
     )
     .map(r => {
-      serial: r.int64(0),
-      source: r.text(1),
-      question: r.text(2),
-      why: r.text(3),
-      said: None,
-      problem: r.text(4),
-      evidence: r.text(5),
-      value: r.int(6),
-      cost: r.int(7),
-      seen: r.int64(8),
-      renewed: r.int(9) == 1,
-      novel: r.int(10) == 1,
-      product: r.int(12) == 1,
-      research: if r.is_null(11) {
-        None
-      } else {
-        Some(@json.parse(r.text(11)))
-      },
-      architecture: opt_text(r, 13),
-      moved: moved_since(
+      let moved = moved_since(
         tx,
         id,
         "\{r.text(2)}\n\{r.text(3)}\n\{r.text(5)}",
         r.int64(14),
-      ),
+      )
+      {
+        serial: r.int64(0),
+        source: r.text(1),
+        question: r.text(2),
+        why: r.text(3),
+        said: None,
+        problem: r.text(4),
+        evidence: r.text(5),
+        value: r.int(6),
+        cost: r.int(7),
+        seen: r.int64(8),
+        renewed: r.int(9) == 1,
+        novel: r.int(10) == 1,
+        product: r.int(12) == 1,
+        research: if r.is_null(11) {
+          None
+        } else {
+          Some(@json.parse(r.text(11)))
+        },
+        architecture: opt_text(r, 13),
+        moved,
+        unasked: moved != "" && r.int64(15) <= r.int64(14),
+      }
     })
   open.sort_by((a, b) => b.rank().compare(a.rank()))
   open
@@ -620,6 +614,7 @@ fn grounded(
     research: None,
     architecture: None,
     moved: "",
+    unasked: false,
   }
 }
 
