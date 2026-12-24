@@ -2134,7 +2134,7 @@ name = "wake"
 spec = "models/Wake.tla"
 config = "models/Wake.cfg"
 limit = 60
-commit = "32207cc"
+commit = "fe08c1e"
 covers = [
   { action = "Came", file = "service/await.mbt", function = "check_awaits" },
   { action = "Observe", file = "service/observe.mbt", function = "observe, awaiting_installation, gained" },
@@ -2143,6 +2143,7 @@ covers = [
   { action = "Prepare", file = "service/agent.mbt", function = "Turn::framed" },
   { action = "Typed", file = "service/pass.mbt", function = "Turn::deliver" },
   { action = "Refuse", file = "service/pass.mbt", function = "Turn::deliver" },
+  { action = "Enable", file = "service/startup.mbt", function = "owe_startup" },
   { action = "Restart", file = "service/runner.mbt", function = "reconcile" },
   { action = "Resolve", file = "service/runner.mbt", function = "control" },
   { action = "Answer", file = "service/pass.mbt", function = "Turn::apply, decide_turn" },
