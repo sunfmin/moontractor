@@ -187,9 +187,9 @@ pub impl ToJson for Request with fn to_json(self) {
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("off", ToJson::to_json(off)), ("policy", @help.nullable(policy)), ("research", @help.nullable(research))], verb="explore")
     Runner(Research(id~, decision~, all~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id)), ("decision", @help.nullable(decision)), ("all", ToJson::to_json(all))], verb="research")
-    Runner(Harms) => @help.tagged("runner", [], verb="harms")
     Runner(Questions(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="questions")
+    Runner(Harms) => @help.tagged("runner", [], verb="harms")
     Runner(Requests(id~)) =>
       @help.tagged("runner", [("id", ToJson::to_json(id))], verb="requests")
     Runner(Resolve(id~)) =>

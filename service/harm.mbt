@@ -308,9 +308,13 @@ fn harms_read(tx : @db.Tx) -> @core.Answer raise {
     next.push({
       "mandate": Json::string(r.text(0)),
       "cost": Json::string(r.text(1)),
-      // Its operation alone: a whole call names the mandate's own work.
       "operation": Json::string(
-        operation_of(r.text(1), r.text(2)).unwrap_or(""),
+        if r.text(1) == repeated {
+          // Kept whole, its arguments among its words: the program and its verb.
+          r.text(2).split(" ").take(2).to_array().join(" ")
+        } else {
+          operation_of(r.text(1), r.text(2)).unwrap_or("")
+        },
       ),
       "open": Json::boolean(r.int(3) == 1),
       "episodes": ToJson::to_json(r.int(4)),

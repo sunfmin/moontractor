@@ -187,7 +187,7 @@ async test "the harm to every mandate is counted by its kind, the greatest first
     }
     tx.execute(
       "INSERT INTO signals(id,kind,key,samples,base,opened,episodes) VALUES('calm','repeated',?,'[2]',NULL,5,1)",
-      [Text("factorium issue show \{SECRET}")],
+      [Text("rex do \{SECRET}")],
     )
     guard harms_read(tx) is Handoff(body~) else { fail("no answer") }
     assert_false(body.contains("zebra"), msg=body)

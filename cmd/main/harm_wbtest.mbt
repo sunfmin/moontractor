@@ -2,7 +2,7 @@
 /// An open on Moon Tractor's checkout, titled `title`, that says it lessens
 /// `whose` harm.
 fn lessening(title : String, whose : String?, fact : String) -> Json {
-  let reply = opening(title~, fact~)
+  let reply = opening(title~, fact~, next="then \{fact}")
   if reply is Object(fields) && whose is Some(w) {
     fields["tracker_lessens"] = Json::string(w)
   }
@@ -86,7 +86,7 @@ async test "a conversation is asked once in 14 days, with routine news and after
       t.clock(at)
       t.stirs(k)
       t.reply(report)
-      t.pass() |> ignore
+      t.once("unchanged") |> ignore
       let said = t.queued("thread-a")
       said[said.length() - 1].contains("got in the way of your work lately")
     }
