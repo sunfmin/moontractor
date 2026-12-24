@@ -88,6 +88,8 @@ case "$*" in
     if [ -e "$TRIAL.api" ]; then cat "$TRIAL.api"
     else echo '{"checkout":"api","number":2,"status":"closed","reason":"landed as abc","comments":[],"waits":[]}'; fi ;;
   'issue show app 1') cat "$TRIAL.issue" ;;
+  # What its worker does now, as --brief answers it.
+  'issue show app 1 --brief') cat "$TRIAL.brief" ;;
   'moontractor submit')
     cat > "$TRIAL.submitted"
     if [ -e "$TRIAL.accepted" ]; then cmp "$TRIAL.accepted" "$TRIAL.submitted"

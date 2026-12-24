@@ -44,10 +44,13 @@ What a person wrote on a followed issue of a **mandate** that no report has sett
 An issue a **mandate**'s own tracker write opened while it followed another source: followed beside that source, its first read a baseline, until a turn has read it closed.
 
 **Named issue**:
-An issue a **mandate**'s next step names, as `checkout#N` or `#N`: followed beside its source while named, its first read a baseline.
+An issue a **mandate**'s next step or **await** names, as `checkout#N` or `#N`: followed beside its source while named, its first read a baseline.
+
+**Gathered**:
+A **material change** of a followed issue the next step does not wait for: kept, and told in one list with the next **wake**, or within the hour.
 
 **Await**:
-What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, a **material change** of its followed source, or the owner.
+What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, issues by number or by how the next one's title begins, any **material change** of its followed source, or the owner.
 
 **Exploration**:
 A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.

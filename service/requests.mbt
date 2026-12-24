@@ -274,8 +274,9 @@ fn Turn::settle_requests(
 
 ///|
 /// Mandate `id` is over or follows nothing by its owner's word: none of its
-/// requests is open.
+/// requests is open, and nothing waits to be told.
 fn drop_requests(tx : @db.Tx, id : String) -> Unit raise {
+  ungather(tx, id)
   tx.execute("DELETE FROM requests WHERE id=?", [Text(id)])
 }
 

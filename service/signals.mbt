@@ -562,6 +562,7 @@ fn told(
   told_question(tx, id, why, number)
   if arrived {
     asked_slow(tx, id, why)
+    told_gathered(tx, id, number)
   }
   prune_told(tx, id)
   guard measured_of(why) is Some((kind, key)) else { return }

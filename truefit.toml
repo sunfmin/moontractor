@@ -821,7 +821,7 @@ check = ["test a release's routine life wakes nothing while its installation is 
 
 [[promise]]
 name = "action-wakes-at-once"
-says = "These wake at once, during an installation wait too."
+says = "These wake at once, an installation wait too, where ADR 0086 has it."
 source = "docs/adr/0025-wake-on-action.md:9"
 check = ["test while an installation is awaited, a person's word, an ask, a blocker and a closure without the work each wake once, in a burst with routine notes too", "model wake"]
 why = "The model checks every order; no simulation runs the program under seeded ones yet. Each change is read by fresh processes on a fixed clock, the burst and its replay as separate ticks and a restart as a new pass; wakes are counted at the stand-in Rex queue."
@@ -831,7 +831,7 @@ why_until = "2027-03-31"
 name = "action-done-where-awaited"
 says = "It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for work only a wait of a goal's member reaches (ADR 0036)."
 source = "docs/adr/0025-wake-on-action.md:10"
-check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once", "test an installation whose delivery was refused or deferred stays the news to come: the landing before the retry adds no wake", "model wake"]
+check = ["test an installation and the landing in the same pass, or the landing before its wake is delivered, wake once", "test where each is awaited, a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once", "test while an installation is awaited beside a goal, a repair landing wakes nothing and the installation wakes once", "test an installation whose delivery was refused or deferred stays the news to come: the landing before the retry adds no wake", "model wake"]
 why = "The model checks every order; no simulation runs the program under seeded ones yet. The fixture orders the installation and the tracker change itself, in one pass and across two before any delivery, with the stand-in tracker and a fixed clock, and counts deliveries."
 why_until = "2027-03-31"
 
@@ -863,7 +863,7 @@ check = ["test a store from before keeps no action: its routine change wakes not
 name = "action-every-source"
 says = "This holds for a source, a repair beside it (ADR 0021) and a goal's members, and for every await, `linked` among them."
 source = "docs/adr/0025-wake-on-action.md:13"
-check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once"]
+check = ["test with no installation awaited, a plain issue's landing wakes once, and its worker's decision and the watch's notes do not", "test a repair opened while a followed source waits wakes its mandate once when it closes", "test where each is awaited, a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once"]
 
 [[promise]]
 name = "measured-lead-once"
@@ -997,19 +997,19 @@ check = ["test public research of an open problem cites an analogue, rejects an 
 name = "recall-without-action"
 says = "Where the store kept no action of a topic, the runner recalls one from what it did keep, by code, never by judging what anyone wrote, and the topic wakes only for what the recall does not hold:"
 source = "docs/adr/0028-recall-what-was-known.md:7"
-check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work", "test a store from before keeps no action: a worker's decision beside a wait it named, or a wait met beside a note it heard, wakes nothing; a new wait or word does", "test after a new member's quiet first read, a later wait on it and the owner's request each wake once"]
+check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a word or an ask; a new blocker, stuck or closure without its work is told with the next message", "test a store from before keeps no action: a worker's decision beside a wait it named, or a wait met beside a note it heard, wakes nothing; a new wait or word does", "test after a new member's quiet first read, a later wait on it is told with the owner's request, which wakes once"]
 
 [[promise]]
 name = "recall-keeps-evidence"
 says = "Every read keeps its evidence as before."
 source = "docs/adr/0028-recall-what-was-known.md:12"
-check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work"]
+check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a word or an ask; a new blocker, stuck or closure without its work is told with the next message"]
 
 [[promise]]
 name = "recall-unheard-word"
 says = "A person's comment first seen on a new topic, such as a split note written only there, wakes once: no tracker fact says it came with the filing."
 source = "docs/adr/0028-recall-what-was-known.md:32"
-check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a new blocker, word, ask, stuck or closure without its work"]
+check = ["test a goal's new member wakes nothing for the order it was filed in or a note already heard, and once for a word or an ask; a new blocker, stuck or closure without its work is told with the next message"]
 
 [[promise]]
 name = "old-evidence-stays-old"
@@ -1067,9 +1067,9 @@ check = ["test an answer naming a lead, taken while an older build drives the ru
 
 [[promise]]
 name = "member-landing-wakes"
-says = "It wakes once, as it lands, its cut adding nothing."
+says = "It wakes once, as it lands, its cut adding nothing, where the next step waits for it; else ADR 0086 has it told with others."
 source = "docs/adr/0036-wake-as-named-work-lands.md:7"
-check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing"]
+check = ["test a goal member that lands wakes a mandate that awaits each once, its cut adding nothing, and members under way wake nothing"]
 
 [[promise]]
 name = "named-issue-followed"
@@ -1099,7 +1099,7 @@ check = ["test while an installation is awaited, a named issue's landing and a g
 name = "members-under-way-quiet"
 says = "Members under way, and work only a wait reaches, stay quiet."
 source = "docs/adr/0036-wake-as-named-work-lands.md:7"
-check = ["test a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
+check = ["test a goal member that lands wakes a mandate that awaits each once, its cut adding nothing, and members under way wake nothing", "test beside a followed repair, work only a wait of a goal's member reaches wakes nothing as it lands, and the member wakes once"]
 
 [[promise]]
 name = "choice-asked-once"
@@ -2334,3 +2334,40 @@ source = "docs/adr/0084-end-what-nothing-is-left-to-follow.md:11"
 check = ["test a runner that ended by itself starts again with the next work: enabled, or bound, by several at once, one runner goes on and each turn is typed once"]
 why = "The store's writer lock orders the end and each enrollment: whichever commits first is seen by the other, and the next runner is queued in the one write that finds none."
 why_forever = true
+
+[[promise]]
+name = "awaited-news-at-once"
+says = "an issue the next step waits for lands, stops or cannot go on; a person's word or an ask on any followed issue"
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:7"
+check = ["test a landing the next step names is told at once, and what landed before goes with it", "test a person's word on a member nothing names wakes at once"]
+
+[[promise]]
+name = "gathered-told-in-the-hour"
+says = "told as one list with the next message that is no question of the runner's own, else an hour after the first of it."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:8"
+check = ["test a landing the next step does not name waits an hour, then is told with its number and title, once"]
+
+[[promise]]
+name = "gathered-kept-until-typed"
+says = "It is dropped only once a message that lists it was typed."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:8"
+check = ["test what waits to be told outlives a delivery refused"]
+
+[[promise]]
+name = "await-names-issues"
+says = "What the next step waits for is the issues the report's `await` names, else those `next` names."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:9"
+check = ["test a wait named as data wakes at once: a next issue by its title before it is filed, one by number though the step names others, or each", "test an await names issues by number or by how the next one's title begins, only of what is followed"]
+
+[[promise]]
+name = "stopped-issue-wakes-once"
+says = "A worker that waits wakes the mandate once, with that why; one that works, its heavy command queued, does not."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:10"
+check = ["test a named issue stopped at a usage limit wakes once, with why; one parked behind the heavy queue, or that nothing names, does not"]
+
+[[promise]]
+name = "await-forms"
+says = "`await` takes `CHECKOUT#N`, `next:CHECKOUT:START OF ITS TITLE` for one of a followed goal not filed yet, a comma apart, or `each` for every landing at once."
+source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:9"
+check = ["test an await names issues by number or by how the next one's title begins, only of what is followed", "test a wait named as data wakes at once: a next issue by its title before it is filed, one by number though the step names others, or each"]
+why = "\"At once\" names which class a change falls in, not a race: the words are parsed by a pure function, and the class is decided in the one write that observes the tracker."

@@ -6,7 +6,7 @@ The owner wants routine work handled by code. Of 36 consecutive delivered turns 
 
 Observation and the decision to wake are apart. Every read still updates the evidence and its baselines; only a gain in what a topic shows that permits action wakes, decided by code from typed tracker facts, no model:
 
-1. An ask, a stuck, a closure without its work (a goal dropped, or done with members unfinished, named), a wait added, a person's new or changed comment. These wake at once, during an installation wait too.
+1. An ask, a stuck, a closure without its work (a goal dropped, or done with members unfinished, named), a wait added, a person's new or changed comment. These wake at once, an installation wait too, where ADR 0086 has it.
 2. The work done: the issue landed, the goal done with every member finished. It wakes only where it is what the check waits for: not while an `installed:` await is pending or its wake not yet delivered, and not for work only a wait of a goal's member reaches (ADR 0036).
 3. Nothing else: a worker's comments, its decisions among them, the watch's notes, a wait met, stages of work under way or of a release. A version a comment names is no installation. A loss (a wait met, an ask answered) is no gain.
 

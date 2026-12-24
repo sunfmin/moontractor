@@ -321,7 +321,7 @@ async fn Trial::goal(
 }
 
 ///|
-async test "a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once" {
+async test "where each is awaited, a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once" {
   for stuck_case in [false, true] {
     trial(t => {
       t.goal(0, "waiting", "waiting")
@@ -337,6 +337,7 @@ async test "a goal's members under way wake nothing; one that lands, the goal do
         "fact": "the migration is not out",
         "next": "verify the migration once the goal is done",
         "status": "waiting",
+        "await": "each",
       })
       |> ignore
       t.once("waiting") |> ignore
@@ -348,7 +349,7 @@ async test "a goal's members under way wake nothing; one that lands, the goal do
       ])
       t.api()
       t.goal(2, "done", "waiting")
-      t.told_of(here, 2, "app#1")
+      t.told_of(here, 2, "app#1", awaited="each")
       if stuck_case {
         t.goal(3, "done", "waiting", stuck=[
           { "issue": "api#2", "why": "waits for a cut api does not make" },

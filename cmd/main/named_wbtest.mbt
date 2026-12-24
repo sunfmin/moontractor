@@ -30,6 +30,7 @@ async fn Trial::answer_next(
   n : Int32,
   next : String,
   awaited~ : String = "linked",
+  outcome~ : String = "waiting",
 ) -> Unit {
   self.reply_to(here, "ship", self.queued("thread-a")[n], {
     "fact": Json::string("read message \{n}"),
@@ -38,7 +39,7 @@ async fn Trial::answer_next(
     "await": Json::string(awaited),
   })
   |> ignore
-  self.once("waiting") |> ignore
+  self.once(outcome) |> ignore
 }
 
 ///|
@@ -128,10 +129,10 @@ async test "while an installation is awaited, a named issue's landing and a goal
 }
 
 ///|
-async test "a goal member that lands wakes a waiting mandate once, its cut adding nothing, and members under way wake nothing" {
+async test "a goal member that lands wakes a mandate that awaits each once, its cut adding nothing, and members under way wake nothing" {
   trial(t => {
     t.api(comments=[])
-    let here = t.beside_goal("verify the migration")
+    let here = t.beside_goal("verify the migration", awaited="each")
     t.app(1, "landing")
     t.goal_of(1, [("app#1", "under_way"), ("api#2", "waiting")])
     t.quiet_at(1)
