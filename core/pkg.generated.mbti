@@ -14,6 +14,8 @@ pub fn decide(MandateVerb, Brief?, Int64, agent_failed? : Bool) -> Result[Brief?
 
 pub let migrations : Array[String]
 
+pub fn old(Int32, Int32) -> Bool
+
 pub fn[T : @json.FromJson] optional_from(@json.Json?, @json.DecodeContext) -> T? raise @json.JsonDecodeError
 
 pub fn timing_guide() -> String
@@ -188,6 +190,7 @@ pub(all) enum RunnerVerb {
   Explore(id~ : String, off~ : Bool, policy~ : String?, research~ : String?)
   Research(id~ : String, decision~ : String?, all~ : Bool)
   Questions(id~ : String)
+  Harms
   Requests(id~ : String)
   Resolve(id~ : String)
   Compare(id~ : String)

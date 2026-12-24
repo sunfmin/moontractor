@@ -80,16 +80,19 @@ An **exploration** question about the product or its use, not its internals: a n
 A lead about what the code's structure costs a real change or a test, with its problem, cost, evidence and check. An ordinary one goes only with work on its problem; a high one also alone, once, after every other question.
 
 **Reconsideration**:
-The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells. It shows the newest three such changes read by the time it is typed, says how many more it leaves out, each named in its turn's details, waits while the followed source was last read in part, and is asked again only to show one not shown yet.
+The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells. It shows the newest three such changes read by the time it is typed, waits while the followed source was last read in part, and is asked again only to show one not shown yet.
 
 **Handoff friction**:
-An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or the withdrawal of a check the agent's accepted report attested (`mandate report --withdraw`); a report beside the agent's, a new check or a milestone is none. Counted from the store with no text of either; twice grounds a **grounded question**, once is a mistake.
+An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or the withdrawal of a check the agent's accepted report attested (`mandate report --withdraw`); a report beside the agent's, a new check or a milestone is none. Twice grounds a **grounded question**.
 
 **Measured work**:
 A report's before and after given as timing work: each a complete, measured execution of the same workload. Only it grounds an elapsed-work **grounded question** or its **research**; a planned interval, a simulated clock step or pickup lag stays evidence.
 
 **Measured lead**:
 An **exploration** the runner itself proposes, with no model, when its own measurements of an exploring **mandate**'s work show a sustained slowdown, the same call repeated, **wakes** by evidence that move nothing, or waste: a failed call before its fallback, or more processes or bytes for the same work. Told once an episode, until it recovers.
+
+**Harm**:
+What went badly for a **mandate** as Moon Tractor followed it, counted by kind, no model: worked on first.
 
 **Problem**:
 A concrete problem a **mandate**'s turns name in their reports, kept with its last evidence; two failed attempts in a row at one start an **independent review**.

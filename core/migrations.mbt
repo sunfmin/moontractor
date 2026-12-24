@@ -645,4 +645,14 @@ pub let migrations : Array[String] = [
     #|DROP TABLE said;
     #|DROP TABLE last;
   ),
+  // When work each mandate's next step waited for was seen to stop, and when
+  // it was told (docs/adr/0088). Of an open on Moon Tractor's own checkout,
+  // the mandate and harm it says it lessens, or `none`, and the issues one
+  // that lessens none waits behind; NULL on every other and on those before.
+  (
+    #|CREATE TABLE stops(serial INTEGER PRIMARY KEY, id TEXT NOT NULL, at INTEGER NOT NULL, told INTEGER);
+    #|CREATE INDEX stops_of ON stops(id,at);
+    #|ALTER TABLE actions ADD COLUMN lessens TEXT;
+    #|ALTER TABLE actions ADD COLUMN behind TEXT;
+  ),
 ]

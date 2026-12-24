@@ -229,7 +229,14 @@ let before_fates : Array[String] = [
 ///|
 /// Undoes the step that keeps each observation of a goal (docs/adr/0087).
 let before_standing : Array[String] = [
-  "DROP TABLE observations", "DROP TABLE readings", "DROP TABLE turnings",
+  "DROP TABLE observations", "DROP TABLE readings", "DROP TABLE turnings", ..before_harm,
+]
+
+///|
+/// Undoes the step that keeps stops and whose harm an issue lessens
+/// (docs/adr/0088).
+let before_harm : Array[String] = [
+  "DROP TABLE stops", "ALTER TABLE actions DROP COLUMN lessens", "ALTER TABLE actions DROP COLUMN behind",
 ]
 
 ///|

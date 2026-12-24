@@ -3,7 +3,7 @@
 /// entry of `tracker_writes` (docs/adr/0081).
 let tracker_fields : Array[String] = [
   "tracker", "tracker_checkout", "tracker_issue", "tracker_title", "tracker_seen",
-  "tracker_do", "tracker_check", "tracker_why", "tracker_key",
+  "tracker_do", "tracker_check", "tracker_why", "tracker_key", "tracker_lessens",
 ]
 
 ///|
@@ -730,6 +730,7 @@ fn Turn::keep_write(
   let b = self.plan.brief
   let at = @jobs.clock(tx)
   let mut checkout = ""
+  let mut lessens : String? = None
   let checked = if outcome is ("rejected" | "superseded") {
     Err("the turn's report was not applied")
   } else if !may_write(tx, b.id) {
@@ -759,7 +760,14 @@ fn Turn::keep_write(
         checkout = c
         match ask(json, c, listed.get(c), follows(tx, b.id)) {
           Err(why) => Err(why)
-          Ok(a) => asked_before(tx, b.id, c, a).map_or(Ok(a), why => Err(why))
+          Ok(a) =>
+            match (asked_before(tx, b.id, c, a), lessened(tx, b.id, c, json)) {
+              (Some(why), _) | (None, Err(why)) => Err(why)
+              (None, Ok(said)) => {
+                lessens = said
+                Ok(a)
+              }
+            }
         }
       }
     }
@@ -772,10 +780,22 @@ fn Turn::keep_write(
   } else {
     self.number.to_string()
   }
+  // One that lessens no mandate's harm waits behind those that do
+  // (docs/adr/0088).
+  let behind = if lessens == Some("none") {
+    harm_issues(tx, checkout, listed.get(checkout).unwrap_or([]))
+  } else {
+    []
+  }
+  let whose = match lessens {
+    None => ""
+    Some("none") => "\n\nLessens the harm to no mandate."
+    Some(harm) => "\n\nLessens the harm to a mandate: \{harm}."
+  }
   let body = kept.map(a => {
     if a.kind == "open" {
       (
-        $|\{a.text}
+        $|\{a.text}\{whose}
         $|
         $|Filed by the moontractor runner for mandate `\{b.id}` (revision \{b.revision}, turn \{by}). The text above is an agent's unverified report: reproduce what was seen before changing code. Filing or closing this issue validates no criterion of the mandate.
         $|\{footer}
@@ -791,7 +811,7 @@ fn Turn::keep_write(
   })
   let status = if kept is Some(_) { "prepared" } else { "refused" }
   tx.execute(
-    "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,text,body,marker,status,job,runner,prepared,ended,detail,distinct_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,text,body,marker,status,job,runner,prepared,ended,detail,distinct_from,lessens,behind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     [
       Text(key),
       Text(b.id),
@@ -820,6 +840,12 @@ fn Turn::keep_write(
         kept
         .filter(a => !a.distinct.is_empty())
         .map(a => @moondb.Value::Text(distinct_json(a.distinct))),
+      ),
+      value(lessens.map(h => @moondb.Value::Text(h))),
+      value(
+        Some(behind)
+        .filter(b => !b.is_empty())
+        .map(b => @moondb.Value::Text(ToJson::to_json(b).stringify())),
       ),
     ],
   )
@@ -972,7 +998,7 @@ async fn send(job : @jobs.Job, key : String) -> Unit {
       guard @jobs.owns(tx, job.id, @jobs.pid()) &&
         tx
         .query(
-          "SELECT id,checkout,kind,COALESCE(issue,0),COALESCE(title,''),body,COALESCE(distinct_from,'[]') FROM actions WHERE key=? AND status='prepared'",
+          "SELECT id,checkout,kind,COALESCE(issue,0),COALESCE(title,''),body,COALESCE(distinct_from,'[]'),COALESCE(behind,'[]') FROM actions WHERE key=? AND status='prepared'",
           [Text(key)],
         )
         .get(0)
@@ -1008,16 +1034,32 @@ async fn send(job : @jobs.Job, key : String) -> Unit {
           r.text(4),
           r.text(5),
           stored_distinct(r.text(6)),
+          parse_int64_array(r.text(7)),
         ),
       )
     }).0
-  guard ready is Some((checkout, kind, issue, title, body, distinct)) else {
+  guard ready is Some((checkout, kind, issue, title, body, distinct, behind)) else {
     return
   }
   let reply = if kind == "open" {
     let args = ["issue", "add", checkout, title]
     for d in distinct {
       args.push_iter(["--distinct-from", "\{d.0}: \{d.1}"].iter())
+    }
+    for n in behind {
+      args.push_iter(
+        [
+          "--blocked-by",
+          n.to_string(),
+          "--why",
+          "it lessens the harm to a mandate, and this lessens none",
+        ].iter(),
+      )
+    }
+    if !behind.is_empty() {
+      args.push_iter(
+        ["--apart", "sooner: what lessens a mandate's harm is of use first"].iter(),
+      )
     }
     factorium([..args, "--body-file", "-"], input=body)
   } else {

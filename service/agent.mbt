@@ -215,6 +215,10 @@ fn reported(obj : Map[String, Json]) -> Json {
       Json::null()
     }
   }
+  // What of Moon Tractor got in its way (docs/adr/0088).
+  if obj.get(hindered_field) is Some(v) {
+    fields[hindered_field] = hindered(v)
+  }
   // The several tracker writes it asks for, each kept as a single one is
   // (docs/adr/0081).
   if obj.get(writes_field) is Some(Array(entries)) {

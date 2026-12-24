@@ -570,8 +570,12 @@ fn Turn::load_story(
       )
     } else if chosen_of(self.plan.due_reason) is Some(_) &&
       chosen_said(tx, b.id, zh) is Some(question) {
+      let harm = chosen_json(tx, b.id) is Some(c) &&
+        field(c, "key").has_prefix(harm_key)
       Some(
-        if zh {
+        if harm {
+          question
+        } else if zh {
           "眼下没有别的现成工作，从这个任务自己的证据里挑出一个问题：\{question}怎么查由你决定；没有发现就用一句话说明。"
         } else {
           "While nothing else is ready, a question from this mandate's own evidence: \{question} Choose how to look into it; if nothing turns up, say so in one sentence."
