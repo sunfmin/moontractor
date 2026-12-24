@@ -1,0 +1,34 @@
+{
+  "tip": "7c6489d8df6987869345ca79d81d3b86cf017ae2",
+  "from": "c81e9c2d89997b394ae87362ebe8ce4183adac95",
+  "pool": 130,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/update.mbt:526:26: replace && with || in Turn::load_story [m-c675ddf54197d611]",
+        "outcome": "killed",
+        "at": "62:26"
+      },
+      {
+        "name": "service/named.mbt:146:8: replace w is Issue(i) with false in named_issues [m-ab98d9562ef660ed]",
+        "outcome": "unviable",
+        "at": "8:8"
+      },
+      {
+        "name": "service/mandate.mbt:177:10: replace before.map(old => old.next) != Some(b.next) with false in append [m-24250f5281f1c741]",
+        "outcome": "survived",
+        "at": "82:10"
+      },
+      {
+        "name": "service/await.mbt:36:41: replace && with || in awaited_of [m-3bfd73df17baa2b2]",
+        "outcome": "killed",
+        "at": "21:41"
+      },
+      {
+        "name": "service/named.mbt:89:8: replace last is Some((repo, from)) with true in issues_in [m-e79c93891decd039]",
+        "outcome": "unviable",
+        "at": "15:8"
+      }
+    ]
+  }
+}

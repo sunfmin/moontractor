@@ -1,0 +1,40 @@
+{
+  "tree": "7c6489d8df6987869345ca79d81d3b86cf017ae2+02b8f255c4ebcd77",
+  "picker": "agy:07ea44bc-8883-4f15-9ae5-5903b9f28cd0:gemini-4-neon-high",
+  "author": "claude-code:40378ad1-384d-58de-a83d-989e891490f6:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/named.mbt:213:6: replace gathered(tx, id).0.any(g => bears.on(g.link, g.title)) with false in heed [m-1b714d63a4316ea8]",
+        "why": "No test updates a mandate's next step or await to name an issue already gathered, so skipping the immediate wake for already-gathered news goes undetected.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:498:29: replace speculative(self.plan.due_reason) with false in Turn::load_story [m-487df24c516d6320]",
+        "why": "No test runs a speculative exploration turn while gathered items are pending, so attaching and clearing gathered news on an exploration message is untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/schedule.mbt:434:23: replace p.held with true in next_due [m-41c1e8f3acad4788]",
+        "why": "Gather tests step the clock and call runner once directly without checking next_due, so ignoring gathered_ms when scheduling the next daemon wake survives.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/gather.mbt:93:22: replace g.state.contains(landed_as) with false in gathered_said [m-9a37efd1414c93ae]",
+        "why": "Tests on gathered landings only assert the issue link and title rather than the \"has landed\" phrasing, so falling back to raw state text passes.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/observe.mbt:681:17: replace waiting_told.contains(m.topic) with false in observe [m-b395c6f1a1a6d85c]",
+        "why": "Tests have too few followed issues to hit within_room truncation across passes, so demoting previously gathered topics from kept_back to current goes unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 390
+}
