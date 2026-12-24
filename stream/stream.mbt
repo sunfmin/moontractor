@@ -1,4 +1,4 @@
-// tide-cli skeleton 44, 2e6d7b99bb32c0e8: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 48, 2e6d7b99bb32c0e8: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// A stream's reader is gone, `| head -1` or a client that left: the
