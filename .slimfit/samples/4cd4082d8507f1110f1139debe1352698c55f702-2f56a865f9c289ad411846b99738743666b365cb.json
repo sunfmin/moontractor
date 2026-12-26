@@ -1,0 +1,24 @@
+{
+  "tip": "4cd4082d8507f1110f1139debe1352698c55f702",
+  "from": "2f56a865f9c289ad411846b99738743666b365cb",
+  "pool": 3,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/runner.mbt:326:11: replace held.is_empty() with true in builds_json [m-c05ace7f6ba043d1]",
+        "outcome": "killed",
+        "at": "29:11"
+      },
+      {
+        "name": "service/runner.mbt:326:11: replace held.is_empty() with false in builds_json [m-959cef765d3fd7a6]",
+        "outcome": "killed",
+        "at": "29:11"
+      },
+      {
+        "name": "service/runner.mbt:330:10: replace + with - in builds_json [m-1918b9a34cf9b7bd]",
+        "outcome": "unviable",
+        "at": "33:10"
+      }
+    ]
+  }
+}

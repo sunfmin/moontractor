@@ -1,0 +1,7 @@
+{
+  "tree": "4cd4082d8507f1110f1139debe1352698c55f702+d1fba762150c532c",
+  "picker": "codex:01a2b3ee-18f5-76a1-812f-aa152afe00d0:default",
+  "author": "claude-code:6edc7bf0-ac3f-5da9-95b8-6e897971e9ff:opus",
+  "none": "Both outcomes of held.is_empty() have branch-specific assertions, and replacing string concatenation with subtraction cannot build.",
+  "added_lines": 19
+}
