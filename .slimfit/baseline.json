@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 20141,
-      "test_lines": 28948,
-      "tests": 568,
+      "prod_lines": 20282,
+      "test_lines": 29101,
+      "tests": 576,
       "failures": 0,
       "test_seconds": 11.402,
-      "covered_lines": 4796,
+      "covered_lines": 4870,
       "uncovered_lines": 421
     }
   },
@@ -188,14 +188,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "service/observe.mbt",
-      "start": 133,
-      "end": 518,
-      "hash": "3c1dd10a69225f25",
-      "reason": "run through the built program against the factorium stand-in by cmd/main/stuck_wbtest.mbt, gather_wbtest.mbt, action_wbtest.mbt, named_wbtest.mbt and briefing_wbtest.mbt, which assert what each read wakes, tells and leaves unread: \"an issue stuck by a long landing wakes its mandate once however its minutes grow, and again for another cause, in a later landing, by another worker or once freed and stuck again\", \"an issue stuck by a long landing, told by a build that knew it by its sentence, is not told once more; one it knew stuck for another cause is\", \"a named issue stopped at a usage limit wakes once, with why; one parked behind the heavy queue, or that nothing names, does not\", \"what an origin writes on a followed issue, while its turn is out, after it and once another is bound, wakes nothing and opens no request\" and \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\""
-    },
-    {
-      "suite": "moonbit",
       "file": "service/tracker.mbt",
       "start": 639,
       "end": 920,
@@ -267,8 +259,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 3098,
-      "test_seconds": 575.46
+      "uncovered_lines": 3095,
+      "test_seconds": 562.642
     }
   }
 }

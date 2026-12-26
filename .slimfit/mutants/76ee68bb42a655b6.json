@@ -1,0 +1,40 @@
+{
+  "tree": "2d718c30661ab55fc1feaeb4a8829d38f9e2fa45+9f7c0aefce161f60",
+  "picker": "codex:01a2b34a-3d0e-76e3-9e6d-a9ef4c0f2fe0:default",
+  "author": "claude-code:1898524a-7905-5d7c-bb82-ed017bc70d85:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/runner.mbt:388:64: replace false with true in reconcile [m-7919e826d7f84c38]",
+        "why": "The new test checks backlog and offered counts but may miss a slowdown incorrectly completed by an unconfirmed delivery.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "db/db.mbt:137:31: replace + with - in set_wal [m-2b3dfb17b6846136]",
+        "why": "An already expired deadline disables retries, observable only when another connection briefly blocks WAL setup.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/parse.mbt:178:36: replace && with || in Help::json [m-3a256ae32d5e921f]",
+        "why": "An unrelated stream command could force JSON for an ordinary command without the flag, hidden by the binary's existing JSON output.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/help.mbt:339:13: replace || with && in by_hand [m-e1f5cf0ed9f03ce5]",
+        "why": "A manual --json declaration at only one scope would escape detection unless tests exercise that collision explicitly.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/words.mbt:63:6: replace line == \"\" with false in indented [m-41b5773f507d0bfe]",
+        "why": "The multiline rendering test has no interior blank line to expose unwanted indentation on empty lines.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 190
+}
