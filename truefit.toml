@@ -2150,7 +2150,7 @@ name = "wake"
 spec = "models/Wake.tla"
 config = "models/Wake.cfg"
 limit = 60
-commit = "4cb3a2c"
+commit = "f8e67b8"
 covers = [
   { action = "Came", file = "service/await.mbt", function = "check_awaits" },
   { action = "Observe", file = "service/observe.mbt", function = "observe, awaiting_installation, gained" },

@@ -1,0 +1,10 @@
+{
+  "tree": "f8e67b8899025d3e9bdcfb42e4ea13945291b94b+925601d1283b0ab1",
+  "lines": 141,
+  "serves": "moontractor#186",
+  "considered": "The upgrade's help/words.mbt, core/words.mbt, db/db.mbt and help/help.mbt are tide-cli's skeleton, written whole by tide-cli upgrade; of the tool's own code, told in place of reconcile's shorter list, and the two reads of issue show --brief in resolve",
+  "reviewer": "codex:01a2b33e-34c0-7202-b565-3dafa17b9dcf:default",
+  "author": "claude-code:0e754f07-f995-51b8-9238-d5ce7d4674b9:opus",
+  "cut": "service/runner.mbt select COALESCE(wake,'') and pass row.text(5) directly to told. In service/observe.mbt make doing a local function of resolve capturing p and meter, dropping those parameters from its declaration and both calls. In help/help.mbt derive shared from under == page in command_page and remove the redundant shared parameter and both call-site arguments.",
+  "answer": "The cuts in service/runner.mbt and service/observe.mbt are made. help/help.mbt is tide-cli's skeleton: an edit here would be the drift this issue removes, so it stays as tide-cli upgrade writes it"
+}
