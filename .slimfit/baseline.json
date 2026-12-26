@@ -222,15 +222,15 @@
   "kept_levels": [
     {
       "suite": "moonbit",
-      "metric": "uncovered_lines",
-      "level": 2755.0,
-      "reason": "the last rise, 2518 to 2755, is two features' effect code: the proof of a follow's first handoff (service/startup.mbt, new) and the end of a mandate whose agent exited and of a runner with nothing left to follow (service/rest.mbt, new, and service/origin.mbt). It asks Rex, factorium and ps and waits on a watcher, so cmd/main's tests run it through the built program, which coverage does not record, and assert it there: cmd/main/startup_wbtest.mbt and cmd/main/rest_wbtest.mbt; what needs no host, a rest's length, last digest and unsent writes, service/rest_wbtest.mbt asserts in process"
-    },
-    {
-      "suite": "moonbit",
       "metric": "test_seconds",
       "level": 667.563,
       "reason": "the rise is cmd/main's trials of the built program, 101 of them when the suite took 12 s and 319 now, each driving real processes against the stand-ins, which is what those features are. Timed file by file, reconsider_wbtest.mbt takes 40% of the CPU (258 of 646 s), the next of the eight timed 2%: its cases play days of passes, for a question asked once in nine days is what they hold. Its nine-day cases were cut from about 160 passes to 100 each (the file 258 to 231 CPU s, one run each); the level has come down from 1043 s since the trials shared one migrated store"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 3098.0,
+      "reason": "the rise, 2755 to 3098, came with 2300 more source lines and 37 more tests: waking by what the next step waits for and gathering the rest (service/gather.mbt, named.mbt), saying what became of every question (service/questions.mbt), a goal told by its latest observation (service/standing.mbt, core/series.mbt), work chosen by the harm to mandates (service/harm.mbt), and a long stuck known by its start (service/observe.mbt). What is left uncovered is their effect code, which asks factorium, git and Rex, so cmd/main runs it through the built program, which coverage does not record, and asserts it there: gather_wbtest.mbt, questions_wbtest.mbt, standing_wbtest.mbt, harm_wbtest.mbt and stuck_wbtest.mbt; their rules on the store alone the _wbtest.mbt files of service/ assert in process"
     }
   ],
   "measured": {
