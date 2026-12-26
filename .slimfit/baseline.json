@@ -193,6 +193,14 @@
       "end": 192,
       "hash": "5f0a18b10eea33fa",
       "reason": "run through the built program by cmd/main, which asserts what each verb changes and refuses: \"plain enable holds no local quotas, and numbers opt back in\" (defaults_wbtest.mbt), \"enabled again a mandate keeps its owner's policy and local research and else inherits; a finite one inherits only once steered to ongoing, and finished is asked nothing\" and \"an upgrade gives the shared default to every ongoing mandate nobody restricted, keeps the owner's choices and an unexplained restriction, and status says which rule applied\" (product_wbtest.mbt), \"mandates sharing an origin take turns, and a lost receipt stays visible until resolved\" and \"a pause or a disable ends a delivered turn, and its late answer is refused\" (origin_wbtest.mbt), and \"start watches changes without idle probes and stop preserves enrollment\" (runner_wbtest.mbt)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/startup.mbt",
+      "start": 23,
+      "end": 241,
+      "hash": "686618f335860a05",
+      "reason": "run through the built program by cmd/main/startup_wbtest.mbt, which asserts the step, why and remedy each state names: \"the reported trial, with no Rex, tracker or watcher: follow and enable name the missing step and its remedy, and nothing claims success\", \"a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once\", \"a wait set before, a pause, a stop, a closed origin and one unbound are kept, their step named and nothing typed\" and \"a mandate enrolled before the upgrade owes no first handoff, and enabling it again sends nothing; one never answered is taken up\". The words for a moment in passing (a watcher queued, a delivery or an answer under way) are asserted by none: a trial meets them only by a race"
     }
   ],
   "kept_mutants": [
