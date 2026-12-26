@@ -33,23 +33,57 @@ async fn binary() -> String {
 }
 
 ///|
+/// Held while a start of the binary makes its pipes and spawns it. A pipe's
+/// ends are inherited from its `pipe()` until each is marked close-on-exec,
+/// in a call of its own, and a child is spawned on another thread: one
+/// spawned in between holds the other's pipe, whose reader then waits for
+/// both to end.
+let starting : @async.Mutex = @async.Mutex()
+
+///|
+/// `start`, which makes a child's pipes and spawns it, with no other start
+/// of the binary under way.
+async fn[T] start_alone(start : async () -> T) -> T {
+  starting.acquire()
+  defer starting.release()
+  start()
+}
+
+///|
 /// What the real binary answers `args`: its exit code, stdout and stderr.
-/// `exe` is the binary already built, when a test has it.
-async fn run(args : Array[String], exe? : String) -> (Int32, String, String) {
+/// `exe` is the binary already built, when a test has it, and `env` is set
+/// in its environment, `outside_rex`.
+async fn run(
+  args : Array[String],
+  exe? : String,
+  env~ : Map[String, String] = {},
+) -> (Int32, String, String) {
   let exe = match exe {
     Some(exe) => exe
     None => binary()
   }
-  let ran = @process.run(
-    exe,
-    args,
-    extra_env=outside_rex({}),
-    stdin=Empty,
-    stdout=Collect,
-    stderr=Collect,
-    accepted_exit_code=_ => true,
-  )
-  (ran.exit_code, ran.stdout_text(), ran.stderr_text())
+  let mut ran = (-1, "", "")
+  @async.with_task_group(group => {
+    let process = start_alone(() => {
+      @process.spawn(
+        group,
+        exe,
+        args,
+        extra_env=outside_rex(env),
+        stdin=Empty,
+        stdout=Collect,
+        stderr=Collect,
+        accepted_exit_code=_ => true,
+      )
+    })
+    defer process.stdout.close()
+    defer process.stderr.close()
+    // Both read as it runs: a full pipe would hold it.
+    let err = group.spawn(() => process.stderr.read_all())
+    let out = process.stdout.read_all()
+    ran = (process.wait(), @utf8.decode(out), @utf8.decode(err.wait()))
+  })
+  ran
 }
 
 ///|
@@ -296,22 +330,25 @@ async fn streamed(
 ) -> (Int32, String) {
   @scratch.with_dir("stream", async fn(root) {
     let exe = binary()
-    let (input, feed) = @process.write_to_process()
-    let (out, written) = @process.read_from_process()
     let code : Ref[Int32?] = Ref(None)
     @async.with_task_group(group => {
-      let process = @process.spawn(
-        group,
-        exe,
-        args,
-        extra_env=outside_rex({}),
-        stdin=Shared(input),
-        stdout=Shared(written),
-        stderr=ToFile("\{root}/err.log"),
-        accepted_exit_code=_ => true,
-      )
-      input.close()
-      written.close()
+      let (process, feed, out) = start_alone(() => {
+        let (input, feed) = @process.write_to_process()
+        defer input.close()
+        let (out, written) = @process.read_from_process()
+        defer written.close()
+        let process = @process.spawn(
+          group,
+          exe,
+          args,
+          extra_env=outside_rex({}),
+          stdin=Shared(input),
+          stdout=Shared(written),
+          stderr=ToFile("\{root}/err.log"),
+          accepted_exit_code=_ => true,
+        )
+        (process, feed, out)
+      })
       let until_ended = async fn(again : async () -> Unit) {
         @async.with_timeout_opt(END, () => {
           while code.val is None {

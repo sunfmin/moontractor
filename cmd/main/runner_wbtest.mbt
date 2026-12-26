@@ -67,16 +67,12 @@ fn Trial::clock(self : Trial, ms : Int64) -> Unit raise {
 
 ///|
 async fn Trial::runner(self : Trial, args : Array[String]) -> Json {
-  let result = @process.run(
-    self.exe,
+  let (code, text, err) = run(
     ["--db", self.db, "runner", ..args],
-    extra_env=outside_rex({ "PATH": self.path, "TRIAL": self.db }),
-    stdout=Collect,
-    stderr=Collect,
-    accepted_exit_code=_ => true,
+    exe=self.exe,
+    env={ "PATH": self.path, "TRIAL": self.db },
   )
-  let text = result.stdout_text()
-  assert_eq(result.exit_code, 0, msg=text + result.stderr_text())
+  assert_eq(code, 0, msg=text + err)
   @json.parse(text)
 }
 

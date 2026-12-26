@@ -72,16 +72,12 @@ async fn Trial::owner_asks(
 /// The open requests of mandate `ship`, each its issue and text, read with
 /// no tracker to reach.
 async fn Trial::open_requests(self : Trial) -> Array[(String, String)] {
-  let ran = @process.run(
-    self.exe,
+  let (code, out, err) = run(
     ["--db", self.db, "runner", "requests", "ship"],
-    extra_env=outside_rex({ "PATH": "/nonexistent" }),
-    stdout=Collect,
-    stderr=Collect,
-    accepted_exit_code=_ => true,
+    exe=self.exe,
+    env={ "PATH": "/nonexistent" },
   )
-  let out = ran.stdout_text()
-  assert_eq(ran.exit_code, 0, msg=out + ran.stderr_text())
+  assert_eq(code, 0, msg=out + err)
   guard @json.parse(out) is { "requests": Array(rows), .. } else { fail(out) }
   rows.map(r => {
     guard r is { "issue": String(issue), "text": String(text), .. } else {

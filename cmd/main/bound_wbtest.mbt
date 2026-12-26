@@ -7,16 +7,11 @@ async fn Trial::pass(self : Trial) -> Json {
   let store = self.store
   let once : @core.Request = Runner(Once)
   let id = @jobs.queue(store, ToJson::to_json(once))
-  let ran = @async.with_timeout(END, () => {
-    @process.run(
-      self.exe,
-      ["job", "run", id, "--db", self.db],
-      extra_env=outside_rex({ "PATH": self.path, "TRIAL": self.db }),
-      stdin=Empty,
-      stdout=Collect,
-      stderr=Collect,
-      accepted_exit_code=_ => true,
-    )
+  let (_, out, err) = @async.with_timeout(END, () => {
+    run(["job", "run", id, "--db", self.db], exe=self.exe, env={
+      "PATH": self.path,
+      "TRIAL": self.db,
+    })
   })
   // A runner of this store still ending may have taken it: it is that one's
   // to end, as `once --wait` waits for it.
@@ -27,9 +22,7 @@ async fn Trial::pass(self : Trial) -> Json {
   )
   let state = @jobs.state(store, id)
   guard state is { status: "done", answer: Some(answer), .. } else {
-    fail(
-      ToJson::to_json(state).stringify() + ran.stdout_text() + ran.stderr_text(),
-    )
+    fail(ToJson::to_json(state).stringify() + out + err)
   }
   answer
 }

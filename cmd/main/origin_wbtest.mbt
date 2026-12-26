@@ -32,17 +32,8 @@ async fn Trial::from(
   args : Array[String],
   exit~ : Int32 = 0,
 ) -> Json {
-  let result = @process.run(
-    self.exe,
-    ["--db", self.db, ..args],
-    extra_env=env,
-    stdin=Empty,
-    stdout=Collect,
-    stderr=Collect,
-    accepted_exit_code=_ => true,
-  )
-  let text = result.stdout_text()
-  assert_eq(result.exit_code, exit, msg=text + result.stderr_text())
+  let (code, text, err) = run(["--db", self.db, ..args], exe=self.exe, env~)
+  assert_eq(code, exit, msg=text + err)
   @json.parse(text)
 }
 

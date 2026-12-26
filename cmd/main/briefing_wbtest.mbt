@@ -4,16 +4,12 @@ async fn Trial::briefing(
   args : Array[String],
   exit~ : Int32 = 0,
 ) -> Json {
-  let result = @process.run(
-    self.exe,
+  let (code, text, err) = run(
     ["--db", self.db, "briefing", ..args],
-    extra_env=outside_rex({ "TZ": "UTC", "PATH": self.path, "TRIAL": self.db }),
-    stdout=Collect,
-    stderr=Collect,
-    accepted_exit_code=_ => true,
+    exe=self.exe,
+    env={ "TZ": "UTC", "PATH": self.path, "TRIAL": self.db },
   )
-  let text = result.stdout_text()
-  assert_eq(result.exit_code, exit, msg=text + result.stderr_text())
+  assert_eq(code, exit, msg=text + err)
   let answer : @core.Answer = @json.from_json(@json.parse(text))
   assert_eq(ToJson::to_json(answer), @json.parse(text))
   @json.parse(text)
