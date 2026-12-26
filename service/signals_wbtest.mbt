@@ -983,3 +983,28 @@ async test "a question, a lead or a measured one, whose delivery a killed runner
     }
   }
 }
+
+///|
+async test "a slowdown's question whose delivery a killed runner left unsure does not count the slowdown it completes as told" {
+  let slow = "rex do\{SIZED}10B"
+  with_explorer(store => {
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "UPDATE enrollment SET chosen=json_object('said',json_object('asked_of',json_object('key',?,'since',1)))",
+        [Text(slow)],
+      )
+      tx.execute(
+        "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome,wake) VALUES(1,'m',1,'999',999,'explore',0,0,'external',?)",
+        [Text(chosen_why("why is it slow"))],
+      )
+      reconcile(tx)
+      // The delivery's own call is slow too.
+      tx.execute(
+        "UPDATE enrollment SET chosen=json_set(chosen,'$.said.asked_of.since',2)",
+        [],
+      )
+      assert_false(asked_already(tx, "m", slow))
+    })
+    |> ignore
+  })
+}

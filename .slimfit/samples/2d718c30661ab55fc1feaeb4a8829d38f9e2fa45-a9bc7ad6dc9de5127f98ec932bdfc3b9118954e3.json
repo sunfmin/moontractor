@@ -1,0 +1,34 @@
+{
+  "tip": "2d718c30661ab55fc1feaeb4a8829d38f9e2fa45",
+  "from": "a9bc7ad6dc9de5127f98ec932bdfc3b9118954e3",
+  "pool": 47,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "help/words.mbt:88:15: replace + with - in block [m-00a7e8ac91dd10a4]",
+        "outcome": "unviable",
+        "at": "17:15"
+      },
+      {
+        "name": "db/db.mbt:119:10: replace reached >= known with false in open [m-3779ddec924bd756]",
+        "outcome": "killed",
+        "at": "47:10"
+      },
+      {
+        "name": "help/help.mbt:299:14: replace by_hand with true in Help::new [m-1734a712af07f291]",
+        "outcome": "survived",
+        "at": "13:14"
+      },
+      {
+        "name": "help/help.mbt:198:18: replace false with true in CommandHelp::new [m-4b4c499c972f7fda]",
+        "outcome": "survived",
+        "at": "7:18"
+      },
+      {
+        "name": "help/help.mbt:645:8: replace !self.args.is_empty() with false in Help::whole [m-6e5c34c1d3448483]",
+        "outcome": "survived",
+        "at": "6:8"
+      }
+    ]
+  }
+}
