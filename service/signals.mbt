@@ -545,11 +545,12 @@ fn sample(
 }
 
 ///|
-/// The question turn `number`, due for `why`, has been typed (or may have
-/// been): a measured episode is told, never again, and a question of the
-/// backlog kept as told. What a told episode observed is marked so, and
-/// outlives later ones not told (`last_told`). Only one that `arrived`, not
-/// one that may have, tells a slowdown its delivery completes.
+/// The one home of what turn `number`, due for `why`, told: its message has
+/// been typed, or may have been, as when its runner was killed while typing.
+/// All it carried is told; a measured episode is never told again, and a
+/// question of the backlog is kept as told. What a told episode observed is
+/// marked so, and outlives later ones not told (`last_told`). Only one that
+/// `arrived`, not one that may have, tells a slowdown its delivery completes.
 fn told(
   tx : @db.Tx,
   id : String,

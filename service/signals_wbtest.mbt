@@ -945,3 +945,41 @@ async test "a slow operation told of at one size is asked about again at another
     )
   })
 }
+
+///|
+async test "a question, a lead or a measured one, whose delivery a killed runner left unsure is told, as one Rex never confirmed is" {
+  let slow = "rex do\{SIZED}10B"
+  for why in [lead_why("is status read twice"), measured_why(latency, slow, 1)] {
+    for ended in ["killed", "unsure"] {
+      with_explorer(store => {
+        let left = store.write(dry_run=false, tx => {
+            tx.execute(
+              "INSERT INTO backlog(id,source,question,why,evidence,terms,value,cost,state,seen) VALUES('m','agent','is status read twice','','','',1,1,'open',0)",
+              [],
+            )
+            tx.execute(
+              "INSERT INTO signals(id,kind,key,samples,base,opened,episodes,observed) VALUES('m',?,?,'[]',1,1,1,'{}')",
+              [Text(latency), Text(slow)],
+            )
+            tx.execute(
+              "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome,wake) VALUES(1,'m',1,'999',999,'explore',0,0,'external',?)",
+              [Text(why)],
+            )
+            if ended == "killed" {
+              reconcile(tx)
+            } else {
+              told(tx, "m", why, 1, arrived=false)
+            }
+            let open = tx.query("SELECT 1 FROM backlog WHERE state='open'", [])
+            let offered = tx.query(
+              "SELECT 1 FROM signals WHERE offered IS NOT NULL",
+              [],
+            )
+            (open.length(), offered.length())
+          }).0
+        let told = if lead_of(why) is Some(_) { (0, 0) } else { (1, 1) }
+        assert_eq(left, told, msg="\{ended}: \{why}")
+      })
+    }
+  }
+}
