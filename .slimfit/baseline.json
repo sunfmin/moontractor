@@ -177,6 +177,14 @@
       "end": 920,
       "hash": "6454df300270b0d9",
       "reason": "run through the built program by cmd/main/tracker_wbtest.mbt, open_access_wbtest.mbt and harm_wbtest.mbt against the factorium stand-in, which assert each write kept, refused with why, held, answered and sent once: \"with nothing set up, a turn opens one evidence-backed issue in its project's checkout and follows it\", \"duplicates, unfollowed issues, other checkouts and leaks are refused and never retried\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\", \"a rejected report sends none of its tracker request\" and \"an issue on Moon Tractor itself says whose harm it lessens, or none, and one that lessens none waits behind those still open that do\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "start": 742,
+      "end": 984,
+      "hash": "de1fbe1a5d9e4a7f",
+      "reason": "run through the built program by cmd/main/origin_wbtest.mbt, startup_wbtest.mbt and gather_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\", \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\", \"rebound before it is proved, the handoff is proved in the new conversation; with no command to take it, the next message tells it, once\" and \"what waits to be told outlives a delivery refused\""
     }
   ],
   "kept_mutants": [
