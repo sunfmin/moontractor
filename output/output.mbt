@@ -1,4 +1,4 @@
-// tide-cli skeleton 48, 789c799a383dd188: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 55, 02c946bff58dad21: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// Puts stdout in binary mode, so a `\n` the tool prints is written `\n` on
@@ -13,8 +13,15 @@ fn print_line(line : StringView) -> Unit {
 }
 
 ///|
-/// Prints `answer`, the command's one JSON object, on a line of stdout. A
-/// reader that closed early ends the tool quietly: the native runtime leaves
+/// Prints `text`, an answer in words, on stdout: what a command prints
+/// unless `--json` is given.
+pub fn words(text : String) -> Unit {
+  print_line(text)
+}
+
+///|
+/// Prints `answer`, the command's one JSON object, on a line of stdout:
+/// what a command prints with `--json`. A reader that closed early ends the tool quietly: the native runtime leaves
 /// SIGPIPE at its default, so the write ends the process with nothing on
 /// stderr.
 pub fn answer(answer : Json) -> Unit {
@@ -22,16 +29,8 @@ pub fn answer(answer : Json) -> Unit {
 }
 
 ///|
-/// Refuses: prints `{"error": "<message>"}` on stdout, the one JSON object
-/// of a refused command, and exits 1.
-pub fn[T] refuse(message : String) -> T {
-  answer({ "error": Json::string(message) })
-  @env.exit(1)
-}
-
-///|
-/// Prints help, Markdown as the manual wrote it, on stdout. Help is the one
-/// answer that is not JSON.
+/// Prints help, Markdown as the manual wrote it, on stdout, with `--json`
+/// as without.
 pub fn markdown(text : String) -> Unit {
   print_line(text.strip_suffix("\n").unwrap_or(text[:]))
 }

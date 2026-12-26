@@ -1,4 +1,4 @@
-// tide-cli skeleton 48, 293bd31dc57c0c54: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 55, 293bd31dc57c0c54: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// Windows' search is given its inputs, so any system holds it, and no

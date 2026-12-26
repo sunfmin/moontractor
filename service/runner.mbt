@@ -375,7 +375,7 @@ let recent : String =
 fn reconcile(tx : @db.Tx) -> Unit raise {
   for
     row in tx.query(
-      "SELECT turn,job,runner,outcome,id FROM attempts WHERE outcome IN ('checking','external')",
+      "SELECT turn,job,runner,outcome,id,COALESCE(wake,'') FROM attempts WHERE outcome IN ('checking','external')",
       [],
     ) {
     if !@jobs.owns(tx, row.text(1), row.int(2)) {
@@ -385,9 +385,7 @@ fn reconcile(tx : @db.Tx) -> Unit raise {
       )
       // It may have been typed: what it carried is asked no more.
       if row.text(3) == "external" {
-        told_together(tx, row.text(4), row.int(0))
-        told_requests(tx, row.text(4), row.int(0))
-        told_turnings(tx, row.text(4), row.int(0))
+        told(tx, row.text(4), row.text(5), row.int(0), arrived=false)
       }
     }
   }

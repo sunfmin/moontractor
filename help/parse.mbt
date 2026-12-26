@@ -1,4 +1,4 @@
-// tide-cli skeleton 48, 917dd69a023b9ed2: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 55, 7c11d8b18de4eedb: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The argparse spelling of `args`: flags, options and positionals.
@@ -151,6 +151,31 @@ pub fn[C] Help::parse(
     }
     Help(_) | Version(_) => Refused(hint)
   }
+}
+
+///|
+/// Whether what `argv` asks is answered in JSON, its one object, in place
+/// of words: `--json` is given, or the command answers a program whatever
+/// it is given, a stream or one declared `json`. Read from the same `argv`
+/// as [Help::parse], a refused one too, so a refusal is said as its command
+/// answers.
+pub fn[C] Help::json(self : Help[C], argv : Array[String]) -> Bool {
+  let (name, asked) = match
+    @argparse.parse_outcome(self.parser(), argv~, env={}) {
+    Parsed({ subcommand: Some((name, sub)), .. }) =>
+      (Some(name), sub.flags.get(json) is Some(true))
+    _ => {
+      let given = match argv.search("--") {
+        Some(end) => argv[:end]
+        None => argv[:]
+      }
+      (self.command_named(argv), given.contains("--\{json}"))
+    }
+  }
+  asked ||
+  self.commands
+  .iter()
+  .any(c => Some(c.1.name) == name && (c.1.stream || c.1.json))
 }
 
 ///|

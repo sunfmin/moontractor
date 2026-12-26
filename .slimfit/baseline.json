@@ -127,6 +127,30 @@
       "commits_90d": 34,
       "commits_total": 34,
       "reason": "one home for when an enrolled mandate is due and why, behind schedule, plan_for, next_due and claim: status, the pass, a review and a first handoff read the same Plan, made in plan_row alone, so what status says and what a pass does cannot differ. plan_row is long because each wait is one more case of that one decision; splitting its due time from its reason would let the two disagree"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/signals.mbt",
+      "prod_lines": 669,
+      "commits_90d": 26,
+      "commits_total": 26,
+      "reason": "one home for what the runner measures of its own calls and of turns that moved nothing, behind note, flush, sample, turn_sampled, told, measured_lead and signals_of: a baseline, when an episode opens and ends, what is told of it and in which words change together, and its tests go through those. What was worth changing is done: told is now also what a killed runner's delivery is marked by, where reconcile kept a shorter list of its own. Its churn is new kinds of measured waste and each new thing a message carries, one line in told"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/research.mbt",
+      "prod_lines": 707,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "one home for research within exploration, behind asked, researched, keep_conclusion, concluded, research_details, research_said, research_set, research_read and research_of: what a research turn is asked, what its report may conclude, what a public query or link may carry, and how a conclusion is kept, superseded, recalled and shown rest on one shape of conclusion and one thread. The check of a conclusion is pure and long because each refusal names its own fix; splitting it from what asks for those fields would put the format in two homes. It has settled: its last five changes touched one to seven lines each, for features elsewhere"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "prod_lines": 715,
+      "commits_90d": 19,
+      "commits_total": 19,
+      "reason": "one home for reading what a mandate follows and deciding what a read wakes, behind refresh, observe and awaiting_installation: resolve reads each issue once into a Picture, action_of says what of it permits action, gained, spoken_to and newly_stopped compare two such facts and are pure, and observe commits the wake, the evidence and the cursor in one transaction, which a split would spread. What was worth changing is done: resolve asks what an issue's worker does now in one place, where it was written twice. Its churn is one more kind of change that wakes or does not, each a field of the action and a line of gained"
     }
   ],
   "kept_spans": [
@@ -161,6 +185,54 @@
       "end": 486,
       "hash": "94f1ad6b67fc467a",
       "reason": "run through the built program by cmd/main/bound_wbtest.mbt against the rex and codex stand-ins, which assert how a reviewer is launched and each way it is settled: \"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\", \"a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice\", \"a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal\" and \"a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "start": 133,
+      "end": 518,
+      "hash": "3c1dd10a69225f25",
+      "reason": "run through the built program against the factorium stand-in by cmd/main/stuck_wbtest.mbt, gather_wbtest.mbt, action_wbtest.mbt, named_wbtest.mbt and briefing_wbtest.mbt, which assert what each read wakes, tells and leaves unread: \"an issue stuck by a long landing wakes its mandate once however its minutes grow, and again for another cause, in a later landing, by another worker or once freed and stuck again\", \"an issue stuck by a long landing, told by a build that knew it by its sentence, is not told once more; one it knew stuck for another cause is\", \"a named issue stopped at a usage limit wakes once, with why; one parked behind the heavy queue, or that nothing names, does not\", \"what an origin writes on a followed issue, while its turn is out, after it and once another is bound, wakes nothing and opens no request\" and \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 639,
+      "end": 920,
+      "hash": "6454df300270b0d9",
+      "reason": "run through the built program by cmd/main/tracker_wbtest.mbt, open_access_wbtest.mbt and harm_wbtest.mbt against the factorium stand-in, which assert each write kept, refused with why, held, answered and sent once: \"with nothing set up, a turn opens one evidence-backed issue in its project's checkout and follows it\", \"duplicates, unfollowed issues, other checkouts and leaks are refused and never retried\", \"an open held as a possible duplicate comes back with its issues and is sent once after the answer\", \"a rejected report sends none of its tracker request\" and \"an issue on Moon Tractor itself says whose harm it lessens, or none, and one that lessens none waits behind those still open that do\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/pass.mbt",
+      "start": 742,
+      "end": 984,
+      "hash": "de1fbe1a5d9e4a7f",
+      "reason": "run through the built program by cmd/main/origin_wbtest.mbt, startup_wbtest.mbt and gather_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\", \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\", \"rebound before it is proved, the handoff is proved in the new conversation; with no command to take it, the next message tells it, once\" and \"what waits to be told outlives a delivery refused\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/runner.mbt",
+      "start": 23,
+      "end": 192,
+      "hash": "5f0a18b10eea33fa",
+      "reason": "run through the built program by cmd/main, which asserts what each verb changes and refuses: \"plain enable holds no local quotas, and numbers opt back in\" (defaults_wbtest.mbt), \"enabled again a mandate keeps its owner's policy and local research and else inherits; a finite one inherits only once steered to ongoing, and finished is asked nothing\" and \"an upgrade gives the shared default to every ongoing mandate nobody restricted, keeps the owner's choices and an unexplained restriction, and status says which rule applied\" (product_wbtest.mbt), \"mandates sharing an origin take turns, and a lost receipt stays visible until resolved\" and \"a pause or a disable ends a delivered turn, and its late answer is refused\" (origin_wbtest.mbt), and \"start watches changes without idle probes and stop preserves enrollment\" (runner_wbtest.mbt)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/startup.mbt",
+      "start": 23,
+      "end": 241,
+      "hash": "686618f335860a05",
+      "reason": "run through the built program by cmd/main/startup_wbtest.mbt, which asserts the step, why and remedy each state names: \"the reported trial, with no Rex, tracker or watcher: follow and enable name the missing step and its remedy, and nothing claims success\", \"a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once\", \"a wait set before, a pause, a stop, a closed origin and one unbound are kept, their step named and nothing typed\" and \"a mandate enrolled before the upgrade owes no first handoff, and enabling it again sends nothing; one never answered is taken up\". The words for a moment in passing (a watcher queued, a delivery or an answer under way) are asserted by none: a trial meets them only by a race"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "start": 133,
+      "end": 515,
+      "hash": "334d88c687c4faf8",
+      "reason": "run through the built program against the factorium stand-in by cmd/main/stuck_wbtest.mbt, gather_wbtest.mbt, action_wbtest.mbt, named_wbtest.mbt and briefing_wbtest.mbt, which assert what each read wakes, tells and leaves unread: \"an issue stuck by a long landing wakes its mandate once however its minutes grow, and again for another cause, in a later landing, by another worker or once freed and stuck again\", \"an issue stuck by a long landing, told by a build that knew it by its sentence, is not told once more; one it knew stuck for another cause is\", \"a named issue stopped at a usage limit wakes once, with why; one parked behind the heavy queue, or that nothing names, does not\", \"what an origin writes on a followed issue, while its turn is out, after it and once another is bound, wakes nothing and opens no request\" and \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\""
     }
   ],
   "kept_mutants": [
@@ -182,15 +254,15 @@
   "kept_levels": [
     {
       "suite": "moonbit",
-      "metric": "uncovered_lines",
-      "level": 2755.0,
-      "reason": "the last rise, 2518 to 2755, is two features' effect code: the proof of a follow's first handoff (service/startup.mbt, new) and the end of a mandate whose agent exited and of a runner with nothing left to follow (service/rest.mbt, new, and service/origin.mbt). It asks Rex, factorium and ps and waits on a watcher, so cmd/main's tests run it through the built program, which coverage does not record, and assert it there: cmd/main/startup_wbtest.mbt and cmd/main/rest_wbtest.mbt; what needs no host, a rest's length, last digest and unsent writes, service/rest_wbtest.mbt asserts in process"
-    },
-    {
-      "suite": "moonbit",
       "metric": "test_seconds",
       "level": 667.563,
       "reason": "the rise is cmd/main's trials of the built program, 101 of them when the suite took 12 s and 319 now, each driving real processes against the stand-ins, which is what those features are. Timed file by file, reconsider_wbtest.mbt takes 40% of the CPU (258 of 646 s), the next of the eight timed 2%: its cases play days of passes, for a question asked once in nine days is what they hold. Its nine-day cases were cut from about 160 passes to 100 each (the file 258 to 231 CPU s, one run each); the level has come down from 1043 s since the trials shared one migrated store"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 3098.0,
+      "reason": "the rise, 2755 to 3098, came with 2300 more source lines and 37 more tests: waking by what the next step waits for and gathering the rest (service/gather.mbt, named.mbt), saying what became of every question (service/questions.mbt), a goal told by its latest observation (service/standing.mbt, core/series.mbt), work chosen by the harm to mandates (service/harm.mbt), and a long stuck known by its start (service/observe.mbt). What is left uncovered is their effect code, which asks factorium, git and Rex, so cmd/main runs it through the built program, which coverage does not record, and asserts it there: gather_wbtest.mbt, questions_wbtest.mbt, standing_wbtest.mbt, harm_wbtest.mbt and stuck_wbtest.mbt; their rules on the store alone the _wbtest.mbt files of service/ assert in process"
     }
   ],
   "measured": {
