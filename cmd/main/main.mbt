@@ -184,7 +184,7 @@ fn manual() -> @help.Help[Command] {
       #|
       #|It keeps its data in its own SQLite store, `$XDG_DATA_HOME/moontractor/moontractor.db` (`~/.local/share` when unset), or `--db`, or `MOONTRACTOR_DB`; opening it migrates it. Each mandate write is one `BEGIN IMMEDIATE` transaction, and its `--dry-run` runs it and rolls it back. A read answers the store's cursor, which `moontractor changes --since` follows on from.
       #|
-      #|Commands answer one JSON object on stdout. Streams emit event lines first. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
+      #|Commands answer one JSON object on stdout, with `--json` or without. Streams emit event lines first. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
       #|{table:refusal}
       #|

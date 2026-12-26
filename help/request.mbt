@@ -1,4 +1,4 @@
-// tide-cli skeleton 48, a9de8b0d1860415e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 55, a9de8b0d1860415e: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The type of a field of a command's `Request`, as its argument declares

@@ -1,4 +1,4 @@
-// tide-cli skeleton 48, 8908c3a2c6222c17: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 55, b10aaf29c4dc129c: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// Why the store refused: each is a refusal of the tool's, its code named
@@ -33,6 +33,11 @@ let runtime_tables : String =
   #|);
 
 ///|
+/// How long a statement, and `open` turning a new store to WAL, waits for
+/// a lock another process holds.
+const BUSY_TIMEOUT_MS : Int64 = 5000
+
+///|
 /// A tool's own store, open and migrated.
 struct Store {
   conn : @sqlite.SqliteDriver
@@ -61,7 +66,8 @@ pub fn path(
 /// timeout, and migrates it: step `n` of `migrations` takes it from
 /// `user_version` `n - 1` to `n`, each step in a `BEGIN IMMEDIATE`
 /// transaction of its own with its `user_version`, so processes that open
-/// it at once migrate it once. A store newer than `migrations` is refused
+/// it at once migrate it once. A store still locked at the end of the
+/// timeout is refused `Failed`. A store newer than `migrations` is refused
 /// `Newer`, never written. `tables` is another runtime's own tables, made
 /// beside `changes` and `store_config` when missing, whatever the version.
 pub async fn open(
@@ -78,15 +84,17 @@ pub async fn open(
   let conn = guarded(() => @sqlite.SqliteDriver::open(path))
   let store = { conn, }
   errdefer conn.close()
-  let reached = guarded(() => {
-    conn.exec_script("PRAGMA busy_timeout = 5000")
-    // Read before WAL is set: setting it writes the file's header.
-    let mut at = version(conn)
-    if at <= known {
-      conn.exec_script("PRAGMA journal_mode = WAL")
-      while true {
-        // Each transaction answers the version it leaves the store at.
-        at = transaction(conn, () => {
+  // Read before WAL is set: setting it writes the file's header.
+  let mut reached = guarded(() => {
+    conn.exec_script("PRAGMA busy_timeout = \{BUSY_TIMEOUT_MS}")
+    version(conn)
+  })
+  if reached <= known {
+    set_wal(conn)
+    while true {
+      // Each transaction answers the version it leaves the store at.
+      reached = guarded(() => {
+        transaction(conn, () => {
           let at = version(conn)
           if at > known {
             return at
@@ -107,17 +115,41 @@ pub async fn open(
           conn.exec_script("PRAGMA user_version = \{at + 1}")
           at + 1
         })
-        if at >= known {
-          break
-        }
+      })
+      if reached >= known {
+        break
       }
     }
-    at
-  })
+  }
   if reached > known {
     raise Newer(version=reached, known~)
   }
   store
+}
+
+///|
+/// Sets the store's journal to WAL. On a store not in WAL yet, SQLite takes
+/// a read lock and then the write lock, and answers `SQLITE_BUSY` at once
+/// when another connection holds that one, whatever the busy timeout: two
+/// that each waited holding a read lock would wait for each other. So the
+/// timeout is waited out here, the read lock let go between tries.
+async fn set_wal(conn : @sqlite.SqliteDriver) -> Unit raise StoreError {
+  let deadline = @async.now() + BUSY_TIMEOUT_MS
+  while true {
+    try conn.exec_script("PRAGMA journal_mode = WAL") catch {
+      error if locked(error) && @async.now() < deadline => @async.sleep(10)
+      error => raise Failed(error.to_string())
+    } noraise {
+      _ => return
+    }
+  }
+}
+
+///|
+/// Whether SQLite refused for a lock: `SQLITE_BUSY` or `SQLITE_LOCKED`, the
+/// low byte of its extended code.
+fn locked(error : @moondb.DbError) -> Bool {
+  error.code() is Some(code) && (code & 0xFF) is (5 | 6)
 }
 
 ///|

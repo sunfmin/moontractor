@@ -1,4 +1,4 @@
-// tide-cli skeleton 48, e4b3550a42adeea1: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 55, e4b3550a42adeea1: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 // The store's driver, SQLite's C amalgamation or Postgres's sockets, is
 // native only.
 supported_targets = "+native"

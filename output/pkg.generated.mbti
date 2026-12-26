@@ -10,7 +10,7 @@ pub fn answer(@json.Json) -> Unit
 
 pub fn markdown(String) -> Unit
 
-pub fn[T] refuse(String) -> T
+pub fn words(String) -> Unit
 
 // Errors
 

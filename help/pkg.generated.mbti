@@ -16,6 +16,8 @@ pub fn[T : Table] table_markdown(Array[T]) -> String
 
 pub fn tagged(String, Array[(String, @json.Json)], verb? : String) -> @json.Json
 
+pub fn words(@json.Json) -> String
+
 // Errors
 pub(all) suberror Faults {
   Faults(Array[String])
@@ -29,7 +31,7 @@ pub fn Arg::option(String, help~ : String, value_name? : String, default? : Stri
 pub fn Arg::positional(String, help~ : String, required? : Bool, values? : Array[(String, String)], own? : Array[String], field? : FieldType, key? : String, verbs? : Array[String]) -> Self
 
 type CommandHelp
-pub fn CommandHelp::new(String, group~ : String, text~ : String, args? : Array[Arg], stream? : Bool, request? : Bool) -> Self
+pub fn CommandHelp::new(String, group~ : String, text~ : String, args? : Array[Arg], stream? : Bool, json? : Bool, request? : Bool) -> Self
 pub fn CommandHelp::stream(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
@@ -57,6 +59,7 @@ pub fn[C] Help::command_help(Self[C], String) -> String raise Faults
 pub fn[C] Help::command_named(Self[C], Array[String]) -> String?
 pub fn[C, V : Show] Help::constant(Self[C], String, V) -> Self[C]
 pub fn[C] Help::index(Self[C]) -> String raise Faults
+pub fn[C] Help::json(Self[C], Array[String]) -> Bool
 pub fn[C] Help::manual(Self[C]) -> String raise Faults
 pub fn[C : Command] Help::new(String, text~ : String, args? : Array[Arg], commands~ : Array[C]) -> Self[C]
 pub fn[C] Help::parse(Self[C], Array[String], env? : Map[String, String]) -> Parsed[C]

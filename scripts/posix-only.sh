@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 48, c5b681568342d24a: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 55, c5b681568342d24a: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The C stubs of the tool, built for Windows by its release (ADR 0030),
 # which nothing on a Mac or a Linux host builds before a cut: each POSIX-only
 # header they include, and each POSIX-only function they call, outside a
