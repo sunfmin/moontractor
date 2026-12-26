@@ -138,19 +138,19 @@
     },
     {
       "suite": "moonbit",
-      "file": "service/observe.mbt",
-      "prod_lines": 723,
-      "commits_90d": 18,
-      "commits_total": 18,
-      "reason": "one home for reading what a mandate follows and deciding what a read wakes, behind refresh, observe and awaiting_installation: resolve reads each issue once into a Picture, action_of says what of it permits action, gained, spoken_to and newly_stopped compare two such facts and are pure, and observe commits the wake, the evidence and the cursor in one transaction, which a split would spread. What was worth changing is done: asking what an issue's worker does now, written twice, is Picture::doing. Its churn is one more kind of change that wakes or does not, each a field of the action and a line of gained"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/research.mbt",
       "prod_lines": 707,
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "one home for research within exploration, behind asked, researched, keep_conclusion, concluded, research_details, research_said, research_set, research_read and research_of: what a research turn is asked, what its report may conclude, what a public query or link may carry, and how a conclusion is kept, superseded, recalled and shown rest on one shape of conclusion and one thread. The check of a conclusion is pure and long because each refusal names its own fix; splitting it from what asks for those fields would put the format in two homes. It has settled: its last five changes touched one to seven lines each, for features elsewhere"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "prod_lines": 715,
+      "commits_90d": 19,
+      "commits_total": 19,
+      "reason": "one home for reading what a mandate follows and deciding what a read wakes, behind refresh, observe and awaiting_installation: resolve reads each issue once into a Picture, action_of says what of it permits action, gained, spoken_to and newly_stopped compare two such facts and are pure, and observe commits the wake, the evidence and the cursor in one transaction, which a split would spread. What was worth changing is done: resolve asks what an issue's worker does now in one place, where it was written twice. Its churn is one more kind of change that wakes or does not, each a field of the action and a line of gained"
     }
   ],
   "kept_spans": [

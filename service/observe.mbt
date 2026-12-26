@@ -139,29 +139,6 @@ async fn Picture::lookup(
 }
 
 ///|
-/// What the worker of issue `link_id`, `num` of `repo`, does now
-/// (`issue show --brief`); None, and the issue unavailable, when it cannot
-/// be read.
-async fn Picture::doing(
-  self : Picture,
-  link_id : String,
-  repo : String,
-  num : String,
-  meter? : Meter,
-) -> Json? {
-  let now = self.lookup(
-    link_id + " --brief",
-    ["issue", "show", repo, num, "--brief"],
-    meter?,
-  )
-  guard now is { "status": String(_), .. } else {
-    self.unavailable.push(link_id)
-    return None
-  }
-  Some(property(now, "doing"))
-}
-
-///|
 /// Reads mandate `id`'s source, the repairs followed beside it and the
 /// issues its next step names, and what each waits on, into `p`.
 async fn resolve(
@@ -170,6 +147,20 @@ async fn resolve(
   source : String,
   meter? : Meter,
 ) -> Unit {
+  // What an issue's worker does now; none, and the issue unavailable, when
+  // it cannot be read.
+  let doing_of = async fn(link_id : String, repo : String, num : String) {
+    let now = p.lookup(
+      link_id + " --brief",
+      ["issue", "show", repo, num, "--brief"],
+      meter?,
+    )
+    guard now is { "status": String(_), .. } else {
+      p.unavailable.push(link_id)
+      return None
+    }
+    Some(property(now, "doing"))
+  }
   let work = []
   let stages = Map([])
   let mut completion = None
@@ -341,7 +332,7 @@ async fn resolve(
     if status == "parked" &&
       !waits.iter().any(w => property(w, "met") is Null) &&
       p.bears.get(id).map_or(false, b => b.on(link_id, label(issue, "title"))) {
-      guard p.doing(link_id, repo, num, meter?) is Some(doing) else { continue }
+      guard doing_of(link_id, repo, num) is Some(doing) else { continue }
       if doing is { "status": "waiting", .. } {
         halted = Some(label(doing, "why"))
       }
@@ -350,9 +341,7 @@ async fn resolve(
       // Its minutes grow at each read, so it is known by its worker's start
       // and, landing, that landing's (docs/adr/0089).
       (Some(_), Some({ "long": _, .. })) => {
-        guard p.doing(link_id, repo, num, meter?) is Some(doing) else {
-          continue
-        }
+        guard doing_of(link_id, repo, num) is Some(doing) else { continue }
         let known = long_stuck(label(row, "since"), doing)
         p.carry_stuck(id, link_id, known)
         Some(known)
