@@ -390,6 +390,11 @@ async test "mandates sharing an origin take turns, and a lost receipt stays visi
     // No report comes: the owner gives the turn up, and the next mandate's
     // turn is delivered; the given-up turn's late report is refused.
     t.runner(["resolve", "1"]) |> ignore
+    let again = t.refused(["resolve", "1"])
+    assert_true(
+      again.stringify().contains("resolve an uncertain attempt"),
+      msg=again.stringify(),
+    )
     assert_true(t.once("delivered") is { "turn": 2, .. })
     let messages = t.queued("thread-a")
     assert_eq(messages.length(), 2)

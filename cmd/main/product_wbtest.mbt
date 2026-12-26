@@ -34,6 +34,12 @@ async test "an upgrade gives the shared default to every ongoing mandate nobody 
     t.explorer("left", follow=false, policy="off")
     t.enroll("bounded")
     t.runner(["explore", "off", "--off"]) |> ignore
+    // Two policies at once are refused: it stays off, as asserted below.
+    let both = t.refused(["explore", "off", "--off", "--policy", "proactive"])
+    assert_true(
+      both.stringify().contains("give --off or --policy, not both"),
+      msg=both.stringify(),
+    )
     t.runner(["explore", "evidence", "--policy", "evidence"]) |> ignore
     t.runner(["explore", "evidence", "--research", "local"]) |> ignore
     t.runner(["explore", "bare"]) |> ignore
