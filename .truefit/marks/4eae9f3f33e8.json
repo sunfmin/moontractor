@@ -1,0 +1,6 @@
+{
+  "kind": "fixed-often",
+  "mark": "not",
+  "summary": "core/migrations.mbt was changed by 4 fixes in 180 days, and no registered promise's check covers it",
+  "why": "Each fix added a step to this append-only list; none mended one. The newest, putting back the questions earlier builds lost, is the promise questions-put-back (docs/adr/0085). Coverage recovered at upgrade is the promises recover-bare-number-taken-back, unordered-number-stays-open, other-confirmation-kept and stale-question-withdrawn-with-number (docs/adr/0062), and the held open is tracker-held: each is checked by its tests, whose code truefit cannot see. The engine sessions' table keeps no promise now: docs/adr/0015 superseded them."
+}
