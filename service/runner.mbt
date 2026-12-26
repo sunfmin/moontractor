@@ -291,8 +291,8 @@ let restart : String = "\{@core.binary} runner stop, then \{@core.binary} runner
 /// The active runner jobs as of `at`, each with the build driving it
 /// (`build`, null for a job a build from before drives, which recorded
 /// none), and the `upgrade` to take when a running one is not `build`, the
-/// binary answering: why, each answer held for it, and how (docs/adr/0019,
-/// 0035). Nothing is canceled for it. Both are told from one read of each
+/// binary answering: why, each answer held for it, and how, by whether one is
+/// (docs/adr/0019, 0035). Nothing is canceled for it. Both are told from one read of each
 /// job, its build in the same statement (docs/adr/0083): a lease that
 /// expires meanwhile leaves none listed as running and not named.
 fn builds_json(tx : @db.Tx, build : String, at : Int64) -> (Json, Json) raise {
@@ -323,7 +323,12 @@ fn builds_json(tx : @db.Tx, build : String, at : Int64) -> (Json, Json) raise {
       "\{behind.join("; ")}, not this binary's \{build}: its deliveries and await checks are that build's until it restarts\{held.join("")}",
     ),
     "fix": Json::string(
-      "with an answer held, a runner that restarts itself (docs/adr/0035) takes up the installed build on its own; otherwise \{restart}: a delivered turn stays delivered, and its answer is applied once by the new runner",
+      (if held.is_empty() {
+        "no answer is held, so the runner does not take up the installed build on its own: \{restart}"
+      } else {
+        "an answer is held, so the runner takes up the installed build on its own, within seconds; if status still names the old build after, \{restart}"
+      }) +
+      ". Every enrollment is kept, a delivered turn stays delivered, and its answer is applied once by the new runner",
     ),
   }
   (Json::array(jobs), upgrade)

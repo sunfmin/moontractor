@@ -465,8 +465,10 @@ async test "runner status, builds_json, reviews_json, sessions_json and reconcil
     assert_true(builds_json(tx, "0.1.0", @jobs.clock(tx)).1 is Null)
     let (_, upgrade) = builds_json(tx, "0.2.0", @jobs.clock(tx))
     assert_true(
-      upgrade is { "why": String(why), "fix": String(_), .. } &&
-      why.contains("turn 2 of `m`"),
+      upgrade is { "why": String(why), "fix": String(fix), .. } &&
+      why.contains("turn 2 of `m`") &&
+      fix.contains("on its own, within seconds"),
+      msg=upgrade.stringify(),
     )
     assert_true(
       reviews_json(tx)

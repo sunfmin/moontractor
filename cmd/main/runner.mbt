@@ -119,7 +119,18 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Status shows enrollment, remaining turns, wake times, current jobs, origins, running reviews, unresolved external work and recent attempts. For uncertain work check the reported job and external process, reconcile the effects and report findings manually. Only then resolve the attempt by number to release the hold.
       #|
-      #|Status names `build`, the version of the binary answering, and each runner job's `build`, the version of the process driving it, which it records as it starts (docs/adr/0019); null for a job a build from before drives. An upgrade installed while a runner watches leaves the old build driving it, its deliveries and await checks that build's. When a running job's build is not the answering binary's, `upgrade` says which, and the way to take this one up. An answer `runner answer` holds for it (`"runner": "held"`) makes the runner take up the installed build on its own: within seconds the binary it was started as drives the same job and applies the answer once, no stop or start. A runner from before that, or one with no answer held, is taken up by runner stop, then runner start; start alone leaves the older job running and stops the new one. A turn delivered before stays delivered, is never typed again, and its answer is applied once by the new runner. Nothing is canceled for it.
+      #|## After an upgrade
+      #|
+      #|A runner that is watching does not take up a newly installed build by itself, but for one case: an answer is held for it. Until then the old build goes on driving the job, its deliveries and await checks that build's, so what the new version adds is not yet done by it. Installing changes only the commands you run.
+      #|
+      #|    moontractor runner status | jq '{build, jobs, upgrade}'
+      #|
+      #|`build` is the version of the binary answering; each runner job's `build` is the version of the process driving it, recorded as it starts, null for a job a build from before that drives. `upgrade` is null when they are the same; else its `why` names both, and its `fix` says which case holds:
+      #|
+      #|- No answer held: run `moontractor runner stop`, then `moontractor runner start`. Start alone leaves the older job running and stops the new one. Enrollment is kept.
+      #|- An answer held (`runner answer` said `"runner": "held"`, as an older build drives the runner): within seconds the installed build drives the same job and applies the answer once, with no stop or start. If status still names the old build after, the runner is from before it could: stop, then start.
+      #|
+      #|Either way nothing is canceled for it: a turn delivered before stays delivered, is never typed again, and its answer is applied once by the new runner.
       #|
       #|## Harm to the mandates
       #|

@@ -1288,7 +1288,9 @@ async test "status names the build driving each runner job, an older or unknown 
       why.contains("not this binary's \{build}"),
       msg=why,
     )
+    // No answer is held, so it says this runner does not move by itself.
     assert_true(
+      fix.contains("does not take up the installed build on its own") &&
       fix.contains("runner stop, then moontractor runner start"),
       msg=fix,
     )
