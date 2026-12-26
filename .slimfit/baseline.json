@@ -185,6 +185,14 @@
       "end": 984,
       "hash": "de1fbe1a5d9e4a7f",
       "reason": "run through the built program by cmd/main/origin_wbtest.mbt, startup_wbtest.mbt and gather_wbtest.mbt against the rex stand-in, which assert each way a delivery ends: \"two wakes reach the creator's conversation once each and its answers are applied once, never by another engine\", \"a shell in the block or an unverifiable server defers delivery, and a refused one is tried again a bounded number of times, saying why\", \"a block closed while its delivery is typed stops its mandate, and is not tried again\", \"a delivery that ends without saying it was typed is held uncertain, never refused or sent again\", \"rebound before it is proved, the handoff is proved in the new conversation; with no command to take it, the next message tells it, once\" and \"what waits to be told outlives a delivery refused\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/runner.mbt",
+      "start": 23,
+      "end": 192,
+      "hash": "5f0a18b10eea33fa",
+      "reason": "run through the built program by cmd/main, which asserts what each verb changes and refuses: \"plain enable holds no local quotas, and numbers opt back in\" (defaults_wbtest.mbt), \"enabled again a mandate keeps its owner's policy and local research and else inherits; a finite one inherits only once steered to ongoing, and finished is asked nothing\" and \"an upgrade gives the shared default to every ongoing mandate nobody restricted, keeps the owner's choices and an unexplained restriction, and status says which rule applied\" (product_wbtest.mbt), \"mandates sharing an origin take turns, and a lost receipt stays visible until resolved\" and \"a pause or a disable ends a delivered turn, and its late answer is refused\" (origin_wbtest.mbt), and \"start watches changes without idle probes and stop preserves enrollment\" (runner_wbtest.mbt)"
     }
   ],
   "kept_mutants": [
