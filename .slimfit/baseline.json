@@ -161,6 +161,14 @@
       "end": 486,
       "hash": "94f1ad6b67fc467a",
       "reason": "run through the built program by cmd/main/bound_wbtest.mbt against the rex and codex stand-ins, which assert how a reviewer is launched and each way it is settled: \"an independent review runs once in a labelled Rex terminal of its origin's session, and its answer reaches the origin once\", \"a review Rex refuses starts none and is tried again in a minute, and one Rex never confirmed is found by its label, never started twice\", \"a reviewer that closes without an answer, or outlives its lifetime, ends its review, which waits for a new signal\" and \"a review whose mandate is paused, rebound or loses its origin is discarded and its terminal closed, and a new runner settles one an old one started\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "start": 133,
+      "end": 518,
+      "hash": "3c1dd10a69225f25",
+      "reason": "run through the built program against the factorium stand-in by cmd/main/stuck_wbtest.mbt, gather_wbtest.mbt, action_wbtest.mbt, named_wbtest.mbt and briefing_wbtest.mbt, which assert what each read wakes, tells and leaves unread: \"an issue stuck by a long landing wakes its mandate once however its minutes grow, and again for another cause, in a later landing, by another worker or once freed and stuck again\", \"an issue stuck by a long landing, told by a build that knew it by its sentence, is not told once more; one it knew stuck for another cause is\", \"a named issue stopped at a usage limit wakes once, with why; one parked behind the heavy queue, or that nothing names, does not\", \"what an origin writes on a followed issue, while its turn is out, after it and once another is bound, wakes nothing and opens no request\" and \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\""
     }
   ],
   "kept_mutants": [
