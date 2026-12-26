@@ -225,6 +225,14 @@
       "end": 241,
       "hash": "686618f335860a05",
       "reason": "run through the built program by cmd/main/startup_wbtest.mbt, which asserts the step, why and remedy each state names: \"the reported trial, with no Rex, tracker or watcher: follow and enable name the missing step and its remedy, and nothing claims success\", \"a switched origin, a refused delivery, a refused report, an unreadable source and an awaited program that does not answer each claim nothing, and the handoff goes on from there, told once\", \"a wait set before, a pause, a stop, a closed origin and one unbound are kept, their step named and nothing typed\" and \"a mandate enrolled before the upgrade owes no first handoff, and enabling it again sends nothing; one never answered is taken up\". The words for a moment in passing (a watcher queued, a delivery or an answer under way) are asserted by none: a trial meets them only by a race"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/observe.mbt",
+      "start": 133,
+      "end": 515,
+      "hash": "334d88c687c4faf8",
+      "reason": "run through the built program against the factorium stand-in by cmd/main/stuck_wbtest.mbt, gather_wbtest.mbt, action_wbtest.mbt, named_wbtest.mbt and briefing_wbtest.mbt, which assert what each read wakes, tells and leaves unread: \"an issue stuck by a long landing wakes its mandate once however its minutes grow, and again for another cause, in a later landing, by another worker or once freed and stuck again\", \"an issue stuck by a long landing, told by a build that knew it by its sentence, is not told once more; one it knew stuck for another cause is\", \"a named issue stopped at a usage limit wakes once, with why; one parked behind the heavy queue, or that nothing names, does not\", \"what an origin writes on a followed issue, while its turn is out, after it and once another is bound, wakes nothing and opens no request\" and \"quiet ticks share overlapping goals and retry partial reads after advancing the cursor\""
     }
   ],
   "kept_mutants": [
