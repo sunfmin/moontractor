@@ -67,6 +67,11 @@ async test "Turn::report, postpone and apply handle progress, waits, refusals, f
         0,
       )
       assert_true(wake >= 60000L)
+      // An archived issue can have both evidence and an old wake. Neither
+      // belongs in a live origin's next turn.
+      tx.execute("UPDATE following SET evidence='archived' WHERE id='m'", [])
+      let (details, fresh) = turn.framed(tx, tracker=Json::null(), first=false)
+      assert_false(fresh || details.contains("linked"))
       // 1) Progress report advances revision and records progress outcome.
       tx.execute(
         "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',1,'1',1,'act',0,0,'external')",
@@ -205,6 +210,34 @@ async test "Turn::report, postpone and apply handle progress, waits, refusals, f
         usage: Json::null(),
       })
       assert_true(r8 is { "runner": "rejected", .. }, msg=r8.stringify())
+      // A crew can supply linked evidence, but never tracker issue waits.
+      tx.execute("UPDATE following SET source='crew:Test crew' WHERE id='m'", [])
+      for i, named in ["each", "app#1"] {
+        let p = plan_for(tx, "m").unwrap()
+        let t : Turn = { plan: { ..p, phase: "act", }, number: 9 + i, job, }
+        tx.execute(
+          "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(?,'m',?,'1',1,'act',0,0,'external')",
+          [Int(t.number), Int(p.brief.revision)],
+        )
+        let answer = t.apply(tx, {
+          report: {
+            "fact": "waiting for a repair",
+            "next": "verify the repair",
+            "status": "waiting",
+            "await": Json::string(named),
+          },
+          usage: Json::null(),
+        })
+        assert_true(
+          answer
+          is {
+            "runner": "rejected",
+            "refused": "await linked for a followed crew, owner, or installed:PROGRAM>=VERSION",
+            ..
+          },
+          msg=answer.stringify(),
+        )
+      }
     })
     |> ignore
   })
