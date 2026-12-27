@@ -94,6 +94,13 @@ async fn run(
 fn outside_rex(env : Map[String, String]) -> Map[String, String] {
   let all = {
     "REX_BLOCK": "",
+    "MOONTRACTOR_REPLAY": if env
+      .get("PATH")
+      .map_or(false, p => p.contains("/tests/replay:")) {
+      "tracker"
+    } else {
+      ""
+    },
     "CODEX_THREAD_ID": "",
     "CLAUDE_CODE_SESSION_ID": "",
     "ANTIGRAVITY_CONVERSATION_ID": "",

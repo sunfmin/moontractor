@@ -331,20 +331,29 @@ fn followed_source(tx : @db.Tx, id : String) -> (String, Bool)? raise {
 async fn source_lack(job : @jobs.Job, id : String) -> (String, String)? {
   let following = () => job.store.read(tx => followed_source(tx, id))
   guard following() is Some((source, unread)) else { return None }
-  if which("factorium") is None {
-    return Some(
-      (
-        "the watcher cannot read \{source}: factorium is not on its PATH",
-        "install factorium, or run `\{@core.binary} runner stop` and `\{@core.binary} runner start` where it is on the PATH",
-      ),
-    )
-  }
-  let read = match (issue_ref(source), source.split_once(":")) {
-    (Some((repo, n)), _) =>
-      factorium(["issue", "show", repo, n]) is { "status": String(_), .. }
-    (_, Some((_, n))) =>
-      factorium(["goal", "show", n.to_owned()]) is { "state": String(_), .. }
-    _ => false
+  let read = match crew_title(source) {
+    Some(title) => {
+      if which("ringmaster") is None {
+        return Some(
+          (
+            "the watcher cannot read \{source}: ringmaster is not on its PATH",
+            "put ringmaster on the watcher's PATH and restart the watcher, or follow local",
+          ),
+        )
+      }
+      crew_log(title) is Object(_)
+    }
+    None if replaying() =>
+      match (issue_ref(source), source.split_once(":")) {
+        (Some((repo, n)), _) =>
+          replay_tracker(["issue", "show", repo, n])
+          is { "status": String(_), .. }
+        (_, Some(("goal", n))) =>
+          replay_tracker(["goal", "show", n.to_owned()])
+          is { "state": String(_), .. }
+        _ => false
+      }
+    None => false
   }
   // Readable now, though its last read failed: read whole by this process.
   // A read is dropped when another process wrote meanwhile (`observe`),
@@ -365,7 +374,7 @@ async fn source_lack(job : @jobs.Job, id : String) -> (String, String)? {
   Some(
     (
       "the watcher cannot read \{source}\{if read { " whole" } else { "" }}",
-      "check that `factorium` shows \{source} on this host, or follow the right source with `\{@core.binary} briefing follow \{id}`",
+      "check `ringmaster log --crew TITLE --json` on this host, or use `\{@core.binary} briefing follow \{id}` with crew:TITLE or local",
     ),
   )
 }
@@ -416,7 +425,8 @@ fn startup_proof(tx : @db.Tx, job : @jobs.Job, id : String) -> Json raise {
   let zh = chinese(b.words + b.outcome + b.next)
   let say = (en : String, cn : String) => if zh { cn } else { en }
   // Writing to a tracker cannot be tried without publishing something.
-  let untried = if source is Some(_) &&
+  let untried = if replaying() &&
+    source is Some(_) &&
     tx
     .query("SELECT 1 FROM actions WHERE id=? AND status='done' LIMIT 1", [
       Text(id),
@@ -501,7 +511,14 @@ fn next_wake(
         ),
       )
     }
-    if source is Some(s) {
+    if source is Some(s) && crew_title(s) is Some(_) {
+      wakes.push(
+        say(
+          "\{s} reporting, asking a question or needing help",
+          "\{s} 提交报告、提出问题或需要帮助",
+        ),
+      )
+    } else if source is Some(s) {
       wakes.push(
         say(
           "\{s} moving (an ask, a person's comment, trouble or the work done)",

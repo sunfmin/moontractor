@@ -131,8 +131,8 @@ async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
   let result = match before {
     "queued" | "prepared" if before == "queued" ||
       (digest && (stale || !morning)) =>
-      factorium(["moontractor", "receipt", key])
-    "prepared" => factorium(["moontractor", "submit"], input=row.text(0))
+      replay_tracker(["moontractor", "receipt", key])
+    "prepared" => replay_tracker(["moontractor", "submit"], input=row.text(0))
     _ =>
       return handoff({
         "key": Json::string(key),
@@ -175,6 +175,7 @@ async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
 
 ///|
 async fn reconcile_notices(store : @db.Store) -> Unit {
+  guard replaying() else { return }
   let keys = store.read(tx => {
     tx
     .query(
@@ -211,7 +212,7 @@ async fn listen(store : @db.Store) -> String? {
       .unwrap_or([])
     })
     let limit = ["--limit", notice_page.to_string()]
-    match factorium(["changes", "--kind", "notices", ..since, ..limit]) {
+    match replay_tracker(["changes", "--kind", "notices", ..since, ..limit]) {
       { "changes": Array(events), "cursor": String(next), .. } if events.is_empty() ||
         since.get(1) != Some(next) => {
         store.write(dry_run=false, tx => {

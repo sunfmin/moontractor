@@ -75,6 +75,7 @@ priv struct Picture {
   receipts : Array[Json]
   date : String
   mut morning : Bool
+  slot : Int32
   mut position : String?
 }
 
@@ -175,8 +176,15 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
       "key": Json::string(r.text(0)),
       "status": Json::string(r.text(1)),
     })
+  // Slots 1 and 2 hold historic cursors from unrelated streams.
+  let slot = if replaying() &&
+    !sources.values().any(s => crew_title(s) is Some(_)) {
+    1
+  } else {
+    3
+  }
   let last = tx
-    .query("SELECT cursor,checked FROM tracker WHERE slot=1", [])
+    .query("SELECT cursor,checked FROM tracker WHERE slot=?", [Int(slot)])
     .get(0)
   {
     digest,
@@ -211,6 +219,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
     receipts,
     date,
     morning: due,
+    slot,
     position: last.map(r => r.text(0)),
   }
 }
@@ -271,6 +280,15 @@ fn Picture::answer(self : Picture, full : Bool) -> @core.Answer {
     fields["sources"] = ToJson::to_json(self.sources)
     fields["repairs"] = ToJson::to_json(self.repairs)
     fields["current"] = ToJson::to_json(self.items)
+    let archived = Map([])
+    for id, source in self.sources {
+      if !valid_source(source) {
+        archived[id] = self.evidence.get(id).unwrap_or("")
+      }
+    }
+    if !archived.is_empty() {
+      fields["archived"] = ToJson::to_json(archived)
+    }
   }
   handoff(answer)
 }
@@ -323,7 +341,7 @@ fn policy(
     Follow(source~, digest~, alerts~, ..) => {
       guard valid_source(source) && b.status != "stopped" else {
         return @core.Answer::usage(
-          "choose local, goal:N or checkout#N for an active mandate",
+          "choose local or crew:TITLE for an active mandate",
         )
       }
       let flags : Array[@moondb.Value] = [
@@ -388,10 +406,10 @@ async fn briefing(
             "\{source} could not be read (\{initial.unavailable.join(", ")}): nothing of it can wake `\{mandate}` until it is",
           )
           fields["fix"] = Json::string(
-            if which("factorium") is None {
-              "put factorium on the PATH, here and where the watcher runs, or follow local"
+            if which("ringmaster") is None {
+              "put ringmaster on the PATH, here and where the watcher runs, or follow local"
             } else {
-              "check that `factorium` shows \{source} on this host, or follow the right source"
+              "check the crew with `ringmaster log --crew TITLE --json` on this host, or follow the right source"
             },
           )
           return Handoff(body=Json::object(fields).stringify())

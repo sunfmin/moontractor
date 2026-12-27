@@ -1179,7 +1179,7 @@ async fn Trial::darkens(self : Trial, what : String) -> Unit {
     "member" => @fs.remove(self.db + ".fixes.3.status")
     "goal" => @fs.remove(self.db + ".goal")
     _ => {
-      let down = self.db + ".bin/factorium"
+      let down = self.db + ".bin/replay-tracker"
       @fs.write_text(
         down, "#!/bin/sh\necho \"$*\" >> \"$TRIAL.tracker\"\nexit 1\n",
       )
@@ -1195,7 +1195,7 @@ async fn Trial::lights(
   landed : Array[(String, String)],
   n : Int32,
 ) -> Unit {
-  let down = self.db + ".bin/factorium"
+  let down = self.db + ".bin/replay-tracker"
   if @fs.exists(down) {
     @fs.remove(down)
   }

@@ -21,7 +21,7 @@ priv struct Trial {
 }
 
 ///|
-async fn trial(body : async (Trial) -> Unit) -> Unit {
+async fn trial(body : async (Trial) -> Unit, replay~ : Bool = true) -> Unit {
   with_store(db => {
     let store = jobs_store(db)
     defer store.close()
@@ -31,7 +31,11 @@ async fn trial(body : async (Trial) -> Unit) -> Unit {
       db,
       store,
       exe: binary(),
-      path: here + "/tests/standins:" + here + "/tests/tripwires:/bin:/usr/bin",
+      path: (if replay { here + "/tests/replay:" } else { "" }) +
+      here +
+      "/tests/standins:" +
+      here +
+      "/tests/tripwires:/bin:/usr/bin",
     }
     body(t)
     // No engine, headless or not, is ever started but a reviewer in Rex

@@ -247,12 +247,17 @@ fn plan_row(
   }
   // What can wake it: the source, the repairs beside it and the issues its
   // next step names (docs/adr/0036).
-  let watched = source.map(s => {
-    let others = named_issues(tx, b.id, b.next, awaits_of(tx, b.id)).0.filter(n => {
-      !s.split(" ").any(w => w.trim_end(chars=",") == n)
+  let watched = if replaying() {
+    source.map(s => {
+      let others = named_issues(tx, b.id, b.next, awaits_of(tx, b.id)).0.filter(n => {
+          !s.split(" ").any(w => w.trim_end(chars=",") == n)
+        },
+      )
+      [s, ..others].join(" and ")
     })
-    [s, ..others].join(" and ")
-  })
+  } else {
+    source.filter(s => crew_title(s) is Some(_))
+  }
   let waits_for = match watched {
     Some(s) => "new evidence from \{s} or an owner update"
     None => "an owner update: no source is followed, so no evidence can wake it"
@@ -275,6 +280,8 @@ fn plan_row(
           "the owner: nothing it follows can end this wait"
         // What it follows still wakes it while the agent names the owner:
         // `wakes_on` and the pass say the same (docs/adr/0041).
+        (_, Some(s)) if crew_title(s) is Some(_) =>
+          "a question, a worker needing help or a report from \{s}, or an owner update"
         (a, Some(s)) =>
           (if a is Some("owner") { "the owner, or " } else { "" }) +
           "a material change of \{s}: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done"
@@ -319,7 +326,7 @@ fn plan_row(
         match watched {
           Some(s) => "a material change of \{s} wakes it; or report or steer it"
           None =>
-            "follow a source with briefing follow \{b.id} --revision \{b.revision} --source S, or report or steer it"
+            "follow a source with briefing follow \{b.id} --revision \{b.revision} --source 'crew:TITLE', or report or steer it"
         },
       )
     } else {

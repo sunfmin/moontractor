@@ -1,19 +1,38 @@
 ///|
+/// Historical trials run with a disposable store and opt into a local
+/// file fixture. It has no connection to a tracker or a Ringmaster crew.
+fn replaying() -> Bool {
+  variable("MOONTRACTOR_REPLAY") == Some("tracker") &&
+  variable("TRIAL") is Some(_)
+}
+
+///|
+async fn replay_tracker(
+  args : Array[String],
+  input? : String,
+  meter? : Meter,
+) -> Json {
+  guard replaying() else { return Json::null() }
+  cli_json("replay-tracker", args, input?, meter?)
+}
+
+///|
 /// Only fixed CLI operations cross this boundary. Never echo subprocess diagnostics.
-async fn factorium(
+async fn cli_json(
+  program : String,
   args : Array[String],
   input? : String,
   meter? : Meter,
 ) -> Json {
   let began = @async.now()
-  guard exec("factorium", args, timeout_ms=15000, input?) is Some(result) else {
+  guard exec(program, args, timeout_ms=15000, input?) is Some(result) else {
     return Json::null()
   }
   let json = @json.parse(result.stdout_text()) catch {
     _ => return Json::null()
   }
   note(
-    "factorium",
+    program,
     args,
     input.unwrap_or(""),
     result.exit_code == 0,
@@ -21,7 +40,7 @@ async fn factorium(
     @async.now() - began,
     meter?,
   )
-  if result.exit_code == 0 || json is { "error": _, .. } {
+  if result.exit_code == 0 || json is ({ "error": _, .. } | { "faults": _, .. }) {
     json
   } else {
     Json::null()
@@ -54,8 +73,7 @@ fn issue_ref(s : String) -> (String, String)? {
 }
 
 ///|
-fn valid_source(s : String) -> Bool {
-  s == "local" ||
+fn historical_source(s : String) -> Bool {
   issue_ref(s) is Some(_) ||
   (s.split_once(":") is Some(("goal", n)) && positive(n))
 }

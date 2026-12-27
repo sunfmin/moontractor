@@ -7,7 +7,7 @@ test "an ask, a stuck or a trouble that stays what it was gains nothing" {
 }
 
 ///|
-test "factorium source validators, link helpers and gained transitions" {
+test "historical and live source validators, link helpers and gained transitions" {
   assert_true(positive("1") && positive("42"))
   assert_false(
     positive("") || positive("0") || positive("01") || positive("1a"),
@@ -19,9 +19,16 @@ test "factorium source validators, link helpers and gained transitions" {
     issue_ref("app") is None,
   )
   assert_true(
-    valid_source("local") && valid_source("goal:7") && valid_source("app#3"),
+    valid_source("local") &&
+    historical_source("goal:7") &&
+    historical_source("app#3"),
   )
-  assert_false(valid_source("goal:0") || valid_source("bad"))
+  assert_false(historical_source("goal:0") || historical_source("bad"))
+  assert_false(valid_source("goal:7") || valid_source("app#3"))
+  assert_true(valid_source("crew:Test crew"))
+  for s in ["crew:", "crew:  ", "crew:-flags", "crew:two\nlines", "other"] {
+    assert_false(valid_source(s), msg=s)
+  }
   assert_eq(wait_link("app", "#4@cut"), "app#4")
   assert_eq(wait_link("app", "other#5@cut"), "other#5")
   assert_eq(wait_link("app", "#9"), "app#9")
@@ -235,6 +242,7 @@ test "a topic recalled from a store that kept no action stands alike when its li
     receipts: [],
     date: "",
     morning: false,
+    slot: 1,
     position: None,
   }
   let same = told => {

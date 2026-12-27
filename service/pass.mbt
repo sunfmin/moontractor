@@ -195,8 +195,14 @@ fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
     ])
     .get(0)
     .map(r => r.text(0))
+    .filter(valid_source)
+  let named = field(json, "await")
   let awaited = if review {
     Ok(None)
+  } else if !replaying() && (named == "each" || !waited(named).is_empty()) {
+    Err(
+      "await linked for a followed crew, owner, or installed:PROGRAM>=VERSION",
+    )
   } else {
     awaited_of(
       json,

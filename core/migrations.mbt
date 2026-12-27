@@ -655,4 +655,15 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE actions ADD COLUMN lessens TEXT;
     #|ALTER TABLE actions ADD COLUMN behind TEXT;
   ),
+  // Keep jobs, receipts, evidence and both historic cursors as they were.
+  // The director must opt into new handoffs. Nothing in flight is a plan
+  // and an interrupted write could have taken effect (docs/adr/0090).
+  (
+    #|UPDATE submissions SET status='retired' WHERE status IN ('prepared','queued');
+    #|UPDATE actions SET status='withdrawn',ended=CAST(strftime('%s','now') AS INTEGER)*1000,
+    #| detail=COALESCE(detail,'the tracker retired before this write was sent') WHERE status IN ('prepared','held');
+    #|UPDATE actions SET status='uncertain',detail=COALESCE(detail,'the tracker retired with this write in flight') WHERE status='sending';
+    #|UPDATE actions SET followed=0 WHERE followed=1;
+    #|UPDATE following SET digest=0,alerts=0,retry=0,wake=NULL;
+  ),
 ]

@@ -6,14 +6,14 @@ fn Picture::due(self : Picture) -> Bool {
 }
 
 ///|
-async fn checkpoint(p : Picture) -> Bool {
+async fn replay_checkpoint(p : Picture) -> Bool {
   let mut cursor = p.position
   for ;; {
     let args = match cursor {
       None => ["--limit", "0"]
       Some(pos) => ["--since", pos, "--limit", "500"]
     }
-    match factorium(["changes", ..args]) {
+    match replay_tracker(["changes", ..args]) {
       { "changes": Array(events), "cursor": String(next), .. } => {
         if events.length() >= 500 && cursor is Some(_) {
           cursor = None
@@ -67,10 +67,13 @@ async fn checkpoint(p : Picture) -> Bool {
 ///|
 async fn refresh(p : Picture, tick : Bool, meter? : Meter) -> Unit {
   let all = !tick ||
-    (
+    (if p.slot == 1 {
       (p.sources.values().any(s => s != "local") || !p.repairs.is_empty()) &&
-      checkpoint(p)
-    )
+      replay_checkpoint(p)
+    } else {
+      p.sources.values().any(s => crew_title(s) is Some(_)) &&
+      crew_checkpoint(p)
+    })
   for b in p.briefs {
     let rank = if b.deadline is Some(_) || b.status == "expired" {
       1
@@ -95,9 +98,17 @@ async fn refresh(p : Picture, tick : Bool, meter? : Meter) -> Unit {
     )
     if (all || p.fetch.contains(b.id)) &&
       p.sources.get(b.id) is Some(source) &&
+      valid_source(source) &&
       (source != "local" || p.repairs.contains(b.id)) {
       let before = p.unavailable.length()
-      resolve(p, b.id, source, meter?=meter.map(m => m.for_mandate(Some(b.id))))
+      let for_link = meter.map(m => m.for_mandate(Some(b.id)))
+      if crew_title(source) is Some(title) {
+        read_crew(p, b.id, source, title, meter?=for_link)
+      } else if p.slot == 1 {
+        resolve(p, b.id, source, meter?=for_link)
+      } else {
+        p.unavailable.push(source)
+      }
       if p.unavailable.length() > before {
         p.partial.push(b.id)
       }
@@ -133,7 +144,7 @@ async fn Picture::lookup(
   if self.cache.get(key) is Some(result) {
     return result
   }
-  let result = factorium(args, meter?)
+  let result = replay_tracker(args, meter?)
   self.cache[key] = result
   result
 }
@@ -628,6 +639,7 @@ fn newly_stopped(before : Json, now : Json) -> Bool {
 fn gained(before : Json, now : Json, progress~ : Bool) -> Bool {
   let kept = rows(before, "blocked")
   spoken_to(before, now) ||
+  part_changed(before, now, "report") ||
   newly_stopped(before, now) ||
   rows(now, "blocked").iter().any(w => !kept.contains(w)) ||
   (
@@ -645,7 +657,8 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
   guard tx.cursor() == p.cursor else { return }
   if p.position is Some(pos) && !p.unavailable.contains("changes") {
     let checked = if p.due() { p.at } else { p.checked }
-    tx.execute("INSERT OR REPLACE INTO tracker VALUES(1,?,?)", [
+    tx.execute("INSERT OR REPLACE INTO tracker VALUES(?,?,?)", [
+      Int(p.slot),
       Text(pos),
       Int64(checked),
     ])
@@ -731,7 +744,8 @@ fn observe(tx : @db.Tx, p : Picture) -> Unit raise {
       // what it waits for, and a person's word or an ask on any. The rest
       // is told together (docs/adr/0086).
       let title = label(item.detail, "title")
-      let at_once = m.topic == source ||
+      let at_once = crew_title(source) is Some(_) ||
+        m.topic == source ||
         repairs.contains(m.topic) ||
         before is None ||
         spoken_to(was, item.action) ||

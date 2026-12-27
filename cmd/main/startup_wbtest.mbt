@@ -108,13 +108,13 @@ async test "the reported trial, with no Rex, tracker or watcher: follow and enab
       t.runner(["status"]) is { "jobs": [], "plans": [], "startups": [], .. },
     )
     let followed = t.from(bare, [
-      "briefing", "follow", "trial", "--revision", "1", "--source", "sample#1",
+      "briefing", "follow", "trial", "--revision", "1", "--source", "crew:Sample",
     ])
     assert_true(
       followed
       is { "changed": true, "unread": String(why), "fix": String(fix), .. } &&
-      why.contains("sample#1 could not be read") &&
-      fix.contains("put factorium on the PATH"),
+      why.contains("crew:Sample could not be read") &&
+      fix.contains("put ringmaster on the PATH"),
       msg=followed.stringify(),
     )
     lacks(
@@ -275,7 +275,12 @@ async test "a switched origin, a refused delivery, a refused report, an unreadab
     // Applied; but what it follows cannot be read, then the program it
     // waits for does not answer.
     let answered = t.reply_to(here, "ship", t.queued("thread-a")[1], wait)
-    lacks(startup(answered), "source", why="cannot read app#1", fix="factorium")
+    lacks(
+      startup(answered),
+      "source",
+      why="cannot read app#1",
+      fix="ringmaster log",
+    )
     t.issue(0)
     lacks(
       t.enabled(here, "ship"),

@@ -69,42 +69,33 @@ source = "docs/adr/0068-a-runner-ends-with-its-store.md:9"
 check = ["test a runner's work goes on while its store is written, locked by another, or not to be looked at"]
 
 [[standin]]
-name = "factorium"
-run = ["tests/standins/factorium"]
-real = ["factorium"]
-version = ["factorium", "--version"]
-faults = ["bad_cursor", "no_issue"]
-normalise = [
-  { pattern = '"cursor":\s*"[^"]+"', replace = '"cursor":"opaque"' },
-  # Of an issue, who wrote its first comment, by the fields the runner reads.
-  { pattern = '(?s)^\{.*?"comments": \[\s*\{\s*"at": \d+,\s*"by": "(\w+)",\s*"conversation": (null|\{[^}]*\}),\s*"text": ".*$', replace = "by $1, conversation $2" },
-  # Of the help, the shape of a conversation and the engines it names.
-  { pattern = "(?s)^.*?(A comment's `conversation` is [^:]*:)[^:]*(: [^;]*;).*$", replace = "$1$2" },
-]
+name = "ringmaster"
+run = ["tests/standins/ringmaster"]
+# Always an empty private store. Never observe, address or start real workers.
+real = ["sh", "-ec", """db=$(mktemp -d)
+trap 'rm -rf "$db"' EXIT
+RINGMASTER_DB="$db/store.db" ringmaster "$@"
+""", "ringmaster"]
+version = ["ringmaster", "--version"]
+faults = ["no_worker", "usage"]
 
 [[standin.case]]
 name = "take a fence"
-args = ["changes", "--limit", "0"]
+args = ["changes", "--json"]
 
 [[standin.case]]
-name = "an issue that does not exist"
-args = ["issue", "show", "PR", "4"]
-fault = "no_issue"
+name = "read since a fence"
+args = ["changes", "--since", "0", "--json"]
+
+[[standin.case]]
+name = "a missing crew title stays one argument"
+args = ["log", "--crew", "test crew", "--json"]
+fault = "no_worker"
 
 [[standin.case]]
 name = "rejected cursor"
-args = ["changes", "--since", "invalid"]
-fault = "bad_cursor"
-
-[[standin.case]]
-name = "a comment by no known conversation"
-args = ["issue", "show", "moontractor", "175"]
-ready = ["factorium", "issue", "show", "moontractor", "175"]
-needs = "the host whose tracker holds that issue"
-
-[[standin.case]]
-name = "how a comment names its conversation"
-args = ["issue", "show", "--help"]
+args = ["changes", "--since", "invalid", "--json"]
+fault = "usage"
 
 [[promise]]
 name = "linked-wake"
@@ -2603,3 +2594,15 @@ name = "other-stuck-sentence"
 says = "Every other cause is known by its sentence, as before."
 source = "docs/adr/0089-know-a-long-stuck-by-its-start.md:9"
 check = ["test where each is awaited, a goal's members under way wake nothing; one that lands, the goal done and a stuck member each wake once"]
+
+[[promise]]
+name = "crew-baseline"
+says = "The first whole read sets a baseline."
+source = "docs/adr/0090-follow-a-crew-and-offer-its-director-a-plan.md:7"
+check = ["test a crew baseline and unrelated changes spend no turn, a report wakes once even after acknowledgement", "test a failed crew read retries on a quiet tick and a lost cursor refreshes shared crews once"]
+
+[[promise]]
+name = "retired-receipts"
+says = "Never replay a past submission, treat an issue number as a worker id or pass a previous source's cursor to Ringmaster."
+source = "docs/adr/0090-follow-a-crew-and-offer-its-director-a-plan.md:13"
+check = ["test an old job and its evidence still read, old submissions and issue cursors never reach a crew"]

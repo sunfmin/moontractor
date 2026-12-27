@@ -1,0 +1,32 @@
+#!/bin/sh
+# A disposable crew log. Anything that could launch or address a worker fails.
+set -eu
+if [ -z "${TRIAL:-}" ]; then
+  case "$*" in
+    'changes --json'|'changes --since 0 --json') echo '{"changes":[],"cursor":"0"}' ;;
+    'changes --since invalid --json')
+      echo '{"error":"`invalid` is not a cursor `ringmaster` handed out","faults":[{"code":"usage","message":"`invalid` is not a cursor `ringmaster` handed out","fix":"run `ringmaster --help`, then the command with what it takes"}]}'
+      exit 2 ;;
+    'log --crew test crew --json')
+      echo '{"error":"no crew `test crew`","faults":[{"code":"no_worker","message":"no crew `test crew`","fix":"give the title its workers were started under: the name of their tab"}]}'
+      exit 40 ;;
+    *) exit 2 ;;
+  esac
+  exit
+fi
+echo "$*" >> "$TRIAL.ringmaster-calls"
+case "$*" in
+  'changes --json') cat "$TRIAL.fence" ;;
+  'changes --since '*' --json')
+    test "$#" -eq 4
+    if [ -e "$TRIAL.expired" ]; then
+      echo '{"faults":[{"code":"cursor_expired"}]}'
+      exit 2
+    fi
+    cat "$TRIAL.changes" ;;
+  'log --crew '*" --json")
+    test "$#" -eq 4
+    test "$3" = "Test crew"
+    cat "$TRIAL.crew" ;;
+  *) echo "$*" >> "$TRIAL.launches"; exit 2 ;;
+esac

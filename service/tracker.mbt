@@ -170,7 +170,7 @@ async fn identify(
     .map(r => (r.int(0), opt_text(r, 1)))
   })
   guard asked is Some((serial, dir)) &&
-    factorium(["checkout", "list"]) is Array(rows) else {
+    replay_tracker(["checkout", "list"]) is Array(rows) else {
     return
   }
   let repository = match dir {
@@ -215,7 +215,7 @@ fn checkout_name(s : String) -> Bool {
 /// The checkout's issues, open and closed, as factorium lists them; `None`
 /// when it could not be read.
 async fn issues(checkout : String) -> Array[Json]? {
-  if factorium(["issue", "list", checkout, "--closed"]) is Array(rows) {
+  if replay_tracker(["issue", "list", checkout, "--closed"]) is Array(rows) {
     Some(rows)
   } else {
     None
@@ -1061,9 +1061,9 @@ async fn send(job : @jobs.Job, key : String) -> Unit {
         ["--apart", "sooner: what lessens a mandate's harm is of use first"].iter(),
       )
     }
-    factorium([..args, "--body-file", "-"], input=body)
+    replay_tracker([..args, "--body-file", "-"], input=body)
   } else {
-    factorium([
+    replay_tracker([
       "issue",
       "comment",
       checkout,
@@ -1130,7 +1130,7 @@ async fn locate(
   marker : String,
 ) -> Located {
   if kind == "comment" {
-    let shown = factorium(["issue", "show", checkout, issue.to_string()])
+    let shown = replay_tracker(["issue", "show", checkout, issue.to_string()])
     guard shown is { "comments": Array(comments), .. } else { return Unread }
     return if comments.iter().any(c => label(c, "text").contains(marker)) {
       Found(issue)
@@ -1144,7 +1144,12 @@ async fn locate(
     .iter()
     .filter(r => label(r, "title").trim() == title.trim())
     .take(5) {
-    let shown = factorium(["issue", "show", checkout, number(row).to_string()])
+    let shown = replay_tracker([
+      "issue",
+      "show",
+      checkout,
+      number(row).to_string(),
+    ])
     guard shown is { "body": String(body), .. } else { return Unread }
     if body.contains(marker) {
       return Found(number(row))
@@ -1158,6 +1163,7 @@ async fn locate(
 /// reads the tracker for each write whose outcome is unknown, its sender
 /// gone. Found by its marker it is done; else it stays held, never resent.
 async fn settle(job : @jobs.Job) -> Unit {
+  guard replaying() else { return }
   let open = job.store.read(tx => {
     let out = []
     for

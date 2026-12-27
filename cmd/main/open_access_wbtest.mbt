@@ -58,7 +58,7 @@ async test "in each of two projects, with nothing set up, a turn and an independ
       t.db + ".review-acts",
       (
         $|echo 'cold read: 0 rows' > "$TRIAL.artifact"
-        $|echo 'the fixture' | factorium issue add \{name} 'Keep a cold cache fixture' --body-file - > "$TRIAL.filed"
+        $|echo 'the fixture' | replay-tracker issue add \{name} 'Keep a cold cache fixture' --body-file - > "$TRIAL.filed"
       ),
     )
     @fs.write_text(
