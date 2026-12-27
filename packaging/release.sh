@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 59, d05df09ae2fe93f7: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 60, b94aafd120dc4375: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # sendoff and the tap call build for the arm64 macOS binary and formula.
 # The gate also checks the development version with dry. The version tag
 # starts .github/workflows/release.yml, which calls binary and publish for
@@ -13,6 +13,7 @@ NAME=${NAME##*/}
 CLASS=$(printf '%s\n' "$NAME" | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2) }')
 REPO=https://github.com/sunfmin/$NAME
 ARCHS=arm64
+MACOS_MIN=14.0
 # The binary's version, written by cmd/main's pre-build. moon runs it again
 # only when the stamp is missing (its input is moon.mod), so build removes a
 # stamp that is not the one this build wants, and a release's build removes
@@ -33,7 +34,7 @@ check_tag() {
     printf '%s\n' "$1" | grep -Eq "$pattern" || usage
 }
 
-# binary <release or empty> <outdir>: the binary in <outdir>, `<name>`, or
+# binary <release or empty> <outdir> [target-dir]: `<name>` in <outdir>, or
 # `<name>.exe` on Windows; answers (in $version) the version it says, and (in
 # $bin) its path. An empty release builds the development form.
 binary() {
@@ -43,7 +44,7 @@ binary() {
     sh scripts/version.sh moon.mod "$2/version.mbt"
     cmp -s "$2/version.mbt" "$STAMP" || rm -f "$STAMP"
     rm -f "$2/version.mbt"
-    built=$(moon build --target native --release cmd/main) || {
+    built=$(moon build --target native --release ${3:+--target-dir "$3"} cmd/main) || {
         rm -f "$STAMP"
         exit 1
     }
@@ -132,12 +133,27 @@ for_agents() {
 build() {
     described
     for_agents
-    binary "$1" "$2"
+    # moon reuses runtime objects across deployment targets. Keep both
+    # build and dry apart from the host's ordinary native builds.
+    export MACOSX_DEPLOYMENT_TARGET=$MACOS_MIN
+    binary "$1" "$2" "_build/macos-$MACOS_MIN"
     archs=$(lipo -archs "$bin")
     [ "$archs" = "$ARCHS" ] || {
         echo "release: $bin holds '$archs', not '$ARCHS'" >&2
         exit 1
     }
+    info=$(vtool -show-build "$bin")
+    minos=$(printf '%s\n' "$info" | awk '$1 == "minos" { print $2 }')
+    [ "$minos" = "$MACOS_MIN" ] || {
+        echo "release: $bin has minos '$minos', expected $MACOS_MIN" >&2
+        exit 1
+    }
+    # Even a link at the right minimum can carry thread_pool.o built for 26.
+    imports=$(nm -u "$bin")
+    if printf '%s\n' "$imports" | grep -qx '_posix_spawn_file_actions_addchdir'; then
+        echo "release: $bin imports _posix_spawn_file_actions_addchdir, which requires macOS 26" >&2
+        exit 1
+    fi
     cat >"$2/$NAME.rb" <<FORMULA
 class $CLASS < Formula
 ${agent}  desc "$desc"
@@ -146,6 +162,7 @@ ${agent}  desc "$desc"
 
   on_macos do
     depends_on arch: :arm64
+    depends_on macos: :sonoma
     url "@URL@"
     sha256 "@SHA256@"
   end
@@ -192,7 +209,7 @@ publish() {
             gh release upload "$1" --clobber -- *
         else
             gh release create "$1" --verify-tag --title "$NAME ${1#v}" \
-                --notes "On Linux (x86_64 or arm64) and macOS (arm64, signed and notarized), run \`brew install sunfmin/tap/$NAME\`. On Windows x64, extract the ZIP and run \`$NAME.exe --version\`. Check direct downloads against SHA256SUMS." \
+                --notes "On Linux (x86_64 or arm64) and macOS $MACOS_MIN or later (arm64, signed and notarized), run \`brew install sunfmin/tap/$NAME\`. On Windows x64, extract the ZIP and run \`$NAME.exe --version\`. Check direct downloads against SHA256SUMS." \
                 -- *
         fi
     )

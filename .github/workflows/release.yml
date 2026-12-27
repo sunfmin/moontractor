@@ -1,4 +1,4 @@
-# tide-cli skeleton 59, f92e2a7909fbd35f: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 60, db04a2a41dbfefa1: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # sendoff pushes an annotated tag and looks for "release vX.Y.Z".
 # Resolve refs/tags/<name> for the build and publish by name. The tap
 # checks the Linux archives against SHA256SUMS and adds its signed
@@ -31,10 +31,29 @@ concurrency:
 env:
   # The tag to build; empty for a pull request, which builds its own head.
   TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
-  # The one directory the steps write in, `bin`, `pkg`, `dist` and `verify`
-  # under it: moon's own, ignored by git, where no tool keeps a package.
+  # Keep the archives and the Mac probe under moon's own directory,
+  # ignored by git, where no tool keeps a package.
   OUT: _build/archives
 jobs:
+  macos:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build with the macOS 26 SDK and run --version on macOS 15
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          packaging/release.sh build v0.0.0-check "$OUT/mac"
+          # build checks --version for every tool. tide-cli's new also
+          # starts git with the new directory as its working directory.
+          if [ -x "$OUT/mac/tide-cli" ]; then
+            "$OUT/mac/tide-cli" new probe --dir "$OUT/probe"
+            test -d "$OUT/probe/.git"
+          fi
   build:
     name: ${{ matrix.os }}-${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
@@ -62,9 +81,11 @@ jobs:
           [ -n "$name" ] || { echo "::error::moon.mod names no module"; exit 1; }
           tag=$TAG
           [ -n "$tag" ] || tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' moon.mod)-check
-          echo "NAME=$name" >>"$GITHUB_ENV"
-          echo "BUILD_TAG=$tag" >>"$GITHUB_ENV"
-          echo "VERSION=${tag#v}" >>"$GITHUB_ENV"
+          {
+            echo "NAME=$name"
+            echo "BUILD_TAG=$tag"
+            echo "VERSION=${tag#v}"
+          } >>"$GITHUB_ENV"
       - name: moon
         # release.sh sources scripts/moon-path itself: no later step runs
         # moon but through it.

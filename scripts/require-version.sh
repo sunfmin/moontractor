@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 59, 48d2330a18a86d00: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 60, 48d2330a18a86d00: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # Usage: scripts/require-version.sh TOOL MINIMUM
 set -eu
 said=$("$1" --version 2>&1) || said="no $1: $said"
