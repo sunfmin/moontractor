@@ -125,6 +125,50 @@ async test "a disabled mandate's proposed work cannot escape in a later plan" {
 }
 
 ///|
+async test "forgetting or replacing one source keeps the other mandates in today's shared digest" {
+  crew_trial(t => {
+    t.clock(28800000L)
+    for id in ["alpha", "beta", "gamma"] {
+      let args = research(id)
+      args[args.length() - 1] = "Check " + id
+      answered([..args, "--db", t.db]) |> ignore
+      t.briefing([
+        "follow", id, "--source", "local", "--digest", "--revision", "1",
+      ])
+      |> ignore
+    }
+    let tick = ["briefing", "tick"]
+    let before = t.export_tasks(tick)
+    assert_eq(plan_names(before).length(), 1)
+    for id in ["alpha", "beta", "gamma"] {
+      assert_true(before.contains("Check " + id), msg=before)
+    }
+    t.briefing(["forget", "beta", "--revision", "1"]) |> ignore
+    let remaining = t.export_tasks(tick)
+    assert_eq(plan_names(remaining), plan_names(before))
+    assert_false(remaining.contains("beta"), msg=remaining)
+    assert_true(
+      remaining.contains("Check alpha") && remaining.contains("Check gamma"),
+      msg=remaining,
+    )
+    t.briefing(["follow", "alpha", "--source", "local", "--revision", "1"])
+    |> ignore
+    let last = t.export_tasks(["briefing", "show"])
+    assert_eq(plan_names(last), plan_names(before))
+    assert_true(
+      last.contains("Check gamma") &&
+      !last.contains("alpha") &&
+      !last.contains("beta"),
+      msg=last,
+    )
+    assert_eq(t.export_tasks(["briefing", "changes", "--id", "gamma"]), last)
+    t.briefing(["forget", "gamma", "--revision", "1"]) |> ignore
+    assert_eq(t.export_tasks(tick), "")
+    assert_eq(t.rows("SELECT status FROM submissions"), "withdrawn\n")
+  })
+}
+
+///|
 async test "a consented alert and a morning digest are local handoffs until a briefing is acknowledged" {
   crew_trial(t => {
     invoke(t.exe, t.db, create()) |> ignore

@@ -313,11 +313,34 @@ fn withdraw(tx : @db.Tx, id : String) -> Unit raise {
   ])
   for
     row in tx.query(
-      "SELECT key,marks FROM submissions WHERE status IN ('planned','prepared')",
+      "SELECT key,marks,payload,status FROM submissions WHERE status IN ('planned','prepared')",
       [],
     ) {
     let marks : Array[Mark] = @json.from_json(@json.parse(row.text(1)))
-    if marks.iter().any(m => m.id == id) {
+    let kept = marks.filter(m => m.id != id)
+    if kept.length() == marks.length() {
+      continue
+    }
+    // A digest has one key per day. Keep the other mandates under it,
+    // with each remaining change paired with its original mark.
+    if !kept.is_empty() &&
+      row.text(3) == "planned" &&
+      json_at(row, 2) is Object(payload) &&
+      payload.get("changes") is Some(Array(entries)) &&
+      entries.length() == marks.length() {
+      let changes = []
+      for i, m in marks {
+        if m.id != id {
+          changes.push(entries[i])
+        }
+      }
+      payload["changes"] = Json::array(changes)
+      tx.execute("UPDATE submissions SET marks=?,payload=? WHERE key=?", [
+        Text(ToJson::to_json(kept).stringify()),
+        Text(Json::object(payload).stringify()),
+        Text(row.text(0)),
+      ])
+    } else {
       tx.execute("UPDATE submissions SET status='withdrawn' WHERE key=?", [
         Text(row.text(0)),
       ])
