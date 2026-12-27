@@ -94,13 +94,53 @@ async test "a crew baseline and unrelated changes spend no turn, a report wakes 
       "await": "linked",
     })
     t.once("waiting") |> ignore
-    assert_true(@fs.read_text(t.db + ".prompt").contains("built and checked"))
+    let prompt = @fs.read_text(t.db + ".prompt")
+    assert_true(prompt.contains("built and checked"))
+    assert_true(prompt.contains("\"crew\":\"Test crew\""))
     t.once("idle") |> ignore
     assert_eq(@fs.read_text(t.db + ".effects"), "effect\n")
     assert_eq(
       t.rows("SELECT cursor FROM tracker ORDER BY slot"),
       "old-issue\nold-card\nc2\n",
     )
+  })
+}
+
+///|
+async test "an incomplete log or a rejected checkpoint cannot advance evidence, a recovered worker wakes once" {
+  crew_trial(t => {
+    t.follow_crew("index") |> ignore
+    let read = () => t.rows("SELECT retry,wake IS NULL FROM following")
+    t.crew_change("c1", "Test crew")
+    t.crew("silent", "check the pane")
+    @fs.write_text(t.db + ".partial", "")
+    assert_true(
+      t.briefing(["tick"]) is { "unavailable": ["crew:Test crew"], .. },
+    )
+    assert_eq(read(), "1|1\n")
+    @fs.remove(t.db + ".partial")
+    @fs.write_text(
+      t.db + ".changes",
+      "{\"changes\":[],\"cursor\":\"discard\",\"error\":\"incomplete\"}",
+    )
+    assert_true(
+      t.briefing(["tick"]) is { "unavailable": ["ringmaster changes"], .. },
+    )
+    assert_eq(t.rows("SELECT cursor FROM tracker WHERE slot=3"), "c1\n")
+    assert_eq(read(), "0|0\n")
+    t.crew_change("c2", "Test crew")
+    t.reply({
+      "fact": "checked the pane",
+      "next": "wait for result",
+      "status": "waiting",
+      "await": "linked",
+    })
+    t.once("waiting") |> ignore
+    assert_true(@fs.read_text(t.db + ".prompt").contains("check the pane"))
+    t.once("idle") |> ignore
+    t.crew("working", "")
+    t.once("idle") |> ignore
+    assert_eq(read(), "0|1\n")
   })
 }
 

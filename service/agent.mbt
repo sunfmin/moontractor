@@ -52,17 +52,23 @@ fn Turn::framed(
   let rows = (sql : String) => {
     tx.query(sql, [Text(id)]).map(r => @json.parse(r.text(0)))
   }
-  let (linked, fresh) = tx
+  let (linked, fresh, crew) = tx
     .query(
-      "SELECT evidence,wake IS NOT NULL FROM following WHERE id=? AND evidence IS NOT NULL",
+      "SELECT evidence,wake IS NOT NULL,source FROM following WHERE id=?",
       [Text(id)],
     )
     .get(0)
-    .map_or((None, false), r => (Some(r.text(0)), r.int(1) == 1))
+    .filter(r => valid_source(r.text(2)))
+    .map_or((None, false, None), r => {
+      (opt_text(r, 0), r.int(1) == 1, crew_title(r.text(2)))
+    })
   let context : Map[String, Json] = {
     "phase": Json::string(self.plan.phase),
     "trigger": Json::string(self.plan.due_reason),
     "brief": told_brief(tx, self.plan.brief),
+  }
+  if crew is Some(title) {
+    context["crew"] = Json::string(title)
   }
   let opening = first || review
   // Kept with every turn, told only when fresh: what woke nothing is read

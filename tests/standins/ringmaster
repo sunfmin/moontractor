@@ -27,6 +27,7 @@ case "$*" in
   'log --crew '*" --json")
     test "$#" -eq 4
     test "$3" = "Test crew"
-    cat "$TRIAL.crew" ;;
+    cat "$TRIAL.crew"
+    if [ -e "$TRIAL.partial" ]; then exit 1; fi ;;
   *) echo "$*" >> "$TRIAL.launches"; exit 2 ;;
 esac

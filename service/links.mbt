@@ -40,7 +40,17 @@ async fn cli_json(
     @async.now() - began,
     meter?,
   )
-  if result.exit_code == 0 || json is ({ "error": _, .. } | { "faults": _, .. }) {
+  // A failed read may have printed partial data. Only its faults can
+  // inform cursor recovery. No worker or cursor in it is evidence.
+  if program == "ringmaster" &&
+    (
+      result.exit_code != 0 ||
+      json is { "error": _, .. } ||
+      !rows(json, "faults").is_empty()
+    ) {
+    { "faults": property(json, "faults") }
+  } else if result.exit_code == 0 ||
+    json is ({ "error": _, .. } | { "faults": _, .. }) {
     json
   } else {
     Json::null()
