@@ -1,9 +1,8 @@
-# tide-cli skeleton 55, 692ebb201d3350dc: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 58, 5a5e31111da189b3: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # Sourced (`. scripts/moon-path`), never run: the one place that says which
 # moon builds this repository, and where it is. It puts first on PATH, and in
 # MOON_HOME, the toolchain MoonBit's default channel offers now, whatever the
-# PATH of what sourced it (the gates, release.sh, the simulations, factorium's
-# [idle] tasks under the daemon's launchd PATH, a CI runner).
+# PATH of what sourced it (the gates, release.sh, simulations, a CI runner).
 #
 # Each run asks the channel ($TIDE_CLI_MOONBIT_URL/version.json, default
 # https://cli.moonbitlang.com) which moon and moonc it offers, then uses the

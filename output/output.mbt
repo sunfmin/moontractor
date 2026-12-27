@@ -1,4 +1,4 @@
-// tide-cli skeleton 55, 02c946bff58dad21: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 58, 02c946bff58dad21: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// Puts stdout in binary mode, so a `\n` the tool prints is written `\n` on

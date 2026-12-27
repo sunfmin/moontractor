@@ -1,4 +1,4 @@
-// tide-cli skeleton 55, b10aaf29c4dc129c: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 58, b10aaf29c4dc129c: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// Why the store refused: each is a refusal of the tool's, its code named
