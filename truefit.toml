@@ -104,20 +104,12 @@ source = "docs/adr/0004-linked-evidence.md:7"
 check = ["test material release wakes one enrolled waiter once independently of a briefing", "test one unavailable mandate cannot block a healthy waiter or consume a later recovery"]
 
 [[promise]]
-name = "digest"
-says = "A lost reply retries the same key and content."
-source = "docs/adr/0004-linked-evidence.md:9"
-check = ["test one morning digest survives a lost reply and only delivery advances its marks"]
-why = "The controlled CLI commits an acceptance then loses its reply. The next real process compares the exact bytes and counts effects against the same durable key."
-why_forever = true
-
-[[promise]]
 name = "tracker-recovery"
-why = "The ordered fixture controls the source cursor, duplicate cut, receipt and job clock independently and counts model executions."
+why = "The fixture controls the cursor, repeated evidence and local clock. The migration test checks that a queued notice stays undelivered."
 why_forever = true
 says = "The owner asks to “reconcile missed and repeated events without polling an LLM” and “never treat queued as delivered”."
 source = "docs/adr/0004-linked-evidence.md:3"
-check = ["test material release wakes one enrolled waiter once independently of a briefing", "test one morning digest survives a lost reply and only delivery advances its marks"]
+check = ["test material release wakes one enrolled waiter once independently of a briefing", "test one local morning digest keeps its key and content until acknowledged", "test an old job and its evidence still read, old submissions and issue cursors never reach a crew"]
 
 [[promise]]
 name = "separate-enrollment"
@@ -126,28 +118,36 @@ source = "docs/adr/0004-linked-evidence.md:7"
 check = ["test quiet ticks share overlapping goals and retry partial reads after advancing the cursor", "test material release wakes one enrolled waiter once independently of a briefing"]
 
 [[promise]]
-name = "receipts"
-says = "Only confirmed delivery or existing coverage advances that digest."
-source = "docs/adr/0004-linked-evidence.md:9"
-check = ["test one morning digest survives a lost reply and only delivery advances its marks", "test existing goal cards cover only matching changes and steering retires consent"]
-
-[[promise]]
 name = "shared-reads"
 says = "Share reads within a pass."
 source = "docs/adr/0004-linked-evidence.md:13"
 check = ["test quiet ticks share overlapping goals and retry partial reads after advancing the cursor"]
 
+# ADR 0090 retired the sender. Check the old delivery and paging bounds
+# on upgraded stores. No queue receipt advances marks and zero pages are read.
+[[promise]]
+name = "receipts"
+says = "Only confirmed delivery or existing coverage advances that digest."
+source = "docs/adr/0004-linked-evidence.md:9"
+check = ["test a morning tick reads no archived notice pages and a queued receipt never advances the digest", "test steering withdraws the consented digest without changing any archived receipt", "test digest prioritizes a deadline and carries overflow to another local day"]
+
+[[promise]]
+name = "notice-bound"
+says = "at most eight pages."
+source = "docs/adr/0004-linked-evidence.md:19"
+check = ["test a morning tick reads no archived notice pages and a queued receipt never advances the digest"]
+
 [[promise]]
 name = "morning"
 says = "Send at most one digest from 08:00 until noon by the local calendar."
 source = "docs/adr/0004-linked-evidence.md:13"
-check = ["test one morning digest survives a lost reply and only delivery advances its marks"]
-why = "The test drives fresh processes on the same unique date key through 07:59, 08:00, a lost reply, the next morning and noon. The sender deduplicates that key independently."
+check = ["test one local morning digest keeps its key and content until acknowledged"]
+why = "A controlled clock and fresh processes check the same local plan before 08:00, at 08:00, the next morning and at noon."
 why_forever = true
 
 [[promise]]
 name = "digest-size"
-why = "Byte limits and selection are deterministic functions of the current changes. The test checks actual UTF-8 stdin and remaining items."
+why = "Byte limits and selection are deterministic functions of the current changes. The test checks the stored UTF-8 text and the changes still pending after an upgrade."
 why_forever = true
 says = "These bounds keep the queue within the sender contract."
 source = "docs/adr/0004-linked-evidence.md:13"
@@ -170,18 +170,6 @@ name = "retained-history"
 says = "The list moves from mandate to mandate by seeks on the `latest` index rather than grouping every brief."
 source = "docs/adr/0005-retained-history-reads.md:7"
 check = ["test status, pickup and list seek retained history instead of scanning it"]
-
-[[promise]]
-name = "notice-pages"
-says = "A full page of the notice stream is no outage."
-source = "docs/adr/0004-linked-evidence.md:19"
-check = ["test a notice log of exactly one full page still finds a card queued after it", "test notice catch-up is bounded and resumes after a stuck or failed page without a repeat", "test a notice cursor the log refuses drops the keys kept with it"]
-
-[[promise]]
-name = "notice-bound"
-says = "A morning pass reads on from its kept cursor, 500 notices a page, at most eight pages."
-source = "docs/adr/0004-linked-evidence.md:19"
-check = ["test notice catch-up is bounded and resumes after a stuck or failed page without a repeat"]
 
 [[promise]]
 name = "manual-withdrawal"

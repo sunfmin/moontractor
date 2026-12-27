@@ -108,76 +108,71 @@ async test "material release wakes one enrolled waiter once independently of a b
 }
 
 ///|
-async fn Trial::receipt(self : Trial, key : String, status : String) -> Unit {
-  let answer : Json = {
-    "key": Json::string(key),
-    "status": Json::string(status),
-    "duplicate": false,
-  }
-  @fs.write_text(self.db + ".receipt", answer.stringify())
-}
-
-///|
-async test "one morning digest survives a lost reply and only delivery advances its marks" {
+async test "a morning tick reads no archived notice pages and a queued receipt never advances the digest" {
   trial(t => {
     invoke(t.exe, t.db, create()) |> ignore
     t.briefing([
       "follow", "index", "--source", "local", "--digest", "--revision", "1",
     ])
     |> ignore
-    t.clock(28799999L)
-    t.briefing(["tick"]) |> ignore
-    assert_false(@fs.exists(t.db + ".tracker"))
-    let key = "digest:1970-01-01"
-    t.receipt(key, "queued")
+    t.sql("INSERT INTO tracker VALUES(2,'previous',NULL)")
+    t.sql(
+      "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<4001) INSERT INTO notices SELECT 'old:'||i FROM n",
+    )
+    t.sql(
+      "INSERT INTO submissions VALUES('digest:1969-12-31','{}','[{\"id\":\"index\",\"topic\":\"local\",\"stamp\":\"old\"}]','queued')",
+    )
     t.clock(28800000L)
-    @fs.write_text(t.db + ".crash", "")
-    assert_true(t.briefing(["tick"]) is { "status": "prepared", .. })
-    let frozen = @fs.read_text(t.db + ".accepted")
-    assert_true(
-      @json.parse(frozen)
-      is {
-        "kind": "digest",
-        "date": "1970-01-01",
-        "changes": [{ "text": String(_), .. }],
-        ..
-      },
-    )
-    @fs.remove(t.db + ".crash")
-    t.briefing(["tick"]) |> ignore
-    assert_true(
-      t.briefing(["changes"])
-      is { "changes": [_], "receipts": [{ "status": "queued", .. }], .. },
-    )
-    t.receipt(key, "delivered")
-    t.briefing(["tick"]) |> ignore
-    assert_true(
-      t.briefing(["changes"])
-      is { "changes": [], "receipts": [{ "status": "delivered", .. }], .. },
-    )
-    t.clock(115200000L)
-    t.briefing(["tick"]) |> ignore
-    assert_eq(@fs.read_text(t.db + ".queue"), "accepted\n")
+    assert_true(t.briefing(["tick"]) is { "status": "planned", .. })
     assert_eq(
-      @fs.read_text(t.db + ".tracker"),
-      "moontractor submit\nmoontractor submit\nmoontractor receipt " +
-      key +
-      "\n",
+      t.rows("SELECT status FROM submissions ORDER BY rowid"),
+      "retired\nplanned\n",
     )
-    invoke(t.exe, t.db, measured()) |> ignore
-    t.clock(129600000L)
-    t.briefing(["tick"]) |> ignore
-    assert_eq(@fs.read_text(t.db + ".submitted"), frozen)
+    assert_eq(t.rows("SELECT COUNT(*) FROM acknowledged"), "0\n")
+    assert_eq(t.rows("SELECT cursor FROM tracker WHERE slot=2"), "previous\n")
+    assert_eq(t.rows("SELECT COUNT(*) FROM notices"), "4001\n")
+    assert_false(@fs.exists(t.db + ".tracker"))
   })
 }
 
 ///|
-async test "alerts require consent and preserve exact card coverage and intent" {
+async test "one local morning digest keeps its key and content until acknowledged" {
+  crew_trial(t => {
+    invoke(t.exe, t.db, create()) |> ignore
+    t.briefing([
+      "follow", "index", "--source", "local", "--digest", "--revision", "1",
+    ])
+    |> ignore
+    let tick = ["briefing", "tick"]
+    t.clock(28799999L)
+    assert_eq(t.export_tasks(tick), "")
+    t.clock(28800000L)
+    let digest = t.export_tasks(tick)
+    assert_eq(plan_names(digest).length(), 1)
+    assert_eq(t.export_tasks(tick), digest)
+    t.clock(115200000L)
+    assert_eq(t.export_tasks(tick), digest)
+    assert_eq(
+      t.rows("SELECT key,status FROM submissions"),
+      "digest:1970-01-01|planned\n",
+    )
+    assert_true(t.briefing(["changes"]) is { "changes": [_], .. })
+    t.briefing(["acknowledge"]) |> ignore
+    assert_true(t.briefing(["changes"]) is { "changes": [], .. })
+    invoke(t.exe, t.db, measured()) |> ignore
+    t.clock(129600000L)
+    assert_eq(t.export_tasks(tick), "")
+    assert_eq(t.rows("SELECT status FROM submissions"), "acknowledged\n")
+  })
+}
+
+///|
+async test "alerts require consent and keep one local handoff per key and intent" {
   trial(t => {
     invoke(t.exe, t.db, create()) |> ignore
     let alert = [
       "alert", "index", "--revision", "1", "--key", "a7", "--text", "Choose", "--recommend",
-      "hold", "--without", "delay", "--card", "ask:app#1@20", "--reason",
+      "hold", "--without", "delay", "--reason",
     ]
     t.briefing([..alert, "action"], exit=2) |> ignore
     t.briefing([
@@ -185,26 +180,25 @@ async test "alerts require consent and preserve exact card coverage and intent" 
     ])
     |> ignore
     t.briefing([..alert, "progress"], exit=2) |> ignore
-    t.receipt("alert:a7", "covered")
+    t.briefing([..alert, "action", "--card", "ask:app#1@20"], exit=2) |> ignore
     for _ in 0..<2 {
       assert_true(
-        t.briefing([..alert, "action"]) is { "status": "covered", .. },
+        t.briefing([..alert, "action"]) is { "status": "planned", .. },
       )
     }
     t.briefing([..alert, "requested"], exit=2) |> ignore
-    let body = @fs.read_text(t.db + ".accepted")
+    let body = t.rows("SELECT payload FROM submissions WHERE key='alert:a7'")
     assert_true(
       @json.parse(body)
       is {
         "kind": "alert",
         "reason": "action",
         "id": "a7",
-        "card": "ask:app#1@20",
         "text": "Choose\nRecommend hold\nWithout an answer delay",
         ..
       },
     )
-    assert_eq(@fs.read_text(t.db + ".tracker"), "moontractor submit\n")
+    assert_false(@fs.exists(t.db + ".tracker"))
   })
 }
 
@@ -355,47 +349,16 @@ async test "a link unreadable at follow takes its first good read as its baselin
 }
 
 ///|
-async test "existing goal cards cover only matching changes and steering retires consent" {
-  trial(t => {
+async test "steering withdraws the consented digest without changing any archived receipt" {
+  crew_trial(t => {
     invoke(t.exe, t.db, create()) |> ignore
-    t.link()
+    t.sql("INSERT INTO submissions VALUES('old','{}','[]','covered')")
     t.briefing([
-      "follow", "index", "--revision", "1", "--source", "goal:7", "--digest", "--alerts",
+      "follow", "index", "--revision", "1", "--source", "local", "--digest", "--alerts",
     ])
     |> ignore
-    t.briefing(["acknowledge"]) |> ignore
-    @fs.write_text(
-      t.db + ".goal",
-      (
-        #|{"goal":7,"of":2,"name":"migration","state":"done","done":[{"issue":"app#1","finished":false},{"issue":"api#2","finished":true}]}
-      ),
-    )
-    @fs.write_text(
-      t.db + ".cards",
-      (
-        #|{"changes":[{"event":"Queued","data":{"key":"goal-done:7/1"}},{"event":"NoticeSent","data":{"key":"goal-done:7/2"}}],"cursor":"c"}
-      ),
-    )
     t.clock(28800000L)
-    t.receipt("digest:1970-01-01", "covered")
-    assert_true(t.briefing(["tick"]) is { "status": "covered", .. })
-    let accepted = @json.parse(@fs.read_text(t.db + ".accepted"))
-    assert_true(
-      accepted
-      is {
-        "changes": [
-          { "card": "goal-done:7/2", .. },
-          { "card": "goal-done:7/2", .. },
-        ],
-        ..
-      },
-      msg=accepted.stringify(),
-    )
-    assert_true(t.briefing(["changes"]) is { "changes": [], .. })
-    assert_true(
-      invoke(t.exe, t.db, ["show", "index"])
-      is { "mandate": { "missing": [_, _], "revision": 1, .. }, .. },
-    )
+    assert_true(t.briefing(["tick"]) is { "status": "planned", .. })
     invoke(
       t.exe,
       t.db,
@@ -415,10 +378,12 @@ async test "existing goal cards cover only matching changes and steering retires
     )
     |> ignore
     assert_true(t.briefing(["show"]) is { "digest": [], "current": [_], .. })
-    @fs.write_text(t.db + ".tracker", "")
     t.clock(115200000L)
-    t.briefing(["tick"]) |> ignore
-    assert_eq(@fs.read_text(t.db + ".tracker"), "")
+    assert_eq(t.export_tasks(["briefing", "tick"]), "")
+    assert_eq(
+      t.rows("SELECT status FROM submissions ORDER BY rowid"),
+      "covered\nwithdrawn\n",
+    )
   })
 }
 
@@ -455,9 +420,10 @@ async test "digest prioritizes a deadline and carries overflow to another local 
       |> ignore
     }
     t.clock(28800000L)
-    t.receipt("digest:1970-01-01", "delivered")
     t.briefing(["tick"]) |> ignore
-    let submitted = @fs.read_text(t.db + ".accepted")
+    let submitted = t.rows(
+      "SELECT payload FROM submissions WHERE key='digest:1970-01-01'",
+    )
     guard @json.parse(submitted)
       is {
         "changes": [{ "text": String(a), .. }, { "text": String(b), .. }],
@@ -468,14 +434,29 @@ async test "digest prioritizes a deadline and carries overflow to another local 
     assert_true(
       a.has_prefix("z ready due") && @utf8.encode(a + b).length() <= 4096,
     )
+    // A store upgraded after delivery has marks for the lines that fit.
+    t.sql(
+      "INSERT INTO acknowledged SELECT json_extract(value,'$.id'),json_extract(value,'$.topic'),json_extract(value,'$.stamp') FROM submissions,json_each(marks)",
+    )
+    t.sql("UPDATE submissions SET status='delivered'")
     assert_true(t.briefing(["changes"]) is { "changes": [_, _], .. })
-    t.briefing(["tick"]) |> ignore
-    @fs.remove(t.db + ".accepted")
+    assert_eq(t.export_tasks(["briefing", "tick"]), "")
     t.clock(115200000L)
-    t.receipt("digest:1970-01-02", "delivered")
-    t.briefing(["tick"]) |> ignore
+    assert_true(t.briefing(["tick"]) is { "status": "planned", .. })
+    assert_eq(
+      t.rows(
+        "SELECT json_array_length(marks) FROM submissions WHERE status='planned'",
+      ),
+      "2\n",
+    )
+    assert_eq(
+      t.rows(
+        "SELECT COUNT(*) FROM submissions,json_each(marks) WHERE json_extract(value,'$.id')='z'",
+      ),
+      "1\n",
+    )
+    t.briefing(["acknowledge"]) |> ignore
     assert_true(t.briefing(["changes"]) is { "changes": [], .. })
-    assert_eq(@fs.read_text(t.db + ".queue"), "accepted\naccepted\n")
   })
 }
 
@@ -558,164 +539,5 @@ async test "a linked change supplies fresh evidence without shortening a not-bef
     t.clock(1005000L)
     t.once("verified") |> ignore
     assert_true(@fs.read_text(t.db + ".prompt").contains("new sample"))
-  })
-}
-
-///|
-/// One page of the archived notice stream: `name` is "" for the read from the
-/// log's start, else ".<cursor>" for the read after that cursor.
-async fn Trial::notices(
-  self : Trial,
-  name : String,
-  keys : Array[String],
-  cursor : String,
-) -> Unit {
-  let page : Json = {
-    "changes": Json::array(
-      keys.map(k => {
-        let event : Json = {
-          "event": "Queued",
-          "data": { "key": Json::string(k) },
-        }
-        event
-      }),
-    ),
-    "cursor": Json::string(cursor),
-  }
-  @fs.write_text(self.db + ".cards" + name, page.stringify())
-}
-
-///|
-/// Other repos' asks filling a page, none of them this mandate's.
-fn crowd() -> Array[String] {
-  Array::makei(500, i => "ask:demo#\{i + 1}@123")
-}
-
-///|
-/// A local mandate following an issue that waits for the owner, with its
-/// digest due at 08:00 and an independent local change beside the ask.
-async fn Trial::asking(self : Trial) -> Unit {
-  invoke(self.exe, self.db, create()) |> ignore
-  @fs.write_text(
-    self.db + ".issue",
-    (
-      #|{"checkout":"app","number":1,"status":"waiting_for_human","reason":"","comments":[],"waits":[]}
-    ),
-  )
-  self.briefing([
-    "follow", "index", "--source", "app#1", "--digest", "--revision", "1",
-  ])
-  |> ignore
-  self.clock(28800000L)
-  self.receipt("digest:1970-01-01", "queued")
-  @fs.write_text(self.db + ".tracker", "")
-}
-
-///|
-/// The digest the replay accepted holds the ask, covered by its card, and the
-/// uncovered local change, once.
-async fn Trial::covered_once(self : Trial) -> Unit {
-  let accepted = @json.parse(@fs.read_text(self.db + ".accepted"))
-  assert_true(
-    accepted
-    is {
-      "kind": "digest",
-      "changes": [
-        { "card": "ask:app#1@123", "text": String(ask), .. },
-        { "text": String(mine), .. } as plain,
-      ],
-      ..
-    } &&
-    ask.has_prefix("index app#1 waiting_for_human") &&
-    mine.has_prefix("index ") &&
-    !(plain is { "card": _, .. }),
-    msg=accepted.stringify(),
-  )
-  assert_eq(@fs.read_text(self.db + ".queue"), "accepted\n")
-}
-
-///|
-fn reads(tracker : String, of : String) -> Array[String] {
-  tracker
-  .split("\n")
-  .filter(l => l.contains(of))
-  .map(l => l.to_owned())
-  .collect()
-}
-
-///|
-async test "a notice log of exactly one full page still finds a card queued after it" {
-  trial(t => {
-    t.asking()
-    t.notices("", crowd(), "p1")
-    t.notices(".p1", ["ask:app#1@123"], "p2")
-    assert_true(t.briefing(["tick"]) is { "status": "queued", .. })
-    t.covered_once()
-    t.briefing(["tick"]) |> ignore
-    assert_eq(@fs.read_text(t.db + ".queue"), "accepted\n")
-    let tracker = @fs.read_text(t.db + ".tracker")
-    assert_eq(reads(tracker, "notices"), [
-      "changes --kind notices --limit 500", "changes --kind notices --since p1 --limit 500",
-    ])
-    assert_eq(reads(tracker, "moontractor").length(), 2, msg=tracker)
-  })
-}
-
-///|
-async test "notice catch-up is bounded and resumes after a stuck or failed page without a repeat" {
-  trial(t => {
-    t.asking()
-    // The card comes first, so the pass that submits finds it among the
-    // keys an earlier pass kept.
-    t.notices("", ["ask:app#1@123", ..crowd()[1:]], "c1")
-    for i in 1..<9 {
-      t.notices(".c\{i}", crowd(), "c\{i + 1}")
-    }
-    let behind = t.briefing(["tick"])
-    assert_true(
-      behind is { "unavailable": ["notices:behind"], .. },
-      msg=behind.stringify(),
-    )
-    t.notices(".c8", crowd(), "c8")
-    let stuck = t.briefing(["tick"])
-    assert_true(
-      stuck is { "unavailable": ["notices"], .. },
-      msg=stuck.stringify(),
-    )
-    @fs.remove(t.db + ".cards.c8")
-    assert_true(t.briefing(["tick"]) is { "unavailable": ["notices"], .. })
-    assert_false(@fs.exists(t.db + ".accepted"))
-    t.notices(".c8", [], "c9")
-    assert_true(t.briefing(["tick"]) is { "status": "queued", .. })
-    t.covered_once()
-    t.briefing(["tick"]) |> ignore
-    let tracker = @fs.read_text(t.db + ".tracker")
-    let notices = reads(tracker, "notices")
-    assert_eq(notices.length(), 11, msg=tracker)
-    assert_eq(notices.filter(l => !l.contains("--since")).length(), 1)
-    assert_eq(notices.filter(l => l.contains("--since c8")).length(), 3)
-  })
-}
-
-///|
-async test "a notice cursor the log refuses drops the keys kept with it" {
-  trial(t => {
-    t.asking()
-    t.notices("", ["ask:app#1@123", ..crowd()[1:]], "k1")
-    assert_true(t.briefing(["tick"]) is { "unavailable": ["notices"], .. })
-    @fs.write_text(
-      t.db + ".cards.k1",
-      (
-        #|{"error":{"code":"bad_cursor","message":"no cursor of this log"}}
-      ),
-    )
-    t.notices("", [], "k2")
-    assert_true(t.briefing(["tick"]) is { "status": "queued", .. })
-    let accepted = @fs.read_text(t.db + ".accepted")
-    assert_false(accepted.contains("card"), msg=accepted)
-    assert_eq(reads(@fs.read_text(t.db + ".tracker"), "notices"), [
-      "changes --kind notices --limit 500", "changes --kind notices --since k1 --limit 500",
-      "changes --kind notices --since k1 --limit 500", "changes --kind notices --limit 500",
-    ])
   })
 }

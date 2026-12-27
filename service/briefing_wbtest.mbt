@@ -1,19 +1,14 @@
 ///|
-test "notices plain, control_char and with_card enforce bounded plain text" {
+test "notices reject control characters and blank text" {
   assert_true(control_char('\u0007') && !control_char('a'))
   assert_true(plain("line 1\nline 2"))
   assert_false(plain("   ") || plain("bad\u0007text"))
-  assert_eq(
-    with_card({ "text": "hi" }, Some("c@1")).stringify(),
-    "{\"text\":\"hi\",\"card\":\"c@1\"}",
-  )
-  assert_eq(with_card({ "text": "hi" }, None).stringify(), "{\"text\":\"hi\"}")
   assert_eq(fingerprint("hello"), fingerprint("hello"))
   assert_true(fingerprint("hello") != fingerprint("world"))
 }
 
 ///|
-async test "briefing policy, withdraw, notices freeze/recall and alert validation" {
+async test "briefing policy, withdrawal, local notice idempotency and alert validation" {
   let store = migrated()
   defer store.close()
   let raw =
@@ -78,15 +73,11 @@ async test "briefing policy, withdraw, notices freeze/recall and alert validatio
       1,
     )
     assert_true(dup is Handoff(body="{\"changed\":false}"))
-    // Freeze idempotency and recall prefix matching.
+    // A key always identifies the same local handoff.
     let marks : Array[Mark] = [{ id: "m", topic: "app#1", stamp: "s1", }]
     assert_true(freeze(tx, "digest:2026-12-19", { "a": 1 }, marks))
     assert_true(freeze(tx, "digest:2026-12-19", { "a": 1 }, marks))
     assert_false(freeze(tx, "digest:2026-12-19", { "a": 2 }, marks))
-    tx.execute("INSERT INTO notices VALUES('ask:app#1@10')", [])
-    tx.execute("INSERT INTO notices VALUES('ask:app#1@20')", [])
-    assert_eq(recall(tx, "ask:app#1@"), Some("ask:app#1@20"))
-    assert_eq(recall(tx, "ask:app#1@10"), Some("ask:app#1@10"))
     // Alert preparation checks consent/fields and freezes under alert:<key>.
     let bad_alert = prepare_alert(
       tx,

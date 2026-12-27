@@ -19,7 +19,6 @@ priv struct Item {
   /// What it shows that permits action (`action_of`): only a gain in it
   /// wakes a mandate (docs/adr/0025). Null for a mandate's own topic.
   action : Json
-  mut card : String?
 }
 
 ///|
@@ -74,7 +73,7 @@ priv struct Picture {
   unavailable : Array[String]
   receipts : Array[Json]
   date : String
-  mut morning : Bool
+  morning : Bool
   slot : Int32
   mut position : String?
 }
@@ -244,7 +243,6 @@ fn Picture::add(
   detail : Json,
   material? : Json,
   action~ : Json = Json::null(),
-  card? : String,
 ) -> Unit {
   // Keep a fingerprint, never a second copy of issues or comments.
   let stamp = fingerprint(detail.stringify())
@@ -255,7 +253,6 @@ fn Picture::add(
     detail,
     material: material.map_or(stamp, m => fingerprint(m.stringify())),
     action,
-    card,
   })
 }
 
@@ -456,21 +453,6 @@ async fn briefing(
     return @core.Answer::usage("no such mandate")
   }
   refresh(p, tick, meter?)
-  if tick && p.morning && replaying() {
-    let candidates = p
-      .delta()
-      .filter(i => i.card is Some(_) && p.digest.contains(i.mark.id))
-    match match_cards(store, candidates) {
-      Err(why) => {
-        p.unavailable.push(why)
-        p.morning = false
-      }
-      Ok(resolved) =>
-        for i, card in resolved {
-          candidates[i].card = card
-        }
-    }
-  }
   if tick || verb is Acknowledge {
     let submit = store.write(dry_run=false, tx => {
         guard tx.cursor() == p.cursor else {
@@ -485,22 +467,7 @@ async fn briefing(
           .filter(i => i.mark.topic == "local" || !p.partial.contains(i.mark.id))
           .map(i => i.mark)
         acknowledge(tx, marks)
-        for
-          row in tx.query(
-            "SELECT key FROM submissions WHERE status='planned'",
-            [],
-          ) {
-          tx.execute(
-            "UPDATE submissions SET status='acknowledged' WHERE key=?",
-            [Text(row.text(0))],
-          )
-          tx.change(
-            kind="notice",
-            id=row.text(0),
-            from=Some("planned"),
-            to=Some("acknowledged"),
-          )
-        }
+        move_notices(tx, "planned", "acknowledged")
         if !marks.is_empty() {
           tx.change(
             kind="briefing",

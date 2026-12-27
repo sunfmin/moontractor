@@ -72,8 +72,6 @@ case "$*" in
   # The checkouts on the list: none, or as $TRIAL.checkouts holds them.
   'checkout list') if [ -e "$TRIAL.checkouts" ]; then cat "$TRIAL.checkouts"; else echo '[]'; fi ;;
   'changes --limit 0') echo '{"cursor":"base","changes":[]}' ;;
-  'changes --kind notices --limit '*) cat "$TRIAL.cards" ;;
-  'changes --kind notices --since '*) cat "$TRIAL.cards.$5" ;;
   'changes --since '*)
     if [ -e "$TRIAL.events" ]; then cat "$TRIAL.events"
     else echo '{"cursor":"base","changes":[]}'; fi ;;
@@ -85,12 +83,5 @@ case "$*" in
   'issue show app 1') cat "$TRIAL.issue" ;;
   # What its worker does now, as --brief answers it.
   'issue show app 1 --brief') cat "$TRIAL.brief" ;;
-  'moontractor submit')
-    cat > "$TRIAL.submitted"
-    if [ -e "$TRIAL.accepted" ]; then cmp "$TRIAL.accepted" "$TRIAL.submitted"
-    else cp "$TRIAL.submitted" "$TRIAL.accepted"; echo accepted >> "$TRIAL.queue"; fi
-    test ! -e "$TRIAL.crash"
-    cat "$TRIAL.receipt" ;;
-  'moontractor receipt '*) cat "$TRIAL.receipt" ;;
   *) exit 2 ;;
 esac

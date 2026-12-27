@@ -174,7 +174,6 @@ async fn resolve(
   }
   let work = []
   let stages = Map([])
-  let mut completion = None
   let stuck = Map([])
   let causes = Map([])
   if source.split_once(":") is Some(("goal", n)) {
@@ -209,11 +208,6 @@ async fn resolve(
       .filter(r => property(r, "finished") is False)
       .map(reference)
     unfinished.sort()
-    completion = if state == "done" {
-      Some("goal-done:\{n}/\{total.to_int()}")
-    } else {
-      None
-    }
     p.add(
       id,
       source,
@@ -232,7 +226,6 @@ async fn resolve(
         },
         done=state == "done" && unfinished.is_empty(),
       ),
-      card?=completion,
     )
   } else if source != "local" {
     work.push(source)
@@ -327,15 +320,6 @@ async fn resolve(
     let said = after_filing(comments).filter(c => {
       material_comment(c) && !written_by(c, own)
     })
-    let card = if ask {
-      Some("ask:" + link_id + "@" + label(row, "since"))
-    } else if stuck.contains(link_id) && source.split_once(":") is Some((_, n)) {
-      Some("goal-stuck:" + n.to_owned() + "@")
-    } else if group == "done" && stage == "finished in tracker" {
-      completion
-    } else {
-      None
-    }
     // Parked with nothing left to wait for on the tracker, by an issue the
     // next step waits for: whether its worker still goes on, and why not
     // (docs/adr/0086).
@@ -446,7 +430,6 @@ async fn resolve(
       detail,
       material~,
       action~,
-      card?,
     )
   }
 }
