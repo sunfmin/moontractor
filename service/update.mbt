@@ -257,7 +257,7 @@ fn wrote(zh : Bool, id : String, t : Moved) -> String {
   }
   if !missed.is_empty() {
     let read = match t.link.split_once("#") {
-      Some(_) => "`moontractor runner requests \{mandate_arg(id)}`"
+      Some(_) => "`moontractor runner requests \{quoted(id)}`"
       None => t.link
     }
     parts.push(

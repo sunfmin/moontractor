@@ -495,7 +495,7 @@ async test "one comment alone is told once, routine notes wake no one, and comme
     assert_false(woke.contains("request 1”"), msg=woke)
     assert_true(
       woke.contains(
-        "3 earlier comments there not shown here (`moontractor runner requests many`)",
+        "3 earlier comments there not shown here (`moontractor runner requests 'many'`)",
       ),
       msg=woke,
     )
@@ -505,7 +505,7 @@ async test "one comment alone is told once, routine notes wake no one, and comme
 
 ///|
 async test "a comment cut in the turn's details points to where it is whole, and nothing else does" {
-  let pointer = (id : String) => "(`moontractor runner requests \{id}`)"
+  let pointer = (id : String) => "(`moontractor runner requests '\{id}'`)"
   let tail = "MEASURE-P95"
   // One long comment: its tail lost from the details, the pointer given,
   // and the pointed issue holds it.
@@ -545,7 +545,7 @@ async test "a comment cut in the turn's details points to where it is whole, and
     )
     assert_true(details.contains(tail), msg=details)
     assert_false(woke.contains(tail), msg=woke)
-    assert_false(woke.contains("runner requests mid"), msg=woke)
+    assert_false(woke.contains("runner requests"), msg=woke)
   })
   // Earlier whole comments dropped and the newest cut: one pointer for both.
   trial(t => {
@@ -631,7 +631,7 @@ async test "a conversation last shown an unnumbered comment is told every new on
         for n in kept {
           assert_true(details.contains("owner: r\{n}"), msg=details)
         }
-        let pointer = "(`moontractor runner requests m`)"
+        let pointer = "(`moontractor runner requests 'm'`)"
         match (new, unnumbered) {
           (4, false) =>
             assert_true(

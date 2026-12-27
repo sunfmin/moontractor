@@ -59,7 +59,7 @@ async test "a director can take accepted writes as a repeatable plan, with no wo
       words in [
         "Retry loses the cursor on restart", "Keep the missing sample on restart",
         "a restarted runner answers the rows after 4", "sample was missing", "the mandate cannot verify without it",
-        "keep the cursor across restarts", "moontractor mandate show index", "ringmaster done",
+        "keep the cursor across restarts", "moontractor mandate show 'index'", "ringmaster done",
       ] {
       assert_true(plan.contains(words), msg=plan)
     }

@@ -144,11 +144,11 @@ test "every comment a topic gained since the conversation's last update is told,
   }
   assert_eq(
     short(false),
-    "the owner wrote on app#1: “measure P95…”, the end of the last cut off here (`moontractor runner requests m`)",
+    "the owner wrote on app#1: “measure P95…”, the end of the last cut off here (`moontractor runner requests 'm'`)",
   )
   assert_eq(
     short(true),
-    "对方在 app#1 上写道：「measure P95…」，最后一条的结尾在这里被截掉了（`moontractor runner requests m`）",
+    "对方在 app#1 上写道：「measure P95…」，最后一条的结尾在这里被截掉了（`moontractor runner requests 'm'`）",
   )
   let told = wrote(false, "m", {
     link: "app#1",
@@ -160,7 +160,7 @@ test "every comment a topic gained since the conversation's last update is told,
     routine: 0,
   })
   assert_eq(
-    told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`moontractor runner requests m`)",
+    told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`moontractor runner requests 'm'`)",
   )
 }
 
@@ -207,11 +207,11 @@ test "a line kept before places were, whose comment has left the kept three, tel
   )
   assert_eq(
     wrote(false, "m", four[0]),
-    "the owner wrote on app#1: “b”, “c”, “d”, earlier comments there may not be shown here (`moontractor runner requests m`)",
+    "the owner wrote on app#1: “b”, “c”, “d”, earlier comments there may not be shown here (`moontractor runner requests 'm'`)",
   )
   assert_eq(
     wrote(true, "m", four[0]),
-    "对方在 app#1 上写道：「b」，「c」，「d」，那里可能还有更早的留言没列出（`moontractor runner requests m`）",
+    "对方在 app#1 上写道：「b」，「c」，「d」，那里可能还有更早的留言没列出（`moontractor runner requests 'm'`）",
   )
   // The whole history kept and the old comment not in it: which is new is
   // not known, so the newest alone is told, as before.

@@ -13,18 +13,7 @@ fn plan_quote(text : String) -> String {
 }
 
 ///|
-/// A mandate named in a command can have spaces or shell punctuation.
-fn mandate_arg(id : String) -> String {
-  if id.iter().all(token_char) && !id.has_prefix("-") {
-    id
-  } else {
-    quoted(id)
-  }
-}
-
-///|
 fn read_first(id : String, db : String) -> String {
-  let name = mandate_arg(id)
   let store = if db == @db.path("", name=@core.binary, env=@env.get_env_vars()) &&
     variable("MOONTRACTOR_DB") is None {
     ""
@@ -33,7 +22,7 @@ fn read_first(id : String, db : String) -> String {
   } else {
     " --db " + quoted(absolute(db))
   }
-  "moontractor mandate show " + name + store
+  "moontractor mandate show " + quoted(id) + store
 }
 
 ///|
