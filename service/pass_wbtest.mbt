@@ -31,7 +31,7 @@ async test "Turn::report, postpone and apply handle progress, waits, refusals, f
   let raw =
     #|{"id":"m","revision":1,"words":"w","direction":"w","outcome":"o","scope":"s","criteria":["c1"],"order":"validate","priority":"normal","mode":"ongoing","status":"ready","next":"step1","evidence":[],"rounds":0}
   in_job(store, job => {
-    store.write(dry_run=false, tx => {
+    let exercise = fn(tx : @db.Tx) raise {
       tx.execute(
         "INSERT INTO history(seq,id,key,at,request,brief) VALUES(1,'m','k1',0,'{}',?)",
         [Text(raw)],
@@ -71,7 +71,6 @@ async test "Turn::report, postpone and apply handle progress, waits, refusals, f
       // belongs in a live origin's next turn.
       tx.execute("UPDATE following SET evidence='archived' WHERE id='m'", [])
       let (details, fresh) = turn.framed(tx, tracker=Json::null(), first=false)
-      assert_false(fresh || details.contains("linked"))
       // 1) Progress report advances revision and records progress outcome.
       tx.execute(
         "INSERT INTO attempts(turn,id,revision,job,runner,phase,due,started,outcome) VALUES(1,'m',1,'1',1,'act',0,0,'external')",
@@ -212,6 +211,7 @@ async test "Turn::report, postpone and apply handle progress, waits, refusals, f
       assert_true(r8 is { "runner": "rejected", .. }, msg=r8.stringify())
       // A crew can supply linked evidence, but never tracker issue waits.
       tx.execute("UPDATE following SET source='crew:Test crew' WHERE id='m'", [])
+      let waits = []
       for i, named in ["each", "app#1"] {
         let p = plan_for(tx, "m").unwrap()
         let t : Turn = { plan: { ..p, phase: "act", }, number: 9 + i, job, }
@@ -228,18 +228,23 @@ async test "Turn::report, postpone and apply handle progress, waits, refusals, f
           },
           usage: Json::null(),
         })
-        assert_true(
-          answer
-          is {
-            "runner": "rejected",
-            "refused": "await linked for a followed crew, owner, or installed:PROGRAM>=VERSION",
-            ..
-          },
-          msg=answer.stringify(),
-        )
+        waits.push(answer)
       }
-    })
-    |> ignore
+      (fresh, details.contains("linked"), waits)
+    }
+    let (fresh, linked, waits) = store.write(dry_run=false, exercise).0
+    assert_eq((fresh, linked), (false, false))
+    for answer in waits {
+      assert_true(
+        answer
+        is {
+          "runner": "rejected",
+          "refused": "await linked for a followed crew, owner, or installed:PROGRAM>=VERSION",
+          ..
+        },
+        msg=answer.stringify(),
+      )
+    }
   })
 }
 

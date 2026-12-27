@@ -132,6 +132,69 @@ async test "the reported trial, with no Rex, tracker or watcher: follow and enab
 }
 
 ///|
+async test "the watcher proves a crew follow only when it can read that crew itself" {
+  crew_trial(t => {
+    // This watcher's PATH starts with just the trial's Rex.
+    let t = { ..t.own_rex(), path: t.db + ".bin:/usr/bin:/bin", }
+    t.sql("DELETE FROM store_config WHERE key='job_clock_ms'")
+    t.conversation("block:a", "thread-a")
+    let here = t.in_rex("block:a", "thread-a")
+    lacks(t.follow_from(here, "ship", source="crew:Test crew"), "answer")
+    let answered = t.reply_to(here, "ship", t.queued("thread-a")[0], {
+      "fact": "checked the build",
+      "next": "verify the result",
+      "status": "waiting",
+      "await": "linked",
+    })
+    lacks(
+      startup(answered),
+      "source",
+      why="ringmaster is not on its PATH",
+      fix="put ringmaster on the watcher's PATH",
+    )
+    // Even a complete observation from an older build proves no live read.
+    t.sql(
+      "UPDATE following SET source='app#42',retry=0,observed='{}' WHERE id='ship'",
+    )
+    lacks(
+      t.enabled(here, "ship"),
+      "source",
+      why="cannot read app#42",
+      fix="crew:TITLE or local",
+    )
+    @fs.write_text(
+      t.db + ".bin/ringmaster",
+      @fs.read_text("tests/standins/ringmaster"),
+      permission=0o755,
+    )
+    t.briefing([
+      "follow",
+      "ship",
+      "--source",
+      "crew:Test crew",
+      "--revision",
+      t.revision("ship"),
+    ])
+    |> ignore
+    @fs.write_text(t.db + ".ringmaster-calls", "")
+    let tell = tells(t.enabled(here, "ship"))
+    assert_true(
+      tell.contains(
+        "crew:Test crew reporting, asking a question or needing help",
+      ),
+      msg=tell,
+    )
+    assert_true(
+      @fs.read_text(t.db + ".ringmaster-calls").contains(
+        "log --crew Test crew --json",
+      ),
+    )
+    assert_eq(t.messages(), 1)
+    t.runner(["stop"]) |> ignore
+  })
+}
+
+///|
 async test "every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more" {
   live_trial(t => {
     t.issue(0)

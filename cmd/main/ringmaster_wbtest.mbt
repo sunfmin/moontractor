@@ -72,16 +72,28 @@ async fn Trial::follow_crew(self : Trial, id : String) -> Json {
 async test "a crew baseline and unrelated changes spend no turn, a report wakes once even after acknowledgement" {
   crew_trial(t => {
     let calls = t.db + ".ringmaster-calls"
+    t.clock(28799000L)
     t.sql("INSERT INTO tracker VALUES(1,'old-issue',0),(2,'old-card',NULL)")
     assert_eq(t.follow_crew("index"), { "changed": true })
     assert_eq(
       @fs.read_text(calls),
       "changes --json\nlog --crew Test crew --json\n",
     )
+    t.sql("UPDATE following SET digest=1 WHERE id='index'")
     t.crew_change("c1", "Other crew")
     @fs.write_text(calls, "")
     t.briefing(["tick"]) |> ignore
     assert_eq(@fs.read_text(calls), "changes --since start --json\n")
+    // With no relevant event and only a second elapsed, the morning
+    // digest itself requires a fresh log exactly once.
+    t.clock(28800000L)
+    @fs.write_text(calls, "")
+    assert_true(t.briefing(["tick"]) is { "status": "planned", .. })
+    t.briefing(["tick"]) |> ignore
+    assert_eq(
+      @fs.read_text(calls),
+      "changes --since c1 --json\nlog --crew Test crew --json\nchanges --since c1 --json\n",
+    )
     t.once("idle") |> ignore
     t.crew_change("c2", "Test crew")
     t.crew("done", "built and checked\nreport #1")
@@ -119,6 +131,41 @@ async test "an incomplete log or a rejected checkpoint cannot advance evidence, 
     )
     assert_eq(read(), "1|1\n")
     @fs.remove(t.db + ".partial")
+    // Neither duplicate worker ids nor a partial row can establish a
+    // new baseline, even after a complete row.
+    let done : Json = {
+      "crew": "Test crew",
+      "name": "builder",
+      "worker": "1",
+      "state": "done",
+      "result": "built\nchecked\u001bthe sample",
+    }
+    let log = (workers : Array[Json]) => {
+      let answer : Json = {
+        "crew": "Test crew",
+        "workers": Json::array(workers),
+      }
+      answer.stringify()
+    }
+    for
+      bad in [
+        done,
+        {
+          "worker": "2",
+          "crew": "Test crew",
+          "name": "missing result",
+          "state": "working",
+        },
+      ] {
+      @fs.write_text(t.db + ".crew", log([done, bad]))
+      let tick = t.briefing(["tick"])
+      assert_true(
+        tick is { "unavailable": ["crew:Test crew"], .. },
+        msg=tick.stringify(),
+      )
+      assert_eq(read(), "1|1\n")
+    }
+    t.crew("silent", "check the pane")
     @fs.write_text(
       t.db + ".changes",
       "{\"changes\":[],\"cursor\":\"discard\",\"error\":\"incomplete\"}",
@@ -141,6 +188,39 @@ async test "an incomplete log or a rejected checkpoint cannot advance evidence, 
     t.crew("working", "")
     t.once("idle") |> ignore
     assert_eq(read(), "0|1\n")
+    // An event that names no crew requires a complete read. An ask and
+    // trouble come before routine news regardless of the log's order.
+    @fs.write_text(
+      t.db + ".changes",
+      "{\"cursor\":\"c3\",\"changes\":[{\"kind\":\"unknown\"}]}",
+    )
+    @fs.write_text(
+      t.db + ".crew",
+      log([
+        done,
+        merged(done, { "worker": "2", "state": "asking", "result": "where?" }),
+        merged(done, {
+          "worker": "3",
+          "state": "blocked",
+          "result": "needs input",
+        }),
+      ]),
+    )
+    let tick = t.briefing(["tick"])
+    assert_true(
+      tick
+      is {
+        "unavailable": [],
+        "changes": [
+          { "text": "index worker:2 asking builder where?", .. },
+          { "text": "index worker:3 blocked builder needs input", .. },
+          { "mark": { "topic": "local", .. }, .. },
+          { "text": "index worker:1 done builder built checked the sample", .. },
+        ],
+        ..
+      },
+      msg=tick.stringify(),
+    )
   })
 }
 
@@ -179,7 +259,8 @@ async test "an old job and its evidence still read, old submissions and issue cu
         ..
       },
     )
-    t.briefing(["tick"]) |> ignore
+    let tick = t.briefing(["tick"])
+    assert_true(tick is { "unavailable": [], .. }, msg=tick.stringify())
     let kept = t.briefing(["show"])
     assert_true(
       kept is { "archived": { "index": "index app#42 working", .. }, .. },
@@ -207,6 +288,16 @@ async test "an old job and its evidence still read, old submissions and issue cu
       @fs.read_text(t.db + ".ringmaster-calls"),
       "changes --json\nlog --crew Test crew --json\n",
     )
+    let live = t.briefing(["show"])
+    assert_true(
+      live
+      is {
+        "archived"? : None,
+        "sources": { "index": "crew:Test crew", .. },
+        ..
+      },
+      msg=live.stringify(),
+    )
   })
 }
 
@@ -214,7 +305,16 @@ async test "an old job and its evidence still read, old submissions and issue cu
 async test "a failed crew read retries on a quiet tick and a lost cursor refreshes shared crews once" {
   crew_trial(t => {
     @fs.write_text(t.db + ".crew", "{\"crew\":\"Other crew\",\"workers\":[]}")
-    assert_true(t.follow_crew("index") is { "unread": String(_), .. })
+    let unread = t.follow_crew("index")
+    assert_true(
+      unread
+      is {
+        "unread": String(_),
+        "fix": "check the crew with `ringmaster log --crew TITLE --json` on this host, or follow the right source",
+        ..
+      },
+      msg=unread.stringify(),
+    )
     assert_eq(t.rows("SELECT retry,observed IS NULL FROM following"), "1|1\n")
     t.crew("done", "already done")
     t.briefing(["tick"]) |> ignore
@@ -236,9 +336,14 @@ async test "a failed crew read retries on a quiet tick and a lost cursor refresh
     )
     assert_eq(t.rows("SELECT cursor FROM tracker WHERE slot=3"), "new\n")
     @fs.remove(t.db + ".expired")
+    @fs.write_text(calls, "")
     @fs.write_text(t.db + ".changes", "malformed")
     assert_true(
       t.briefing(["tick"]) is { "unavailable": ["ringmaster changes"], .. },
+    )
+    assert_eq(
+      @fs.read_text(calls),
+      "changes --since new --json\nlog --crew Test crew --json\n",
     )
     assert_eq(t.rows("SELECT cursor FROM tracker WHERE slot=3"), "new\n")
   })
