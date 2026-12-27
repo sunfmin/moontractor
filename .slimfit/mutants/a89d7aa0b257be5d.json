@@ -1,0 +1,46 @@
+{
+  "tree": "388fbeee18c3684959c66fe06543e404cd7e3103+d1fba762150c532c",
+  "picker": "claude-code:ab7df8678cce97496:claude-opus-5-6",
+  "author": "codex:ringmaster-15:gpt-6.3-astra",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/origin.mbt:1158:34: replace == with != in type_in [m-dbecd094d967527f]",
+        "why": "evidence must not close the bracketed paste or type keys; the rex stand-in rejects an escape, but no test visible in the diff sends type_in a message holding one, or asserts its newlines survive",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/startup.mbt:356:13: replace false with true in source_lack [m-e9846f4ddd3f45a3]",
+        "why": "an archived source must never prove a startup; the new assertion wants only `cannot read app#42`, which the mutant's `cannot read app#42 whole` also contains if the link counts as unread",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/observe.mbt:730:51: replace || with && in observe [m-ce02cc70b36417d2]",
+        "why": "a crew's report must wake its mandate at once, not with the hourly list; the earlier picker missed it and only the crew wake tests could notice",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/briefing.mbt:179:29: replace && with || in snapshot [m-c0ad0e955c4cfdce]",
+        "why": "a live store with no crew must leave the historic cursor slot alone; the added check sees it only through an empty `unavailable` on one tick",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/review.mbt:444:6: replace applied is Some(_) with true in Review::apply [m-3a5740172d44f5f2]",
+        "why": "a review that lost its revision must keep its answer file, or the answer is gone for good; one new white-box case is all that holds it",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/update.mbt:179:16: replace zh with false in wanted [m-c6bae52af093408d]",
+        "why": "the changed fallback wording is asserted only in English; an owner who writes Chinese would get an English phrase inside a Chinese message",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 807
+}
