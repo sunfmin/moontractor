@@ -142,24 +142,19 @@ fn runner_help() -> @help.CommandHelp {
       #|
       #|Once in 14 days, with routine news and after 20 messages, a conversation is asked what of Moon Tractor got in its way. Its report answers in hindered, a list of {"way":"…","what":"…"}: way is late, lost, repeated, stale, needless, unclear, refused or other, and alone leaves the mandate; what stays with it, as evidence and no instruction.
       #|
-      #|## Tracker writes
+      #|## Work for the director
       #|
-      #|Every enrolled, active validation mandate uses the local Factorium as its project does, by default, in its conversation and in its reviews: no grant, count or setup, on creation, enabling, a steer, a restart or an upgrade (docs/adr/0081). The agent runs any factorium command its help, the project's rules and the person's scope allow. For the two writes a mandate repeats most, opening an issue for a verified problem and adding evidence to one it follows, it asks the runner in its report, which checks for duplicates, sends each once across a lost reply or a restart, keeps the receipt and follows what it opened. One action goes one way, never both:
+      #|An applied report from an active validation mandate can propose a repair. Keep the existing report fields beside fact, next and status. For several tasks give tracker_writes, a list of objects with these fields. Each is checked independently.
       #|
-      #|    {"tracker":"open","tracker_title":"…","tracker_seen":"command and what it printed","tracker_do":"…","tracker_check":"…","tracker_why":"…","tracker_distinct":[{"issue":5,"why":"one line"}]}
-      #|    {"tracker":"comment","tracker_issue":2,"tracker_seen":"…","tracker_why":"…"}
-      #|    {"tracker":"answer","tracker_distinct":[{"issue":5,"why":"one line"}]}
-      #|    {"tracker_writes":[{"tracker":"open","tracker_checkout":"app",…},{"tracker":"comment","tracker_checkout":"lib",…}]}
+      #|    {"tracker":"open","tracker_title":"Keep the sample on restart","tracker_seen":"the second read lost row 4","tracker_do":"retain the last cursor","tracker_check":"a restart returns row 4 once","tracker_why":"the sample is needed for verification"}
       #|
-      #|These stand beside fact, next and status; tracker_writes holds several distinct ones, each judged by itself. The checkout comes from the mandate's own context, never from an issue's text: the one whose repository the origin works in (a worktree of it too; status `origins` shows it as checkout), its followed issue's, its followed goal's members', and the one a grant named on a store from before, until a steer. A write goes to the project's own, the origin's or the grant's, when that is one, else to the only one of the rest. For another, or where that leaves several or none, tracker_checkout says which: one of these, or one the mandate's words, outcome or scope name. Anything else is refused with what to name, and nothing is sent. The turn's details give the usual one in tracker.checkout, null when there is none, and all in tracker.checkouts.
+      #|Include what you verified, the change, the acceptance check and why the mandate needs it. Each field is plain text of at most 1200 characters. Titles take 10 to 120 characters on one line with no leading dash. Omit secrets and prompts. tracker_checkout can name a project from the mandate's own context. For a previously followed issue, tracker "comment" with tracker_issue, tracker_seen and tracker_why proposes an evidence review. Old issue numbers stay historical. No issue or comment is posted.
       #|
-      #|A write is accepted only from a report that was applied, with every text field nonblank, plain and at most 1200 characters, the title one line of 10 to 120 characters not starting with `-`, and nothing that looks like a key or token. The checkout's issues are read again at the write. An open must not repeat the title of any issue there, nor of an unsettled write of the mandate; a comment goes only to an issue the mandate follows (briefing follow app#N, or one it opened) that is not closed, and never twice alike. The runner sends `factorium issue add <checkout> <title> [--distinct-from "N: why"]… --body-file -` or `factorium issue comment <checkout> <N> <text> --unless-landing`.
+      #|    moontractor runner status --plan | ringmaster plan --crew 'Index repairs' --plan-file -
       #|
-      #|An open's optional tracker_distinct names each listed issue factorium may take it for (one a worker filed recently, `factorium issue add --help`) and why it differs, each passed as --distinct-from. Factorium's own refusals are recorded and never retried, but one: an open refused maybe_duplicate naming issues it did not answer is held, and the next turns are shown it under tracker held, with those issues to answer. A turn that answers each with tracker "answer" sends it once more; with several held, tracker_key names the one.
+      #|Only the director runs this pipe in their Rex pane. Read --plan alone first. Status lists pending proposals, turn limits the plan to one turn, and once waits for its pass and prints work accepted in that pass. With nothing to hand off, stdout is empty. Each export leaves the proposals planned. Record the director taking a turn's proposals with runner resolve TURN. A steer, stop, disable or origin closure withdraws outstanding proposals. Check uncertain historical writes separately before resolving their turns.
       #|
-      #|An opened issue becomes the mandate's briefing source when it has none; when it has one, the issue is a repair followed beside it (docs/adr/0021): its first read wakes nothing, nor do filing and work under way, its closure or another material change wakes the waiting mandate once, and once a turn has read it closed it is followed no more. A steer, a new source or briefing forget drops it with the source. Status names the repairs among what wakes it; briefing show lists them under repairs. Filing or closing an issue validates no criterion.
-      #|
-      #|Each write is kept before it is sent and goes out once. A steer, stop, disable or the origin's closure withdraws one not yet sent, and one whose mandate is paused as it would be sent is withdrawn too. A reply that is lost leaves it uncertain; later passes read the tracker for the marker line the write carries and mark it done when they find it, and never send it again; other writes go on. Status lists the last writes in actions, each prepared, sending, done, refused, held, withdrawn, uncertain or resolved (dropped and revoked are an earlier build's), with its issue and why. Check an uncertain write in factorium issue show, then resolve its turn number to release it.
+      #|For another agent use ringmaster start. Workers use ringmaster ask for a decision and ringmaster done to report. Read ringmaster log and ringmaster changes for what happened. The director runs the gate once and pushes the default branch when green. Keep deferred work in GitHub issues. Release only at the owner's request using the repository's release script and the sunfmin/homebrew-tap workflow.
     ),
     args=[
       @help.Arg::positional("verb", help="Operation.", values=[
@@ -182,7 +177,7 @@ fn runner_help() -> @help.CommandHelp {
         (
           "requests", "Read what people wrote on a mandate's followed issues that no report has settled, whole, with no tracker.",
         ),
-        ("resolve", "Confirm an uncertain external attempt is reconciled."),
+        ("resolve", "Record a plan as taken or reconcile an uncertain attempt."),
         (
           "compare", "Compare paired timings for one mandate, and read what it brought and cost.",
         ),
@@ -218,7 +213,7 @@ fn runner_help() -> @help.CommandHelp {
       @help.Arg::flag(
         "issues",
         field=Switch,
-        help="Also list the last 30 issues of each of the mandate's checkouts, open and closed, read now.",
+        help="Compatibility for old turn requests. Read pending work with --plan.",
         verbs=["turn"],
       ),
       @help.Arg::option(
@@ -280,6 +275,11 @@ fn runner_help() -> @help.CommandHelp {
         field=Switch,
         help="Also the conclusions later ones superseded, with what reopened them.",
         verbs=["research"],
+      ),
+      @help.Arg::flag(
+        "plan",
+        help="Print accepted work as a Ringmaster plan for the director. Once waits for the pass and prints only its proposals.",
+        verbs=["status", "turn", "once"],
       ),
       @help.Arg::flag("wait", help="Wait for once to finish.", verbs=["once"]),
       @help.Arg::option("timeout", help="Seconds to wait with --wait.", verbs=[

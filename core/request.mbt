@@ -81,7 +81,8 @@ pub(all) enum RunnerVerb {
   /// `runner requests`: Read what people wrote on a mandate's followed issues
   /// that no report has settled, whole, with no tracker.
   Requests(id~ : String)
-  /// `runner resolve`: Confirm an uncertain external attempt is reconciled.
+  /// `runner resolve`: Record a plan as taken or reconcile an uncertain
+  /// attempt.
   Resolve(id~ : String)
   /// `runner compare`: Compare paired timings for one mandate, and read what it
   /// brought and cost.
@@ -120,9 +121,9 @@ pub(all) enum BriefingVerb {
   Follow(mandate~ : String, revision~ : Int32, source~ : String, digest~ : Bool, alerts~ : Bool)
   /// `briefing forget`: Withdraw the source and policy.
   Forget(mandate~ : String, revision~ : Int32)
-  /// `briefing tick`: Refresh references and service notices.
+  /// `briefing tick`: Read crews and prepare any requested digest.
   Tick
-  /// `briefing alert`: Submit an authorized exception.
+  /// `briefing alert`: Prepare an authorized alert for the director.
   Alert(mandate~ : String, revision~ : Int32, key~ : String, reason~ : String, text~ : String, recommend~ : String, without~ : String, card~ : String?)
 }
 

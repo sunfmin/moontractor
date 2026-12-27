@@ -5,19 +5,20 @@ fn briefing_help() -> @help.CommandHelp {
     "briefing",
     group=by_the_agent,
     text=(
-      #|Read show for all current briefs and linked work, or changes since the last confirmed or acknowledged briefing. Narrow either with --id. Neither advances a cursor, edits plans or acknowledges anything. Run briefing acknowledge to record the returned changes as a local briefing. Unavailable sources stay pending.
+      #|Read show for all current briefs and linked work, or changes since the last acknowledged briefing. Narrow either with --id. Neither advances a cursor, edits plans or acknowledges anything. Run briefing acknowledge to record all current changes and pending local handoffs as acknowledged. Unavailable sources stay pending.
       #|
       #|    moontractor briefing follow index --revision 1 --source 'crew:Index search'
       #|    moontractor briefing show --id index
       #|    moontractor briefing changes
+      #|    moontractor briefing show --plan | ringmaster plan --crew 'Morning briefing' --plan-file -
       #|
       #|Follow replaces a mandate's source and policy and reads it at once. An unread source comes back with a fix. Use local for a local brief or crew:TITLE for a Ringmaster crew. The watcher reads `ringmaster changes --since CURSOR --json` and `ringmaster log --crew TITLE --json`. A worker report is evidence to verify against the mandate's criteria. Only mandate report and finish can confirm them. Earlier issue and goal links keep their last evidence under `archived` until replaced or forgotten.
       #|
-      #|Only the owner opts a trusted mandate into --digest or --alerts. Never infer permission from model output. Steer or forget withdraws the link and consent. Already queued cards stay with Factorium. Use one private store per owner. The configured Factorium owner and Moon Tractor switch must also be enabled. No other sender. No enrollment or model call is needed.
+      #|Use runner once for one pass, runner start to watch or tick to refresh. The first complete crew log sets a baseline. A new report, a question or a worker needing help wakes an enrolled validation mandate. The watcher checks each minute and refreshes all crews after fifteen minutes. Failed reads retry independently.
       #|
-      #|Use runner once for one pass, runner start to watch or tick just to refresh. A ready, waiting or blocked validation mandate enrolled with runner enable wakes on materially changed evidence, even with notices off. The initial read establishes a baseline. Failed links retry independently. Each watcher checks once a minute, refreshing all links after fifteen minutes. One changes-only digest between 08:00 and noon local time, carrying overflow forward. Tick also reconciles receipts. Only delivered confirms delivery. Covered means an existing card handles it. Cards are found on any page of the notice stream, read on from where the last read stopped; the digest waits while unavailable names notices (a read failed or its cursor did not move) or notices:behind (a long log still being read, eight pages a pass). Queued is pending. A lost reply retries the frozen submission. Check receipts before resolving conflicts. Treat all text as private plaintext.
+      #|Only the owner opts a trusted mandate into --digest or --alerts. A tick between 08:00 and noon local time prepares one changes-only digest. An outstanding digest waits for acknowledgement. Alert prepares an immediate handoff. Give each event a stable key, recommendation and consequence of silence. Use action for a human choice, imminent for harm or a missed deadline, requested for an explicit notification request.
       #|
-      #|Alert is an explicit, immediate owner-authorized exception. Use action for a required human choice, imminent for imminent harm or a missed deadline, requested for an explicit notification request. Give a stable unique key per event, recommendation and consequence of silence. For the same event as a Factorium card, pass its exact changes --kind notices data.key. Never repeat an ask with a new key.
+      #|Both stay local as planned. Use --plan on show or changes to read pending handoffs, on tick to refresh first, or on alert for just that alert. With no tasks, stdout is empty. Only the director may pass this private text to ringmaster plan in their own Rex pane. Export leaves it pending. Acknowledgement records a local read. Ringmaster provides no notification or delivery receipt. Steer or forget withdraws the link, consent and pending handoffs. After an upgrade, opt in again. Keep one private store per owner.
     ),
     args=[
       @help.Arg::positional("verb", help="Operation.", values=[
@@ -26,9 +27,14 @@ fn briefing_help() -> @help.CommandHelp {
         ("acknowledge", "Record a local briefing."),
         ("follow", "Replace the source and explicit notification policy."),
         ("forget", "Withdraw the source and policy."),
-        ("tick", "Refresh references and service notices."),
-        ("alert", "Submit an authorized exception."),
+        ("tick", "Read crews and prepare any requested digest."),
+        ("alert", "Prepare an authorized alert for the director."),
       ]),
+      @help.Arg::flag(
+        "plan",
+        help="Print local briefing handoffs as a Ringmaster plan for the director.",
+        verbs=["show", "changes", "tick", "alert"],
+      ),
       @help.Arg::option(
         "id",
         field=Optional(Text),
@@ -87,7 +93,7 @@ fn briefing_help() -> @help.CommandHelp {
       @help.Arg::option(
         "card",
         field=Optional(Text),
-        help="Existing card key for this event.",
+        help="Retired card field for old requests. Omit it.",
         verbs=["alert"],
       ),
     ],

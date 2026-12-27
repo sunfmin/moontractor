@@ -153,11 +153,10 @@ async fn control(
             [Int64(@jobs.clock(tx)), Text(id)],
           )
           let attempt = changes(tx)
-          // An uncertain tracker write of that turn is released with it,
-          // never sent again, recording its `tracker` change event.
+          // Also record any local proposals taken by the director.
           if attempt + resolve_actions(tx, id) == 0 {
             return @core.Answer::usage(
-              "resolve an uncertain attempt or write by the turn number runner status shows",
+              "give the turn number of a plan or uncertain attempt from runner status",
             )
           }
           id

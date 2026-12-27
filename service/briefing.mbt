@@ -166,7 +166,7 @@ fn snapshot(tx : @db.Tx, id : String?, tick : Bool) -> Picture raise {
   let due = morning &&
     tx
     .query(
-      "SELECT 1 FROM submissions WHERE key=? OR (key LIKE 'digest:%' AND status IN ('queued','prepared'))",
+      "SELECT 1 FROM submissions WHERE key=? OR (key LIKE 'digest:%' AND status IN ('queued','prepared','planned'))",
       [Text("digest:" + date)],
     )
     .is_empty()
@@ -313,7 +313,7 @@ fn withdraw(tx : @db.Tx, id : String) -> Unit raise {
   ])
   for
     row in tx.query(
-      "SELECT key,marks FROM submissions WHERE status='prepared'",
+      "SELECT key,marks FROM submissions WHERE status IN ('planned','prepared')",
       [],
     ) {
     let marks : Array[Mark] = @json.from_json(@json.parse(row.text(1)))
@@ -433,7 +433,7 @@ async fn briefing(
     return @core.Answer::usage("no such mandate")
   }
   refresh(p, tick, meter?)
-  if tick && p.morning {
+  if tick && p.morning && replaying() {
     let candidates = p
       .delta()
       .filter(i => i.card is Some(_) && p.digest.contains(i.mark.id))
@@ -462,6 +462,22 @@ async fn briefing(
           .filter(i => i.mark.topic == "local" || !p.partial.contains(i.mark.id))
           .map(i => i.mark)
         acknowledge(tx, marks)
+        for
+          row in tx.query(
+            "SELECT key FROM submissions WHERE status='planned'",
+            [],
+          ) {
+          tx.execute(
+            "UPDATE submissions SET status='acknowledged' WHERE key=?",
+            [Text(row.text(0))],
+          )
+          tx.change(
+            kind="notice",
+            id=row.text(0),
+            from=Some("planned"),
+            to=Some("acknowledged"),
+          )
+        }
         if !marks.is_empty() {
           tx.change(
             kind="briefing",

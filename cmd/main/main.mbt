@@ -184,7 +184,7 @@ fn manual() -> @help.Help[Command] {
       #|
       #|It keeps its data in its own SQLite store, `$XDG_DATA_HOME/moontractor/moontractor.db` (`~/.local/share` when unset), or `--db`, or `MOONTRACTOR_DB`; opening it migrates it. Each mandate write is one `BEGIN IMMEDIATE` transaction, and its `--dry-run` runs it and rolls it back. A read answers the store's cursor, which `moontractor changes --since` follows on from.
       #|
-      #|Commands answer one JSON object on stdout, with `--json` or without. Streams emit event lines first. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
+      #|Commands answer one JSON object on stdout, with `--json` or without. `--plan` prints Ringmaster tasks instead and stays silent when there are none. Streams emit event lines first. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
       #|{table:refusal}
       #|
@@ -266,6 +266,24 @@ async fn main {
     Answer(text) => @output.markdown(text)
     Refused(why) => finish(@core.Answer::usage(why))
     Run(Help, args) => help(manual, args)
+    Run(command, args) if args.flags.get("plan") is Some(true) => {
+      guard request(manual, command, args) is Some(request) else { return }
+      if request.job() && !limited(args) {
+        return
+      }
+      let timeout = match seconds(args) {
+        Ok(timeout) => timeout
+        Err(why) => return finish(why)
+      }
+      match @service.export_plan(request, db=store(args), timeout~) {
+        Ok("") => ()
+        Ok(plan) => @output.words(plan)
+        Err(why) => {
+          eprintln(ToJson::to_json(why).stringify())
+          exit(why)
+        }
+      }
+    }
     Run(command, args) if command is (Monitor | Runner) =>
       submit(manual, command, args)
     Run(Job, args) => job(manual, args)

@@ -13,12 +13,14 @@ fn freeze(
     is Some(old) {
     return old.text(0) == text && old.text(1) == refs
   }
-  tx.execute("INSERT INTO submissions VALUES(?,?,?,'prepared')", [
+  let status = if replaying() { "prepared" } else { "planned" }
+  tx.execute("INSERT INTO submissions VALUES(?,?,?,?)", [
     Text(key),
     Text(text),
     Text(refs),
+    Text(status),
   ])
-  tx.change(kind="notice", id=key, from=None, to=Some("prepared"))
+  tx.change(kind="notice", id=key, from=None, to=Some(Json::string(status)))
   true
 }
 
@@ -57,6 +59,11 @@ fn prepare_alert(
     [text, recommend, without].iter().all(plain) else {
     return @core.Answer::usage(
       "explicit alert consent, allowed reason, stable key and all three plain fields required",
+    )
+  }
+  if !replaying() && card is Some(_) {
+    return @core.Answer::usage(
+      "there is no card service, omit --card and use --plan for the director",
     )
   }
   let body = "\{text}\nRecommend \{recommend}\nWithout an answer \{without}"
@@ -116,8 +123,8 @@ fn prepare_digest(tx : @db.Tx, p : Picture) -> String? raise {
 }
 
 ///|
-/// A prepared request may already have reached Factorium. Repeat exactly
-/// that request to establish identity. A queued one needs only a receipt.
+/// A live handoff stays local. Historical trials replay their delivery
+/// receipts against the file fixture.
 async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
   let row = store.read(tx => {
     tx.query("SELECT payload,marks,status FROM submissions WHERE key=?", [
@@ -125,6 +132,9 @@ async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
     ])[0]
   })
   let before = row.text(2)
+  if !replaying() {
+    return handoff({ "key": Json::string(key), "status": Json::string(before) })
+  }
   let (today, morning) = store.read(calendar)
   let digest = key.has_prefix("digest:")
   let stale = digest && key != "digest:" + today
@@ -190,7 +200,7 @@ async fn reconcile_notices(store : @db.Store) -> Unit {
 }
 
 ///|
-/// A page of Factorium's notice stream. A pass reads eight at most, and the
+/// A page of the historical notice stream. A pass reads eight at most, and the
 /// passes after it read on from where it stopped.
 let notice_page = 500
 
@@ -260,7 +270,7 @@ fn recall(tx : @db.Tx, wanted : String) -> String? raise {
 }
 
 ///|
-/// Resolve candidate references against Factorium's notice stream only
+/// Resolve candidate references against the archived notice stream only
 /// when preparing a digest. A receipt or card is never work evidence. A
 /// digest waits for a read that reached the stream's end, so it never
 /// claims, or misses, coverage it has not seen. Returns resolved cards by

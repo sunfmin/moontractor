@@ -29,7 +29,7 @@ const LISTED : Int32 = 30
 ///|
 /// The statuses of a write that is not settled: the same action is not asked
 /// for again beside it.
-let unsettled : String = "'prepared','sending','uncertain'"
+let unsettled : String = "'planned','prepared','sending','uncertain'"
 
 ///|
 /// Whether mandate `id` may write a tracker now: enrolled, validating and
@@ -48,7 +48,7 @@ fn may_write(tx : @db.Tx, id : String) -> Bool raise {
 fn withdraw_writes(tx : @db.Tx, id : String, why : String) -> Unit raise {
   for
     r in tx.query(
-      "SELECT key,status FROM actions WHERE id=? AND status IN ('prepared','held')",
+      "SELECT key,status FROM actions WHERE id=? AND status IN ('planned','prepared','held')",
       [Text(id)],
     ) {
     conclude(
@@ -57,7 +57,11 @@ fn withdraw_writes(tx : @db.Tx, id : String, why : String) -> Unit raise {
       r.text(1),
       "withdrawn",
       None,
-      "the mandate was \{why} before it was sent",
+      if r.text(1) == "planned" {
+        "the mandate was \{why} before the director took the plan"
+      } else {
+        "the mandate was \{why} before it was sent"
+      },
     )
   }
 }
@@ -130,7 +134,7 @@ fn target(
       Ok(named)
     } else {
       Err(
-        "tracker_checkout names no checkout of this mandate's project (known: \{if known.is_empty() { "none" } else { listed }}): file it yourself with factorium where it belongs, or name that checkout in the mandate's own words",
+        "tracker_checkout names no checkout of this mandate's project (known: \{if known.is_empty() { "none" } else { listed }}): name that project in the mandate's own words",
       )
     }
   }
@@ -151,10 +155,8 @@ fn owned_words(b : @core.Brief) -> String {
 }
 
 ///|
-/// Learns once which checkout the origin bound to mandate `id` works in: the
-/// one of Factorium's list whose repository holds its directory, a worktree
-/// of it too. Kept with the origin, "" when none does, and looked up again
-/// only when Factorium did not answer or, `again`, when none did.
+/// Learn the project from the repository of the bound origin. This is a
+/// label for the director, never a path to enter or a worker to launch.
 async fn identify(
   store : @db.Store,
   id : String,
@@ -169,12 +171,15 @@ async fn identify(
     .get(0)
     .map(r => (r.int(0), opt_text(r, 1)))
   })
-  guard asked is Some((serial, dir)) &&
-    replay_tracker(["checkout", "list"]) is Array(rows) else {
-    return
+  guard asked is Some((serial, dir)) else { return }
+  let rows = if replaying() {
+    guard replay_tracker(["checkout", "list"]) is Array(rows) else { return }
+    Some(rows)
+  } else {
+    None
   }
   let repository = match dir {
-    Some(d) if !rows.is_empty() =>
+    Some(d) if rows.map_or(true, r => !r.is_empty()) =>
       match
         exec(
           "git",
@@ -189,10 +194,20 @@ async fn identify(
       }
     _ => ""
   }
-  let checkout = rows
-    .iter()
-    .find_first(r => repository != "" && label(r, "path") == repository)
-    .map_or("", r => label(r, "name"))
+  let checkout = match rows {
+    Some(rows) =>
+      rows
+      .iter()
+      .find_first(r => repository != "" && label(r, "path") == repository)
+      .map_or("", r => label(r, "name"))
+    None =>
+      repository
+      .split("/")
+      .last()
+      .map(n => n.to_owned())
+      .filter(checkout_name)
+      .unwrap_or("")
+  }
   store.write(dry_run=false, tx => {
     tx.execute("UPDATE origins SET checkout=? WHERE serial=?", [
       Text(checkout),
@@ -533,10 +548,12 @@ fn ask(
   checkout : String,
   rows : Array[Json]?,
   followed : Array[String],
+  proposal~ : Bool = false,
 ) -> Result[Ask, String] {
-  guard rows is Some(rows) else {
+  guard proposal || rows is Some(_) else {
     return Err("the tracker could not be read this turn")
   }
+  let rows = rows.unwrap_or([])
   let kind = field(json, "tracker")
   let names = match kind {
     "open" =>
@@ -601,7 +618,8 @@ fn ask(
   guard followed.contains("\{checkout}#\{n}") else {
     return Err("the mandate does not follow \{checkout}#\{n}")
   }
-  guard rows.iter().any(r => number(r) == n && label(r, "status") != "closed") else {
+  guard proposal ||
+    rows.iter().any(r => number(r) == n && label(r, "status") != "closed") else {
     return Err("\{checkout}#\{n} is closed or not listed")
   }
   Ok({
@@ -637,6 +655,7 @@ async fn read_targets(
   report : Json,
 ) -> Map[String, Array[Json]] {
   let listed : Map[String, Array[Json]] = Map([])
+  guard replaying() else { return listed }
   let asks = asked_writes(report).filter(a => field(a, "tracker") != "answer")
   if asks.is_empty() {
     return listed
@@ -692,18 +711,18 @@ fn asked_before(
     { kind: "comment", issue: Some(n), text, .. } =>
       if tx
         .query(
-          "SELECT 1 FROM actions WHERE id=? AND checkout=? AND kind='comment' AND issue=? AND text=? AND status IN ('done',\{unsettled})",
+          "SELECT 1 FROM actions WHERE id=? AND checkout=? AND kind='comment' AND issue=? AND text=? AND status IN ('done','taken',\{unsettled})",
           [Text(id), Text(checkout), Int(n), Text(text)],
         )
         .is_empty() {
         None
       } else {
-        Some("the same evidence is already on \{checkout}#\{n}")
+        Some("the same evidence for \{checkout}#\{n} was already requested")
       }
     { title: Some(title), .. } =>
       tx
       .query(
-        "SELECT title,status FROM actions WHERE id=? AND checkout=? AND kind='open' AND title IS NOT NULL AND status IN ('held',\{unsettled})",
+        "SELECT title,status FROM actions WHERE id=? AND checkout=? AND kind='open' AND title IS NOT NULL AND status IN ('held','taken',\{unsettled})",
         [Text(id), Text(checkout)],
       )
       .iter()
@@ -735,6 +754,10 @@ fn Turn::keep_write(
     Err("the turn's report was not applied")
   } else if !may_write(tx, b.id) {
     Err("the mandate is not enrolled, validating and active")
+  } else if field(json, "tracker") == "answer" && !replaying() {
+    Err(
+      "the earlier tracker is archived, propose the current work with tracker open",
+    )
   } else if field(json, "tracker") == "answer" {
     // An answer to a held open sends that write again.
     match answer_held(tx, b.id, json) {
@@ -748,17 +771,19 @@ fn Turn::keep_write(
       "research files nothing until a local experiment supports it: decide experiment, test it, and ask for the write with the accepted result",
     )
   } else {
-    match
-      target(
-        field(json, "tracker_checkout"),
-        home_checkouts(tx, b.id),
-        known_checkouts(tx, b.id),
-        owned_words(b),
-      ) {
+    let named = field(json, "tracker_checkout")
+    let known = known_checkouts(tx, b.id)
+    let project = if !replaying() && named == "" && known.is_empty() {
+      Ok("current project")
+    } else {
+      target(named, home_checkouts(tx, b.id), known, owned_words(b))
+    }
+    match project {
       Err(why) => Err(why)
       Ok(c) => {
         checkout = c
-        match ask(json, c, listed.get(c), follows(tx, b.id)) {
+        match
+          ask(json, c, listed.get(c), follows(tx, b.id), proposal=!replaying()) {
           Err(why) => Err(why)
           Ok(a) =>
             match (asked_before(tx, b.id, c, a), lessened(tx, b.id, c, json)) {
@@ -793,7 +818,9 @@ fn Turn::keep_write(
     Some(harm) => "\n\nLessens the harm to a mandate: \{harm}."
   }
   let body = kept.map(a => {
-    if a.kind == "open" {
+    if !replaying() {
+      a.text + whose
+    } else if a.kind == "open" {
       (
         $|\{a.text}\{whose}
         $|
@@ -809,7 +836,13 @@ fn Turn::keep_write(
       )
     }
   })
-  let status = if kept is Some(_) { "prepared" } else { "refused" }
+  let status = if kept is None {
+    "refused"
+  } else if replaying() {
+    "prepared"
+  } else {
+    "planned"
+  }
   tx.execute(
     "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,text,body,marker,status,job,runner,prepared,ended,detail,distinct_from,lessens,behind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     [
@@ -857,8 +890,10 @@ fn Turn::keep_write(
 /// Sends each write of `keys` and answers their receipts in `result`, when
 /// there is one.
 async fn send_all(job : @jobs.Job, keys : Array[String], result : Json) -> Unit {
-  for key in keys {
-    send(job, key)
+  if replaying() {
+    for key in keys {
+      send(job, key)
+    }
   }
   if !keys.is_empty() && result is Object(fields) {
     fields["tracker"] = job.store.read(tx => {
@@ -976,15 +1011,19 @@ fn conclude(
 }
 
 ///|
-/// Releases every uncertain tracker write of `turn` as `resolved`, emitting
-/// one `tracker` change event per write via `conclude`.
+/// Record the director taking the plan, or resolving an uncertain historic
+/// write. Neither counts as a task completed.
 fn resolve_actions(tx : @db.Tx, turn : String) -> Int32 raise {
   let rows = tx.query(
-    "SELECT key,COALESCE(detail,'') FROM actions WHERE turn=? AND status='uncertain'",
+    "SELECT key,COALESCE(detail,''),status FROM actions WHERE turn=? AND status IN ('uncertain','planned')",
     [Text(turn)],
   )
   for r in rows {
-    conclude(tx, r.text(0), "uncertain", "resolved", None, r.text(1))
+    if r.text(2) == "planned" {
+      conclude(tx, r.text(0), "planned", "taken", None, "taken by the director")
+    } else {
+      conclude(tx, r.text(0), "uncertain", "resolved", None, r.text(1))
+    }
   }
   rows.length()
 }
