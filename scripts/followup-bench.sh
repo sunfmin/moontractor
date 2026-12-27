@@ -6,7 +6,7 @@
 #   scripts/followup-bench.sh BINARY STANDINS ANSWERS [POLICY]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. ANSWERS is
+# codex and adjacent ../replay fixtures of this revision. ANSWERS is
 # none or lead: the scripted origin's second report leaves no follow-up,
 # as the origin observed in 0.1.37 did, or one high, low-cost lead resting
 # on its own measurement. These are scripted answers, no agent's. POLICY
@@ -40,7 +40,7 @@ echo tool >> "$db.tool-calls"
 echo "tool \$(cat "$db.tool-version")"
 EOF
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }

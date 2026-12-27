@@ -1057,7 +1057,7 @@ check = ["test a planned interval, a simulated clock step, pickup lag or a pair 
 name = "filing-notes-quiet"
 says = "An issue's leading comments by `owner` in factorium's filing words, `distinct from <checkout>#N: …` or `apart from what it waits for, …`, are part of the filing: on every read they are no evidence and no action, never wake and are never told."
 source = "docs/adr/0034-filing-notes-are-no-word.md:7"
-check = ["test the notes factorium writes as the origin files an issue wake nothing; a person's word after them still does"]
+check = ["test the notes the tracker wrote when the origin filed an issue wake nothing; a person's word after them still does"]
 
 [[promise]]
 name = "filing-note-whole"
@@ -1240,7 +1240,7 @@ check = ["test a failed rex do followed by the watch's three calls for ten stage
 name = "waste-equal-work"
 says = "It compares the cost of equal work, never a raw rate: high throughput can be healthy."
 source = "docs/adr/0040-measured-waste.md:7"
-check = ["test a factorium read whose answer grows for the same work is a costlier episode; more works of the same size are not"]
+check = ["test a Ringmaster log whose answer grows for the same work is a costlier episode; more works of the same size are not"]
 
 [[promise]]
 name = "fallback-condition"
@@ -2182,7 +2182,7 @@ slept = "r.state.slept"
 name = "open-by-default"
 says = "Moon Tractor has no permission of its own for Factorium: no grant, revoke, count or prompt, on creation, enabling, a steer, a restart or an upgrade."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:7"
-check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test Factorium stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation", "test a mandate files as many distinct issues as its turns find, with no count", "test a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed"]
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test the replayed tracker stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation", "test a mandate files as many distinct issues as its turns find, with no count", "test a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed"]
 why = "What may write is read from the enrollment and the brief in the one transaction that marks a write sending, under the store's writer lock; there is no permission state a restart or an upgrade could lose or reorder. No order can break it."
 why_forever = true
 
@@ -2434,13 +2434,13 @@ check = ["test what an origin writes on a followed issue, while its turn is out,
 name = "other-comment-heard"
 says = "One by any other conversation, by none, or with no such field, is read as a person's."
 source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:11"
-check = ["test the words an origin wrote wake it once when a person, another conversation or a factorium that does not say who wrote them"]
+check = ["test the words an origin wrote wake it once when a person, another conversation or an earlier tracker that does not say who wrote them"]
 
 [[promise]]
 name = "own-comment-by-writer"
 says = "Never by wording or time, which would hide a real one."
 source = "docs/adr/0086-wake-by-what-the-next-step-waits-for.md:11"
-check = ["test the words an origin wrote wake it once when a person, another conversation or a factorium that does not say who wrote them"]
+check = ["test the words an origin wrote wake it once when a person, another conversation or an earlier tracker that does not say who wrote them"]
 
 [[promise]]
 name = "await-forms"

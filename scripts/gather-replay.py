@@ -7,8 +7,8 @@
 #     MANDATE GOAL CHECKOUT FROM TO [--await first]
 #
 # STORE is a copy of the store holding MANDATE; CHANGES the tracker's events
-# of CHECKOUT and of goals, a JSON line each, as `factorium changes` answers
-# them; FROM and TO are UTC dates or times. Every turn delivered is answered with the
+# of CHECKOUT and of goals, one archived JSON event per line.
+# FROM and TO are UTC dates or times. Every turn delivered is answered with the
 # newest report the conversation had given by then, after the time that turn
 # took; with `--await first`, that report also awaits, as data, the first
 # issue its next step names and the checkout's next QA trial. Prints one JSON
@@ -76,11 +76,12 @@ def main() -> None:
     work = pathlib.Path(tempfile.mkdtemp(prefix="gather-replay."))
     atexit.register(shutil.rmtree, work, ignore_errors=True)
     (work / "bin").mkdir()
-    subprocess.run(["cc", "-O2", "-x", "c", "-", "-o", str(work / "bin/factorium")], input=STUB, text=True, check=True)
+    subprocess.run(["cc", "-O2", "-x", "c", "-", "-o", str(work / "bin/replay-tracker")], input=STUB, text=True, check=True)
     (work / "base").write_text('{"cursor":"base","changes":[]}')
     (work / "checkouts").write_text(json.dumps([{"checkout": repo, "path": "/nowhere"}]))
     db = work / "store.db"
     env = {
+        "MOONTRACTOR_REPLAY": "tracker",
         "PATH": f"{work}/bin:{os.path.abspath(standins)}:/bin:/usr/bin",
         "HOME": str(work), "TRIAL": str(db), "TZ": "UTC", "REPLAY": str(work),
     }

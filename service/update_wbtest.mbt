@@ -132,7 +132,7 @@ test "every comment a topic gained since the conversation's last update is told,
     is [{ comments: [("owner", "wait…")], cut: false, .. }],
   )
   let short = (zh : Bool) => {
-    wrote(zh, {
+    wrote(zh, "m", {
       link: "app#1",
       state: None,
       comments: [("owner", "measure P95")],
@@ -144,13 +144,13 @@ test "every comment a topic gained since the conversation's last update is told,
   }
   assert_eq(
     short(false),
-    "the owner wrote on app#1: “measure P95…”, the end of the last cut off here (`factorium issue show app 1`)",
+    "the owner wrote on app#1: “measure P95…”, the end of the last cut off here (`moontractor runner requests m`)",
   )
   assert_eq(
     short(true),
-    "对方在 app#1 上写道：「measure P95…」，最后一条的结尾在这里被截掉了（`factorium issue show app 1`）",
+    "对方在 app#1 上写道：「measure P95…」，最后一条的结尾在这里被截掉了（`moontractor runner requests m`）",
   )
-  let told = wrote(false, {
+  let told = wrote(false, "m", {
     link: "app#1",
     state: None,
     comments: [("owner", "a"), ("owner", "b"), ("felix", "c")],
@@ -160,7 +160,7 @@ test "every comment a topic gained since the conversation's last update is told,
     routine: 0,
   })
   assert_eq(
-    told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`factorium issue show app 1`)",
+    told, "the owner wrote on app#1: “a”, “b”, then felix: “c”, 2 earlier comments there not shown here (`moontractor runner requests m`)",
   )
 }
 
@@ -206,12 +206,12 @@ test "a line kept before places were, whose comment has left the kept three, tel
     ],
   )
   assert_eq(
-    wrote(false, four[0]),
-    "the owner wrote on app#1: “b”, “c”, “d”, earlier comments there may not be shown here (`factorium issue show app 1`)",
+    wrote(false, "m", four[0]),
+    "the owner wrote on app#1: “b”, “c”, “d”, earlier comments there may not be shown here (`moontractor runner requests m`)",
   )
   assert_eq(
-    wrote(true, four[0]),
-    "对方在 app#1 上写道：「b」，「c」，「d」，那里可能还有更早的留言没列出（`factorium issue show app 1`）",
+    wrote(true, "m", four[0]),
+    "对方在 app#1 上写道：「b」，「c」，「d」，那里可能还有更早的留言没列出（`moontractor runner requests m`）",
   )
   // The whole history kept and the old comment not in it: which is new is
   // not known, so the newest alone is told, as before.
@@ -268,7 +268,7 @@ test "a worker's or the watch's note among new comments is counted, never told, 
   assert_true(
     topics is [{ comments: [("owner", "also Windows")], routine: 2, .. }],
   )
-  let told = wrote(false, topics[0])
+  let told = wrote(false, "m", topics[0])
   assert_true(
     told.contains("2 routine notes of workers or the watch not shown here"),
     msg=told,

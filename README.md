@@ -8,8 +8,18 @@ For mandates followed unattended see `moontractor runner --help`. Enroll each ma
 
 Build from this checkout with `moon build --target native cmd/main` and run the executable it prints. Start with `moontractor --help` for the manual and `moontractor mandate --help` for a research example.
 
+Follow an existing mandate with `moontractor briefing follow index --revision 1 --source 'crew:Index search'`. The watcher reads Ringmaster's changes and crew log. Verify worker reports against the mandate's criteria.
+
+Read proposals with `moontractor runner status --plan` and local briefing handoffs with `moontractor briefing show --plan`. With no tasks, stdout is empty. Only the director runs the pipe in their Rex pane.
+
+```sh
+moontractor runner status --plan | ringmaster plan --crew 'Index repairs' --plan-file -
+```
+
+After taking the work, record it with `moontractor runner resolve TURN`. Keep work for later in GitHub issues.
+
 [The agent skill](skills/moontractor/SKILL.md) points agents to the same manual.
 
 ## Develop
 
-Run `./gate.sh` to check a change. See `tide-cli help all` for the build conventions.
+The director works on one branch in one directory, runs `./gate.sh` once and pushes the default branch on green. Release only at the owner's request with `packaging/release.sh` and the `sunfmin/homebrew-tap` workflow. See `tide-cli help all` for build conventions.

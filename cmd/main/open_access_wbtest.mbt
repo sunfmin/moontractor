@@ -30,7 +30,7 @@ async test "in each of two projects, with nothing set up, a turn and an independ
   trials(["fixes", "lib"], (t, name) => {
     let at = (n : Int32) => if name == "fixes" { "\{n}" } else { "lib#\{n}" }
     let here = t.bound_to("index")
-    // The conversation's own turn files, its project put on Factorium's
+    // The conversation's own turn files, its project put on the replay's
     // list only after the turn went out.
     assert_true(t.pass() is { "runner": "delivered", .. })
     t.in_project(name~)
@@ -51,7 +51,7 @@ async test "in each of two projects, with nothing set up, a turn and an independ
       c == name,
       msg=filed.stringify(),
     )
-    // Then a review: it works in the project, uses Factorium itself, and
+    // Then a review: it works in the project, uses the fixture directly, and
     // asks for two writes of its own.
     t.stall(here, "index")
     @fs.write_text(
@@ -116,7 +116,11 @@ async test "in each of two projects, with nothing set up, a turn and an independ
       assert_false(calls.contains(limit), msg=calls)
     }
     let prompt = @fs.read_text(t.db + ".review-prompts")
-    assert_true(prompt.contains("Local Factorium is open"), msg=prompt)
+    assert_true(
+      prompt.contains("Propose work for the director") &&
+      prompt.contains("moontractor runner status --plan"),
+      msg=prompt,
+    )
     assert_true(
       prompt.contains("\"tracker\":{\"checkout\":\"\{name}\""),
       msg=prompt,
@@ -153,7 +157,7 @@ async test "in each of two projects, with nothing set up, a turn and an independ
 }
 
 ///|
-async test "Factorium stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation" {
+async test "the replayed tracker stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation" {
   trial(t => {
     t.in_project()
     let mut here = t.bound_to("index")

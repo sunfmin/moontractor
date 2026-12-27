@@ -118,7 +118,7 @@ async fn refresh(p : Picture, tick : Bool, meter? : Meter) -> Unit {
 }
 
 ///|
-/// The checkouts of the members of `goal`, as Factorium answers it, apart by
+/// The checkouts of the members of `goal`, as recorded, apart by
 /// a space: context a mandate that follows it holds, which a wait never is
 /// (docs/adr/0081). None for an issue.
 fn member_checkouts(goal : Json) -> String {
@@ -363,7 +363,7 @@ async fn resolve(
       .get(link_id)
       .unwrap_or(if ask { label(row, "why") } else { halted.unwrap_or(reason) })
     // What can end or change a wait: churn among the statuses of work
-    // under way, factorium's and workers' progress notes and echoes of our
+    // under way, the tracker's and workers' progress notes and echoes of our
     // own writes are no part of it (docs/adr/0014).
     let material : Json = {
       "stage": Json::string(if routine(stage) { "under way" } else { stage }),

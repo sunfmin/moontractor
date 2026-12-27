@@ -6,7 +6,7 @@
 #   scripts/wait-bench.sh BINARY STANDINS
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. Prints one
+# codex and ringmaster stand-ins of this revision. Prints one
 # JSON object, a member per group of commands: how many, their done-to-exit
 # seconds (from the job's status turning done, by a trigger the bench adds
 # to the store, to the command's exit), wall seconds, the waiting command's
@@ -29,7 +29,7 @@ trap 'rm -rf "$work"' EXIT
 db=$work/store.db
 mkdir "$work/bin"
 # Each stand-in's start is counted.
-for s in rex factorium-rex codex factorium; do
+for s in rex codex ringmaster; do
   printf '#!/bin/sh\necho %s >> "%s.procs"\nexec "%s/%s" "$@"\n' "$s" "$db" "$standins" "$s" > "$work/bin/$s"
   chmod +x "$work/bin/$s"
 done

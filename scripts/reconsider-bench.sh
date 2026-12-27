@@ -7,7 +7,7 @@
 #   scripts/reconsider-bench.sh BINARY STANDINS CASE [SIZE [SAYS [SHA [FILLERS]]]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. CASE:
+# codex and adjacent ../replay fixtures of this revision. CASE:
 # quiet (nothing lands), changed (the stand-in issue lands at day 4, after a long quiet
 # spell), covered (it lands at 1:00, waking the turn, whose answer names
 # it), irrelevant (it lands at 1:00, the optimization names another
@@ -62,7 +62,7 @@ echo tool >> "$TRIAL.tool-calls"
 echo "tool 1.0.0"
 EOF
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 export HOME="$db.home"
 mt() { "$binary" --db "$db" "$@"; }

@@ -74,7 +74,7 @@ async fn Turn::review(
           self,
           o,
           tracker=context(
-            tx, id, "`factorium issue list CHECKOUT --closed` lists a checkout's, open and closed",
+            tx, id, "The director can read accepted work with moontractor runner status --plan.",
           ),
           first=false,
           review=true,

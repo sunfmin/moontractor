@@ -7,7 +7,7 @@
 #   scripts/timing-bench.sh BINARY STANDINS CASE
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. CASE is the
+# codex and adjacent ../replay fixtures of this revision. CASE is the
 # timing pair the origin reports on every turn: planned, simulated (7200 to
 # 900 s of that kind), lag (62 to 1.5 s of pickup lag), unstated (7200 to
 # 900 s, no kind), work (7200 to 900 s of measured work), work-short (1.205
@@ -40,7 +40,7 @@ echo "tool $(cat "$TRIAL.tool-version")"
 EOF
 chmod +x "$work/bin/tool"
 echo 1.0.0 > "$db.tool-version"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 export HOME="$db.home"
 mt() { "$binary" --db "$db" "$@"; }

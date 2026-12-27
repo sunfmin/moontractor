@@ -6,12 +6,12 @@
 #   scripts/first-sight-bench.sh BINARY STANDINS [BEFORE]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins. With BEFORE, a moontractor
+# codex and adjacent ../replay fixtures. With BEFORE, a moontractor
 # 0.1.20 executable, each store is made and read by BEFORE up to the step
 # under test, and BINARY opens it there: an upgraded store. Prints one JSON
 # object: each case's messages typed to the origin at the step, at its
 # replay and at the installation, whether its evidence kept the topic, the
-# factorium, Rex and `tool --version` calls and the wall seconds.
+# tracker, Rex and `tool --version` calls and the wall seconds.
 #
 # A goal case: a mandate follows goal 7 of the api issue (working, the owner's
 # split note on it) and awaits tool 1.2 with 1.1 installed; at 60 s the app issue
@@ -40,19 +40,19 @@ installed='{"fact":"tool 1.2.0 installed; the replay passes","next":"done","stat
 fresh() {
   db=$work/$1/store.db
   mkdir -p "$work/$1/bin"
-  cat > "$work/$1/bin/factorium" <<EOF
+  cat > "$work/$1/bin/replay-tracker" <<EOF
 #!/bin/sh
 echo call >> "$db.fetched"
-exec "$standins/factorium" "\$@"
+exec "$standins/../replay/replay-tracker" "\$@"
 EOF
   cat > "$work/$1/bin/tool" <<EOF
 #!/bin/sh
 echo tool >> "$db.tool-calls"
 echo "tool \$(cat "$db.tool-version")"
 EOF
-  chmod +x "$work/$1/bin/factorium" "$work/$1/bin/tool"
-  PATH="$work/$1/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
-  export PATH TRIAL TZ
+  chmod +x "$work/$1/bin/replay-tracker" "$work/$1/bin/tool"
+  PATH="$work/$1/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+  export PATH TRIAL TZ MOONTRACTOR_REPLAY=tracker
   unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
   echo block:a > "$db.rex-blocks"
   echo thread-a > "$db.rex-thread.block:a"
@@ -207,8 +207,8 @@ count() { cat "$work"/*/store.db."$1" 2>/dev/null | wc -l | tr -d ' '; }
 jq -n \
   --argjson cases "$(printf '%s\n' "$results" | jq -s .)" \
   --arg sequence "${seq# }" \
-  --argjson factorium_calls "$(count fetched)" \
+  --argjson tracker_calls "$(count fetched)" \
   --argjson rex_calls "$(count rex-calls)" \
   --argjson tool_calls "$(count tool-calls)" \
   --argjson seconds "$((end - start))" \
-  '{cases: $cases, sequence: $sequence, factorium_calls: $factorium_calls, rex_calls: $rex_calls, tool_calls: $tool_calls, wall_seconds: $seconds}'
+  '{cases: $cases, sequence: $sequence, tracker_calls: $tracker_calls, rex_calls: $rex_calls, tool_calls: $tool_calls, wall_seconds: $seconds}'

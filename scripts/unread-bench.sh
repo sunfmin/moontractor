@@ -20,7 +20,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/unread-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
 jq=$(command -v jq)
-export PATH="$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC HOME="$db.home"
+export PATH="$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC HOME="$db.home"
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { (export REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home"; "$@"); }

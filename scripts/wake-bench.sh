@@ -4,9 +4,8 @@
 #
 #   scripts/wake-bench.sh BINARY STANDINS
 #
-# BINARY is a moontractor executable; STANDINS the directory of the
-# stablehand and factorium stand-ins it was tested with (for a binary from
-# before, `git show <rev>:tests/standins/<name>` of its revision). Prints one
+# BINARY is a moontractor executable. STANDINS contains the test doubles
+# with the archived tracker fixture in ../replay. Prints one
 # JSON object: model calls, process starts, prompt bytes, the wake latency
 # of a linked comment, the outcome, and the wall seconds of the run.
 #
@@ -43,7 +42,7 @@ fi
 exec "$standins/stablehand" "\$@"
 EOF
 chmod +x "$work/bin/stablehand"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" STABLEHAND_CONFIG_DIR="$db.empty-home" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker STABLEHAND_CONFIG_DIR="$db.empty-home" TZ=UTC
 mt() { "$binary" --db "$db" "$@"; }
 clock() { sqlite3 -cmd ".timeout 10000" "$db" "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$1)"; }
 reply() {

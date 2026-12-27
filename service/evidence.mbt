@@ -22,7 +22,7 @@ fn within_room(topics : Map[String, Array[String]]) -> String {
   if all.iter().count() < evidence_room {
     return all
   }
-  let route = "; `factorium issue show CHECKOUT N` reads one]"
+  let route = "; `moontractor briefing show` reads current evidence]"
   let names_room = 200
   let mut room = evidence_room -
     1 -
@@ -197,7 +197,7 @@ fn routine(stage : String) -> Bool {
 ///|
 /// Whether a comment can matter to a mandate waiting on its issue: one a
 /// person or the watch made, or a worker's decision for the owner. A
-/// factorium log (review-growth, landing notes), a worker's progress note
+/// tracker log (review-growth, landing notes), a worker's progress note
 /// and the echo of a write of our own are not (docs/adr/0014).
 fn material_comment(c : Json) -> Bool {
   let by = label(c, "by")
@@ -219,7 +219,7 @@ fn written_by(c : Json, conversations : Array[(String, String)]) -> Bool {
 }
 
 ///|
-/// An issue's comments after those factorium wrote as it was filed: the
+/// An issue's comments after those the tracker wrote as it was filed: the
 /// filer's reasons `issue add --distinct-from` and `--apart` keep, by
 /// owner, before anyone else wrote. Part of the filing, never anyone's
 /// word: the origin filing an issue in its turn is no news to it
@@ -236,7 +236,7 @@ fn after_filing(comments : Array[Json]) -> Array[Json] {
 }
 
 ///|
-/// Whether `text` is whole in a form `factorium issue add --help` gives the
+/// Whether `text` is whole in a form the earlier tracker used for the
 /// notes it keeps: a line `distinct from <checkout>#N: <why>` for each issue
 /// named, or `apart from what it waits for, <reason>: <sentence>`. A request
 /// that only starts like one is none.

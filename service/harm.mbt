@@ -347,7 +347,7 @@ fn harms_told(tx : @db.Tx) -> Json raise {
   {
     "list": Json::array(harms(tx).map(h => h.show())),
     "report": Json::string(
-      "The harm done to the mandates Moon Tractor follows, the greatest first: counts and numbers alone, and never ask for or repeat another mandate's words. Work on it before any cost of Moon Tractor's own. An issue you open on \{@core.binary} through the report gives \{lessens_field}: \"MANDATE HARM\", as listed here, for the harm it lessens, or \"none\"; one that lessens none waits behind those still open that do.",
+      "The harm done to the mandates Moon Tractor follows, the greatest first: counts and numbers alone, and never ask for or repeat another mandate's words. Work on it before any cost of Moon Tractor's own. A repair you propose for \{@core.binary} must give \{lessens_field} as \"MANDATE HARM\", as listed here, for the harm it lessens, or \"none\". The director sets the order.",
     ),
   }
 }
@@ -378,7 +378,7 @@ fn lessened(
   }
   let kinds = harm_kinds.map(k => k.0).join(", ")
   Err(
-    "\{lessens_field} says whose harm the issue lessens: \"MANDATE HARM\", HARM one of \{kinds}, or \"none\"",
+    "\{lessens_field} says whose harm the repair lessens: \"MANDATE HARM\", HARM one of \{kinds}, or \"none\"",
   )
 }
 

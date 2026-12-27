@@ -32,7 +32,7 @@ cat > "$work/bin/tool" <<'TOOL'
 echo "tool $(cat "$TRIAL.tool-version")"
 TOOL
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC HOME="$db.home"
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC HOME="$db.home"
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 binary=$old
 mt() { "$binary" --db "$db" "$@"; }

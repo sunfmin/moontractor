@@ -25,7 +25,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/room-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
 tripwires=$standins/../tripwires
-export PATH="$standins:$tripwires:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$standins/../replay:$standins:$tripwires:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }

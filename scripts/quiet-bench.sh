@@ -6,11 +6,10 @@
 #
 #   scripts/quiet-bench.sh BINARY STANDINS
 #
-# BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex, stablehand and factorium stand-ins (for a binary from before,
-# `git show <rev>:tests/standins/<name>` of its revision). Prints one JSON
+# BINARY is a moontractor executable. STANDINS contains the Rex and Codex
+# test doubles with the archived tracker fixture in ../replay. Prints one JSON
 # object: messages typed to the origin and their bytes, the first and the
-# largest resumed one, engine starts, factorium calls and the bytes they
+# largest resumed one, engine starts, tracker calls and the bytes they
 # answered, Rex calls, the passes' trace, the outcome and the wall seconds.
 #
 # The workload, on a simulated clock: a mandate made in the block's
@@ -18,7 +17,7 @@
 # (a build from before is granted it). Its
 # first turn finds the release missing and waits for it (await
 # installed:tool>=1.2, which a binary from before ignores). Then noise:
-# passes each minute to 6 min, factorium's review-growth comment, a
+# passes each minute to 6 min, tracker's review-growth comment, a
 # worker's progress note, the echo of a write of ours, status churn
 # (working, landing, working) and two days of nothing. Then a real blocker
 # (the issue waits on its blocker): the agent asks to file its repair. Then the
@@ -30,10 +29,10 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/quiet-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
 mkdir "$work/bin"
-# Each factorium call is counted, with the bytes it answered.
-cat > "$work/bin/factorium" <<EOF
+# Each tracker call is counted, with the bytes it answered.
+cat > "$work/bin/replay-tracker" <<EOF
 #!/bin/sh
-out=\$("$standins/factorium" "\$@") && code=0 || code=\$?
+out=\$("$standins/../replay/replay-tracker" "\$@") && code=0 || code=\$?
 printf '%s\n' "\$out" | wc -c | tr -d ' ' >> "$db.fetched"
 printf '%s\n' "\$out"
 exit \$code
@@ -47,8 +46,8 @@ cat > "$work/bin/tool" <<EOF
 #!/bin/sh
 echo "tool \$(cat "$db.tool-version")"
 EOF
-chmod +x "$work/bin/factorium" "$work/bin/stablehand" "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" STABLEHAND_CONFIG_DIR="$db.empty-home" TZ=UTC
+chmod +x "$work/bin/replay-tracker" "$work/bin/stablehand" "$work/bin/tool"
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker STABLEHAND_CONFIG_DIR="$db.empty-home" TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 one=1 two=2
 mt() { "$binary" --db "$db" "$@"; }
@@ -156,7 +155,7 @@ jq -n \
   --argjson first "$(printf '%s\n' "$sizes" | sed -n 1p)" \
   --argjson largest_resumed "$(printf '%s\n' "$sizes" | sed 1d | sort -n | tail -1)" \
   --argjson engines "$(grep -c '^run$' "$db.procs" 2>/dev/null || echo 0)" \
-  --argjson factorium_calls "$(wc -l < "$db.fetched" | tr -d ' ')" \
+  --argjson tracker_calls "$(wc -l < "$db.fetched" | tr -d ' ')" \
   --argjson fetched_bytes "$(paste -sd+ "$db.fetched" | bc)" \
   --argjson repeated_bytes "$repeated" \
   --argjson rex_calls "$(wc -l < "$db.rex-calls" | tr -d ' ')" \
@@ -164,4 +163,4 @@ jq -n \
   --argjson outcome "$outcome" \
   --argjson seconds "$((end - start))" \
   --arg trace "${trace# }" \
-  '{passes: $trace, messages: $messages, messages_during_noise: $during_noise, message_bytes: $bytes, first_bytes: $first, largest_resumed_bytes: $largest_resumed, engine_starts: $engines, factorium_calls: $factorium_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, repeated_bytes: $repeated_bytes, tracker_issues: $filed, outcome: $outcome, wall_seconds: $seconds}'
+  '{passes: $trace, messages: $messages, messages_during_noise: $during_noise, message_bytes: $bytes, first_bytes: $first, largest_resumed_bytes: $largest_resumed, engine_starts: $engines, tracker_calls: $tracker_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, repeated_bytes: $repeated_bytes, tracker_issues: $filed, outcome: $outcome, wall_seconds: $seconds}'

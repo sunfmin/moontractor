@@ -793,11 +793,10 @@ async fn Turn::deliver(
       let self : Turn = { ..self, plan, }
       // Named whole: the conversation runs it in a directory of its own.
       let command = "\{binary} --db \{quoted(absolute(db))} runner"
-      // Its issues are read on demand and again, fresh, at a write.
       let tracker = context(
         tx,
         id,
-        "\{command} turn \{id} --turn \{self.number} --issues lists the last \{LISTED} of each checkout, open and closed; `factorium issue list CHECKOUT --closed` lists all of one",
+        "After this report is applied, the director can read its proposals with \{command} turn \{id} --turn \{self.number} --plan",
       )
       let first = o.turns == 0
       let (details, fresh) = match
@@ -1172,11 +1171,11 @@ async fn details(
   }
   fields["runner"] = Json::string("turn")
   fields["outcome"] = Json::string(outcome)
-  if listing {
+  if listing && replaying() {
     let lists : Map[String, Json] = Map([])
     for c in checkouts {
       lists[c] = match issues(c) {
-        None => Json::string("factorium could not list the issues of \{c}")
+        None => Json::string("the fixture could not list the issues of \{c}")
         Some(rows) => inventory(rows)
       }
     }

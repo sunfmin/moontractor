@@ -397,12 +397,12 @@ async test "a recurrence after recovery rearms once, an episode another open one
 }
 
 ///|
-async test "a factorium read whose answer grows for the same work is a costlier episode; more works of the same size are not" {
+async test "a Ringmaster log whose answer grows for the same work is a costlier episode; more works of the same size are not" {
   with_explorer(store => {
     let issue = (n : Int32, bytes : Int32) => {
-      ("factorium issue show app \{n}", true, "x".repeat(bytes))
+      ("ringmaster log --crew \{n} --json", true, "x".repeat(bytes))
     }
-    // Proportionate throughput: from one issue to four of the same size,
+    // Proportionate throughput: from one crew to four of the same size,
     // read every stage.
     for _ in 0..<5 {
       staged(store, [issue(1, 300)])
@@ -411,7 +411,7 @@ async test "a factorium read whose answer grows for the same work is a costlier 
       staged(store, [issue(1, 300), issue(2, 300), issue(3, 290), issue(4, 310)])
     }
     assert_eq(waste(store, costlier), [])
-    // The same issue's answer grows by 400 bytes a stage, nothing material:
+    // The same crew's answer grows by 400 bytes a stage, nothing material:
     // quiet below 2x and 1 KiB more, then 5 in a row past it open one.
     let mut grown = 300
     let mut opened_at = 0
@@ -427,7 +427,7 @@ async test "a factorium read whose answer grows for the same work is a costlier 
     guard waste(store, costlier)
       is [
         (
-          "factorium issue show app bytes",
+          "ringmaster log bytes",
           true,
           false,
           1,
@@ -443,13 +443,13 @@ async test "a factorium read whose answer grows for the same work is a costlier 
       measured_lead(
         tx,
         "m",
-        measured_why(costlier, "factorium issue show app bytes", 1),
+        measured_why(costlier, "ringmaster log bytes", 1),
         false,
       )
     })
     assert_true(
       said.map_or(false, t => {
-        t.contains("`factorium issue show app` answered about") &&
+        t.contains("`ringmaster log` answered about") &&
         t.contains("against 300 at first") &&
         t.contains("Test whether reading only what changed")
       }),

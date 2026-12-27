@@ -176,7 +176,7 @@ fn wanted(zh : Bool, awaited : String) -> String {
         }
       })
       .join(if zh { "、" } else { ", " })
-    None => if zh { "跟踪器上的进展" } else { "news on the tracker" }
+    None => if zh { "新的关联证据" } else { "new linked evidence" }
   }
 }
 
@@ -196,7 +196,7 @@ fn author(zh : Bool, by : String) -> String {
 ///|
 /// The comments topic `t` gained, in order, each run by one author named
 /// once, and how to read those it was not shown or the end of one cut.
-fn wrote(zh : Bool, t : Moved) -> String {
+fn wrote(zh : Bool, id : String, t : Moved) -> String {
   let say = (en : String, cn : String) => if zh { cn } else { en }
   let parts = []
   for i, c in t.comments {
@@ -257,7 +257,7 @@ fn wrote(zh : Bool, t : Moved) -> String {
   }
   if !missed.is_empty() {
     let read = match t.link.split_once("#") {
-      Some((repo, n)) => "`factorium issue show \{repo} \{n}`"
+      Some(_) => "`moontractor runner requests \{mandate_arg(id)}`"
       None => t.link
     }
     parts.push(
@@ -700,7 +700,9 @@ fn review_said(zh : Bool, answer : Json) -> String {
   })
   add(
     filed.join(if zh { "；" } else { "; " }),
-    ("On the tracker, for its request: ", "它请求的跟踪器写入："),
+    (
+      "Its proposals and earlier receipts: ", "它提出的任务和之前的回执：",
+    ),
     end,
   )
   parts.join(if zh { "" } else { " " })
@@ -844,14 +846,17 @@ fn render_message(f : StoryFrame, confirmed? : String) -> String {
                   )
               }
             })
-            [state, wrote(zh, t)]
+            [state, wrote(zh, b.id, t)]
             .filter(x => x != "")
             .join(say(", and ", "，"))
           })
           .collect()
           .join(say("; ", "；"))
         parts.push(
-          stopped(zh, say("On the tracker, \{said}", "跟踪器上，\{said}")),
+          stopped(
+            zh,
+            say("Linked evidence shows \{said}", "关联证据显示，\{said}"),
+          ),
         )
         if then is None && !came {
           let unseen = f.awaited.has_prefix(installed_prefix) &&
@@ -1016,8 +1021,8 @@ fn render_message(f : StoryFrame, confirmed? : String) -> String {
   if f.retold {
     parts.push(
       say(
-        "Limits earlier turns named no longer hold, neither a read-only step nor a tracker grant or count: make the edits and checks this step needs here and use local Factorium, under this project's own rules and the person's scope; the details give the rules.",
-        "先前几轮提到的限制不再适用，包括只读的一步、跟踪器授权和写入次数：按本项目自己的规则和对方给的范围，在这里做该做的修改和验证，也可以直接用本机的 Factorium；详情里有规则。",
+        "Limits earlier turns named no longer hold. Make the edits and checks this step needs under this project's rules and the person's scope. Leave any plan for the director.",
+        "先前几轮提到的限制不再适用。按本项目的规则和对方给的范围，完成这一步需要的修改和验证。把任务计划交给负责人。",
       ),
     )
   }

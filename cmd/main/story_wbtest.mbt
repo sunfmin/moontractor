@@ -261,7 +261,7 @@ async fn Trial::replay(self : Trial, s : Script) -> Array[String] {
   // 1. The first turn: the build lacks the fix; wait for the release.
   t.once("delivered") |> ignore
   answer(merged(waiting, { "fact": Json::string(s.lacking) }), "waiting")
-  // Noise: minutes of nothing, factorium's log, a worker's progress note,
+  // Noise: minutes of nothing, the tracker's log, a worker's progress note,
   // status churn. Nothing is said.
   let noise = [
     ("factorium", "review-growth: 16.2 lines over the allowance"),

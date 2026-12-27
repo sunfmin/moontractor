@@ -7,7 +7,7 @@
 #   scripts/product-bench.sh BINARY STANDINS CASE
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. CASE is
+# codex and ringmaster stand-ins of this revision. CASE is
 # need (the first report also names a need that came up twice) or none.
 #
 # The workload, on a simulated clock of 12 hours, a pass every 5 minutes,

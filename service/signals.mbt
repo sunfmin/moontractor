@@ -1,5 +1,5 @@
 ///|
-/// A call the runner made at its own boundary (a `rex`, a `factorium`, a
+/// A call the runner made at its own boundary (a `rex`, a `ringmaster`, a
 /// version probe) for the mandate it served then: the operation it
 /// compares by, the exact work it asked, what it answered and how long it
 /// took (docs/adr/0026). A call that failed is no latency or repeat sample,

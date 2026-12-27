@@ -6,9 +6,8 @@
 #
 #   scripts/explore-bench.sh BINARY STANDINS
 #
-# BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins (for a binary from before,
-# `git show <rev>:tests/standins/<name>` of its revision). Prints one JSON
+# BINARY is a moontractor executable. STANDINS contains the Rex and Codex
+# test doubles with the archived tracker fixture in ../replay. Prints one JSON
 # object: messages typed to the origin and their bytes, reviews and their
 # prompt bytes, model and process starts, when the first turn after the
 # wait came, the latency of the late evidence, the evidence and problems
@@ -30,7 +29,7 @@ standins=$(cd "$2" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/explore-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
-export PATH="$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }

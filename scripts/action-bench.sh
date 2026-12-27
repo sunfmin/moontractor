@@ -6,11 +6,10 @@
 #
 #   scripts/action-bench.sh BINARY STANDINS
 #
-# BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins (for a binary from before,
-# `git show <rev>:tests/standins/<name>` of its revision). Prints one JSON
+# BINARY is a moontractor executable. STANDINS contains the Rex and Codex
+# test doubles with the archived tracker fixture in ../replay. Prints one JSON
 # object: messages typed to the origin, those during the routine, their
-# bytes, factorium, Rex and `tool --version` calls, whether each message
+# bytes, tracker, Rex and `tool --version` calls, whether each message
 # that should tell something did, the passes' trace, the outcome and the
 # wall seconds.
 #
@@ -29,11 +28,11 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/action-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 db=$work/store.db
 mkdir "$work/bin"
-# Each factorium and tool call is counted, with the bytes factorium answered:
+# Each tracker and tool call is counted, with the bytes tracker answered:
 # those captured, counted under the C locale, and the newline printed after.
-cat > "$work/bin/factorium" <<EOF
+cat > "$work/bin/replay-tracker" <<EOF
 #!/bin/sh
-out=\$("$standins/factorium" "\$@") && code=0 || code=\$?
+out=\$("$standins/../replay/replay-tracker" "\$@") && code=0 || code=\$?
 LC_ALL=C
 echo \$((\${#out} + 1)) >> "$db.fetched"
 printf '%s\n' "\$out"
@@ -44,8 +43,8 @@ cat > "$work/bin/tool" <<EOF
 echo tool >> "$db.tool-calls"
 echo "tool \$(cat "$db.tool-version")"
 EOF
-chmod +x "$work/bin/factorium" "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+chmod +x "$work/bin/replay-tracker" "$work/bin/tool"
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }
@@ -131,7 +130,7 @@ jq -n \
   --argjson messages "$(messages)" \
   --argjson during_routine "$((routine - 1))" \
   --argjson bytes "$(printf '%s\n' "$sizes" | paste -sd+ - | bc)" \
-  --argjson factorium_calls "$(wc -l < "$db.fetched" | tr -d ' ')" \
+  --argjson tracker_calls "$(wc -l < "$db.fetched" | tr -d ' ')" \
   --argjson fetched_bytes "$(paste -sd+ "$db.fetched" | bc)" \
   --argjson rex_calls "$(wc -l < "$db.rex-calls" | tr -d ' ')" \
   --argjson tool_calls "$(wc -l < "$db.tool-calls" | tr -d ' ')" \
@@ -141,4 +140,4 @@ jq -n \
   --argjson outcome "$outcome" \
   --argjson seconds "$((end - start))" \
   --arg trace "${trace# }" \
-  '{passes: $trace, messages: $messages, messages_during_routine: $during_routine, message_bytes: $bytes, factorium_calls: $factorium_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, tool_calls: $tool_calls, requirement_told: $requirement_told, install_told: $install_told, stale_comment_in_install: $stale_in_install, outcome: $outcome, wall_seconds: $seconds}'
+  '{passes: $trace, messages: $messages, messages_during_routine: $during_routine, message_bytes: $bytes, tracker_calls: $tracker_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, tool_calls: $tool_calls, requirement_told: $requirement_told, install_told: $install_told, stale_comment_in_install: $stale_in_install, outcome: $outcome, wall_seconds: $seconds}'

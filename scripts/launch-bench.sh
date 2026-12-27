@@ -6,8 +6,7 @@
 #   scripts/launch-bench.sh BINARY STANDINS
 #
 # BINARY is a moontractor executable; STANDINS the directory of its
-# revision's stand-ins (for a binary from before, a tree at its revision:
-# `factorium-rex worktree create`). Prints one JSON object: for each step,
+# revision's stand-ins. Prints one JSON object for each step, with
 # the passes' outcomes, the engines started outside Rex (stablehand runs,
 # a `codex exec` outside a reviewer's terminal, `claude`), the reviewers
 # started in Rex (`rex run`) and the messages typed to the origin; and the

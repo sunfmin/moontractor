@@ -23,7 +23,7 @@ A timer the agent asks for that new evidence comes before.
 A timer before which nothing, new evidence included, calls the agent.
 
 **Independent review**:
-A review by a fresh agent in a labelled Rex terminal of the **origin**'s session, that judges the evidence afresh and may verify, act and file as the origin does; its answer returns to the **origin** once, and it is never one.
+A fresh agent checks the evidence in a labelled Rex terminal of the **origin**'s session. The reviewer may verify, act and propose work. Its answer returns to the **origin** once.
 
 **First handoff**:
 The first useful turn of a newly enrolled **mandate**, delivered to its **origin**, answered there and applied once, with its source read and its next **wake** checked: confirmed only then, and told to the person once.
@@ -34,23 +34,29 @@ The agent conversation, in a Rex terminal block, that created a **mandate** or w
 **Parked**:
 A **mandate** with no **origin**: kept, read and bindable, it runs and queues nothing until `runner bind` from its conversation.
 
+**Crew**:
+The Ringmaster workers a **mandate** follows by title with `briefing follow --source 'crew:TITLE'`. The first complete log sets a baseline.
+
 **Material change**:
-A change of a followed source that permits action: an ask, stuck, a closure without its work, a wait added, a person's comment, or the work done (not while an installation is awaited, nor for work only a wait of a goal's member reaches). Workers' comments and decisions, the watch's notes, a wait met, stages of work under way or of a release, factorium's notes at filing and echoes of our own writes are none.
+A question, a worker needing help or a new report from a followed **crew**. Routine progress stays in the briefing. A report gives evidence to check against the **mandate**.
+
+**Plan**:
+Pending work or a local briefing handoff printed by `--plan`. The director chooses whether to pass it to `ringmaster plan` in their Rex pane. Reading a plan leaves the work pending.
 
 **Open request**:
-What a person wrote on a followed issue of a **mandate** that no report has settled: kept whole in the store, read with no tracker, settled by the report of the turn that first showed it whole or by one that says it handled that issue.
+A person's words on a previously followed issue that no report has settled. Read the full text with `runner requests` from the local store.
 
 **Repair**:
-An issue a **mandate**'s own tracker write opened while it followed another source: followed beside that source, its first read a baseline, until a turn has read it closed.
+Work a **mandate** proposes for its director. Older stores may also name an issue the mandate opened.
 
 **Named issue**:
-An issue a **mandate**'s next step or **await** names, as `checkout#N` or `#N`: followed beside its source while named, its first read a baseline.
+An issue an earlier **mandate** named in its next step or wait. Its stored evidence stays readable.
 
 **Gathered**:
-A **material change** of a followed issue the next step does not wait for: kept, and told in one list with the next **wake**, or within the hour.
+A change to a previously followed issue saved for the next **wake**.
 
 **Await**:
-What a waiting **mandate** names as the end of its wait: an installed version the runner checks itself, issues by number or by how the next one's title begins, any **material change** of its followed source, or the owner.
+What ends a **mandate**'s wait. It may await an installed version the runner checks, a **material change** of its linked source or the owner.
 
 **Exploration**:
 A turn of an ongoing **mandate** in another direction of its scope while a check waits: one question of its **backlog**, a **measured lead**, or a **grounded question**.
@@ -59,7 +65,7 @@ A turn of an ongoing **mandate** in another direction of its scope while a check
 An exploring **mandate**'s kept questions, each numbered, with why, benefit, cost and evidence: a rewording merged, one problem's **told together**, chosen with no model, told again on new evidence.
 
 **Moved on**:
-Of a **backlog** question: an issue it names, or many, landed since.
+An earlier **backlog** question names an issue recorded as landed since. A **crew** report alone cannot establish a landing.
 
 **Told together**:
 Of a **mandate**'s **backlog**, the leads that name one problem, in one message: carried by a turn whose step works on that problem, else sent once at idle.
@@ -80,7 +86,7 @@ An **exploration** question about the product or its use, not its internals: a n
 A lead about what the code's structure costs a real change or a test, with its problem, cost, evidence and check. An ordinary one goes only with work on its problem; a high one also alone, once, after every other question.
 
 **Reconsideration**:
-The **grounded question** asked once every other is told: whether the **mandate**'s last optimization still holds with a change that landed after it, in a checkout it may act on, that no report since names; with the case, its numbers, what it left untested and the rerun that tells. It shows the newest three such changes read by the time it is typed, waits while the followed source was last read in part, and is asked again only to show one not shown yet.
+A **grounded question** about whether an optimization still holds after a landing recorded in earlier evidence. It includes the case, measurements, untested assumptions and the rerun that would tell.
 
 **Handoff friction**:
 An extra step the owner takes by hand to finish a **mandate**'s handoff, repeated since its last steer: a turn given up with `runner resolve`, or the withdrawal of a check the agent's accepted report attested (`mandate report --withdraw`); a report beside the agent's, a new check or a milestone is none. Twice grounds a **grounded question**.

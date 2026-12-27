@@ -21,7 +21,9 @@ test "linked evidence keeps whole lines within its room, a topic's newest before
   assert_false(whole)
   assert_eq(kept, [1, 2, 3, 4, 5].map(n => line(n, 599)))
   assert_true(
-    over.has_suffix("part: app#6; `factorium issue show CHECKOUT N` reads one]"),
+    over.has_suffix(
+      "part: app#6; `moontractor briefing show` reads current evidence]",
+    ),
     msg=over,
   )
   // A topic that moved seven times loses its oldest states, and says so.
@@ -36,7 +38,7 @@ test "linked evidence keeps whole lines within its room, a topic's newest before
   }
   let named = within_room(many)
   assert_true(named.iter().count() < evidence_room)
-  assert_true(named.contains(" more; `factorium"), msg=named)
+  assert_true(named.contains(" more; `moontractor"), msg=named)
 }
 
 ///|

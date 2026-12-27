@@ -13,14 +13,20 @@ fn plan_quote(text : String) -> String {
 }
 
 ///|
-/// A mandate named in a plan can have spaces or shell punctuation.
-fn read_first(id : String, db : String) -> String {
-  let name = if id.iter().all(token_char) && !id.has_prefix("-") {
+/// A mandate named in a command can have spaces or shell punctuation.
+fn mandate_arg(id : String) -> String {
+  if id.iter().all(token_char) && !id.has_prefix("-") {
     id
   } else {
     quoted(id)
   }
-  let store = if db == @db.path("", name=@core.binary, env=@env.get_env_vars()) {
+}
+
+///|
+fn read_first(id : String, db : String) -> String {
+  let name = mandate_arg(id)
+  let store = if db == @db.path("", name=@core.binary, env=@env.get_env_vars()) &&
+    variable("MOONTRACTOR_DB") is None {
     ""
   } else if db.iter().any(control_char) {
     " in the director's store"

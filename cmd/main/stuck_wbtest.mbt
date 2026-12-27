@@ -57,7 +57,7 @@ async fn Trial::landing_stuck(
 }
 
 ///|
-/// Under way `minutes`, as factorium gives its cause and says it.
+/// Under way `minutes`, with its recorded cause and wording.
 fn long(minutes : Int32) -> (Json, String) {
   (
     {

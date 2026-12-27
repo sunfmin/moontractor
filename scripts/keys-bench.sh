@@ -6,7 +6,7 @@
 #   scripts/keys-bench.sh BINARY STANDINS CASE [MAKER]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. MAKER, a
+# codex and ringmaster stand-ins of this revision. MAKER, a
 # moontractor executable, makes the store and the owner's writes, which
 # BINARY then upgrades and runs (default BINARY: a fresh store). CASE is the
 # owner's writes after the agent's first turn attested check 1 and waited

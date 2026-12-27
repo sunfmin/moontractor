@@ -6,7 +6,7 @@
 #   scripts/replay-bench.sh BINARY STANDINS POLICY
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. POLICY is
+# codex and adjacent ../replay fixtures of this revision. POLICY is
 # evidence or proactive, set with `runner explore --policy`.
 #
 # The workload, on a simulated clock, every pass a fresh process: an
@@ -21,7 +21,7 @@
 # answered unchanged; two more such passes drain the queue. Then tool 1.2.0
 # is installed and the agent verifies. Prints one JSON object: messages
 # typed, investigations of the lead and the evidence each was told on,
-# other explorations, how often the install was told, Rex, factorium and
+# other explorations, how often the install was told, Rex, tracker and
 # tool calls, the backlog's rows kept and the wall milliseconds.
 set -eu
 binary=$1
@@ -37,7 +37,7 @@ echo tool >> "$db.tool-calls"
 echo "tool \$(cat "$db.tool-version")"
 EOF
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }
@@ -125,9 +125,9 @@ jq -n \
   --argjson chosen "$(says "a question from this mandate's own evidence")" \
   --argjson install "$(says '1\.2\.0')" \
   --argjson rex "$(count rex-calls)" \
-  --argjson factorium "$(count tracker)" \
+  --argjson tracker "$(count tracker)" \
   --argjson tool "$(count tool-calls)" \
   --argjson kept "$(sqlite3 "$db" "SELECT COUNT(*) FROM backlog WHERE id='self'")" \
   --argjson ms "$((end - start))" \
   --arg trace "${trace# }" \
-  '{policy: $policy, messages: $messages, lead_investigations: $investigations, told_on: $told_on, chosen_questions: $chosen, install_told: $install, rex_calls: $rex, factorium_calls: $factorium, tool_calls: $tool, backlog_rows_kept: $kept, wall_ms: $ms, passes: $trace}'
+  '{policy: $policy, messages: $messages, lead_investigations: $investigations, told_on: $told_on, chosen_questions: $chosen, install_told: $install, rex_calls: $rex, tracker_calls: $tracker, tool_calls: $tool, backlog_rows_kept: $kept, wall_ms: $ms, passes: $trace}'

@@ -6,7 +6,7 @@
 #   scripts/provenance-bench.sh BINARY STANDINS CASE UPGRADE [MAKER [MIDDLE]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. MAKER, a
+# codex and ringmaster stand-ins of this revision. MAKER, a
 # moontractor executable (default BINARY), makes the store and runs it up
 # to UPGRADE; MIDDLE, when given, then applies the next turn and runs three
 # passes, and BINARY the rest. MIDDLE may name several, `A:B`, each in turn

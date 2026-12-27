@@ -56,7 +56,7 @@ test "only the owner's filing notes before anyone wrote are the filing; a word i
   assert_eq(texts(after_filing([c("watch", "distinct from app#7: no")])), [
     "distinct from app#7: no",
   ])
-  // Every line of a note is whole, as factorium writes it.
+  // Every line of a note is whole, as it was recorded.
   for
     text in [
       "distinct from app#7: other\ndistinct from my-app.x#12: a build: not it", "apart from what it waits for, parallel: its own file",

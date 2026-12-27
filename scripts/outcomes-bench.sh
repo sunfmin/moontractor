@@ -8,7 +8,7 @@
 # scripts/history-fixture.sh, mandate m03 holding 1 and 1,000 of the finished
 # attempts, each made a handoff that reported one of 40 problems, and as many
 # more reports in its history. Each read runs RUNS times (default 21) in a
-# fresh process, the two binaries in turn, with no Rex, factorium or engine
+# fresh process, the two binaries in turn, with no Rex, Ringmaster or engine
 # on its PATH but tripwires that record a call. Prints a JSON line a read: the
 # medians of wall and CPU milliseconds and of peak memory in KB, the bytes
 # answered, calls made of another program and whether the store changed.
@@ -21,7 +21,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/outcomes-bench.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 "$here/history-fixture.sh" "$before" "$work" > /dev/null
 mkdir "$work/bin"
-for name in rex factorium factorium-rex codex claude agy; do
+for name in rex ringmaster replay-tracker codex claude agy; do
   printf '#!/bin/sh\necho %s >> "%s/calls"\n' "$name" "$work" > "$work/bin/$name"
 done
 chmod +x "$work/bin/"*

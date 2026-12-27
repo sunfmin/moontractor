@@ -14,7 +14,7 @@ async fn Trial::seed(
 
 ///|
 /// This test's own directory, the origin's, is checkout `name` of
-/// Factorium's list, by the repository it is a worktree of: the project a
+/// the replayed list, by the repository it is a worktree of: the project a
 /// mandate made here is in, with nothing set up in Moon Tractor.
 async fn Trial::in_project(self : Trial, name~ : String = "fixes") -> Unit {
   let path = @process.run(
@@ -371,7 +371,7 @@ async test "duplicates, unfollowed issues, other checkouts and leaks are refused
 }
 
 ///|
-/// The checkout's open #1, filed by a worker just now, that factorium takes
+/// The checkout's open #1, filed by a worker just now, that the replay takes
 /// any open for (`.dup`) until it is answered.
 async fn Trial::busy(self : Trial) -> Unit {
   self.seed(1, "Localise the settings screen")

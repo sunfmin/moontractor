@@ -131,7 +131,7 @@ async test "a release wait calls no one through noise and wakes once for a block
     |> ignore
     t.once("waiting") |> ignore
     @fs.write_text(t.db + ".tool-version", "1.1.0")
-    // Noise: six minutes and two days of nothing, factorium's log, a
+    // Noise: six minutes and two days of nothing, the tracker's log, a
     // worker's progress note, the echo of a write of ours, and status
     // churn while the work is under way. Each pass is a new process.
     for at in [1060000L, 1180000L, 1360000L, 1000000L + 2L * 86400000L] {
@@ -495,7 +495,7 @@ async test "one comment alone is told once, routine notes wake no one, and comme
     assert_false(woke.contains("request 1”"), msg=woke)
     assert_true(
       woke.contains(
-        "3 earlier comments there not shown here (`factorium issue show app 1`)",
+        "3 earlier comments there not shown here (`moontractor runner requests many`)",
       ),
       msg=woke,
     )
@@ -505,7 +505,7 @@ async test "one comment alone is told once, routine notes wake no one, and comme
 
 ///|
 async test "a comment cut in the turn's details points to where it is whole, and nothing else does" {
-  let pointer = "(`factorium issue show app 1`)"
+  let pointer = (id : String) => "(`moontractor runner requests \{id}`)"
   let tail = "MEASURE-P95"
   // One long comment: its tail lost from the details, the pointer given,
   // and the pointed issue holds it.
@@ -518,10 +518,11 @@ async test "a comment cut in the turn's details points to where it is whole, and
     )
     assert_false(details.contains(tail), msg=details)
     assert_true(
-      woke.contains("the end of the last cut off here \{pointer}"),
+      woke.contains("the end of the last cut off here \{pointer("long")}"),
       msg=woke,
     )
     assert_true(@fs.read_text(t.db + ".issue").contains(tail))
+    assert_true(t.runner(["requests", "long"]).stringify().contains(tail))
   })
   // A whole short comment ending in its own ellipsis: no cut is told.
   trial(t => {
@@ -544,7 +545,7 @@ async test "a comment cut in the turn's details points to where it is whole, and
     )
     assert_true(details.contains(tail), msg=details)
     assert_false(woke.contains(tail), msg=woke)
-    assert_false(woke.contains("issue show"), msg=woke)
+    assert_false(woke.contains("runner requests mid"), msg=woke)
   })
   // Earlier whole comments dropped and the newest cut: one pointer for both.
   trial(t => {
@@ -557,11 +558,11 @@ async test "a comment cut in the turn's details points to where it is whole, and
     assert_false(details.contains(tail), msg=details)
     assert_true(
       woke.contains(
-        "2 earlier comments there not shown here and the end of the last cut off here \{pointer}",
+        "2 earlier comments there not shown here and the end of the last cut off here \{pointer("both")}",
       ),
       msg=woke,
     )
-    assert_eq(woke.split("issue show").count() - 1, 1, msg=woke)
+    assert_eq(woke.split(pointer("both")).count() - 1, 1, msg=woke)
   })
 }
 
@@ -630,7 +631,7 @@ async test "a conversation last shown an unnumbered comment is told every new on
         for n in kept {
           assert_true(details.contains("owner: r\{n}"), msg=details)
         }
-        let pointer = "(`factorium issue show app 1`)"
+        let pointer = "(`moontractor runner requests m`)"
         match (new, unnumbered) {
           (4, false) =>
             assert_true(

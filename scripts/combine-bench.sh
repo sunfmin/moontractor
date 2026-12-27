@@ -6,7 +6,7 @@
 #   scripts/combine-bench.sh BINARY STANDINS CASE [NAMED]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. The first
+# codex and ringmaster stand-ins of this revision. The first
 # report leaves three leads of ordinary benefit, each a question on evidence
 # of its own, all about one problem, which each names when NAMED is yes (the
 # default); no leaves the name out, as agents did before. CASE: step (that

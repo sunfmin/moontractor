@@ -1,28 +1,27 @@
 #!/bin/sh
 # What starting to follow comes to, before and after (docs/adr/0082), on the
 # wall clock against the stand-ins: a disposable store, Rex block and
-# conversation, never a real engine, tracker or mandate.
+# conversation, never a real engine, crew or mandate.
 #
 #   scripts/startup-bench.sh BINARY STANDINS CASE
 #
 # BINARY is a moontractor executable. CASE is what is run, each command as
 # its own process:
-#   bare    outside Rex, no tracker, nothing on PATH: create, follow, enable
-#   short   in Rex: create, follow an issue, enable; no `runner start`
-#   issue   short, then `runner start` when enable left no watcher, the turn
-#           answered as it comes, waiting for the issue
-#   second  issue, in a store another mandate's watcher already runs on
+#   bare    outside Rex, no Ringmaster, nothing on PATH: create, follow, enable
+#   short   in Rex: create, follow a crew, enable; no `runner start`
+#   crew    short, then `runner start` when enable left no watcher, the turn
+#           answered as it comes, waiting for the crew
+#   second  crew, in a store another mandate's watcher already runs on
 # Prints one JSON object: whether enable said the follow is confirmed (null:
 # it says nothing), what it says is lacking, the seconds enable took, the
-# seconds from create until the report was applied, then the tracker and Rex
+# seconds from create until the report was applied, then the Ringmaster and Rex
 # calls, messages typed, reports applied, turns beyond the first, and
 # whether the last command gave the person's confirmation.
 set -eu
 binary=$1
 standins=$(cd "$2" && pwd)
 case=$3
-# The one issue the tracker's stand-in serves outside its checkouts.
-issue="app#"1
+source="crew:Test crew"
 work=$(mktemp -d "${TMPDIR:-/tmp}/startup-bench.XXXXXX")
 db=$work/store.db
 mt() { "$binary" --db "$db" "$@"; }
@@ -54,24 +53,26 @@ if [ "$case" != bare ]; then
   printf 'block:a\nblock:b\n' > "$db.rex-blocks"
   echo thread-a > "$db.rex-thread.block:a"
   echo thread-b > "$db.rex-thread.block:b"
-  echo '{"checkout":"app","number":1,"status":"working","comments":[],"waits":[]}' > "$db.issue"
+  echo '{"changes":[],"cursor":"start"}' > "$db.fence"
+  echo '{"changes":[],"cursor":"next"}' > "$db.changes"
+  echo '{"crew":"Test crew","workers":[{"crew":"Test crew","worker":"1","name":"sample","state":"working","result":null}]}' > "$db.crew"
 fi
 if [ "$case" = second ]; then
-  follow first "$issue"
+  follow first "$source"
   mt runner enable first > /dev/null
   answer first > /dev/null
   export REX_BLOCK=block:b CODEX_THREAD_ID=thread-b
-  rm -f "$db.tracker" "$db.rex-calls" "$db.deliver-calls"
+  rm -f "$db.ringmaster-calls" "$db.rex-calls" "$db.deliver-calls"
 fi
 began=$(now)
-follow trial "$([ "$case" = bare ] && echo sample#1 || echo "$issue")"
+follow trial "$source"
 t=$(now)
 enabled=$(mt runner enable trial)
 enable_s=$(since "$t")
 applied_s=null
 last='{}'
 case "$case" in
-  issue | second)
+  crew | issue | second)
     last=$(answer trial)
     applied_s=$(since "$began") ;;
   # Time enough for five looks of a watcher, if there were one.
@@ -79,9 +80,9 @@ case "$case" in
 esac
 printf '%s' "$enabled" | jq -c --arg case "$case" --argjson enable_s "$enable_s" --argjson applied_s "$applied_s" \
   --argjson last "$(printf '%s' "$last" | head -1 | jq -c .)" \
-  --argjson tracker "$(lines "$db.tracker")" --argjson rex "$(lines "$db.rex-calls")" \
+  --argjson ringmaster "$(lines "$db.ringmaster-calls")" --argjson rex "$(lines "$db.rex-calls")" \
   --argjson messages "$(lines "$db.deliver-calls")" \
   --argjson applied "$(sql "SELECT COUNT(*) FROM attempts WHERE id='trial' AND detail IS NOT NULL AND ended IS NOT NULL")" \
   '{case: $case, enable_says_confirmed: .startup.confirmed, lacking: .startup.step, enable_s: $enable_s,
-    applied_s: $applied_s, tracker_calls: $tracker, rex_calls: $rex, messages: $messages, answers_applied: $applied,
+    applied_s: $applied_s, ringmaster_calls: $ringmaster, rex_calls: $rex, messages: $messages, answers_applied: $applied,
     extra_turns: ([$messages - 1, 0] | max), told: ($last.startup.tell != null)}'

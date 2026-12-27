@@ -34,7 +34,7 @@ db=$work/store.db
 mkdir "$work/bin"
 printf '#!/bin/sh\necho "tool $(cat "%s.tool-version")"\n' "$db" > "$work/bin/tool"
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:$standins/../tripwires:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:$standins/../tripwires:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }

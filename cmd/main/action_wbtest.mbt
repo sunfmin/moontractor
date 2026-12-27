@@ -33,7 +33,7 @@ async fn Trial::app(
 ///|
 /// A comment as the tracker answers it: `decided` names a worker's decision,
 /// `conversation` the engine and id of the agent conversation that wrote it,
-/// `Some(None)` none known; without it, as a factorium of before answers.
+/// `Some(None)` none known; without it, as earlier trackers answered.
 fn said(
   by : String,
   text : String,
@@ -419,7 +419,7 @@ async test "an ask that wakes stays told when the issue lands before its turn, a
 }
 
 ///|
-async test "the notes factorium writes as the origin files an issue wake nothing; a person's word after them still does" {
+async test "the notes the tracker wrote when the origin filed an issue wake nothing; a person's word after them still does" {
   trial(t => {
     let here = t.release_waiter("linked")
     // `issue add --distinct-from` and `--apart` keep the filer's reasons
@@ -497,7 +497,7 @@ async test "what an origin writes on a followed issue, while its turn is out, af
 let origin_a : (String, String) = ("codex", "thread-a")
 
 ///|
-async test "the words an origin wrote wake it once when a person, another conversation or a factorium that does not say who wrote them" {
+async test "the words an origin wrote wake it once when a person, another conversation or an earlier tracker that does not say who wrote them" {
   let words = "please keep the old format"
   let cases = [
     said("owner", words, conversation=None),

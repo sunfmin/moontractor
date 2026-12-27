@@ -16,7 +16,7 @@ async fn Trial::briefing(
 }
 
 ///|
-async test "briefing reads leave acknowledgement and the local plan alone without Factorium" {
+async test "briefing reads leave acknowledgement and the local plan alone with no tracker" {
   trial(t => {
     let before = invoke(t.exe, t.db, create())
     let picture = t.briefing(["show"])
@@ -562,7 +562,7 @@ async test "a linked change supplies fresh evidence without shortening a not-bef
 }
 
 ///|
-/// One page of Factorium's notice stream: `name` is "" for the read from the
+/// One page of the archived notice stream: `name` is "" for the read from the
 /// log's start, else ".<cursor>" for the read after that cursor.
 async fn Trial::notices(
   self : Trial,
@@ -612,7 +612,7 @@ async fn Trial::asking(self : Trial) -> Unit {
 }
 
 ///|
-/// The digest Factorium accepted holds the ask, covered by its card, and the
+/// The digest the replay accepted holds the ask, covered by its card, and the
 /// uncovered local change, once.
 async fn Trial::covered_once(self : Trial) -> Unit {
   let accepted = @json.parse(@fs.read_text(self.db + ".accepted"))

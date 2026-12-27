@@ -6,7 +6,7 @@
 #   [MAKER=BINARY] [LEFT=COMMAND] scripts/claim-bench.sh BINARY STANDINS [COMPETITORS [JOBS [LIMIT [ENDED [WAITING]]]]]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. The
+# codex and ringmaster stand-ins of this revision. The
 # workload: an enabled mandate made in the block's conversation; then
 # COMPETITORS jobs (default 1) another runner runs under a lease not yet
 # past, and JOBS `runner once` jobs (default 37) queued behind them, with

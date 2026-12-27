@@ -6,7 +6,7 @@
 #   scripts/architecture-bench.sh BINARY STANDINS CASE
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. The first
+# codex and ringmaster stand-ins of this revision. The first
 # report leaves one lead of kind architecture about an export's rounding
 # rule. CASE: step (ordinary; that report's ready next step works on its
 # problem), idle (ordinary; it waits for a tool), high (as idle, of high
@@ -33,9 +33,9 @@ trap 'rm -rf "$work"' EXIT
 db=$work/store.db
 mkdir "$work/bin"
 printf '#!/bin/sh\necho x >> "$TRIAL.probes"\necho "tool $(cat "$TRIAL.tool-version")"\n' > "$work/bin/tool"
-# The tracker stand-in, each of its calls counted.
-printf '#!/bin/sh\necho x >> "$TRIAL.tracker-calls"\nexec "%s/factorium" "$@"\n' "$standins" > "$work/bin/factorium"
-chmod +x "$work/bin/tool" "$work/bin/factorium"
+# The Ringmaster stand-in, each of its calls counted.
+printf '#!/bin/sh\necho x >> "$TRIAL.tracker-calls"\nexec "%s/ringmaster" "$@"\n' "$standins" > "$work/bin/ringmaster"
+chmod +x "$work/bin/tool" "$work/bin/ringmaster"
 export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC HOME="$db.home"
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 echo 1.0.0 > "$db.tool-version"

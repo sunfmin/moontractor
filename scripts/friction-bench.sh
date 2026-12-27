@@ -6,7 +6,7 @@
 #   scripts/friction-bench.sh BINARY STANDINS CASE [SIZE]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. CASE is
+# codex and ringmaster stand-ins of this revision. CASE is
 # the owner's part: recovered (two handoffs lost, each found in runner
 # status and given up with runner resolve), corrected (two of the agent's
 # accepted waits reported by hand as ready with the next step), isolated

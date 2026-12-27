@@ -7,7 +7,7 @@
 #   scripts/choice-bench.sh BINARY STANDINS CASE [RESEARCH]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. CASE is
+# codex and adjacent ../replay fixtures of this revision. CASE is
 # what every report names: choice (how a handoff shows it can be resumed,
 # two options, on criterion 1, with the handoff test's evidence), wish (one
 # option), settled (chosen) or none. RESEARCH is public (default) or local.
@@ -22,7 +22,7 @@
 # Every other turn repeats the first report, unchanged. Every pass is a
 # fresh process, so hour 12 to 24 is the same evidence after restarts.
 # Prints one JSON object: messages typed, choice questions told, searches
-# and reads in each half, conclusions kept, answers refused, Rex, factorium
+# and reads in each half, conclusions kept, answers refused, Rex, tracker
 # and tool calls, models the runner itself started, prompt bytes, the
 # store's growth and the wall milliseconds.
 set -eu
@@ -40,7 +40,7 @@ echo tool >> "$TRIAL.tool-calls"
 echo "tool 1.0.0"
 EOF
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 export HOME="$db.home"
 mt() { "$binary" --db "$db" "$@"; }
@@ -139,9 +139,9 @@ jq -n \
   --argjson prompt "$(q "SELECT COALESCE(SUM(prompt_bytes),0) FROM attempts WHERE id='self'")" \
   --argjson answers "$answers" \
   --argjson rex "$(count rex-calls)" \
-  --argjson factorium "$(count tracker)" \
+  --argjson tracker "$(count tracker)" \
   --argjson tool "$(count tool-calls)" \
   --argjson launches "$(count launches)" \
   --argjson growth "$((after - before))" \
   --argjson ms "$((end - start))" \
-  '{case: $case, research: $research, simulated_seconds: 86400, messages: $messages, choice_questions: $asked, other_chosen_questions: $chosen, searches_first_12h: $searches1, reads_first_12h: $reads1, searches_after_restarts: $searches2, reads_after_restarts: $reads2, conclusions_kept: $kept, reports_refused: $refused, prompt_bytes: $prompt, answers_received: $answers, rex_calls: $rex, factorium_calls: $factorium, tool_probes: $tool, models_started_by_runner: $launches, store_growth_bytes: $growth, wall_ms: $ms}'
+  '{case: $case, research: $research, simulated_seconds: 86400, messages: $messages, choice_questions: $asked, other_chosen_questions: $chosen, searches_first_12h: $searches1, reads_first_12h: $reads1, searches_after_restarts: $searches2, reads_after_restarts: $reads2, conclusions_kept: $kept, reports_refused: $refused, prompt_bytes: $prompt, answers_received: $answers, rex_calls: $rex, tracker_calls: $tracker, tool_probes: $tool, models_started_by_runner: $launches, store_growth_bytes: $growth, wall_ms: $ms}'

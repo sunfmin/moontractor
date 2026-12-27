@@ -6,7 +6,7 @@
 #   scripts/backlog-bench.sh BINARY STANDINS SCENARIO POLICY [HISTORY]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision. SCENARIO is
+# codex and adjacent ../replay fixtures of this revision. SCENARIO is
 # healthy (nothing goes wrong) or slow (Rex's `block inspect` takes 0.6 s
 # from 1:00 to 1:30). POLICY is proactive, evidence or off, set with
 # `runner explore --policy` after the first turn; a binary without it (one
@@ -22,7 +22,7 @@
 # past 1.0.0, which never comes, and names no lead. Every turn delivered is
 # answered unchanged. Prints one JSON object: messages typed, and of them
 # measured leads, questions the runner chose and generic explorations; the
-# answers received; Rex, factorium and tool calls; models the runner itself
+# answers received; Rex, tracker and tool calls; models the runner itself
 # started (none: each message is one turn of the origin's own model); the
 # store's growth in bytes; the passes' trace and the wall milliseconds.
 set -eu
@@ -41,7 +41,7 @@ echo tool >> "$TRIAL.tool-calls"
 echo "tool 1.0.0"
 EOF
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME
 # The origin's client, as the stand-ins show it: codex (the default),
 # claude-code or agy, each by its own signal of the conversation shown.
@@ -146,10 +146,10 @@ jq -n \
   --argjson generic "${generic:-0}" \
   --argjson answers "$answers" \
   --argjson rex "$(count rex-calls)" \
-  --argjson factorium "$(count tracker)" \
+  --argjson tracker "$(count tracker)" \
   --argjson tool "$(count tool-calls)" \
   --argjson launches "$launches" \
   --argjson growth "$((after - before))" \
   --argjson ms "$((end - start))" \
   --arg trace "${trace# }" \
-  '{scenario: $scenario, policy: $policy, client: $client, retained_attempts: $history, simulated_seconds: 43200, messages: $messages, measured_leads: $leads, chosen_questions: $chosen, generic_explorations: $generic, answers_received: $answers, rex_calls: $rex, factorium_calls: $factorium, tool_probes: $tool, models_started_by_runner: $launches, store_growth_bytes: $growth, wall_ms: $ms, passes: $trace}'
+  '{scenario: $scenario, policy: $policy, client: $client, retained_attempts: $history, simulated_seconds: 43200, messages: $messages, measured_leads: $leads, chosen_questions: $chosen, generic_explorations: $generic, answers_received: $answers, rex_calls: $rex, tracker_calls: $tracker, tool_probes: $tool, models_started_by_runner: $launches, store_growth_bytes: $growth, wall_ms: $ms, passes: $trace}'

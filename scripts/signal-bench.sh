@@ -6,7 +6,7 @@
 #   scripts/signal-bench.sh BINARY STANDINS SCENARIO [HISTORY]
 #
 # BINARY is a moontractor executable; STANDINS the directory of the rex,
-# factorium-rex, codex and factorium stand-ins of this revision (a binary
+# codex and adjacent ../replay fixtures of this revision (a binary
 # from before ignores what it does not read). SCENARIO is one of:
 #   healthy  nothing goes wrong
 #   slow     Rex's `block inspect` takes 0.6 s from 1:00 to 1:30, recovers,
@@ -27,7 +27,7 @@
 # past 1.0.0, which never comes, or, in stalled and mixed, for the issue
 # (await linked). Every turn delivered is answered unchanged. Prints one
 # JSON object: messages typed and how many were measured leads, the Rex,
-# factorium and tool calls, the store's growth in bytes, the conditions
+# tracker and tool calls, the store's growth in bytes, the conditions
 # kept, the passes' trace and the wall seconds.
 set -eu
 binary=$1
@@ -44,7 +44,7 @@ echo tool >> "$TRIAL.tool-calls"
 echo "tool 1.0.0"
 EOF
 chmod +x "$work/bin/tool"
-export PATH="$work/bin:$standins:/bin:/usr/bin" TRIAL="$db" TZ=UTC
+export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" MOONTRACTOR_REPLAY=tracker TZ=UTC
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 mt() { "$binary" --db "$db" "$@"; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }
@@ -135,11 +135,11 @@ jq -n \
   --argjson messages "$(messages)" \
   --argjson leads "${leads:-0}" \
   --argjson rex "$(count rex-calls)" \
-  --argjson factorium "$(count tracker)" \
+  --argjson tracker "$(count tracker)" \
   --argjson tool "$(count tool-calls)" \
   --argjson growth "$((after - before))" \
   --argjson signals "$signals" \
   --argjson episodes "$episodes" \
   --argjson ms "$((end - start))" \
   --arg trace "${trace# }" \
-  '{scenario: $scenario, retained_attempts: $history, simulated_seconds: 14400, messages: $messages, measured_leads: $leads, rex_calls: $rex, factorium_calls: $factorium, tool_probes: $tool, store_growth_bytes: $growth, conditions: $signals, episodes: $episodes, wall_ms: $ms, passes: $trace}'
+  '{scenario: $scenario, retained_attempts: $history, simulated_seconds: 14400, messages: $messages, measured_leads: $leads, rex_calls: $rex, tracker_calls: $tracker, tool_probes: $tool, store_growth_bytes: $growth, conditions: $signals, episodes: $episodes, wall_ms: $ms, passes: $trace}'

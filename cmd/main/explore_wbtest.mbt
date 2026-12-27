@@ -114,7 +114,7 @@ async test "an existing mandate opted in explores while its check waits, keeps t
     t.once("progress") |> ignore
     let explored = t.queued("thread-a")[1]
     assert_true(explored.contains("another direction"), msg=explored)
-    assert_true(explored.contains("news on the tracker"), msg=explored)
+    assert_true(explored.contains("new linked evidence"), msg=explored)
     assert_false(explored.contains("The last result"), msg=explored)
     // The finding is pursued now, verified and resolved; the first check
     // is not retired by it.
