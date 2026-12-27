@@ -189,25 +189,13 @@ why_forever = true
 name = "tracker-once"
 says = "A write is never sent again, and one kept before a steer, stop, disable or pause is never sent after."
 source = "docs/adr/0007-tracker-grant.md:15"
-check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send", "test a write kept before a steer, a stop, a disable or a pause is never sent after"]
+check = ["test an interrupted old write stays uncertain, bars only its own proposal and is never retried", "test a pass beside a live runner's write leaves that write to it", "test a write kept before a steer, a stop, a disable or a pause is never sent after"]
 
 [[promise]]
 name = "tracker-refusal"
-says = "A refusal is recorded and never retried, but `maybe_duplicate` on issues it did not answer"
+says = "A refusal is recorded and never retried"
 source = "docs/adr/0007-tracker-grant.md:13"
 check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
-
-[[promise]]
-name = "tracker-distinct"
-says = "An open may name issues it differs from, and why: each a `--distinct-from`."
-source = "docs/adr/0007-tracker-grant.md:11"
-check = ["test an open with tracker_distinct passes --distinct-from for each and is filed"]
-
-[[promise]]
-name = "tracker-held"
-says = "held, shown to later turns, sent once more when one answers them."
-source = "docs/adr/0007-tracker-grant.md:13"
-check = ["test an open held as a possible duplicate comes back with its issues and is sent once after the answer"]
 
 [[promise]]
 name = "tracker-recheck"
@@ -215,17 +203,13 @@ says = "After a successful turn whose report was applied, the runner validates e
 source = "docs/adr/0007-tracker-grant.md:9"
 check = ["test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
 
-[[promise]]
-name = "tracker-sandbox"
-says = "The runner chooses the command and its fixed flags: the agent asks, and the runner sends it."
-source = "docs/adr/0007-tracker-grant.md:11"
-check = ["test with nothing set up, a turn opens one evidence-backed issue in its project's checkout and follows it"]
-
+# ADR 0090 retired marker lookup. The stricter bound is zero calls,
+# even for an interrupted submission with its old marker intact.
 [[promise]]
 name = "tracker-marker"
 says = "Later passes only read the tracker for the marker line the write carried."
 source = "docs/adr/0007-tracker-grant.md:15"
-check = ["test a lost reply is found by its marker and never sent again", "test a runner killed mid-write is reconciled after restart without a second send"]
+check = ["test an interrupted old write stays uncertain, bars only its own proposal and is never retried"]
 
 [[promise]]
 name = "tracker-text-limit"
@@ -323,7 +307,7 @@ check = ["test a correction refused again waits visibly until a later signal res
 name = "no-invention"
 says = "The runner invents no missing timing, accepts no invalid verification and sends no write from a refused report."
 source = "docs/adr/0012-recoverable-replies.md:7"
-check = ["test a report with after alone gets one precise correction in the same conversation", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried"]
+check = ["test a report with after alone gets one precise correction in the same conversation", "test duplicates, unfollowed issues, other checkouts and leaks are refused and never retried", "test a rejected report keeps a refusal and proposes no work"]
 
 [[promise]]
 name = "upgrade-hold"
@@ -685,7 +669,7 @@ check = ["test an existing mandate opted in explores while its check waits, keep
 name = "explore-others-unchanged"
 says = "Every enrollment from before, finite, time-boxed and notify-only work stay as they were."
 source = "docs/adr/0020-explore-while-a-check-waits.md:7"
-check = ["test work that does not explore waits quietly, and a parked explorer starts no turn, and one bound again writes at once", "test an untimed ongoing wait spends no call for six minutes or two days"]
+check = ["test work that does not explore waits quietly, and a parked explorer starts no turn, and one bound again proposes work at once", "test an untimed ongoing wait spends no call for six minutes or two days"]
 
 [[promise]]
 name = "explore-off-keeps"
@@ -967,7 +951,7 @@ check = ["test a history a year of which is under one MiB grounds no question of
 name = "research-where"
 says = "New enrollments are public; older ones stay local, which uses no network."
 source = "docs/adr/0029-research-within-exploration.md:9"
-check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed", "test an exploration 0.1.19 delivered is answered after the upgrade once, and not delivered again", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round"]
+check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then proposes a repair verified installed", "test an exploration 0.1.19 delivered is answered after the upgrade once, and not delivered again", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round"]
 
 [[promise]]
 name = "research-section-anchor"
@@ -985,13 +969,13 @@ check = ["test a public query carries nothing private: no path, key, address, pr
 name = "research-kept"
 says = "A conclusion is kept per mandate on its thread, at most 60"
 source = "docs/adr/0029-research-within-exploration.md:13"
-check = ["test a mandate keeps at most 60 conclusions, superseded ones going first, a retried turn's once, and another mandate's apart", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round", "test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed"]
+check = ["test a mandate keeps at most 60 conclusions, superseded ones going first, a retried turn's once, and another mandate's apart", "test kept local, an offline mandate researches its open problem with no network, and its rejection holds across restarts, rewordings and a new round", "test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then proposes a repair verified installed"]
 
 [[promise]]
 name = "research-files-on-a-local-test"
 says = "Only then may a tracker write follow, and only an installed check resolves the problem."
 source = "docs/adr/0029-research-within-exploration.md:13"
-check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed", "test public research never keeps a query that carries private data, keeps hostile source text as data that files nothing, and stays local once its tools are out of reach until the owner allows it again"]
+check = ["test public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then proposes a repair verified installed", "test public research never keeps a query that carries private data, keeps hostile source text as data that files nothing, and stays local once its tools are out of reach until the owner allows it again"]
 
 [[promise]]
 name = "recall-without-action"
@@ -2010,7 +1994,7 @@ check = ["test an architecture lead comes back only on materially new evidence: 
 name = "architecture-filed-as-any"
 says = "The kind asks for no extra step: a follow-up is filed as any other write (ADR 0081), once."
 source = "docs/adr/0071-notice-what-the-codes-structure-costs.md:12"
-check = ["test an architecture follow-up is filed with nothing set up and never twice, and one that waits for the owner's decision writes nothing"]
+check = ["test an architecture follow-up is proposed with nothing set up and never twice, and one that waits for the owner's decision writes nothing"]
 
 [[promise]]
 name = "architecture-direction-every-proactive-turn"
@@ -2170,28 +2154,28 @@ slept = "r.state.slept"
 name = "open-by-default"
 says = "Moon Tractor has no permission of its own for Factorium: no grant, revoke, count or prompt, on creation, enabling, a steer, a restart or an upgrade."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:7"
-check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test the replayed tracker stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation", "test a mandate files as many distinct issues as its turns find, with no count", "test a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed"]
-why = "What may write is read from the enrollment and the brief in the one transaction that marks a write sending, under the store's writer lock; there is no permission state a restart or an upgrade could lose or reorder. No order can break it."
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both propose repairs, and the origin hears each outcome once", "test a mandate can propose work with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation", "test a mandate can propose every distinct repair its turns find", "test a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed"]
+why = "The same transaction applies the report and checks the enrollment and mandate for every proposal. There is no separate permission state to lose on restart or upgrade."
 why_forever = true
 
 [[promise]]
 name = "review-same-rights"
 says = "No flag narrows or widens them."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:8"
-check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once"]
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both propose repairs, and the origin hears each outcome once"]
 
 [[promise]]
 name = "review-told-once"
 says = "The origin hears its answer once, what it did included, and stays in charge: a review never finishes a mandate."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:8"
-check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test a review 0.1.65 started is applied once after the upgrade, or discarded when its origin closed meanwhile"]
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both propose repairs, and the origin hears each outcome once", "test a review 0.1.65 started is applied once after the upgrade, or discarded when its origin closed meanwhile"]
 
 [[promise]]
 name = "several-writes"
-says = "An open, a comment and an answer to a held open may go through its report, several at once, for the duplicate check, the receipt and the follow-up."
+says = "may go through its report, several at once, for the duplicate check, the receipt"
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:9"
-check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once", "test a mandate files as many distinct issues as its turns find, with no count"]
-why = "The writes of one report are kept in the one transaction that applies it, then sent one after another by the runner holding the lease, each marked sending in its own transaction first; none runs at once."
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both propose repairs, and the origin hears each outcome once", "test a mandate can propose every distinct repair its turns find"]
+why = "The transaction applying a report records its proposals in order. Each duplicate check sees earlier proposals in the same transaction."
 why_forever = true
 
 [[promise]]
@@ -2210,7 +2194,7 @@ check = ["test a goal's checkouts are named one by one; a missing, ambiguous or 
 name = "uncertain-holds-itself"
 says = "An uncertain one holds back only the same action."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:11"
-check = ["test a lost reply is found by its marker and never sent again"]
+check = ["test an interrupted old write stays uncertain, bars only its own proposal and is never retried"]
 
 [[promise]]
 name = "open-upgrade"
@@ -2222,7 +2206,7 @@ check = ["test a 0.1.65 store with no, a limited, a spent, a revoked or an unlim
 name = "review-when-due"
 says = "An independent review starts only when due, in its own Rex terminal, with the rights the host's Codex configuration gives."
 source = "docs/adr/0081-local-factorium-is-open-by-default.md:8"
-check = ["test in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once"]
+check = ["test in each of two projects, with nothing set up, a turn and an independent review both propose repairs, and the origin hears each outcome once"]
 
 [[promise]]
 name = "other-checkout-named"
@@ -2277,12 +2261,6 @@ name = "startup-holds"
 says = "A pause, a stop and a wait set before hold."
 source = "docs/adr/0082-prove-the-first-handoff.md:12"
 check = ["test a wait set before, a pause, a stop, a closed origin and one unbound are kept, their step named and nothing typed"]
-
-[[promise]]
-name = "startup-untried"
-says = "What cannot be tried without publishing, a tracker write, is named as not tried."
-source = "docs/adr/0082-prove-the-first-handoff.md:13"
-check = ["test every new follow is proved by its first useful turn, for each engine and each kind of wait, a second one beside a running watcher: told once, no turn more"]
 
 [[promise]]
 name = "startup-upgrade"
@@ -2520,13 +2498,7 @@ check = ["test harm to a mandate goes before a cost of the machinery and before 
 name = "harm-named-by-issue"
 says = "says in `tracker_lessens` whose harm it lessens, or `none`."
 source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:10"
-check = ["test an issue on Moon Tractor itself says whose harm it lessens, or none, and one that lessens none waits behind those still open that do"]
-
-[[promise]]
-name = "harm-goes-first"
-says = "One that lessens none waits behind those still open that do."
-source = "docs/adr/0088-work-first-on-the-harm-to-mandates.md:10"
-check = ["test an issue on Moon Tractor itself says whose harm it lessens, or none, and one that lessens none waits behind those still open that do"]
+check = ["test a proposed repair on Moon Tractor says whose harm it lessens and stays separate from issues already filed"]
 
 [[promise]]
 name = "hindered-asked"
@@ -2593,10 +2565,10 @@ check = ["test a crew baseline and unrelated changes spend no turn, a report wak
 name = "retired-receipts"
 says = "Never replay a past submission, treat an issue number as a worker id or pass a previous source's cursor to Ringmaster."
 source = "docs/adr/0090-follow-a-crew-and-offer-its-director-a-plan.md:13"
-check = ["test an old job and its evidence still read, old submissions and issue cursors never reach a crew"]
+check = ["test an old job and its evidence still read, old submissions and issue cursors never reach a crew", "test an interrupted old write stays uncertain, bars only its own proposal and is never retried", "test writes arriving after migration stay separate from the director's plans and never hold a watcher open"]
 
 [[promise]]
 name = "director-plan"
 says = "Export starts nothing and acknowledges nothing."
 source = "docs/adr/0090-follow-a-crew-and-offer-its-director-a-plan.md:11"
-check = ["test a director can take accepted writes as a repeatable plan, with no worker or acknowledgement on export", "test a consented alert and a morning digest are local handoffs until a briefing is acknowledged", "test a comment on a retained reference proposes an evidence review without contacting any tracker"]
+check = ["test a director can take accepted writes as a repeatable plan, with no worker or acknowledgement on export", "test a consented alert and a morning digest are local handoffs until a briefing is acknowledged", "test a comment on a retained reference proposes an evidence review without contacting any tracker", "test a turn proposes a repair in its own project without filing or following it", "test forgetting or replacing one source keeps the other mandates in today's shared digest", "test taking a plan lets the same mandate retry both proposals, while a sent comment stays final"]

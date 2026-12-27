@@ -8,7 +8,7 @@ priv enum News {
   /// The last report was refused, and why.
   Correction(String)
   /// An independent review's answer, as the runner kept it
-  /// (`Turn::apply`), with the receipts of what it filed.
+  /// (`Turn::apply`), with receipts for its proposals.
   Review(Json)
   /// The owner's report, in the owner's words.
   Reported(String)

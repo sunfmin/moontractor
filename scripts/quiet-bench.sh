@@ -13,14 +13,13 @@
 # answered, Rex calls, the passes' trace, the outcome and the wall seconds.
 #
 # The workload, on a simulated clock: a mandate made in the block's
-# conversation follows the issue, in the project of a checkout of 30 issues
-# (a build from before is granted it). Its
-# first turn finds the release missing and waits for it (await
+# conversation follows an issue. Its first turn finds the release
+# missing and waits for it (await
 # installed:tool>=1.2, which a binary from before ignores). Then noise:
 # passes each minute to 6 min, tracker's review-growth comment, a
 # worker's progress note, the echo of a write of ours, status churn
 # (working, landing, working) and two days of nothing. Then a real blocker
-# (the issue waits on its blocker): the agent asks to file its repair. Then the
+# (the issue waits on its blocker): the agent proposes a repair. Then the
 # release: tool 1.2 installed and the issue landed; the agent verifies.
 set -eu
 binary=$1
@@ -51,7 +50,6 @@ export PATH="$work/bin:$standins/../replay:$standins:/bin:/usr/bin" TRIAL="$db" 
 unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID CODEX_HOME
 one=1 two=2
 mt() { "$binary" --db "$db" "$@"; }
-grants() { "$binary" runner --help | grep 'runner grant' > /dev/null; }
 here() { REX_BLOCK=block:a CODEX_THREAD_ID=thread-a CODEX_HOME="$db.codex-home" "$@"; }
 clock() { sqlite3 -cmd ".timeout 10000" "$db" "INSERT OR REPLACE INTO store_config VALUES('job_clock_ms',$1)"; }
 # the issue: its status, comments (a JSON array), waits and reason, at event $1.
@@ -88,15 +86,6 @@ start=$(date +%s)
 echo block:a > "$db.rex-blocks"
 echo thread-a > "$db.rex-thread.block:a"
 echo 1.1.0 > "$db.tool-version"
-# The origin's directory, this repository, is the checkout `fixes`.
-jq -n --arg path "$(git rev-parse --path-format=absolute --git-common-dir | sed 's|/\.git$||')" '[{name:"fixes",path:$path}]' > "$db.checkouts"
-i=1
-while [ "$i" -le 30 ]; do
-  printf 'Earlier work number %s' "$i" > "$db.fixes.$i.title"
-  echo closed > "$db.fixes.$i.status"
-  echo seeded > "$db.fixes.$i.body"
-  i=$((i + 1))
-done
 issue 0 working '[]' '[]'
 here mt mandate create ship --key open --words Review --outcome "Release verified" --scope Samples \
   --criterion "tool 1.2 passes the replay" --next Start > /dev/null
@@ -104,8 +93,6 @@ clock 1000000
 mt runner enable ship > /dev/null
 mt briefing follow ship --source "app#$one" --revision 1 > /dev/null
 mt briefing tick > /dev/null
-# A build from before needs a grant to file; this one knows the project.
-if grants; then mt runner grant ship --checkout fixes --revision 1 > /dev/null; fi
 reply='{"fact":"tool 1.1.0 is installed and lacks the fix","next":"verify once 1.2 is installed","status":"waiting","await":"installed:tool>=1.2"}'
 pass 0
 reply='{"fact":"nothing new: still waiting for 1.2","next":"verify once 1.2 is installed","status":"waiting","await":"installed:tool>=1.2","unchanged":true}'
@@ -128,8 +115,9 @@ clock $((1000000 + 2 * 86400000))
 pass 172800
 issue 6 ready "[$f,$w,$e]" '[{"on":"api#'"$two"'","why":"declared","met":null}]'
 clock $((1000000 + 2 * 86400000 + 60000))
-reply='{"fact":"the issue now waits on its blocker, which ships the fix","next":"verify once 1.2 is installed","status":"waiting","await":"installed:tool>=1.2","tracker":"open","tracker_title":"Ship the cursor fix in tool 1.2","tracker_seen":"tool --version printed tool 1.1.0; the issue waits on its blocker","tracker_do":"release tool 1.2 with the fix","tracker_check":"tool --version prints 1.2 and the replay passes","tracker_why":"the mandate verifies only on 1.2"}'
+reply='{"fact":"the issue now waits on its blocker, which ships the fix","next":"verify once 1.2 is installed","status":"waiting","await":"installed:tool>=1.2","tracker":"open","tracker_lessens":"none","tracker_title":"Ship the cursor fix in tool 1.2","tracker_seen":"tool --version printed tool 1.1.0; the issue waits on its blocker","tracker_do":"release tool 1.2 with the fix","tracker_check":"tool --version prints 1.2 and the replay passes","tracker_why":"the mandate verifies only on 1.2"}'
 pass 172860
+proposals=$(sqlite3 "$db" "SELECT COUNT(*) FROM actions WHERE status='planned'")
 reply='{"fact":"nothing new: still waiting for 1.2","next":"verify once 1.2 is installed","status":"waiting","await":"installed:tool>=1.2","unchanged":true}'
 clock $((1000000 + 2 * 86400000 + 120000))
 pass 172920
@@ -159,8 +147,8 @@ jq -n \
   --argjson fetched_bytes "$(paste -sd+ "$db.fetched" | bc)" \
   --argjson repeated_bytes "$repeated" \
   --argjson rex_calls "$(wc -l < "$db.rex-calls" | tr -d ' ')" \
-  --argjson filed "$(ls "$db".fixes.*.title | wc -l | tr -d ' ')" \
+  --argjson proposals "$proposals" \
   --argjson outcome "$outcome" \
   --argjson seconds "$((end - start))" \
   --arg trace "${trace# }" \
-  '{passes: $trace, messages: $messages, messages_during_noise: $during_noise, message_bytes: $bytes, first_bytes: $first, largest_resumed_bytes: $largest_resumed, engine_starts: $engines, tracker_calls: $tracker_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, repeated_bytes: $repeated_bytes, tracker_issues: $filed, outcome: $outcome, wall_seconds: $seconds}'
+  '{passes: $trace, messages: $messages, messages_during_noise: $during_noise, message_bytes: $bytes, first_bytes: $first, largest_resumed_bytes: $largest_resumed, engine_starts: $engines, tracker_calls: $tracker_calls, fetched_bytes: $fetched_bytes, rex_calls: $rex_calls, repeated_bytes: $repeated_bytes, proposals: $proposals, outcome: $outcome, wall_seconds: $seconds}'

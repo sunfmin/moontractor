@@ -102,7 +102,7 @@ async test "one report resolves several verified problems in one delivery, keeps
     t.once("idle") |> ignore
     assert_eq(t.messages(), before + 1)
     assert_eq(t.reviewers(), 0)
-    assert_eq(t.effects(), "")
+    assert_eq(t.export_tasks(["runner", "status"]), "")
   })
 }
 

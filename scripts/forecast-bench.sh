@@ -137,5 +137,5 @@ for i in 1 2 3; do once; done
 printf '%s' "$after" | "$jq" -sc --argjson history "$shape" --argjson landed "$landed" --arg told "$told" --argjson batches "$batches" --argjson other "$other" \
   --argjson open "$(sql "SELECT COUNT(*) FROM landings WHERE covered=0")" --argjson sent "$((two_days - sent))" --argjson restarts "$restarts" \
   --argjson installed "$installed" --argjson about "$about_tool" --argjson replayed "$(($(messages) - at_install - installed))" \
-  --argjson rex "$rex" --argjson tracker "$tracker" --argjson writes "$(count effects.tracker)" --argjson models "$(count launches)" --argjson ms "$(($(ms) - start))" \
-  '{history:$history,landed:$landed,told_band:$told,batches_before:$batches,other_before:$other,after:.,messages_after:$sent,landings_left_open:$open,restart_messages:$restarts,installation_messages:$installed,installation_named:$about,messages_after_installation:$replayed,rex_calls:$rex,tracker_calls:$tracker,tracker_writes:$writes,models:$models,wall_ms:$ms}'
+  --argjson rex "$rex" --argjson tracker "$tracker" --argjson proposals "$(sql "SELECT COUNT(*) FROM actions WHERE status='planned'")" --argjson models "$(count launches)" --argjson ms "$(($(ms) - start))" \
+  '{history:$history,landed:$landed,told_band:$told,batches_before:$batches,other_before:$other,after:.,messages_after:$sent,landings_left_open:$open,restart_messages:$restarts,installation_messages:$installed,installation_named:$about,messages_after_installation:$replayed,rex_calls:$rex,tracker_calls:$tracker,proposals:$proposals,models:$models,wall_ms:$ms}'

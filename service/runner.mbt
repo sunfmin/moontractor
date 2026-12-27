@@ -52,7 +52,7 @@ async fn control(
         answer(store, id, turn, token, report, build, verified?),
       )
     }
-    Turn(id~, turn~, issues~) => return details(store, id, turn, issues)
+    Turn(id~, turn~, ..) => return details(store, id, turn)
     _ => ()
   }
   let done = store.write(dry_run=false, tx => {

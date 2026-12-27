@@ -7,13 +7,9 @@ fn replaying() -> Bool {
 }
 
 ///|
-async fn replay_tracker(
-  args : Array[String],
-  input? : String,
-  meter? : Meter,
-) -> Json {
+async fn replay_tracker(args : Array[String], meter? : Meter) -> Json {
   guard replaying() else { return Json::null() }
-  cli_json("replay-tracker", args, input?, meter?)
+  cli_json("replay-tracker", args, meter?)
 }
 
 ///|
@@ -21,11 +17,10 @@ async fn replay_tracker(
 async fn cli_json(
   program : String,
   args : Array[String],
-  input? : String,
   meter? : Meter,
 ) -> Json {
   let began = @async.now()
-  guard exec(program, args, timeout_ms=15000, input?) is Some(result) else {
+  guard exec(program, args, timeout_ms=15000) is Some(result) else {
     return Json::null()
   }
   let json = @json.parse(result.stdout_text()) catch {
@@ -34,7 +29,7 @@ async fn cli_json(
   note(
     program,
     args,
-    input.unwrap_or(""),
+    "",
     result.exit_code == 0,
     result.stdout_text(),
     @async.now() - began,

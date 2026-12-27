@@ -113,15 +113,10 @@ async test "a release wait calls no one through noise and wakes once for a block
   trial(t => {
     let t = t.with_tool()
     let here = t.bound_waiter("ship")
-    // A tracker of 30 issues, in its project.
-    for n in 1..<=30 {
-      t.seed(n, "Earlier work number \{n}", status="closed")
-    }
     t.in_project()
     t.once("delivered") |> ignore
     let first = t.queued("thread-a")[0]
     assert_true(@utf8.encode(first).length() <= 2048, msg=first)
-    assert_false(first.contains("Earlier work"), msg=first)
     t.reply_to(here, "ship", first, {
       "fact": "tool 1.1 is installed and lacks the fix",
       "next": "verify once 1.2 is installed",
@@ -168,7 +163,7 @@ async test "a release wait calls no one through noise and wakes once for a block
       what.contains("tool 1.1.0"),
       msg=state.stringify(),
     )
-    // A real blocker wakes it once; its repair is filed.
+    // A real blocker wakes it once and prompts a proposed repair.
     t.issue(6, status="ready", comments=noise[2], waits=[("api#2", None)])
     t.once("delivered") |> ignore
     assert_eq(t.messages(), 2)
@@ -190,9 +185,9 @@ async test "a release wait calls no one through noise and wakes once for a block
     })
     |> ignore
     assert_true(
-      t.once("unchanged") is { "tracker": [{ "status": "done", .. }], .. },
+      t.once("unchanged") is { "tracker": [{ "status": "planned", .. }], .. },
     )
-    assert_eq(t.effects(), "added 31\n")
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 1)
     t.clock(1000000L + 2L * 86400000L + 360000L)
     t.once("idle") |> ignore
     assert_eq(t.messages(), 2)

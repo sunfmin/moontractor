@@ -79,7 +79,7 @@ priv struct Rest {
 /// one write that finds no work again: work kept before it holds this
 /// runner, and work kept after it finds the job ended and starts another
 /// (`ensure_watcher`). Answers the job's answer once ended.
-async fn Rest::look(self : Rest, job : @jobs.Job) -> @core.Answer? {
+fn Rest::look(self : Rest, job : @jobs.Job) -> @core.Answer? raise {
   let (at, left) = job.store.read(tx => (@jobs.clock(tx), work_left(tx)))
   if left {
     self.since = None

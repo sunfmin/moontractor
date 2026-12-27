@@ -325,9 +325,8 @@ async test "a status read, a routine update or a queue left empty with no need a
 }
 
 ///|
-async test "a need's research, local or public, holds its rejection over a replay, reopens once on new evidence, and only a supported local experiment files one follow-up, itself no success" {
+async test "a need's research, local or public, holds its rejection over a replay, reopens once on new evidence, and only a supported local experiment proposes one follow-up, itself no success" {
   trials(["local", "public"], (t, research) => {
-    t.seed(1, "Old work", status="closed")
     t.explorer("app", follow=false, policy="proactive", criteria=[
       "People trust the handoff",
     ])
@@ -394,8 +393,8 @@ async test "a need's research, local or public, holds its rejection over a repla
     )
     t.once("unchanged") |> ignore
     assert_eq(t.naming("still followed"), 2)
-    // Untested, it files nothing.
-    assert_eq(t.effects(), "")
+    // Untested, it proposes nothing.
+    assert_eq(t.export_tasks(["runner", "status"]), "")
     t.clock(t.due_at("app"))
     t.reply(
       merged(file, {
@@ -418,15 +417,15 @@ async test "a need's research, local or public, holds its rejection over a repla
       }),
     )
     t.once("waiting") |> ignore
-    assert_eq(t.effects(), "added 2\n")
-    // The ticket verifies nothing: the criterion has no evidence yet.
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 1)
+    // The plan verifies nothing: the criterion has no evidence yet.
     assert_true(
       invoke(t.exe, t.db, ["show", "app"])
       is { "mandate": { "evidence": [], "rounds": 0, .. }, .. },
     )
     t.reply(merged(wait, { "leads": [need(4)] }))
     t.through(1000000L + 6L * HOUR, 1000000L + 30L * HOUR)
-    assert_eq(t.effects(), "added 2\n")
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 1)
     assert_eq(t.naming("still followed"), 2)
     // Nothing private left, and nothing at all under local.
     assert_eq(

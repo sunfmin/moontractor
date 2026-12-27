@@ -39,7 +39,6 @@ int main(int n, char **a) {
   if (n > 2 && !strcmp(a[1], "changes") && !strcmp(a[2], "--limit")) file = "base";
   else if (n > 2 && !strcmp(a[1], "changes")) file = "events";
   else if (n > 2 && !strcmp(a[1], "goal")) file = "goal";
-  else if (n > 2 && !strcmp(a[1], "checkout")) file = "checkouts";
   else if (n > 5) snprintf(buf, sizeof buf, "%s.brief", a[4]), file = strdup(buf);
   else if (n > 4) file = a[4];
   else return 2;
@@ -78,7 +77,6 @@ def main() -> None:
     (work / "bin").mkdir()
     subprocess.run(["cc", "-O2", "-x", "c", "-", "-o", str(work / "bin/replay-tracker")], input=STUB, text=True, check=True)
     (work / "base").write_text('{"cursor":"base","changes":[]}')
-    (work / "checkouts").write_text(json.dumps([{"checkout": repo, "path": "/nowhere"}]))
     db = work / "store.db"
     env = {
         "MOONTRACTOR_REPLAY": "tracker",

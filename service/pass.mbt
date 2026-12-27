@@ -1068,7 +1068,7 @@ fn quoted(s : String) -> String {
 /// reply: under the runner's lease, the mandate's revision and its origin
 /// bound still the same. One that no longer holds is superseded, and nothing of it kept.
 /// Answers the result of the first applied, if any.
-async fn receive_answers(job : @jobs.Job) -> Json? {
+fn receive_answers(job : @jobs.Job) -> Json? raise {
   let answered = job.store.read(tx => {
     tx
     .query(
@@ -1083,8 +1083,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
   for row in answered {
     let (number, id, phase, revision, text, serial, wake) = row
     let report = parse_report(text)
-    let listed = read_targets(job.store, id, report)
-    let (result, keys) = job.store.write(dry_run=false, tx => {
+    let result = job.store.write(dry_run=false, tx => {
         // Disabled since: no plan to judge it by, nothing of it kept.
         guard plan_for(tx, id, with_problems=true) is Some(p) else {
           tx.execute(
@@ -1095,7 +1094,7 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
             "runner": "superseded",
             "turn": ToJson::to_json(number),
           }
-          return (superseded, [])
+          return superseded
         }
         // Judged by why it was due, as it was delivered.
         let turn : Turn = {
@@ -1108,16 +1107,15 @@ async fn receive_answers(job : @jobs.Job) -> Json? {
           p.brief.status is ("ready" | "waiting" | "blocked") &&
           bound(tx, id) is Some(o) &&
           o.serial == serial else {
-          return (turn.end(tx, "superseded"), [])
+          return turn.end(tx, "superseded")
         }
         let result = turn.apply(tx, { report, usage: Json::null(), })
         if field(result, "runner")
           is ("progress" | "waiting" | "unchanged" | "verified") {
           startup_applied(tx, id, number)
         }
-        (result, propose(tx, turn, report, listed, field(result, "runner")))
+        propose(tx, turn, report, result)
       }).0
-    send_all(job, keys, result)
     if first is None {
       first = Some(result)
     }
@@ -1139,15 +1137,8 @@ fn keep_rules(tx : @db.Tx, text : String) -> Json raise {
 /// `runner turn ID --turn N`: the details of a turn delivered to an
 /// origin, as it was delivered: why it was due, the brief, new evidence,
 /// anything it is told once, the rules, the checkouts and how to
-/// report. With `issues`, the last issues of each checkout its mandate's
-/// context names, read now. Reads only: the turn's wake and pending were handed over as it
-/// was delivered, whether this is read or not.
-async fn details(
-  store : @db.Store,
-  id : String,
-  turn : Int32,
-  listing : Bool,
-) -> @core.Answer {
+/// report. Read only the stored context, including on old --issues calls.
+fn details(store : @db.Store, id : String, turn : Int32) -> @core.Answer raise {
   let found = store.read(tx => {
     tx
     .query(
@@ -1155,9 +1146,9 @@ async fn details(
       [Int(turn), Text(id)],
     )
     .get(0)
-    .map(r => (r.text(0), r.text(1), opt_text(r, 2), known_checkouts(tx, id)))
+    .map(r => (r.text(0), r.text(1), opt_text(r, 2)))
   })
-  guard found is Some((outcome, context, rules, checkouts)) else {
+  guard found is Some((outcome, context, rules)) else {
     return @core.Answer::usage(
       "turn \{turn} of `\{id}` was never delivered to an origin",
     )
@@ -1171,15 +1162,5 @@ async fn details(
   }
   fields["runner"] = Json::string("turn")
   fields["outcome"] = Json::string(outcome)
-  if listing && replaying() {
-    let lists : Map[String, Json] = Map([])
-    for c in checkouts {
-      lists[c] = match issues(c) {
-        None => Json::string("the fixture could not list the issues of \{c}")
-        Some(rows) => inventory(rows)
-      }
-    }
-    fields["issues"] = Json::object(lists)
-  }
   handoff(Json::object(fields))
 }

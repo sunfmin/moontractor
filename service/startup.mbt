@@ -412,8 +412,7 @@ async fn wake_lack(job : @jobs.Job, id : String) -> (String, String)? {
 ///|
 /// The proof of mandate `id`'s first handoff, by the watcher `job`: the
 /// turn that went to its origin and back, what it follows, what wakes it
-/// next, what was not tried, and `tell`, all of it for the person, in the
-/// language of their words.
+/// next, and `tell`, the explanation in the owner's language.
 fn startup_proof(tx : @db.Tx, job : @jobs.Job, id : String) -> Json raise {
   let b = latest(tx, id, now(tx)).unwrap()
   let o = bound(tx, id).unwrap()
@@ -424,18 +423,6 @@ fn startup_proof(tx : @db.Tx, job : @jobs.Job, id : String) -> Json raise {
   let source = followed_source(tx, id).map(f => f.0)
   let zh = chinese(b.words + b.outcome + b.next)
   let say = (en : String, cn : String) => if zh { cn } else { en }
-  // Writing to a tracker cannot be tried without publishing something.
-  let untried = if replaying() &&
-    source is Some(_) &&
-    tx
-    .query("SELECT 1 FROM actions WHERE id=? AND status='done' LIMIT 1", [
-      Text(id),
-    ])
-    .is_empty() {
-    known_checkouts(tx, id)
-  } else {
-    []
-  }
   let parts = [
     say(
       "Following \{id} works: turn \{r.int(0)} came to this conversation, and its report was received and applied: \{sentence(false, label(json_at(r, 2), "fact"))}",
@@ -443,15 +430,6 @@ fn startup_proof(tx : @db.Tx, job : @jobs.Job, id : String) -> Json raise {
     ),
     next_wake(tx, b, source, zh),
   ]
-  if !untried.is_empty() {
-    let targets = untried.join(say(", ", "、"))
-    parts.push(
-      say(
-        "Not tried, because it would publish something: opening an issue or commenting in \{targets}.",
-        "没有试过的：在 \{targets} 开 issue 或留言，因为一试就会真的发出去。",
-      ),
-    )
-  }
   {
     "turn": ToJson::to_json(r.int(0)),
     "outcome": Json::string(r.text(1)),
@@ -459,9 +437,7 @@ fn startup_proof(tx : @db.Tx, job : @jobs.Job, id : String) -> Json raise {
     "build": driving(tx, job.id).map_or(Json::null(), Json::string),
     "origin": origin_json(o, "bound"),
     "source": source.map_or(Json::null(), Json::string),
-    "unverified": Json::array(
-      untried.map(c => Json::string("writing to \{c}'s tracker")),
-    ),
+    "unverified": [],
     "tell": Json::string(parts.join(say(" ", ""))),
   }
 }

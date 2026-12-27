@@ -38,7 +38,7 @@ const RECALLED : Int32 = 3
 ///|
 /// A conclusion's decisions: a transfer worth a local test, one a local
 /// test supported, one that does not fit, one evidence left open, one put
-/// off. Only `accepted` permits a tracker write or a repair.
+/// off. Only `accepted` permits a proposed repair.
 let decisions : Array[String] = [
   "experiment", "accepted", "rejected", "inconclusive", "deferred",
 ]

@@ -1,5 +1,5 @@
 ///|
-test "tracker pure validators, inventory, leaks and ask refusals" {
+test "tracker validates local proposals, screens leaks and rejects unfollowed references" {
   assert_true(checkout_name("app") && checkout_name("my-repo.v2"))
   assert_false(
     checkout_name("") ||
@@ -8,28 +8,11 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
     checkout_name("a/b"),
   )
   assert_eq(clip("abcdef", 3), "abc")
-  assert_eq(number({ "number": 42 }), 42)
-  assert_eq(number({ "number": "42" }), 0)
   assert_true(leaks("-----BEGIN RSA KEY-----"))
   assert_true(leaks("token=sk-12345678901234567890"))
   assert_false(leaks("ordinary error line on startup"))
-  let rows : Array[Json] = [
-    {
-      "number": 2,
-      "status": "open",
-      "title": "Fix cache miss on startup",
-      "reason": "open",
-    },
-    {
-      "number": 5,
-      "status": "closed",
-      "title": "Drop unused flag",
-      "reason": "landed",
-    },
-  ]
-  assert_true(inventory(rows) is [{ "number": 5, .. }, { "number": 2, .. }])
-  assert_true(ask({ "tracker": "open" }, "app", None, []) is Err(_))
-  assert_true(ask({ "tracker": "delete" }, "app", Some(rows), []) is Err(_))
+  assert_true(ask({ "tracker": "open" }, "app", []) is Err(_))
+  assert_true(ask({ "tracker": "delete" }, "app", []) is Err(_))
   assert_true(
     ask(
       {
@@ -41,7 +24,6 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
         "tracker_why": "why",
       },
       "app",
-      Some(rows),
       [],
     )
     is Err(_),
@@ -57,23 +39,6 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
         "tracker_why": "why",
       },
       "app",
-      Some(rows),
-      [],
-    )
-    is Err(_),
-  )
-  assert_true(
-    ask(
-      {
-        "tracker": "open",
-        "tracker_title": "fix  cache   miss on startup",
-        "tracker_seen": "seen",
-        "tracker_do": "do",
-        "tracker_check": "check",
-        "tracker_why": "why",
-      },
-      "app",
-      Some(rows),
       [],
     )
     is Err(_),
@@ -89,7 +54,6 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
         "tracker_why": "blocks runner",
       },
       "app",
-      Some(rows),
       [],
     )
     is Ok(
@@ -110,22 +74,7 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
         "tracker_why": "still broken",
       },
       "app",
-      Some(rows),
       [],
-    )
-    is Err(_),
-  )
-  assert_true(
-    ask(
-      {
-        "tracker": "comment",
-        "tracker_issue": 5,
-        "tracker_seen": "reproduced again",
-        "tracker_why": "still broken",
-      },
-      "app",
-      Some(rows),
-      ["app#5"],
     )
     is Err(_),
   )
@@ -138,7 +87,6 @@ test "tracker pure validators, inventory, leaks and ask refusals" {
         "tracker_why": "still broken",
       },
       "app",
-      Some(rows),
       ["app#2"],
     )
     is Ok({ kind: "comment", issue: Some(2), title: None, .. }),
@@ -212,14 +160,12 @@ async test "taking a plan lets the same mandate retry both proposals, while a se
       title: Some("recover the sample"),
       issue: None,
       text: "new reason",
-      distinct: [],
     }
     let comment : Ask = {
       kind: "comment",
       title: None,
       issue: Some(2),
       text: "seen",
-      distinct: [],
     }
     let barred = () => {
       (
@@ -271,15 +217,14 @@ async test "known checkouts, follows, the turn's context and withdrawn writes co
     assert_eq(home_checkouts(tx, "m"), ["web"])
     assert_eq(known_checkouts(tx, "m"), ["web", "app", "lib"])
     assert_eq(follows(tx, "m"), ["app#7"])
-    let ctx = context(tx, "m", "read via --issues")
+    let ctx = context(tx, "m", "read via --plan")
     assert_true(
       ctx
       is {
         "checkout": "web",
         "checkouts": ["web", "app", "lib"],
-        "issues": "read via --issues",
+        "issues": "read via --plan",
         "followed": ["app#7"],
-        "held": [],
         ..
       },
     )

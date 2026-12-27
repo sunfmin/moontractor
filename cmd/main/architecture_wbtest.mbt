@@ -170,16 +170,13 @@ async test "a high architecture lead is asked alone once, when its block is free
 }
 
 ///|
-async test "an architecture follow-up is filed with nothing set up and never twice, and one that waits for the owner's decision writes nothing" {
-  trials(["filed", "duplicate", "owner"], (t, case) => {
-    t.seed(
-      1,
-      if case == "duplicate" {
-        "Give the export rounding rule one home"
-      } else {
-        "Old work"
-      },
-    )
+async test "an architecture follow-up is proposed with nothing set up and never twice, and one that waits for the owner's decision writes nothing" {
+  trials(["planned", "duplicate", "owner"], (t, case) => {
+    if case == "duplicate" {
+      t.sql(
+        "INSERT INTO actions(key,id,turn,checkout,kind,title,marker,status,prepared) VALUES('dup','app',0,'fixes','open','Give the export rounding rule one home','m','uncertain',0)",
+      )
+    }
     t.explorer("app", follow=false, policy="proactive")
     t.in_project()
     t.reply(
@@ -199,13 +196,16 @@ async test "an architecture follow-up is filed with nothing set up and never twi
     )
     t.once("waiting") |> ignore
     assert_eq(
-      t.effects(),
-      if case == "filed" {
-        "added 2\n"
+      plan_names(t.export_tasks(["runner", "status"])).length(),
+      if case == "planned" {
+        1
       } else {
-        ""
+        0
       },
       msg=case,
     )
+    if case == "duplicate" {
+      assert_true(t.action() is { "status": "refused", .. })
+    }
   })
 }

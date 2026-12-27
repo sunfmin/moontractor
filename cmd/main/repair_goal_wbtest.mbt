@@ -21,20 +21,17 @@ async fn Trial::repair_beside(
   self.create_in(here, "ship") |> ignore
   self.briefing(["follow", "ship", "--source", source, "--revision", "1"])
   |> ignore
-  self.in_project()
   self.briefing(["tick"]) |> ignore
   self.once("delivered") |> ignore
-  self.reply_to(
-    here,
-    "ship",
-    self.queued("thread-a")[0],
-    merged(opening(), {
-      "wake_seconds": Json::null(),
-      "await": Json::string(awaited),
-    }),
-  )
+  self.reply_to(here, "ship", self.queued("thread-a")[0], {
+    "fact": "restart replays from zero",
+    "next": "follow the repair",
+    "status": "waiting",
+    "await": Json::string(awaited),
+  })
   |> ignore
   self.once("waiting") |> ignore
+  self.archived_repair("ship", 1, "Retry loses the cursor on restart")
   assert_eq(self.following(), ["fixes#1"])
   here
 }

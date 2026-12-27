@@ -69,7 +69,7 @@ async test "a director can take accepted writes as a repeatable plan, with no wo
       t.rows("SELECT status FROM actions ORDER BY rowid"),
       "planned\nplanned\nrefused\nrefused\n",
     )
-    assert_eq(t.effects(), "")
+    assert_false(@fs.exists(t.db + ".tracker"))
     assert_false(@fs.exists(t.db + ".ringmaster-calls"))
     t.runner(["resolve", "1"]) |> ignore
     assert_eq(t.export_tasks(all), "")

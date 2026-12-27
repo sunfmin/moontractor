@@ -149,7 +149,7 @@ async test "every new follow is proved by its first useful turn, for each engine
         "Please track this",
         ({ "await": "linked" } : Json),
         "What wakes it next: app#1 moving",
-        "Not tried, because it would publish something: opening an issue or commenting in app.",
+        "Following codex works:",
       ),
       (
         "claude-code",
@@ -165,7 +165,7 @@ async test "every new follow is proved by its first useful turn, for each engine
         "Please track this",
         { "await": "linked", "wake_seconds": 3600 },
         "its own check in about 1 hour, or goal:7 moving",
-        "commenting in app.",
+        "Following agy works:",
       ),
     ]
     let follow = async fn(
@@ -207,7 +207,13 @@ async test "every new follow is proved by its first useful turn, for each engine
           },
         ),
       )
-      let tell = tells(startup(answered))
+      let proof = startup(answered)
+      assert_true(
+        proof is { "proof": { "unverified": [], .. }, .. },
+        msg=proof.stringify(),
+      )
+      let tell = tells(proof)
+      assert_false(tell.contains("opening an issue"), msg=tell)
       for said in [engine, "\{engine} checked the sample", wakes, also] {
         assert_true(tell.contains(said), msg="\{said}: \{tell}")
       }
@@ -227,14 +233,14 @@ async test "every new follow is proved by its first useful turn, for each engine
     follow(cases[0])
     @async.all(cases[1:].to_owned().map(case => () => follow(case))) |> ignore
     assert_eq(t.told(), 3)
-    // One watcher carries all three, and wrote nothing to the tracker.
+    // One watcher carries all three without proposing work.
     let state = t.runner(["status"])
     assert_true(
       state
       is { "jobs": [{ "status": "running", .. }], "attempts": [_, _, _], .. },
       msg=state.stringify(),
     )
-    assert_false(@fs.exists(t.db + ".effects.tracker"))
+    assert_eq(t.rows("SELECT count(*) FROM actions"), "0\n")
   })
 }
 

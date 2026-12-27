@@ -299,10 +299,9 @@ fn grouping(sources : Json, queries : Array[String]) -> Json {
 }
 
 ///|
-async test "public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then files a repair verified installed" {
+async test "public research of an open problem cites an analogue, rejects an incompatible technique, weighs a later contradiction, tests the transfer locally, and only then proposes a repair verified installed" {
   trial(t => {
     let t = t.with_tool()
-    t.seed(1, "Old work", status="closed")
     t.explorer("alerts", follow=false, policy="proactive")
     t.in_project()
     t.reply(noisy)
@@ -315,7 +314,7 @@ async test "public research of an open problem cites an analogue, rejects an inc
     t.clock(t.due_at("alerts"))
     let queries = ["alert grouping burst", "notification batching"]
     let sources = t.researched(queries)
-    // A citation alone files nothing.
+    // A citation alone proposes nothing.
     t.reply(
       merged(opening(title="Group routine alerts like other notifiers"), {
         "wake_seconds": Json::null(),
@@ -333,10 +332,10 @@ async test "public research of an open problem cites an analogue, rejects an inc
     assert_true(
       t.last_prompt().contains("Generalize every query to public concepts"),
     )
-    assert_eq(t.effects(), "")
+    assert_eq(t.export_tasks(["runner", "status"]), "")
     assert_true(
       t.action() is { "status": "refused", "detail": String(why), .. } &&
-      why.contains("files nothing until a local experiment supports it"),
+      why.contains("test the research locally first"),
       msg=t.action().stringify(),
     )
     assert_eq(t.captured("searches"), queries)
@@ -417,12 +416,12 @@ async test "public research of an open problem cites an analogue, rejects an inc
       t.queued("thread-a")[2].contains("an ask mixed into the same burst"),
       msg=t.queued("thread-a")[2],
     )
-    assert_eq(t.effects(), "added 2\n")
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 1)
     assert_false(
       t.exploration("alerts") is { "queued_count": _, .. },
       msg=t.exploration("alerts").stringify(),
     )
-    // The repair is verified installed, not on the ticket or the release;
+    // The repair is verified on the installed build.
     // that answer brings a changed constraint, which reopens the question
     // once.
     let changed = "the owner now wants every ask within 1 s, and 1 burst in 3 carries one"
@@ -503,7 +502,6 @@ async test "public research of an open problem cites an analogue, rejects an inc
 ///|
 async test "public research never keeps a query that carries private data, keeps hostile source text as data that files nothing, and stays local once its tools are out of reach until the owner allows it again" {
   trial(t => {
-    t.seed(1, "Old work", status="closed")
     t.explorer("private", follow=false, policy="proactive")
     t.in_project()
     t.reply(noisy)
@@ -596,7 +594,7 @@ async test "public research never keeps a query that carries private data, keeps
       }),
     )
     t.once("unchanged") |> ignore
-    assert_eq(t.effects(), "")
+    assert_eq(t.export_tasks(["runner", "status"]), "")
     assert_true(t.action() is { "status": "refused", .. })
     assert_true(
       t.conclusions("private")

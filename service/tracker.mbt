@@ -3,7 +3,7 @@
 /// entry of `tracker_writes` (docs/adr/0081).
 let tracker_fields : Array[String] = [
   "tracker", "tracker_checkout", "tracker_issue", "tracker_title", "tracker_seen",
-  "tracker_do", "tracker_check", "tracker_why", "tracker_key", "tracker_lessens",
+  "tracker_do", "tracker_check", "tracker_why", "tracker_lessens",
 ]
 
 ///|
@@ -12,18 +12,8 @@ let tracker_fields : Array[String] = [
 let writes_field : String = "tracker_writes"
 
 ///|
-/// The one list a tracker request may hold: each issue an open is not the
-/// same as, and why, `[{"issue": N, "why": "…"}]`. Retained for historical
-/// reports and duplicate checks (docs/adr/0081).
-let distinct_field : String = "tracker_distinct"
-
-///|
 /// The longest a text field of a tracker request may be, in characters.
 const TEXT_LIMIT : Int32 = 1200
-
-///|
-/// How many of a checkout's issues a turn is shown.
-const LISTED : Int32 = 30
 
 ///|
 /// The statuses of a write that is not settled: the same action is not asked
@@ -31,9 +21,7 @@ const LISTED : Int32 = 30
 let unsettled : String = "'planned','prepared','sending','uncertain'"
 
 ///|
-/// Whether mandate `id` may write a tracker now: enrolled, validating and
-/// active. No permission of Moon Tractor's own stands beside that
-/// (docs/adr/0081).
+/// Whether this mandate can propose work for the director.
 fn may_write(tx : @db.Tx, id : String) -> Bool raise {
   !tx.query("SELECT 1 FROM enrollment WHERE id=?", [Text(id)]).is_empty() &&
   latest(tx, id, now(tx)) is Some(b) &&
@@ -55,7 +43,6 @@ fn withdraw_writes(tx : @db.Tx, id : String, why : String) -> Unit raise {
       r.text(0),
       r.text(1),
       "withdrawn",
-      None,
       if r.text(1) == "planned" {
         "the mandate was \{why} before the director took the plan"
       } else {
@@ -156,29 +143,19 @@ fn owned_words(b : @core.Brief) -> String {
 ///|
 /// Learn the project from the repository of the bound origin. This is a
 /// label for the director, never a path to enter or a worker to launch.
-async fn identify(
-  store : @db.Store,
-  id : String,
-  again~ : Bool = false,
-) -> Unit {
+async fn identify(store : @db.Store, id : String) -> Unit {
   let asked = store.read(tx => {
     tx
     .query(
-      "SELECT serial,dir FROM origins WHERE id=? AND ended IS NULL AND (checkout IS NULL OR (? AND checkout=''))",
-      [Text(id), Int(if again { 1 } else { 0 })],
+      "SELECT serial,dir FROM origins WHERE id=? AND ended IS NULL AND checkout IS NULL",
+      [Text(id)],
     )
     .get(0)
     .map(r => (r.int(0), opt_text(r, 1)))
   })
   guard asked is Some((serial, dir)) else { return }
-  let rows = if replaying() {
-    guard replay_tracker(["checkout", "list"]) is Array(rows) else { return }
-    Some(rows)
-  } else {
-    None
-  }
   let repository = match dir {
-    Some(d) if rows.map_or(true, r => !r.is_empty()) =>
+    Some(d) =>
       match
         exec(
           "git",
@@ -193,20 +170,12 @@ async fn identify(
       }
     _ => ""
   }
-  let checkout = match rows {
-    Some(rows) =>
-      rows
-      .iter()
-      .find_first(r => repository != "" && label(r, "path") == repository)
-      .map_or("", r => label(r, "name"))
-    None =>
-      repository
-      .split("/")
-      .last()
-      .map(n => n.to_owned())
-      .filter(checkout_name)
-      .unwrap_or("")
-  }
+  let checkout = repository
+    .split("/")
+    .last()
+    .map(n => n.to_owned())
+    .filter(checkout_name)
+    .unwrap_or("")
   store.write(dry_run=false, tx => {
     tx.execute("UPDATE origins SET checkout=? WHERE serial=?", [
       Text(checkout),
@@ -226,28 +195,8 @@ fn checkout_name(s : String) -> Bool {
 }
 
 ///|
-/// The checkout's issues, open and closed, as the historical fixture lists them; `None`
-/// when it could not be read.
-async fn issues(checkout : String) -> Array[Json]? {
-  if replay_tracker(["issue", "list", checkout, "--closed"]) is Array(rows) {
-    Some(rows)
-  } else {
-    None
-  }
-}
-
-///|
 fn clip(s : String, n : Int32) -> String {
   String::from_iter(s.iter().take(n))
-}
-
-///|
-fn number(row : Json) -> Int32 {
-  if property(row, "number") is Number(n, ..) {
-    n.to_int()
-  } else {
-    0
-  }
 }
 
 ///|
@@ -264,10 +213,7 @@ fn follows(tx : @db.Tx, id : String) -> Array[String] raise {
 }
 
 ///|
-/// What a turn is told of the tracker: the checkouts its mandate's context
-/// names, `hint`, how to read their issues on demand (docs/adr/0014), what
-/// it follows, its last writes and those held for an answer. A refusal an
-/// earlier build gave for want of its permission is history alone.
+/// Projects, retained issue references and recent receipts for a turn.
 fn context(tx : @db.Tx, id : String, hint : String) -> Json raise {
   let past = tx
     .query(
@@ -300,172 +246,7 @@ fn context(tx : @db.Tx, id : String, hint : String) -> Json raise {
     "issues": Json::string(hint),
     "followed": ToJson::to_json(follows(tx, id)),
     "writes": Json::array(past),
-    "held": Json::array(
-      held(tx, id).map(h => {
-        "key": ToJson::to_json(h.key),
-        "title": ToJson::to_json(h.title),
-        "answer": ToJson::to_json(h.to_answer),
-        "detail": ToJson::to_json(h.detail),
-      }),
-    ),
   }
-}
-
-///|
-/// An open the earlier tracker refused as a possible duplicate of issues it did not
-/// answer: kept, and sent again once a turn answers each of them.
-priv struct Held {
-  key : String
-  title : String
-  to_answer : Array[Int32]
-  distinct : Array[(Int32, String)]
-  detail : String
-}
-
-///|
-/// The writes of mandate `id` held for an answer, oldest first.
-fn held(tx : @db.Tx, id : String) -> Array[Held] raise {
-  tx
-  .query(
-    "SELECT key,COALESCE(title,''),COALESCE(to_answer,'[]'),COALESCE(distinct_from,'[]'),COALESCE(detail,'') FROM actions WHERE id=? AND status='held' ORDER BY rowid",
-    [Text(id)],
-  )
-  .map(r => {
-    key: r.text(0),
-    title: r.text(1),
-    to_answer: match parse_json(r.text(2)) {
-      Array(ns) =>
-        ns.filter_map(n => {
-          if n is Number(v, ..) {
-            Some(v.to_int())
-          } else {
-            None
-          }
-        })
-      _ => []
-    },
-    distinct: stored_distinct(r.text(3)),
-    detail: r.text(4),
-  })
-}
-
-///|
-/// The distinctions as `distinct_from` keeps them.
-fn distinct_json(distinct : Array[(Int32, String)]) -> String {
-  Json::array(
-    distinct.map(d => {
-      "issue": ToJson::to_json(d.0),
-      "why": ToJson::to_json(d.1),
-    }),
-  ).stringify()
-}
-
-///|
-/// The distinctions a `distinct_from` column holds.
-fn stored_distinct(text : String) -> Array[(Int32, String)] {
-  match parse_json(text) {
-    Array(entries) =>
-      entries.filter_map(e => {
-        if e is { "issue": Number(n, ..), "why": String(why), .. } {
-          Some((n.to_int(), why))
-        } else {
-          None
-        }
-      })
-    _ => []
-  }
-}
-
-///|
-/// The `tracker_distinct` a request carries: none when absent, else each
-/// entry an issue number once and a plain one-line why, checked as every
-/// other field of the agent's.
-fn distinctions(json : Json) -> Result[Array[(Int32, String)], String] {
-  let entries = match json {
-    { "tracker_distinct": Array(entries), .. } => entries
-    { "tracker_distinct": _, .. } =>
-      return Err(
-        "tracker_distinct is a list of {\"issue\": N, \"why\": \"…\"}",
-      )
-    _ => return Ok([])
-  }
-  guard entries.length() <= LISTED else {
-    return Err("tracker_distinct names at most \{LISTED} issues")
-  }
-  let out : Array[(Int32, String)] = []
-  for e in entries {
-    guard e is { "issue": Number(n, ..), "why": String(why), .. } &&
-      n == n.to_int().to_double() &&
-      n >= 1 else {
-      return Err(
-        "each tracker_distinct entry is {\"issue\": N, \"why\": \"…\"}",
-      )
-    }
-    let why = why.trim().to_owned()
-    guard plain(why) &&
-      !why.contains("\n") &&
-      why.length() <= TEXT_LIMIT &&
-      !leaks(why) else {
-      return Err(
-        "each tracker_distinct why is one plain nonblank line of at most \{TEXT_LIMIT} characters, with nothing like a key or token",
-      )
-    }
-    let n = n.to_int()
-    guard !names(out, n) else {
-      return Err("tracker_distinct names #\{n} twice")
-    }
-    out.push((n, why))
-  }
-  Ok(out)
-}
-
-///|
-/// Whether `distinct` answers issue `n`.
-fn names(distinct : Array[(Int32, String)], n : Int32) -> Bool {
-  distinct.iter().any(d => d.0 == n)
-}
-
-///|
-/// The issue numbers a `maybe_duplicate` refusal lists: the N after `#` on
-/// each line that starts `- `.
-fn listed_duplicates(message : String) -> Array[Int32] {
-  let out = []
-  for l in message.split("\n") {
-    guard l.has_prefix("- ") && l.split_once("#") is Some((_, rest)) else {
-      continue
-    }
-    let digits = String::from_iter(
-      rest.iter().take_while(c => c >= '0' && c <= '9'),
-    )
-    guard positive(digits) else { continue }
-    let n = @string.parse_int(digits) catch { _ => continue }
-    if !out.contains(n) {
-      out.push(n)
-    }
-  }
-  out
-}
-
-///|
-/// The checkout's last `LISTED` issues, open and closed, newest first,
-/// each bounded.
-fn inventory(rows : Array[Json]) -> Json {
-  let listed = rows.copy()
-  listed.sort_by((a, b) => number(b).compare(number(a)))
-  Json::array(
-    listed
-    .iter()
-    .take(LISTED)
-    .map(fn(row) -> Json {
-      {
-        "number": ToJson::to_json(number(row)),
-        "status": ToJson::to_json(label(row, "status")),
-        "title": ToJson::to_json(clip(label(row, "title"), 120)),
-        "reason": ToJson::to_json(clip(label(row, "reason"), 160)),
-      }
-    })
-    .collect(),
-  )
 }
 
 ///|
@@ -528,31 +309,21 @@ fn normal(title : String) -> String {
 }
 
 ///|
-/// One write a reply asked for, as the runner sends it.
+/// A validated proposal to keep for the director.
 priv struct Ask {
   kind : String
   issue : Int32?
   title : String?
   text : String
-  /// The issues an open is not the same as, and why.
-  distinct : Array[(Int32, String)]
 }
 
 ///|
-/// Reads the write `json` asks for against its checkout, that checkout's
-/// issues read now and those the mandate follows. Every field is the
-/// agent's: checked, never trusted.
+/// Check the proposed work and any reference against the mandate.
 fn ask(
   json : Json,
   checkout : String,
-  rows : Array[Json]?,
   followed : Array[String],
-  proposal~ : Bool = false,
 ) -> Result[Ask, String] {
-  guard proposal || rows is Some(_) else {
-    return Err("the tracker could not be read this turn")
-  }
-  let rows = rows.unwrap_or([])
   let kind = field(json, "tracker")
   let names = match kind {
     "open" =>
@@ -580,20 +351,6 @@ fn ask(
     guard !title.has_prefix("-") else {
       return Err("tracker_title starts with a letter or digit, not -")
     }
-    if rows.iter().find_first(r => normal(label(r, "title")) == normal(title))
-      is Some(same) {
-      return Err(
-        "repeats \{checkout}#\{number(same)}: comment on it if the mandate follows it",
-      )
-    }
-    let distinct = match distinctions(json) {
-      Ok(d) => d
-      Err(why) => return Err(why)
-    }
-    if distinct.iter().find_first(d => !rows.iter().any(r => number(r) == d.0))
-      is Some((n, _)) {
-      return Err("tracker_distinct names \{checkout}#\{n}, which is not listed")
-    }
     let text =
       $|What was seen:
       $|\{seen}
@@ -605,7 +362,7 @@ fn ask(
       $|- \{field(json, "tracker_check")}
       $|
       $|Why: \{why}
-    return Ok({ kind, issue: None, title: Some(title), text, distinct, })
+    return Ok({ kind, issue: None, title: Some(title), text, })
   }
   guard json is { "tracker_issue": Number(n, ..), .. } &&
     n == n.to_int().to_double() &&
@@ -616,22 +373,16 @@ fn ask(
   guard followed.contains("\{checkout}#\{n}") else {
     return Err("the mandate does not follow \{checkout}#\{n}")
   }
-  guard proposal ||
-    rows.iter().any(r => number(r) == n && label(r, "status") != "closed") else {
-    return Err("\{checkout}#\{n} is closed or not listed")
-  }
   Ok({
     kind,
     issue: Some(n),
     title: None,
     text: "\{seen}\n\nWhy it matters: \{why}",
-    distinct: [],
   })
 }
 
 ///|
-/// The writes a report asks for: the one beside its fields, then each entry
-/// of its list.
+/// The report's own proposal followed by each entry in its list.
 fn asked_writes(report : Json) -> Array[Json] {
   let asks = []
   if report is { "tracker": _, .. } {
@@ -644,56 +395,24 @@ fn asked_writes(report : Json) -> Array[Json] {
 }
 
 ///|
-/// The issues of each checkout `report`'s writes go to, read now, open and
-/// closed: every duplicate check runs on what the tracker holds at the
-/// write. A report that asks for none reads nothing.
-async fn read_targets(
-  store : @db.Store,
-  id : String,
-  report : Json,
-) -> Map[String, Array[Json]] {
-  let listed : Map[String, Array[Json]] = Map([])
-  guard replaying() else { return listed }
-  let asks = asked_writes(report).filter(a => field(a, "tracker") != "answer")
-  if asks.is_empty() {
-    return listed
-  }
-  let context = () => {
-    store.read(tx => {
-      latest(tx, id, now(tx)).map(b => {
-        (home_checkouts(tx, id), known_checkouts(tx, id), owned_words(b))
-      })
-    })
-  }
-  identify(store, id, again=context() is Some((_, [], _)))
-  guard context() is Some((home, known, words)) else { return listed }
-  for a in asks {
-    if target(field(a, "tracker_checkout"), home, known, words) is Ok(c) &&
-      !listed.contains(c) &&
-      issues(c) is Some(rows) {
-      listed[c] = rows
-    }
-  }
-  listed
-}
-
-///|
-/// Keeps each write turn `turn`'s reply asks for: prepared, to be sent
-/// once, or refused with why, each judged by itself. Answers their keys; a
-/// reply that asks for none keeps nothing.
+/// Keep proposals and attach their receipts in the same transaction as
+/// the report. A rejected proposal does not hide others in the turn.
 fn propose(
   tx : @db.Tx,
   turn : Turn,
   report : Json,
-  listed : Map[String, Array[Json]],
-  outcome : String,
-) -> Array[String] raise {
-  let keys = []
+  result : Json,
+) -> Json raise {
+  let receipts = []
   for i, json in asked_writes(report) {
     let key = "runner-\{turn.number}" + (if i == 0 { "" } else { "-\{i + 1}" })
-    keys.push(turn.keep_write(tx, json, report, key, listed, outcome))
+    turn.keep_write(tx, json, report, key, field(result, "runner"))
+    receipts.push(receipt(tx, key))
   }
-  keys
+  if !receipts.is_empty() && result is Object(fields) {
+    fields["tracker"] = Json::array(receipts)
+  }
+  result
 }
 
 ///|
@@ -725,25 +444,21 @@ fn asked_before(
       )
       .iter()
       .find_first(r => normal(r.text(0)) == normal(title))
-      .map(r => {
-        "an earlier write of this mandate with this title is \{r.text(1)}: it is not sent twice"
-      })
+      .map(r => "this mandate already has a \{r.text(1)} repair with this title")
     _ => None
   }
 }
 
 ///|
-/// Keeps one write `json` of this turn's `report` as `key`, and answers the
-/// key of the write to send: `key`, or, for an answer, the held one's.
+/// Record one proposal or its refusal for the director.
 fn Turn::keep_write(
   self : Turn,
   tx : @db.Tx,
   json : Json,
   report : Json,
   key : String,
-  listed : Map[String, Array[Json]],
   outcome : String,
-) -> String raise {
+) -> Unit raise {
   let b = self.plan.brief
   let at = @jobs.clock(tx)
   let mut checkout = ""
@@ -752,26 +467,20 @@ fn Turn::keep_write(
     Err("the turn's report was not applied")
   } else if !may_write(tx, b.id) {
     Err("the mandate is not enrolled, validating and active")
-  } else if field(json, "tracker") == "answer" && !replaying() {
+  } else if field(json, "tracker") == "answer" {
     Err(
       "the earlier tracker is archived, propose the current work with tracker open",
     )
-  } else if field(json, "tracker") == "answer" {
-    // An answer to a held open sends that write again.
-    match answer_held(tx, b.id, json) {
-      Ok(key) => return key
-      Err(why) => Err(why)
-    }
   } else if asked(tx, b.id, self.plan.due_reason, self.number) is Some(_) &&
     !(report is { "research": { "decision": "accepted", .. }, .. }) {
-    // No ticket on a citation alone (docs/adr/0029).
+    // A citation alone cannot justify a repair (docs/adr/0029).
     Err(
-      "research files nothing until a local experiment supports it: decide experiment, test it, and ask for the write with the accepted result",
+      "test the research locally first and propose the repair with the accepted result",
     )
   } else {
     let named = field(json, "tracker_checkout")
     let known = known_checkouts(tx, b.id)
-    let project = if !replaying() && named == "" && known.is_empty() {
+    let project = if named == "" && known.is_empty() {
       Ok("current project")
     } else {
       target(named, home_checkouts(tx, b.id), known, owned_words(b))
@@ -780,8 +489,7 @@ fn Turn::keep_write(
       Err(why) => Err(why)
       Ok(c) => {
         checkout = c
-        match
-          ask(json, c, listed.get(c), follows(tx, b.id), proposal=!replaying()) {
+        match ask(json, c, follows(tx, b.id)) {
           Err(why) => Err(why)
           Ok(a) =>
             match (asked_before(tx, b.id, c, a), lessened(tx, b.id, c, json)) {
@@ -796,53 +504,15 @@ fn Turn::keep_write(
     }
   }
   let marker = fingerprint("\{b.id}\n\{key}\n\{at}")
-  let footer = "moontractor-action: \{marker}"
   let kept = checked.to_option()
-  let by = if self.plan.phase == "review" {
-    "\{self.number}, its independent review"
-  } else {
-    self.number.to_string()
-  }
-  // One that lessens no mandate's harm waits behind those that do
-  // (docs/adr/0088).
-  let behind = if lessens == Some("none") {
-    harm_issues(tx, checkout, listed.get(checkout).unwrap_or([]))
-  } else {
-    []
-  }
   let whose = match lessens {
     None => ""
     Some("none") => "\n\nLessens the harm to no mandate."
     Some(harm) => "\n\nLessens the harm to a mandate: \{harm}."
   }
-  let body = kept.map(a => {
-    if !replaying() {
-      a.text + whose
-    } else if a.kind == "open" {
-      (
-        $|\{a.text}\{whose}
-        $|
-        $|Filed by the moontractor runner for mandate `\{b.id}` (revision \{b.revision}, turn \{by}). The text above is an agent's unverified report: reproduce what was seen before changing code. Filing or closing this issue validates no criterion of the mandate.
-        $|\{footer}
-        $|
-      )
-    } else {
-      (
-        $|Evidence from the moontractor runner, mandate `\{b.id}` (revision \{b.revision}, turn \{by}), unverified:
-        $|\{a.text}
-        $|\{footer}
-      )
-    }
-  })
-  let status = if kept is None {
-    "refused"
-  } else if replaying() {
-    "prepared"
-  } else {
-    "planned"
-  }
+  let status = if kept is None { "refused" } else { "planned" }
   tx.execute(
-    "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,text,body,marker,status,job,runner,prepared,ended,detail,distinct_from,lessens,behind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,text,body,marker,status,job,runner,prepared,ended,detail,lessens) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     [
       Text(key),
       Text(b.id),
@@ -852,7 +522,7 @@ fn Turn::keep_write(
       value(kept.bind(a => a.issue).map(n => @moondb.Value::Int(n))),
       value(kept.bind(a => a.title).map(t => @moondb.Value::Text(t))),
       value(kept.map(a => @moondb.Value::Text(a.text))),
-      value(body.map(t => @moondb.Value::Text(t))),
+      value(kept.map(a => @moondb.Value::Text(a.text + whose))),
       Text(marker),
       Text(status),
       Text(self.job.id),
@@ -867,84 +537,10 @@ fn Turn::keep_write(
         Err(why) => Text(why)
         Ok(_) => Null
       },
-      value(
-        kept
-        .filter(a => !a.distinct.is_empty())
-        .map(a => @moondb.Value::Text(distinct_json(a.distinct))),
-      ),
       value(lessens.map(h => @moondb.Value::Text(h))),
-      value(
-        Some(behind)
-        .filter(b => !b.is_empty())
-        .map(b => @moondb.Value::Text(ToJson::to_json(b).stringify())),
-      ),
     ],
   )
   tx.change(kind="tracker", id=key, from=None, to=Some(ToJson::to_json(status)))
-  key
-}
-
-///|
-/// Sends each write of `keys` and answers their receipts in `result`, when
-/// there is one.
-async fn send_all(job : @jobs.Job, keys : Array[String], result : Json) -> Unit {
-  if replaying() {
-    for key in keys {
-      send(job, key)
-    }
-  }
-  if !keys.is_empty() && result is Object(fields) {
-    fields["tracker"] = job.store.read(tx => {
-      Json::array(keys.map(key => receipt(tx, key)))
-    })
-  }
-}
-
-///|
-/// Takes the answer `json` gives to a held open of mandate `id`, the one
-/// its `tracker_key` names or the only one: every issue the earlier tracker listed
-/// and the open did not answer, each named in its `tracker_distinct`. The
-/// write is prepared again, its distinctions joined, to be sent once more.
-fn answer_held(
-  tx : @db.Tx,
-  id : String,
-  json : Json,
-) -> Result[String, String] raise {
-  let waiting = held(tx, id)
-  let key = field(json, "tracker_key")
-  let h = match waiting.filter(h => key == "" || h.key == key) {
-    [only] => only
-    [] => return Err("no write of this mandate is held for that answer")
-    several =>
-      return Err(
-        "several writes are held: name one in tracker_key: " +
-        several.map(h => h.key).join(", "),
-      )
-  }
-  let given = match distinctions(json) {
-    Ok(d) => d
-    Err(why) => return Err(why)
-  }
-  let missing = h.to_answer.filter(n => !names(given, n))
-  guard missing.is_empty() else {
-    let named = missing.map(n => "#\{n}").join(", ")
-    return Err(
-      "tracker_distinct must answer each held issue: \{named} not answered",
-    )
-  }
-  let joined = h.distinct.filter(d => !names(given, d.0))
-  joined.push_iter(given.iter())
-  tx.execute(
-    "UPDATE actions SET status='prepared', distinct_from=?, to_answer=NULL, detail=NULL WHERE key=? AND status='held'",
-    [Text(distinct_json(joined)), Text(h.key)],
-  )
-  tx.change(
-    kind="tracker",
-    id=h.key,
-    from=Some(Json::string("held")),
-    to=Some(Json::string("prepared")),
-  )
-  Ok(h.key)
 }
 
 ///|
@@ -954,31 +550,21 @@ fn value(v : @moondb.Value?) -> @moondb.Value {
 }
 
 ///|
-/// Settles write `key`, still `from`, as `status`, a held one with the
-/// issues it waits to have answered. An opened issue becomes
-/// its mandate's briefing source when it has none, and is followed beside
-/// the one it has otherwise (docs/adr/0021).
+/// Record a decision only if the proposal still has the expected status.
+/// Leave the historical issue number and receipt marker intact.
 fn conclude(
   tx : @db.Tx,
   key : String,
   from : String,
   status : String,
-  issue : Int32?,
   detail : String,
-  to_answer~ : Array[Int32] = [],
 ) -> Unit raise {
   tx.execute(
-    "UPDATE actions SET status=?, issue=COALESCE(?,issue), detail=?, to_answer=?, ended=? WHERE key=? AND status=?",
+    "UPDATE actions SET status=?,detail=?,ended=? WHERE key=? AND status=?",
     [
       Text(status),
-      issue.map_or(Null, n => Int(n)),
       Text(detail),
-      if to_answer.is_empty() {
-        Null
-      } else {
-        Text(ToJson::to_json(to_answer).stringify())
-      },
-      if status is ("uncertain" | "held") {
+      if status == "uncertain" {
         Null
       } else {
         Int64(@jobs.clock(tx))
@@ -989,16 +575,6 @@ fn conclude(
   )
   if changes(tx) == 0 {
     return
-  }
-  if status == "done" {
-    tx.execute(
-      "INSERT OR IGNORE INTO following(id,source,digest,alerts) SELECT id,checkout||'#'||issue,0,0 FROM actions WHERE key=? AND kind='open'",
-      [Text(key)],
-    )
-    tx.execute(
-      "UPDATE actions SET followed=1 WHERE key=? AND kind='open' AND EXISTS (SELECT 1 FROM following f WHERE f.id=actions.id AND f.source<>actions.checkout||'#'||actions.issue)",
-      [Text(key)],
-    )
   }
   tx.change(
     kind="tracker",
@@ -1018,267 +594,50 @@ fn resolve_actions(tx : @db.Tx, turn : String) -> Int32 raise {
   )
   for r in rows {
     if r.text(2) == "planned" {
-      conclude(tx, r.text(0), "planned", "taken", None, "taken by the director")
+      conclude(tx, r.text(0), "planned", "taken", "taken by the director")
     } else {
-      conclude(tx, r.text(0), "uncertain", "resolved", None, r.text(1))
+      conclude(tx, r.text(0), "uncertain", "resolved", r.text(1))
     }
   }
   rows.length()
 }
 
 ///|
-/// Sends prepared write `key` once: marked sending, under this job's lease
-/// and its mandate still active, before the simulation records it. A reply that does
-/// not say what happened leaves it uncertain, never sent again.
-async fn send(job : @jobs.Job, key : String) -> Unit {
-  let ready = job.store.write(dry_run=false, tx => {
-      guard @jobs.owns(tx, job.id, @jobs.pid()) &&
-        tx
-        .query(
-          "SELECT id,checkout,kind,COALESCE(issue,0),COALESCE(title,''),body,COALESCE(distinct_from,'[]'),COALESCE(behind,'[]') FROM actions WHERE key=? AND status='prepared'",
-          [Text(key)],
-        )
-        .get(0)
-        is Some(r) else {
-        return None
-      }
-      guard may_write(tx, r.text(0)) else {
-        conclude(
-          tx,
-          key,
-          "prepared",
-          "withdrawn",
-          None,
-          "the mandate was no longer active before it was sent",
-        )
-        return None
-      }
-      tx.execute(
-        "UPDATE actions SET status='sending', job=?, runner=? WHERE key=? AND status='prepared'",
-        [Text(job.id), Int(@jobs.pid()), Text(key)],
-      )
-      tx.change(
-        kind="tracker",
-        id=key,
-        from=None,
-        to=Some(Json::string("sending")),
-      )
-      Some(
-        (
-          r.text(1),
-          r.text(2),
-          r.int(3),
-          r.text(4),
-          r.text(5),
-          stored_distinct(r.text(6)),
-          parse_int64_array(r.text(7)),
-        ),
-      )
-    }).0
-  guard ready is Some((checkout, kind, issue, title, body, distinct, behind)) else {
-    return
-  }
-  let reply = if kind == "open" {
-    let args = ["issue", "add", checkout, title]
-    for d in distinct {
-      args.push_iter(["--distinct-from", "\{d.0}: \{d.1}"].iter())
-    }
-    for n in behind {
-      args.push_iter(
-        [
-          "--blocked-by",
-          n.to_string(),
-          "--why",
-          "it lessens the harm to a mandate, and this lessens none",
-        ].iter(),
-      )
-    }
-    if !behind.is_empty() {
-      args.push_iter(
-        ["--apart", "sooner: what lessens a mandate's harm is of use first"].iter(),
-      )
-    }
-    replay_tracker([..args, "--body-file", "-"], input=body)
-  } else {
-    replay_tracker([
-      "issue",
-      "comment",
-      checkout,
-      issue.to_string(),
-      body,
-      "--unless-landing",
-    ])
-  }
-  // A possible duplicate of issues the open did not answer waits for a turn
-  // to answer them; one it answered already is refused for good.
-  let unanswered = match reply {
-    { "error": { "code": "maybe_duplicate", "message": String(m), .. }, .. } if kind ==
-      "open" => listed_duplicates(m).filter(n => !names(distinct, n))
-    _ => []
-  }
-  let (status, opened, detail) = match reply {
-    { "error": e, .. } if !unanswered.is_empty() =>
-      (
-        "held",
-        None,
-        "the tracker holds it as a possible duplicate of \{unanswered.map(n => "#\{n}").join(", ")}: answer each on a later turn. \{clip(label(e, "message"), TEXT_LIMIT)}",
-      )
-    { "error": e, .. } =>
-      (
-        "refused",
-        None,
-        "the tracker refused \{label(e, "code")}: \{clip(label(e, "message"), 300)}",
-      )
-    { "number": Number(n, ..), "checkout": String(c), .. } if kind == "open" &&
-      c == checkout =>
-      ("done", Some(n.to_int()), "opened \{checkout}#\{n.to_int()}")
-    { "delivery": _, .. } if kind == "comment" =>
-      ("done", None, "commented on \{checkout}#\{issue}")
-    _ =>
-      (
-        "uncertain",
-        None,
-        "the reply was lost, check for its marker before resolving the turn",
-      )
-  }
+/// A previous build may finish preparing a write after migration. Once
+/// its lease ends, keep an interrupted submission uncertain. Never resend.
+fn settle(job : @jobs.Job) -> Unit raise {
+  guard job.store.read(writes_open) else { return }
   job.store.write(dry_run=false, tx => {
-    conclude(tx, key, "sending", status, opened, detail, to_answer=unanswered)
-  })
-  |> ignore
-}
-
-///|
-/// Where a write's marker was found: its issue, none, or the tracker could
-/// not be read.
-priv enum Located {
-  Found(Int32)
-  Missing
-  Unread
-}
-
-///|
-/// Looks for `marker` where write of `kind` would have put it: the body of
-/// an issue titled `title`, or a comment on `issue`. Reads only.
-async fn locate(
-  checkout : String,
-  kind : String,
-  issue : Int32,
-  title : String,
-  marker : String,
-) -> Located {
-  if kind == "comment" {
-    let shown = replay_tracker(["issue", "show", checkout, issue.to_string()])
-    guard shown is { "comments": Array(comments), .. } else { return Unread }
-    return if comments.iter().any(c => label(c, "text").contains(marker)) {
-      Found(issue)
-    } else {
-      Missing
-    }
-  }
-  guard issues(checkout) is Some(rows) else { return Unread }
-  for
-    row in rows
-    .iter()
-    .filter(r => label(r, "title").trim() == title.trim())
-    .take(5) {
-    let shown = replay_tracker([
-      "issue",
-      "show",
-      checkout,
-      number(row).to_string(),
-    ])
-    guard shown is { "body": String(body), .. } else { return Unread }
-    if body.contains(marker) {
-      return Found(number(row))
-    }
-  }
-  Missing
-}
-
-///|
-/// An older runner may finish preparing a write after migration. Retire
-/// it locally when the lease ends. Only offline trials replay submissions.
-async fn settle(job : @jobs.Job) -> Unit {
-  let replay = replaying()
-  let pending = if replay {
-    "'prepared','sending','uncertain'"
-  } else {
-    "'prepared','sending'"
-  }
-  let open = job.store.read(tx => {
-    let out = []
     for
-      r in tx.query(
-        "SELECT key,status,job,runner,checkout,kind,COALESCE(issue,0),COALESCE(title,''),marker FROM actions WHERE status IN (\{pending}) ORDER BY rowid",
+      row in tx.query(
+        "SELECT key,status,job,runner FROM actions WHERE status IN ('prepared','sending')",
         [],
       ) {
-      if r.text(1) == "uncertain" || !@jobs.owns(tx, r.text(2), r.int(3)) {
-        out.push(
-          (
-            r.text(0),
-            r.text(1),
-            r.text(4),
-            r.text(5),
-            r.int(6),
-            r.text(7),
-            r.text(8),
-          ),
+      if !row.is_null(2) &&
+        !row.is_null(3) &&
+        @jobs.owns(tx, row.text(2), row.int(3)) {
+        continue
+      }
+      if row.text(1) == "prepared" {
+        conclude(
+          tx,
+          row.text(0),
+          "prepared",
+          "withdrawn",
+          "the tracker retired before this write was sent",
+        )
+      } else {
+        conclude(
+          tx,
+          row.text(0),
+          "sending",
+          "uncertain",
+          "its runner ended mid-call, never resent",
         )
       }
     }
-    out
   })
-  for action in open {
-    let (key, status, checkout, kind, issue, title, marker) = action
-    if status == "prepared" && replay {
-      send(job, key)
-      continue
-    }
-    let found = if replay {
-      locate(checkout, kind, issue, title, marker)
-    } else {
-      Unread
-    }
-    job.store.write(dry_run=false, tx => {
-      match found {
-        Found(n) =>
-          conclude(
-            tx,
-            key,
-            status,
-            "done",
-            Some(n),
-            "found by its marker in \{checkout}#\{n} after its reply was lost",
-          )
-        Unread if status == "prepared" =>
-          conclude(
-            tx,
-            key,
-            status,
-            "withdrawn",
-            None,
-            "the tracker retired before this write was sent",
-          )
-        Missing | Unread if status == "sending" => {
-          let why = if found is Missing {
-            "no issue carries its marker"
-          } else {
-            "the tracker could not be read"
-          }
-          conclude(
-            tx,
-            key,
-            status,
-            "uncertain",
-            None,
-            "its runner ended mid-call and \{why}: held, never resent",
-          )
-        }
-        _ => ()
-      }
-    })
-    |> ignore
-  }
+  |> ignore
 }
 
 ///|

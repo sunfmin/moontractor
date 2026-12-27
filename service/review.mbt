@@ -420,7 +420,7 @@ async fn Review::find(self : Review) -> (String?, Bool) {
 /// Apply the reviewer's answer `text` once, as the review's reply, under
 /// the runner's lease and the mandate's revision: the review's answer then
 /// goes to the origin with what it ran or designed (`Turn::apply`), and the
-/// writes it asks for are sent as any turn's. An answer that
+/// proposals are kept as for any turn. An answer that
 /// is not one flat JSON object is refused as a review is.
 async fn Review::apply(self : Review, job : @jobs.Job, text : String) -> Json? {
   // A model may wrap its object: the outermost braces hold it.
@@ -429,10 +429,9 @@ async fn Review::apply(self : Review, job : @jobs.Job, text : String) -> Json? {
     _ => ""
   }
   let report = parse_report(object)
-  let listed = read_targets(job.store, self.id, report)
-  let (applied, keys) = job.store.write(dry_run=false, tx => {
+  let applied = job.store.write(dry_run=false, tx => {
       guard @jobs.owns(tx, job.id, @jobs.pid()) && self.current(tx) is Some(p) else {
-        return (None, [])
+        return None
       }
       let turn : Turn = {
         plan: { ..p, phase: "review", },
@@ -440,10 +439,9 @@ async fn Review::apply(self : Review, job : @jobs.Job, text : String) -> Json? {
         job,
       }
       let result = turn.apply(tx, { report, usage: Json::null(), })
-      (Some(result), propose(tx, turn, report, listed, field(result, "runner")))
+      Some(propose(tx, turn, report, result))
     }).0
-  if applied is Some(result) {
-    send_all(job, keys, result)
+  if applied is Some(_) {
     @fs.remove(self.file, allow_missing=true) catch {
       _ => ()
     }

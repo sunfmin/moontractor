@@ -38,7 +38,7 @@ let review_instructions : String =
 /// linked evidence when it is new or the conversation `first` sees the
 /// mandate; a conversation that starts holding it also reads the last
 /// requests and results. A working turn takes what it is told once (a
-/// correction, a review's answer with the receipts of what it filed),
+/// correction, a review's answer with its proposal receipts),
 /// handing the wake and anything pending over; a reviewer takes nothing. Answers it, and whether its linked
 /// evidence is new.
 fn Turn::framed(
@@ -134,29 +134,12 @@ fn parse_report(text : String) -> Json {
 }
 
 ///|
-/// The fields of one tracker request that may cross from model output: flat
-/// values, and the issues an open is not the same as, each entry kept to its
-/// flat issue and why.
+/// Only flat proposal fields may cross from model output.
 fn tracker_request(obj : Map[String, Json]) -> Map[String, Json] {
   let fields : Map[String, Json] = Map([])
   for k in tracker_fields {
     if obj.get(k) is Some(v) && !(v is (Object(_) | Array(_))) {
       fields[k] = v
-    }
-  }
-  if obj.get(distinct_field) is Some(v) {
-    fields[distinct_field] = if v is Array(entries) {
-      Json::array(
-        entries.map(e => {
-          if e is { "issue": Number(_, ..) as n, "why": String(_) as w, .. } {
-            Json::object({ "issue": n, "why": w })
-          } else {
-            Json::null()
-          }
-        }),
-      )
-    } else {
-      v
     }
   }
   fields
@@ -225,8 +208,7 @@ fn reported(obj : Map[String, Json]) -> Json {
   if obj.get(hindered_field) is Some(v) {
     fields[hindered_field] = hindered(v)
   }
-  // The several tracker writes it asks for, each kept as a single one is
-  // (docs/adr/0081).
+  // Apply the same field restrictions to each proposal in the list.
   if obj.get(writes_field) is Some(Array(entries)) {
     fields[writes_field] = Json::array(
       entries.map(e => {

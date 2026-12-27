@@ -19,15 +19,25 @@ async fn Trial::repair_moves(
 }
 
 ///|
-/// An exploration that opens a repair on the tracker and keeps waiting.
-fn repair_opened() -> Json {
-  merged(opening(title="Status reads the whole history"), {
-    "wake_seconds": Json::null(),
-    "fact": "status reads the whole history: 3.1 s",
-    "problem": "slow status",
-    "next": "verify the repair once it lands",
-    "lead": "whether other reads walk the whole history too",
+/// A completed write kept by an older runner, beside any existing source.
+async fn Trial::archived_repair(
+  self : Trial,
+  id : String,
+  n : Int32,
+  title : String,
+) -> Unit {
+  self.seed(n, title)
+  self.store.write(dry_run=false, tx => {
+    tx.execute(
+      "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,marker,status,prepared,ended,followed) VALUES('runner-'||?2,?1,?2,'fixes','open',?2,?3,'mk','done',1,1,EXISTS(SELECT 1 FROM following WHERE id=?1))",
+      [Text(id), Int(n), Text(title)],
+    )
+    tx.execute(
+      "INSERT OR IGNORE INTO following(id,source,digest,alerts) VALUES(?,'fixes#'||?,0,0)",
+      [Text(id), Int(n)],
+    )
   })
+  |> ignore
 }
 
 ///|
@@ -40,9 +50,7 @@ async fn Trial::waits_with_repair(
   id : String,
   follow~ : Bool,
 ) -> Int64 {
-  self.seed(1, "Old work", status="closed")
   self.explorer(id, follow~)
-  self.in_project()
   let waiting : Json = {
     "fact": "client B is not on this host",
     "next": "run the cross-client check once client B is here",
@@ -58,12 +66,15 @@ async fn Trial::waits_with_repair(
   )
   self.once("waiting") |> ignore
   self.clock(self.due_at(id))
-  self.reply(repair_opened())
-  let out = self.once("waiting")
-  assert_true(
-    out is { "tracker": [{ "status": "done", "issue": 2, .. }], .. },
-    msg=out.stringify(),
-  )
+  self.reply({
+    "status": "waiting",
+    "fact": "status reads the whole history: 3.1 s",
+    "problem": "slow status",
+    "next": "verify the repair once it lands",
+    "lead": "whether other reads walk the whole history too",
+  })
+  self.once("waiting") |> ignore
+  self.archived_repair(id, 2, "Status reads the whole history")
   self.due_at(id)
 }
 

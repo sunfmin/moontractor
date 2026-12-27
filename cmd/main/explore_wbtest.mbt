@@ -339,7 +339,7 @@ async test "an exploring mandate's installed await keeps what the runner last sa
 }
 
 ///|
-async test "work that does not explore waits quietly, and a parked explorer starts no turn, and one bound again writes at once" {
+async test "work that does not explore waits quietly, and a parked explorer starts no turn, and one bound again proposes work at once" {
   trial(t => {
     // Finite work: no exploration, and explore refuses it.
     let here = t.bound_waiter("finite")
@@ -364,7 +364,6 @@ async test "work that does not explore waits quietly, and a parked explorer star
     ])
     |> ignore
     t.runner(["enable", "parked"]) |> ignore
-    t.in_project()
     t.reply(
       merged(nothing, { "await": "owner", "lead": "the review's sample size" }),
     )
@@ -373,15 +372,16 @@ async test "work that does not explore waits quietly, and a parked explorer star
     t.clock(1000000L + 900000L)
     t.once("idle") |> ignore
     assert_eq(t.messages(), 2)
-    // Bound again, its tracker write goes out with nothing to renew.
+    // Bound again, the explorer can propose work immediately.
     t.from(here, ["runner", "bind", "parked"]) |> ignore
+    t.in_project()
     t.reply(merged(opening(), { "problem": "lost cursor" }))
     let out = t.once("waiting")
     assert_true(
-      out is { "tracker": [{ "status": "done", .. }], .. },
+      out is { "tracker": [{ "status": "planned", .. }], .. },
       msg=out.stringify(),
     )
-    assert_eq(t.effects(), "added 1\n")
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 1)
   })
 }
 

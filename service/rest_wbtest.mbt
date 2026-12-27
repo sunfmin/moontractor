@@ -47,7 +47,7 @@ async test "a write a dead runner left unsent is settled by a runner that has fo
     )
   })
   |> ignore
-  in_job(store, async fn(job) {
+  in_job(store, job => {
     let rest : Rest = { since: None, }
     assert_true(rest.look(job) is None)
     at(1000000L + REST_AFTER_MS - 1L)
@@ -79,7 +79,7 @@ async test "writes arriving after migration stay separate from the director's pl
     )
   })
   |> ignore
-  in_job(store, async fn(job) {
+  in_job(store, job => {
     for _ in 0..<2 {
       reconcile_notices(job.store)
       settle(job)
@@ -100,6 +100,27 @@ async test "writes arriving after migration stay separate from the director's pl
     )
     assert_false(writes_open(tx) || work_left(tx))
   })
+}
+
+///|
+async test "a pass beside a live runner's write leaves that write to it" {
+  let store = migrated()
+  defer store.close()
+  in_job(store, job => {
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO actions(key,id,turn,checkout,kind,marker,status,job,runner,prepared) VALUES('busy','m',1,'app','open','mk','sending',?,?,0)",
+        [Text(job.id), Int(@jobs.pid())],
+      )
+    })
+    |> ignore
+    settle(job)
+    assert_true(store.read(writes_open))
+  })
+  in_job(store, job => settle(job))
+  assert_true(
+    store.read(tx => receipt(tx, "busy")) is { "status": "uncertain", .. },
+  )
 }
 
 ///|

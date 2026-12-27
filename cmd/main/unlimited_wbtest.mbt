@@ -84,10 +84,10 @@ fn filing(n : Int32) -> Json {
 }
 
 ///|
-async test "a mandate files as many distinct issues as its turns find, with no count" {
+async test "a mandate can propose every distinct repair its turns find" {
   trial(t => {
-    t.in_project()
     t.enroll("index")
+    t.in_project()
     for
       args in [
         ["enable", "index", "--unlimited", "--budget", "3"],
@@ -105,18 +105,18 @@ async test "a mandate files as many distinct issues as its turns find, with no c
       fail(answer.stringify())
     }
     assert_eq(sent.length(), 22)
-    for i, r in sent {
+    for r in sent {
       assert_true(
-        r is { "status": "done", "issue": Number(n, ..), .. } &&
-        n.to_int() == i + 1,
+        r is { "status": "planned", "issue": Null, .. },
         msg=r.stringify(),
       )
     }
     t.reply(filing(23))
     assert_true(
       t.once("progress")
-      is { "tracker": [{ "status": "done", "issue": 23, .. }], .. },
+      is { "tracker": [{ "status": "planned", "issue": Null, .. }], .. },
     )
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 23)
   })
 }
 

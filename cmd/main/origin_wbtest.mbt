@@ -993,32 +993,29 @@ async test "a delivery that ends without saying it was typed is held uncertain, 
 }
 
 ///|
-async test "an origin's answer opens its issue from the tracker read again, the message names the binary by path, and a watch asks no program" {
+async test "an origin's answer proposes a repair from stored context, the message names the binary by path, and a watch asks no program" {
   trial(t => {
-    t.seed(1, "Old work", status="closed")
     t.conversation("block:a", "thread-a")
     let here = t.in_rex("block:a", "thread-a")
     t.create_in(here, "index") |> ignore
     t.in_project()
     t.once("delivered") |> ignore
     let message = t.queued("thread-a")[0]
-    // The inventory is read on demand, never put in the conversation.
-    assert_false(message.contains("Old work"), msg=message)
     assert_true(message.contains("/main.exe --db "), msg=message)
     let listed = t.from(here, [
       "runner", "turn", "index", "--turn", "1", "--issues",
     ])
     assert_true(
-      listed is { "issues": { "fixes": [{ "title": "Old work", .. }], .. }, .. },
+      listed is { "tracker": { "checkout": "fixes", .. }, "issues"? : None, .. },
       msg=listed.stringify(),
     )
     t.reply_to(here, "index", message, opening()) |> ignore
     let answer = t.once("waiting")
     assert_true(
-      answer is { "tracker": [{ "status": "done", "issue": 2, .. }], .. },
+      answer is { "tracker": [{ "status": "planned", "issue": Null, .. }], .. },
       msg=answer.stringify(),
     )
-    assert_eq(t.effects(), "added 2\n")
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 1)
     // The foreground program is asked only to deliver, never to watch.
     let calls = @fs.read_text(t.db + ".rex-calls")
     assert_eq(calls.split("program_status").count() - 1, 1, msg=calls)

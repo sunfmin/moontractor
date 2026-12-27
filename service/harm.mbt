@@ -383,25 +383,6 @@ fn lessened(
 }
 
 ///|
-/// The issues of `checkout` that say they lessen a harm and that its list
-/// `rows`, read now, shows not closed: one that lessens none waits for them.
-fn harm_issues(
-  tx : @db.Tx,
-  checkout : String,
-  rows : Array[Json],
-) -> Array[Int32] raise {
-  tx
-  .query(
-    "SELECT DISTINCT issue FROM actions WHERE kind='open' AND status='done' AND checkout=? AND lessens<>'none' ORDER BY issue",
-    [Text(checkout)],
-  )
-  .map(r => r.int(0))
-  .filter(n => {
-    rows.iter().any(r => number(r) == n && label(r, "status") != "closed")
-  })
-}
-
-///|
 /// The report field that says what of Moon Tractor got in the way.
 let hindered_field : String = "hindered"
 

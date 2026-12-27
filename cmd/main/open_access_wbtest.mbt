@@ -20,20 +20,20 @@ let acted : Json = {
   "fact": "the cursor is lost whenever the cache is cold",
   "review": "the origin only ever measured a warm cache",
   "observation": "a cold read printed 0 rows",
-  "acted": "wrote the cold-read replay and filed its missing fixture",
+  "acted": "wrote the cold-read replay and proposed a missing fixture",
   "status": "ready",
   "next": "replay warm once the repair lands",
 }
 
 ///|
-async test "in each of two projects, with nothing set up, a turn and an independent review both check, act, file and follow up, and the origin hears each outcome once" {
+async test "in each of two projects, with nothing set up, a turn and an independent review both propose repairs, and the origin hears each outcome once" {
   trials(["fixes", "lib"], (t, name) => {
-    let at = (n : Int32) => if name == "fixes" { "\{n}" } else { "lib#\{n}" }
     let here = t.bound_to("index")
-    // The conversation's own turn files, its project put on the replay's
-    // list only after the turn went out.
-    assert_true(t.pass() is { "runner": "delivered", .. })
     t.in_project(name~)
+    t.sql(
+      "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,marker,status,prepared) VALUES('previous','index',0,'\{name}','open',1,'Previous repair','old','done',0)",
+    )
+    assert_true(t.pass() is { "runner": "delivered", .. })
     t.reply_to(
       here,
       "index",
@@ -41,25 +41,23 @@ async test "in each of two projects, with nothing set up, a turn and an independ
       merged(opening(), { "status": "ready", "wake_seconds": Json::null() }),
     )
     |> ignore
-    let filed = t.pass()
+    let proposal = t.pass()
     assert_true(
-      filed
+      proposal
       is {
-        "tracker": [{ "status": "done", "checkout": String(c), "issue": 1, .. }],
+        "tracker": [
+          { "status": "planned", "checkout": String(c), "issue": Null, .. },
+        ],
         ..
       } &&
       c == name,
-      msg=filed.stringify(),
+      msg=proposal.stringify(),
     )
-    // Then a review: it works in the project, uses the fixture directly, and
-    // asks for two writes of its own.
+    // The reviewer also runs the experiment and proposes two tasks.
     t.stall(here, "index")
     @fs.write_text(
       t.db + ".review-acts",
-      (
-        $|echo 'cold read: 0 rows' > "$TRIAL.artifact"
-        $|echo 'the fixture' | replay-tracker issue add \{name} 'Keep a cold cache fixture' --body-file - > "$TRIAL.filed"
-      ),
+      "echo 'cold read: 0 rows' > \"$TRIAL.artifact\"",
     )
     @fs.write_text(
       t.db + ".review-reply",
@@ -77,7 +75,7 @@ async test "in each of two projects, with nothing set up, a turn and an independ
             "tracker_seen": "a cold read printed 0 rows",
             "tracker_why": "it narrows the repair",
           },
-          // What the turn before it filed is not filed again.
+          // The turn's outstanding proposal is refused as a duplicate.
           merged(opening(), {}),
         ],
       }).stringify(),
@@ -94,8 +92,8 @@ async test "in each of two projects, with nothing set up, a turn and an independ
       is {
         "runner": "reviewed",
         "tracker": [
-          { "kind": "open", "status": "done", "issue": 3, .. },
-          { "kind": "comment", "status": "done", "issue": 1, .. },
+          { "kind": "open", "status": "planned", "issue": Null, .. },
+          { "kind": "comment", "status": "planned", "issue": 1, .. },
           { "kind": "open", "status": "refused", .. },
         ],
         ..
@@ -104,11 +102,9 @@ async test "in each of two projects, with nothing set up, a turn and an independ
     )
     assert_eq(@fs.read_text(t.db + ".artifact"), "cold read: 0 rows\n")
     assert_eq(t.shown("index"), "ready")
-    assert_true(
-      @json.parse(@fs.read_text(t.db + ".filed")) is { "number": 2, .. },
-    )
-    let effects = "added \{at(1)}\nadded \{at(2)}\nadded \{at(3)}\ncommented \{at(1)}\n"
-    assert_eq(t.effects(), effects)
+    let plan = t.export_tasks(["runner", "status"])
+    assert_eq(plan_names(plan).length(), 3, msg=plan)
+    assert_true(plan.contains("archived reference \{name}#1"), msg=plan)
     // It was started with no restriction and told of none.
     let calls = @fs.read_text(t.db + ".rex-calls")
     assert_true(calls.contains("codex exec --ephemeral"), msg=calls)
@@ -147,7 +143,7 @@ async test "in each of two projects, with nothing set up, a turn and an independ
       t.clock(1360000L + n.to_int64() * 3600000L)
       t.pass() |> ignore
     }
-    assert_eq(t.effects(), effects)
+    assert_eq(t.export_tasks(["runner", "status"]), plan)
     assert_eq(
       times(t.queued("thread-a").join("\n"), "An independent review"),
       1,
@@ -157,9 +153,8 @@ async test "in each of two projects, with nothing set up, a turn and an independ
 }
 
 ///|
-async test "the replayed tracker stays open with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation" {
+async test "a mandate can propose work with nothing to renew after a steer, enabling again, a pause and its resume, and a handoff to another conversation" {
   trial(t => {
-    t.in_project()
     let mut here = t.bound_to("index")
     let mut thread = "thread-a"
     for n, how in ["none", "steer", "enable", "resume", "handoff"] {
@@ -208,19 +203,20 @@ async test "the replayed tracker stays open with nothing to renew after a steer,
         }
         _ => ()
       }
+      t.in_project()
       t.clock(1000000L + n.to_int64() * 3600000L)
       let sent = t.pass()
       assert_true(
         sent is { "runner": "delivered", .. },
         msg=how + sent.stringify(),
       )
-      // Asked again word for word, what is filed is refused; the new goes out.
+      // Each report proposes one repair twice.
       let report = merged(opening(title="Case \{n} loses its cursor"), {
         "fact": Json::string("case \{n}"),
         "next": Json::string("after case \{n}"),
         "status": "ready",
         "wake_seconds": Json::null(),
-        "tracker_writes": [merged(opening(title="Case 0 loses its cursor"), {})],
+        "tracker_writes": [opening(title="Case \{n} loses its cursor")],
       })
       t.reply_to(here, "index", t.queued(thread).last().unwrap(), report)
       |> ignore
@@ -229,7 +225,7 @@ async test "the replayed tracker stays open with nothing to renew after a steer,
         answer
         is {
           "tracker": [
-            { "status": "done", "checkout": "fixes", .. },
+            { "status": "planned", "checkout": "fixes", .. },
             { "status": "refused", .. },
           ],
           ..
@@ -237,7 +233,10 @@ async test "the replayed tracker stays open with nothing to renew after a steer,
         msg=how + answer.stringify(),
       )
     }
-    assert_eq(t.effects(), "added 1\nadded 2\nadded 3\nadded 4\nadded 5\n")
+    assert_eq(
+      t.rows("SELECT count(*) FROM actions WHERE status<>'refused'"),
+      "5\n",
+    )
   })
 }
 
@@ -251,6 +250,7 @@ async test "a goal's checkouts are named one by one; a missing, ambiguous or iss
       @fs.write_text(t.db + ".lib.1." + part.0, part.1)
     }
     let here = t.bound_to("ship")
+    t.in_project(name="")
     t.briefing(["follow", "ship", "--source", "goal:7", "--revision", "1"])
     |> ignore
     t.briefing(["tick"]) |> ignore
@@ -289,8 +289,8 @@ async test "a goal's checkouts are named one by one; a missing, ambiguous or iss
       answer
       is {
         "tracker": [
-          { "status": "done", "checkout": "lib", .. },
-          { "status": "done", "checkout": "fixes", .. },
+          { "status": "planned", "checkout": "lib", .. },
+          { "status": "planned", "checkout": "fixes", .. },
           { "status": "refused", "detail": String(missing), .. },
           { "status": "refused", "detail": String(untrusted), .. },
           { "status": "refused", .. },
@@ -302,23 +302,21 @@ async test "a goal's checkouts are named one by one; a missing, ambiguous or iss
       msg=answer.stringify(),
     )
     assert_false(answer.stringify().contains("grant"), msg=answer.stringify())
-    assert_eq(t.effects(), "added lib#2\nadded 2\n")
+    assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 2)
   })
 }
 
 ///|
 async test "a 0.1.65 store with no, a limited, a spent, a revoked or an unlimited grant takes the same default: nothing to set up, its waits and history kept, no uncertain write replayed" {
   trials(["absent", "limited", "spent", "revoked", "unlimited"], (t, grant) => {
-    t.seed(1, "Old work")
     let here = t.bound_to("index")
     t.create_in(here, "held") |> ignore
     invoke(t.exe, t.db, ["pause", "held", "--revision", "1", "--key", "p"])
     |> ignore
     t.create_in(here, "later") |> ignore
     t.sql("UPDATE enrollment SET due=9000000,why='a timer' WHERE id='later'")
-    if grant == "absent" {
-      t.in_project()
-    } else {
+    t.sql("UPDATE origins SET dir=NULL")
+    if grant != "absent" {
       let (writes, revoked, why) = match grant {
         "limited" => ("1", "NULL", "NULL")
         "spent" => ("0", "NULL", "NULL")
@@ -350,10 +348,18 @@ async test "a 0.1.65 store with no, a limited, a spent, a revoked or an unlimite
     let answer = t.pass()
     assert_true(
       answer
-      is { "tracker": [{ "status": "done", "checkout": "fixes", .. }], .. },
+      is {
+        "tracker": [{ "status": "planned", "checkout": String(project), .. }],
+        ..
+      } &&
+      project == (if grant == "absent" { "current project" } else { "fixes" }),
       msg=grant + answer.stringify(),
     )
-    assert_eq(t.effects(), "added 2\n", msg=grant)
+    assert_eq(
+      plan_names(t.export_tasks(["runner", "status"])).length(),
+      1,
+      msg=grant,
+    )
     assert_eq(
       t.rows(
         "SELECT key,status FROM actions WHERE key IN('lost','unsent') ORDER BY key",
@@ -374,7 +380,6 @@ async test "a 0.1.65 store with no, a limited, a spent, a revoked or an unlimite
 ///|
 async test "a review 0.1.65 started is applied once after the upgrade, or discarded when its origin closed meanwhile" {
   trials(["answered", "closed"], (t, how) => {
-    t.in_project()
     let here = t.bound_to("index")
     t.stall(here, "index")
     @fs.write_text(t.db + ".review-hold", "")
@@ -404,6 +409,6 @@ async test "a review 0.1.65 started is applied once after the upgrade, or discar
     t.clock(1360000L + 3600000L)
     t.pass() |> ignore
     assert_eq(t.reviewers(), 1, msg=how)
-    assert_eq(t.effects(), "")
+    assert_eq(t.export_tasks(["runner", "status"]), "")
   })
 }

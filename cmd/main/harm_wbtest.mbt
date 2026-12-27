@@ -10,10 +10,10 @@ fn lessening(title : String, whose : String?, fact : String) -> Json {
 }
 
 ///|
-async test "an issue on Moon Tractor itself says whose harm it lessens, or none, and one that lessens none waits behind those still open that do" {
+async test "a proposed repair on Moon Tractor says whose harm it lessens and stays separate from issues already filed" {
   trial(t => {
-    t.in_project(name="moontractor")
     t.enroll("index")
+    t.in_project(name="moontractor")
     let mut at = 1000000L
     let opens = async fn(title : String, whose : String?) {
       t.reply(lessening(title, whose, "looked at \{at}"))
@@ -38,29 +38,23 @@ async test "an issue on Moon Tractor itself says whose harm it lessens, or none,
         ("Tell each lost question", "index lost"),
         ("Tell a stopped trial at once", "index stopped_late"),
       ] {
-      assert_true(opens(write.0, Some(write.1)) is { "status": "done", .. })
+      assert_true(opens(write.0, Some(write.1)) is { "status": "planned", .. })
     }
-    @fs.write_text(t.db + ".moontractor.2.status", "closed")
     assert_true(
-      opens("Sort one time fewer", Some("none")) is { "status": "done", .. },
+      opens("Sort one time fewer", Some("none")) is { "status": "planned", .. },
     )
-    let adds = @fs.read_text(t.db + ".tracker")
-      .split("\n")
-      .filter(l => l.has_prefix("issue add"))
-      .map(l => l.to_owned())
-      .collect()
-    assert_eq(adds.length(), 3)
-    assert_false(adds[1].contains("--blocked-by"), msg=adds[1])
-    assert_true(
-      adds[2].contains("--blocked-by 1 --why ") &&
-      adds[2].contains("--apart sooner: ") &&
-      !adds[2].contains("--blocked-by 2"),
-      msg=adds[2],
-    )
-    let body = @fs.read_text(t.db + ".moontractor.1.body")
-    assert_true(
-      body.contains("Lessens the harm to a mandate: index lost."),
-      msg=body,
+    let plan = t.export_tasks(["runner", "status"])
+    assert_eq(plan_names(plan).length(), 3)
+    for
+      note in [
+        "to a mandate: index lost.", "to a mandate: index stopped_late.", "to no mandate.",
+      ] {
+      assert_true(plan.contains("Lessens the harm " + note), msg=plan)
+    }
+    assert_true(t.runner(["harms"]) is { "filed": { "issues": 0, .. }, .. })
+    // Receipts from the old writer still count in the historical totals.
+    t.sql(
+      "UPDATE actions SET status='done',issue=rowid,ended=prepared WHERE status='planned'",
     )
     assert_true(
       t.runner(["harms"])
@@ -69,7 +63,7 @@ async test "an issue on Moon Tractor itself says whose harm it lessens, or none,
         ..
       },
     )
-    // Its turns are given the list, and how an issue names one.
+    // Its turns are given the list, and how a repair names one.
     let prompt = @fs.read_text(t.db + ".prompt")
     assert_true(prompt.contains("tracker_lessens"), msg=prompt)
   })
@@ -79,6 +73,7 @@ async test "an issue on Moon Tractor itself says whose harm it lessens, or none,
 async test "a conversation is asked once in 14 days, with routine news and after 20 messages, what of Moon Tractor got in its way; its answer stays with it but for the way" {
   trial(t => {
     t.explorer("busy")
+    t.in_project()
     let quiet = merged(nothing, { "await": "linked" })
     let mut at = 1000000L
     let news = async fn(k : Int32, report : Json) {
