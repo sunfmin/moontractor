@@ -906,7 +906,7 @@ async fn Turn::deliver(
   let closed = sent is Refused(_) && liveness(o) is Closed
   store.write(dry_run=false, tx => {
     match sent {
-      Typed(how) => {
+      Typed => {
         // Told the rules that hold now, in this message or before it.
         tx.execute("UPDATE origins SET turns=turns+1,rules=1 WHERE serial=?", [
           Int(o.serial),
@@ -926,7 +926,7 @@ async fn Turn::deliver(
           "turn": ToJson::to_json(self.number),
           "id": Json::string(id),
           "origin": ToJson::to_json(o.serial),
-          "transport": Json::string(how),
+          "transport": "typed",
         }
         tx.change(kind="attempt", id~, from=None, to=Some(result))
         result

@@ -16,7 +16,7 @@ binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 repo=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/$proof.XXXXXX")
 # A Unix socket's path is short: its own directory under /tmp.
-sock=$(mktemp -d /tmp/mtrx.XXXXXX)
+sock=$(mktemp -d "${TMPDIR:-/tmp}/mtrx.XXXXXX")
 server=unix://$sock/s
 pid=
 cleanup() {
@@ -27,10 +27,12 @@ trap cleanup EXIT
 db=$work/store.db
 mkdir -p "$work/bin" "$work/project" "$work/home" "$work/codex-home"
 real_rex=$(command -v rex)
-real_frex=$(command -v factorium-rex)
 cat > "$work/bin/rex" <<EOF
 #!/bin/sh
 case "\$*" in
+  *" block call -s "*" -b "*" write "*)
+    echo "\$2 \$9" >> "$work/deliver-calls"
+    if [ -e "$work/lose" ]; then "$real_rex" "\$@" > /dev/null 2>&1; exit 0; fi ;;
   *" block call -s "*" -b "*" program_status {}"|*" block call -s "*" -b "*" title {}")
     if [ -e "$work/codex-shows" ] && { [ ! -e "$work/codex-block" ] || printf '%s' "\$*" | grep -q "\$(cat "$work/codex-block")"; }; then
       case "\$*" in
@@ -63,7 +65,7 @@ case " \$* " in
 esac
 EOF
 chmod +x "$work/bin/rex"
-unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME CLAUDE_CONFIG_DIR FACTORIUM_REX_SERVER
+unset REX_BLOCK CODEX_THREAD_ID CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_HOME CLAUDE_CONFIG_DIR
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 since() { perl -e "printf '%.2f', $(now) - $1"; }
 mt() { "$binary" --db "$db" "$@"; }

@@ -12,7 +12,8 @@
 # process $TRIAL.rex-titled.<block> names (that pid unless set); it names
 # the thread in $TRIAL.rex-thread.<block>, as Codex's `thread-id` title item
 # does (cut to 29 characters and "..." past 32), else none. Every call is
-# kept, a line each, in $TRIAL.rex-calls.
+# kept in $TRIAL.rex-calls except writes, whose server and block are in
+# $TRIAL.deliver-calls and whose text is in the conversation's queue.
 # A block is in session:trial unless $TRIAL.rex-session.<block> names
 # another (moved there): its title, asked in session:trial, is not found.
 # `do -s SESSION --json -e LUA --args JSON` answers as the runner's two
@@ -56,6 +57,7 @@ if [ -z "${TRIAL:-}" ]; then
     'block inspect '*' --json') echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
     'block call -s '*' -b '*' process {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
     'block call -s '*' -b '*' title {}') echo "Error: block target \"$4\" not found: session scope: session \"$2\" not found" >&2; exit 3 ;;
+    'block call -s '*' -b '*' write '*) echo "Error: block target \"$6\" not found: session scope: session \"$4\" not found" >&2; exit 3 ;;
     'run --session '*) echo "Error: session target \"$3\" not found" >&2; exit 3 ;;
     'do -s '*) echo "Error: session target \"$3\" not found" >&2; exit 3 ;;
     'block close '*) echo "Error: block target \"$3\" not found" >&2; exit 3 ;;
@@ -66,6 +68,8 @@ if [ "${1:-}" = do ] && [ "${5:-}" = -e ]; then
   lua=LUA
   case "$6" in *program_status*) lua=LUA:program_status ;; esac
   echo "do $2 $3 $4 -e $lua $7 $8" >> "$TRIAL.rex-calls"
+elif [ "${7:-}" = write ] && [ "${1:-}" = block ]; then
+  echo "$server $6" >> "$TRIAL.deliver-calls"
 else
   echo "$*" >> "$TRIAL.rex-calls"
 fi
@@ -133,6 +137,19 @@ case "$*" in
   'block inspect '*' --json')
     live "$3" || { echo "Error: block target \"$3\" not found" >&2; exit 3; }
     printf '{"session_id":"session:trial","block":{"block_id":"%s"}}\n' "$3" ;;
+  'block call -s '*' -b '*' write '*)
+    while [ -e "$TRIAL.deliver-hang" ]; do sleep 0.05; done
+    [ ! -e "$TRIAL.deliver-fail" ] && inside "$4" "$6" || exit 3
+    to=$TRIAL.typed.$6
+    [ -e "$TRIAL.rex-thread.$6" ] && to=$TRIAL.queued.$(cat "$TRIAL.rex-thread.$6")
+    perl -MJSON::PP -MEncode -e '
+      my $data = encode_utf8(decode_json($ARGV[0])->{data});
+      $data =~ /\A\e\[200~([^\e\r]*)\e\[201~\r\z/s or die "expected one paste and Enter";
+      open my $out, ">>", $ARGV[1] or die $!;
+      print $out "$1\n-- queued --\n";
+      exit if -e "$ENV{TRIAL}.deliver-silent";
+      print encode_json({bytes_written => length($data) - (-e "$ENV{TRIAL}.deliver-short" ? 1 : 0)});
+    ' "$8" "$to" ;;
   'block call -s '*' -b '*' program_status {}')
     status "$6"; echo ;;
   'block call -s '*' -b '*' process {}')

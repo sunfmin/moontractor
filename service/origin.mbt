@@ -1139,12 +1139,10 @@ fn token() -> String {
 }
 
 ///|
-/// What one delivery into an origin's block came to (docs/adr/0018).
+/// What one delivery into an origin's block came to (docs/adr/0090).
 priv enum Delivery {
-  /// The text and its Enter were typed: `submitted` or `queued`, as
-  /// `factorium-rex terminal deliver` says. A transport's answer only: it
-  /// proves no agent read it.
-  Typed(String)
+  /// Rex wrote the whole paste and Enter. Only the agent can answer it.
+  Typed
   /// Refused before anything was typed, and why.
   Refused(String)
   /// No answer in time, or one it does not know: it may have been typed.
@@ -1152,28 +1150,29 @@ priv enum Delivery {
 }
 
 ///|
-/// Type `message` and one Enter into `o`'s block on its bound Rex server,
-/// named explicitly whatever server is the default: one `factorium-rex
-/// terminal deliver`, the same for every engine, the message one argument,
-/// never read by a shell. No interrupt, no key to clear a draft, nothing
-/// read of the composer first: text in it is the owner's to lose, by their
-/// decision.
+/// One write to the verified server, session and block, never the focused
+/// pane. Keep newlines inside a bracketed paste. Control characters from
+/// untrusted evidence cannot close the paste or type extra keys.
 async fn type_in(o : Origin, message : String) -> Delivery {
-  guard which("factorium-rex") is Some(program) else {
-    return Refused("factorium-rex is not on the runner's PATH")
-  }
-  let ran = exec(
-    program,
-    ["terminal", "deliver", "--handle", o.block, "--text=" + message],
-    timeout_ms=30000,
-    extra_env={ "FACTORIUM_REX_SERVER": o.server },
-    collect_stderr=true,
+  let text = String::from_iter(
+    message.iter().filter(c => c == '\n' || !control_char(c)),
   )
-  guard ran is Some(r) else { return Unknown }
-  match (r.exit_code, parse_json(r.stdout_text())) {
-    (0, { "delivery": String("submitted" | "queued" as how), .. }) =>
-      Typed(how.to_string())
-    (code, { "error": String(why), .. }) if code > 0 => Refused(why.to_string())
+  let data = "\u001b[200~\{text}\u001b[201~\r"
+  let payload : Json = { "data": Json::string(data) }
+  let (code, out) = rex(Some(o.server), [
+    "block",
+    "call",
+    "-s",
+    o.rex_session,
+    "-b",
+    o.block,
+    "write",
+    payload.stringify(),
+  ])
+  match (code, parse_json(out)) {
+    (0, { "bytes_written": Number(n, ..), .. }) if n ==
+      @utf8.encode(data).length().to_double() => Typed
+    (3, _) => Refused("Rex could not find the target block in its session")
     _ => Unknown
   }
 }

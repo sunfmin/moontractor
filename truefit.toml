@@ -376,6 +376,10 @@ name = "the title of a block it never made"
 args = ["--autostart=false", "block", "call", "-s", "session:00000000-0000-7000-8000-000000000000", "-b", "block:00000000-0000-7000-8000-000000000000", "title", "{}"]
 
 [[standin.case]]
+name = "deliver to a block it never made"
+args = ["--autostart=false", "block", "call", "-s", "session:00000000-0000-7000-8000-000000000000", "-b", "block:00000000-0000-7000-8000-000000000000", "write", '{"data":"x"}']
+
+[[standin.case]]
 name = "the one watch script in a session it never made"
 args = ["--autostart=false", "do", "-s", "session:00000000-0000-7000-8000-000000000000", "--json", "-e", "return rex.args", "--args", "{}"]
 
@@ -397,22 +401,11 @@ name = "codex"
 run = ["tests/standins/codex"]
 real = ["codex"]
 version = ["codex", "--version"]
-no_faults = { why = "The runner calls codex only as an independent reviewer, `codex exec` in a Rex terminal of its own; nothing reaches a conversation through codex (docs/adr/0018), and a reviewer that fails is a terminal closed unanswered, held by the rex stand-in.", sha256 = "2abcdcc5b6cf453ee77f8ba00a64068dabc959f2f4750106aa6a8e548d0375ff" }
+no_faults = { why = "The runner calls codex only as an independent reviewer, `codex exec` in a Rex terminal of its own; nothing reaches a conversation through codex (docs/adr/0018), and a reviewer that fails is a terminal closed unanswered, held by the rex stand-in.", sha256 = "43ec9bedc43b7da66441832228120b1118ab1eee38e21709352b47c88fff6fe1" }
 
 [[standin.case]]
 name = "exec with an option it does not take"
 args = ["exec", "--no-such-flag"]
-
-[[standin]]
-name = "factorium-rex"
-run = ["tests/standins/factorium-rex"]
-real = ["factorium-rex"]
-version = ["factorium-rex", "--version"]
-no_faults = { why = "Each failure of a delivery is one answer, a refusal naming why (a block not found, a Rex that fails): the case below holds it; one with no answer is a timeout the runner holds uncertain, which no case can make the real program give.", sha256 = "ca6e229c5c6fa905db168134a943fd836a28b29e3666ca8b01d27cb5180c3623" }
-
-[[standin.case]]
-name = "deliver to a block it never made"
-args = ["terminal", "deliver", "--handle", "block:00000000-0000-7000-8000-000000000000", "--text=x"]
 
 [[standin]]
 name = "lsof"
@@ -653,16 +646,28 @@ check = ["test a Chinese conversation tells the story: what is new, why it matte
 
 [[promise]]
 name = "one-rex-delivery"
-says = "Every turn to a bound origin is typed into its block by `factorium-rex terminal deliver --handle BLOCK --text=MESSAGE`, with FACTORIUM_REX_SERVER set to the bound server."
+says = "Every turn to a bound origin is typed into its block"
 source = "docs/adr/0018-one-rex-delivery.md:7"
 check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it"]
-why = "One function builds the one call per turn, under the pass's write lock; nothing about it runs at once or out of order: the trial records each call's server and block and asserts there is one per delivered turn."
+why = "The trial records the server and block of each write and counts the pastes the receiver saw."
 why_forever = true
+
+[[promise]]
+name = "bound-paste"
+says = "Rex writes a bracketed paste and one Enter to its bound block."
+source = "docs/adr/0090-follow-a-crew-and-offer-its-director-a-plan.md:9"
+check = ["test two wakes reach the creator's conversation once each and its answers are applied once, never by another engine", "test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it"]
 
 [[promise]]
 name = "typed-not-receipt"
 says = "`submitted` and `queued` say only that the text was typed."
 source = "docs/adr/0018-one-rex-delivery.md:9"
+check = ["test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it", "test mandates sharing an origin take turns, and a lost receipt stays visible until resolved"]
+
+[[promise]]
+name = "typed-bytes"
+says = "Only an answer there confirms receipt."
+source = "docs/adr/0090-follow-a-crew-and-offer-its-director-a-plan.md:9"
 check = ["test Claude Code and agy origins take their turns by the same Rex delivery, only while their block shows that conversation, and answer only from it", "test mandates sharing an origin take turns, and a lost receipt stays visible until resolved"]
 
 [[promise]]

@@ -8,14 +8,14 @@
 #
 #   scripts/deliver-rex-proof.sh BINARY
 #
-# BINARY is a moontractor executable. Real: Rex, factorium-rex (its
-# `terminal deliver` types every message), `lsof`, the process groups and
+# BINARY is a moontractor executable. Real: Rex (its `block call write`
+# types every message), `lsof`, the process groups and
 # the identity files Claude Code and agy keep (in homes of the proof's own).
 # Simulated: Codex's title and foreground program, answered by a rex
 # wrapper as Codex sets them (measured in docs/adr/0013); the agent, the
 # receiver that answers a turn when told; and that a disposable server's
 # whoami names no block, filled in by the wrapper from REX_BLOCK. A
-# factorium-rex wrapper counts calls and, when told, loses a reply after
+# Rex wrapper counts writes and, when told, loses a reply after
 # its effect. Tripwires named codex, claude, agy and stablehand count any
 # start of an engine.
 #
@@ -31,12 +31,6 @@ set -eu
 proof=deliver-proof
 . "$(dirname "$0")/rex-proof-lib.sh"
 mkdir -p "$work/claude" "$work/home/.gemini/antigravity-cli"
-cat > "$work/bin/factorium-rex" <<EOF
-#!/bin/sh
-echo "\${FACTORIUM_REX_SERVER:-} \$4" >> "$work/deliver-calls"
-if [ -e "$work/lose" ]; then "$real_frex" "\$@" > /dev/null 2>&1; exit 0; fi
-exec "$real_frex" "\$@"
-EOF
 for engine in codex claude agy stablehand; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/launches"\nexit 9\n' "$engine" "$work" > "$work/bin/$engine"
 done
@@ -61,7 +55,6 @@ sessions_at_start=$(r session ls --json | grep -c '"session_id"' || true)
 
 var() { case "$1" in codex) echo CODEX_THREAD_ID ;; claude-code) echo CLAUDE_CODE_SESSION_ID ;; agy) echo ANTIGRAVITY_CONVERSATION_ID ;; esac; }
 home() { case "$1" in codex) echo "$work/codex-home" ;; claude-code) echo "$work/claude" ;; agy) echo "$work/home/.gemini/antigravity-cli" ;; esac; }
-report='{"fact":"read the delivered update","next":"take the next step","status":"ready"}'
 
 # The payload of each bracketed paste in a receiver's bytes, and the
 # Enters after: "<bytes> <enters>" per delivery, a line each.
@@ -92,7 +85,20 @@ EOF
   bound=$(tr -d '\n' < "$work/$engine.created" | grep -o '"origin":{[^}]*}' | sed 's/^"origin"://' || true)
   "$repo/scripts/enroll.sh" "$binary" "$db" "$id"
   calls() { grep -c " $block\$" "$work/deliver-calls" 2>/dev/null || true; }
-  answer() { printf '%s' "$report" > "$out.answer"; n=0; until [ ! -e "$out.answer" ]; do sleep 0.1; n=$((n+1)); [ $n -lt 100 ] || break; done; }
+  replies=0
+  answer() {
+    replies=$((replies+1))
+    # The receiver takes the file before it calls runner answer. Wait for
+    # the committed answer, and give each step distinct evidence so this
+    # delivery proof never asks for an independent review of a stall.
+    report=$(printf '{"fact":"read update %s","next":"verify step %s","status":"ready"}' "$replies" "$replies")
+    printf '%s' "$report" > "$out.answer"
+    n=0
+    until [ -s "$out.answers" ] && [ "$(grep -c '^0 ' "$out.answers")" = "$replies" ]; do
+      sleep 0.1; n=$((n+1))
+      [ "$n" -lt 100 ] || { echo "no answer $replies for $engine" >&2; exit 1; }
+    done
+  }
   # Idle.
   t=$(now); idle=$(pass); idle_s=$(since "$t")
   sleep 0.5
@@ -162,7 +168,7 @@ EOF
   applied=$(cat "$out.answers" 2>/dev/null | grep -c '^0 ' || true)
   each=true
   printf '%s' "$bound" | grep -q '"state":"bound"' || each=false
-  printf '%s' "$idle" | grep -q '"transport":"queued"' || each=false
+  printf '%s' "$idle" | grep -q '"transport":"typed"' || each=false
   printf '%s' "$waited" | grep -q '"runner":"idle"' || each=false
   [ "$repeat" != 0 ] && [ "$cross" != 0 ] || each=false
   printf '%s' "$busy" | grep -q '"runner":"delivered"' || each=false
@@ -190,7 +196,7 @@ EOF
   \"two_mandates\":[$first,$second,$third],
   \"closed\":$closed,\"closed_seconds\":$closed_s,\"closed_calls\":$closed_calls,\"mandate_after_close\":{$status},\"second_after_close\":{$status2},
   \"pastes_bytes_enters\":\"$received\",\"message_bytes\":\"$sizes\",\"enters\":$enters,\"answers_applied\":$applied,
-  \"factorium_rex_calls\":$(calls)}"
+  \"rex_writes\":$(calls)}"
 done
 
 # The negative control: a shell in front, its environment naming a Claude
@@ -217,10 +223,10 @@ launches=$(cat "$work/launches" 2>/dev/null | wc -l | tr -d ' ')
 servers=$(sort -u "$work/deliver-calls" | cut -d' ' -f1 | sort -u | tr '\n' ' ')
 [ "$servers" = "$server " ] || ok=false
 cat <<EOF
-{"ok":$ok,"rex":"$("$real_rex" version 2>/dev/null | head -1)","factorium_rex":"$("$real_frex" --version 2>/dev/null)","server":"$server",
+{"ok":$ok,"rex":"$("$real_rex" version 2>/dev/null | head -1)","server":"$server",
  "engines":{$results},
- "negative_control":{"foreground":"$foreground","origin":$cbound,"pass":$control,"seconds":$control_s,"factorium_rex_calls":$control_calls},
- "servers_named_to_factorium_rex":"$servers","rex_sessions":{"at_start":$sessions_at_start,"at_end":$sessions_at_end,"made_by_the_proof":4},
+ "negative_control":{"foreground":"$foreground","origin":$cbound,"pass":$control,"seconds":$control_s,"rex_writes":$control_calls},
+ "servers_named_to_rex":"$servers","rex_sessions":{"at_start":$sessions_at_start,"at_end":$sessions_at_end,"made_by_the_proof":4},
  "engines_started":$launches}
 EOF
 $ok

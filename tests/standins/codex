@@ -8,7 +8,7 @@
 # its last message to the -o file; none kept, none written. Any other call,
 # a headless engine or a `codex queue` among them, is a launch: kept in
 # $TRIAL.launches and refused. Nothing reaches a conversation but the Rex
-# delivery (tests/standins/factorium-rex).
+# delivery (tests/standins/rex).
 set -eu
 launch() {
   [ -n "${TRIAL:-}" ] && echo "codex $*" >> "$TRIAL.launches"

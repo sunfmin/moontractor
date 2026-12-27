@@ -649,7 +649,7 @@ async test "Claude Code and agy origins take their turns by the same Rex deliver
       )
       assert_true(t.origin(0) is { "delivers": true, "shown": true, .. })
       // Idle: typed once into its block, on its bound server.
-      assert_true(t.once("delivered") is { "transport": "queued", .. })
+      assert_true(t.once("delivered") is { "transport": "typed", .. })
       let first = t.queued("conversation-1")
       assert_eq(first.length(), 1)
       assert_eq(
@@ -684,11 +684,11 @@ async test "Claude Code and agy origins take their turns by the same Rex deliver
       t.once("deferred") |> ignore
       assert_eq(t.queued("conversation-2").length(), 0)
       assert_eq(t.queued("conversation-1").length(), 1)
-      // Shown again and busy with the owner's turn: typed, submitted, once.
+      // Shown again and busy with the owner's turn: typed once.
       @fs.write_text(t.db + ".rex-app." + block, engine)
       @fs.write_text(t.db + ".rex-state." + block, "working")
       t.clock(1300000L)
-      assert_true(t.once("delivered") is { "transport": "submitted", .. })
+      assert_true(t.once("delivered") is { "transport": "typed", .. })
       t.once("idle") |> ignore
       assert_eq(t.queued("conversation-1").length(), 2)
       // No engine started, no model of the runner's.
@@ -748,7 +748,7 @@ async test "an idle agy holds only its presence lock, which shows its conversati
           created is { "origin": { "shown": true, "warning": Null, .. }, .. },
           msg=what + ": " + created.stringify(),
         )
-        assert_true(t.once("delivered") is { "transport": "queued", .. })
+        assert_true(t.once("delivered") is { "transport": "typed", .. })
         assert_eq(t.queued("conversation-1").length(), 1)
       } else {
         assert_true(
@@ -973,9 +973,9 @@ async test "a watching runner applies an origin's answer at once, with nothing e
 
 ///|
 async test "a delivery that ends without saying it was typed is held uncertain, never refused or sent again" {
-  trial(t => {
-    // factorium-rex types it and says nothing: it may have reached the agent.
-    @fs.write_text(t.db + ".deliver-silent", "")
+  trials(["silent", "short"], (t, fault) => {
+    // A lost reply or a partial byte count never licenses a second paste.
+    @fs.write_text(t.db + ".deliver-" + fault, "")
     t.conversation("block:a", "thread-a")
     t.create_in(t.in_rex("block:a", "thread-a"), "index") |> ignore
     t.once("uncertain") |> ignore

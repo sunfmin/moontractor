@@ -19,8 +19,16 @@ set -eu
 proof=exit-proof
 . "$(dirname "$0")/rex-proof-lib.sh"
 mkdir -p "$work/claude/sessions" "$work/count"
-printf '#!/bin/sh\necho "$*" >> "%s/rex-calls"\nexec "%s/bin/rex" "$@"\n' "$work" "$work" > "$work/count/rex"
-printf '#!/bin/sh\necho "$4" >> "%s/typed"\necho "{\\"delivery\\":\\"queued\\"}"\n' "$work" > "$work/count/factorium-rex"
+cat > "$work/count/rex" <<EOF
+#!/bin/sh
+echo "\$*" >> "$work/rex-calls"
+case "\$*" in
+  *" block call -s "*" -b "*" write "*)
+    echo "\$9" >> "$work/typed"
+    exec perl -MJSON::PP -MEncode -e 'print encode_json({bytes_written => length(encode_utf8(decode_json(\$ARGV[0])->{data}))})' "\${11}" ;;
+esac
+exec "$work/bin/rex" "\$@"
+EOF
 cat > "$work/bin/client" <<EOF
 #!/bin/sh
 printf '{"pid":%s,"sessionId":"%s"}' "\$\$" "\$1" > "$work/claude/sessions/\$\$.json"

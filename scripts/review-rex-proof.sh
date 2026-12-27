@@ -11,7 +11,7 @@
 # (scripts/deliver-receiver.pl) that keeps what is typed into it, and its
 # program and title are answered as Codex's (a `rex` wrapper, which also
 # sends a call naming no server to the disposable one, as Rex names none to
-# a block). What reaches the origin is typed by the real factorium-rex. A
+# a block). What reaches the origin is typed by Rex itself. A
 # server of `rex server run` tells whoami no block's location: the wrapper
 # fills it in from that server's `block inspect` of the block Rex named. Every other Rex call is the
 # real one: `run`, `block ls`, `block inspect`, `block close`, `whoami`.
@@ -41,7 +41,6 @@ if [ "\$1" = exec ]; then
 fi
 exec "$repo/tests/standins/codex" "\$@"
 EOF
-ln -s "$real_frex" "$work/bin/factorium-rex"
 chmod +x "$work/bin/codex"
 export PATH="$work/bin:/bin:/usr/bin" TRIAL="$db"
 proof_serve "$PATH"
