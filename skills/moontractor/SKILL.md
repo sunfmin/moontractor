@@ -1,6 +1,6 @@
 ---
 name: moontractor
-description: Use when asked to follow an outcome across sessions, hand off a mandate, verify completion from evidence, or inspect Moon Tractor jobs and changes.
+description: Use when following an outcome across sessions, handing off a mandate, or verifying completion from evidence.
 ---
 
 # moontractor
