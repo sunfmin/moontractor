@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub async fn export_plan(@core.Request, db~ : String, timeout~ : Int32?) -> Result[String, @core.Answer]
+
 pub async fn handle(@core.Request, db~ : String, build~ : String, input? : &@io.BinaryReader, events? : @stream.Events) -> @core.Answer
 
 pub async fn limit(Int32, db~ : String) -> @core.Answer?
