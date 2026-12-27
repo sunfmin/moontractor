@@ -6,6 +6,7 @@ no_issue() {
   printf '{\n  "error": {\n    "code": "no_issue",\n    "message": "%s#%s does not exist"\n  }\n}\n' "$1" "$2"
   exit 1
 }
+if [ "${1:-} ${2:-} ${3:-}" = 'issue show PR' ]; then no_issue "$3" "$4"; fi
 echo "$*" >> "$TRIAL.tracker"
 # The checkouts `fixes`, `lib` and `moontractor`: each a tracker kept as files, issue N in $TRIAL.<checkout>.N.*
 # (title and body JSON-escaped, comments one JSON object a line, `reason` why it closed). `.lose`

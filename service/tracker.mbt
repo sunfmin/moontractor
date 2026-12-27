@@ -1196,16 +1196,20 @@ async fn locate(
 }
 
 ///|
-/// Before a pass: sends what a dead runner prepared and never sent, and
-/// reads the tracker for each write whose outcome is unknown, its sender
-/// gone. Found by its marker it is done; else it stays held, never resent.
+/// An older runner may finish preparing a write after migration. Retire
+/// it locally when the lease ends. Only offline trials replay submissions.
 async fn settle(job : @jobs.Job) -> Unit {
-  guard replaying() else { return }
+  let replay = replaying()
+  let pending = if replay {
+    "'prepared','sending','uncertain'"
+  } else {
+    "'prepared','sending'"
+  }
   let open = job.store.read(tx => {
     let out = []
     for
       r in tx.query(
-        "SELECT key,status,job,runner,checkout,kind,COALESCE(issue,0),COALESCE(title,''),marker FROM actions WHERE status IN (\{unsettled}) ORDER BY rowid",
+        "SELECT key,status,job,runner,checkout,kind,COALESCE(issue,0),COALESCE(title,''),marker FROM actions WHERE status IN (\{pending}) ORDER BY rowid",
         [],
       ) {
       if r.text(1) == "uncertain" || !@jobs.owns(tx, r.text(2), r.int(3)) {
@@ -1226,11 +1230,15 @@ async fn settle(job : @jobs.Job) -> Unit {
   })
   for action in open {
     let (key, status, checkout, kind, issue, title, marker) = action
-    if status == "prepared" {
+    if status == "prepared" && replay {
       send(job, key)
       continue
     }
-    let found = locate(checkout, kind, issue, title, marker)
+    let found = if replay {
+      locate(checkout, kind, issue, title, marker)
+    } else {
+      Unread
+    }
     job.store.write(dry_run=false, tx => {
       match found {
         Found(n) =>
@@ -1241,6 +1249,15 @@ async fn settle(job : @jobs.Job) -> Unit {
             "done",
             Some(n),
             "found by its marker in \{checkout}#\{n} after its reply was lost",
+          )
+        Unread if status == "prepared" =>
+          conclude(
+            tx,
+            key,
+            status,
+            "withdrawn",
+            None,
+            "the tracker retired before this write was sent",
           )
         Missing | Unread if status == "sending" => {
           let why = if found is Missing {

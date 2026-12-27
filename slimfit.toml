@@ -14,5 +14,5 @@ setup = ". scripts/moon-path"
 mutants_copy_vcs = true
 
 [check]
-# A second agent picks mutants for the changes since the base.
-mutants_target = "origin/main"
+# Hold growth and the second agent’s mutant picks against the default branch.
+target = "origin/main"

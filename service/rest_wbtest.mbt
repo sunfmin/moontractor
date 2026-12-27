@@ -65,6 +65,44 @@ async test "a write a dead runner left unsent is settled by a runner that has fo
 }
 
 ///|
+async test "writes arriving after migration stay separate from the director's plans and never hold a watcher open" {
+  let store = migrated()
+  defer store.close()
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "INSERT INTO actions(key,id,turn,checkout,kind,issue,body,marker,status,job,runner,prepared) VALUES('sent','m',1,'app','comment',2,'b','mk1','sending','gone',1,0),('offer','m',2,'app','comment',2,'b','mk2','planned','gone',1,0)",
+      [],
+    )
+    tx.execute(
+      "INSERT INTO submissions VALUES('a','{}','[]','queued'),('b','{}','[]','prepared'),('c','{}','[]','planned'),('d','{}','[]','delivered')",
+      [],
+    )
+  })
+  |> ignore
+  in_job(store, async fn(job) {
+    for _ in 0..<2 {
+      reconcile_notices(job.store)
+      settle(job)
+    }
+  })
+  store.read(tx => {
+    assert_eq(
+      tx
+      .query("SELECT status FROM actions ORDER BY rowid", [])
+      .map(r => r.text(0)),
+      ["uncertain", "planned"],
+    )
+    assert_eq(
+      tx
+      .query("SELECT status FROM submissions ORDER BY rowid", [])
+      .map(r => r.text(0)),
+      ["retired", "retired", "planned", "delivered"],
+    )
+    assert_false(writes_open(tx) || work_left(tx))
+  })
+}
+
+///|
 async test "a block whose first process the host does not list, or lists with no terminal, is no exit" {
   let o : Origin = {
     serial: 1,

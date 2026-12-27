@@ -156,7 +156,7 @@ async fn control(
           // Also record any local proposals taken by the director.
           if attempt + resolve_actions(tx, id) == 0 {
             return @core.Answer::usage(
-              "give the turn number of a plan or uncertain attempt from runner status",
+              "give a turn number from runner status to resolve an uncertain attempt or mark its plan taken",
             )
           }
           id
@@ -555,7 +555,7 @@ async fn follow_links(job : @jobs.Job, meter : Meter) -> Unit {
       @jobs.owns(tx, job.id, @jobs.pid()) &&
       !tx
       .query(
-        "SELECT 1 FROM following UNION ALL SELECT 1 FROM submissions WHERE status='queued' LIMIT 1",
+        "SELECT 1 FROM following UNION ALL SELECT 1 FROM submissions WHERE status IN ('prepared','queued') LIMIT 1",
         [],
       )
       .is_empty()

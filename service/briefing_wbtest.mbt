@@ -29,7 +29,7 @@ async test "briefing policy, withdraw, notices freeze/recall and alert validatio
       Follow(
         mandate="m",
         revision=2,
-        source="app#1",
+        source="crew:Test crew",
         digest=false,
         alerts=false,
       ),
@@ -37,16 +37,43 @@ async test "briefing policy, withdraw, notices freeze/recall and alert validatio
       2,
     )
     assert_true(stale is Refused(..))
+    assert_true(
+      policy(
+        tx,
+        Follow(
+          mandate="m",
+          revision=1,
+          source="app#1",
+          digest=true,
+          alerts=true,
+        ),
+        "m",
+        1,
+      )
+      is Refused(..),
+    )
     let ok = policy(
       tx,
-      Follow(mandate="m", revision=1, source="app#1", digest=true, alerts=true),
+      Follow(
+        mandate="m",
+        revision=1,
+        source="crew:Test crew",
+        digest=true,
+        alerts=true,
+      ),
       "m",
       1,
     )
     assert_true(ok is Handoff(body="{\"changed\":true}"))
     let dup = policy(
       tx,
-      Follow(mandate="m", revision=1, source="app#1", digest=true, alerts=true),
+      Follow(
+        mandate="m",
+        revision=1,
+        source="crew:Test crew",
+        digest=true,
+        alerts=true,
+      ),
       "m",
       1,
     )
@@ -76,22 +103,26 @@ async test "briefing policy, withdraw, notices freeze/recall and alert validatio
       "m",
     )
     assert_true(bad_alert is Refused(..))
-    let good_alert = prepare_alert(
-      tx,
-      Alert(
-        mandate="m",
-        revision=1,
-        key="k1",
-        reason="action",
-        text="Choose option",
-        recommend="Pick A",
-        without="Wait",
-        card=Some("ask:app#1@20"),
-      ),
-      "m",
-    )
+    let alert = card => {
+      prepare_alert(
+        tx,
+        Alert(
+          mandate="m",
+          revision=1,
+          key="k1",
+          reason="action",
+          text="Choose option",
+          recommend="Pick A",
+          without="Wait",
+          card~,
+        ),
+        "m",
+      )
+    }
+    assert_true(alert(Some("ask:app#1@20")) is Refused(..))
+    let good_alert = alert(None)
     assert_true(good_alert is Handoff(body="{\"prepared\":true}"))
-    // Withdraw deletes following and marks prepared submissions containing m as withdrawn.
+    // Withdraw deletes following and marks planned submissions containing m as withdrawn.
     withdraw(tx, "m")
     let st = tx.query(
       "SELECT status FROM submissions WHERE key='digest:2026-12-19'",

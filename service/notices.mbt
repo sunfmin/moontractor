@@ -185,7 +185,6 @@ async fn dispatch(store : @db.Store, key : String) -> @core.Answer {
 
 ///|
 async fn reconcile_notices(store : @db.Store) -> Unit {
-  guard replaying() else { return }
   let keys = store.read(tx => {
     tx
     .query(
@@ -194,6 +193,22 @@ async fn reconcile_notices(store : @db.Store) -> Unit {
     )
     .map(r => r.text(0))
   })
+  if !replaying() && !keys.is_empty() {
+    // A previous build may have queued these after our store upgrade.
+    store.write(dry_run=false, tx => {
+      for key in keys {
+        tx.execute(
+          "UPDATE submissions SET status='retired' WHERE key=? AND status IN ('prepared','queued')",
+          [Text(key)],
+        )
+        if changes(tx) == 1 {
+          tx.change(kind="notice", id=key, from=None, to=Some("retired"))
+        }
+      }
+    })
+    |> ignore
+    return
+  }
   for key in keys {
     dispatch(store, key) |> ignore
   }
