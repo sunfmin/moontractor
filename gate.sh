@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 58, 72101926c4e5388f: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 59, 0c96a21abb265f4b: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The definition of "may land": the same wherever it runs
 # (`tide-cli help gate`).
 set -eu
@@ -15,9 +15,8 @@ echo "gate: $TIDE_CLI_MOON, moonc $TIDE_CLI_MOONC" >&2
 moon fmt --check
 # A warning is an error: a table's missing variant fails here.
 moon check --deny-warn --target native
-# Each C stub as Windows' build of the release reads it, which no host
-# here builds before a cut: a POSIX-only header or call outside an
-# `#ifndef _WIN32` block fails here, named by file and line
+# Check Windows portability before release. A POSIX-only header or call
+# outside an `#ifndef _WIN32` block fails here, named by file and line
 # (scripts/posix-only.sh).
 scripts/posix-only.sh
 # The pure packages' contracts, alone, before the tests.
@@ -47,27 +46,15 @@ trap 'exit 143' TERM
 # `moon test`, held to its baseline.
 slimfit check
 scripts/scratch-left.sh check
-# What a cut releases, built into a temporary directory, its formula checked
-# (packaging/release.sh). First, as it renews a stale version stamp: the
-# build after it then reuses cmd/main's, one release build per gate.
+# Check the tagged build before dry restores the development version.
+scripts/require-version.sh sendoff 0.1.0
+sendoff check
 packaging/release.sh dry
 moon build --target native --release
 # The documents, each under its kind and within its budget.
 docfit check
-# Every tie truefit judges without the real system, in one run (`truefit
-# check --help`): each stand-in found, under tests/standins/ or a directory
-# truefit.toml's `[contract] standins` adds, declared and answering its
-# cases; each promise an ADR makes checked by its test. A tool with neither
-# passes. The real programs, the models and the simulations are none of it:
-# `truefit next --all` names what they owe. A truefit older than
-# 0.1.44, the first with `check`, is refused here naming the upgrade,
-# never run in an older step's place.
-truefit_said=$(truefit --version 2>&1) || truefit_said="no truefit: $truefit_said"
-truefit_has=$(printf '%s\n' "$truefit_said" | sed -n 's/^truefit \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
-if [ "$(printf '%s\n' 0.1.44 "$truefit_has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != 0.1.44 ]; then
-    echo "gate: the step that judges truefit.toml needs truefit 0.1.44 or newer, and this is: $truefit_said. Upgrade it: brew upgrade sunfmin/tap/truefit (or brew install sunfmin/tap/truefit)." >&2
-    exit 1
-fi
+# Check stand-ins and the promises of the ADRs.
+scripts/require-version.sh truefit 0.1.44
 truefit check
 # Check each declared model and the traces that back it.
 if grep -q '^[[:space:]]*\[\[[[:space:]]*model[[:space:]]*\]\]' truefit.toml; then

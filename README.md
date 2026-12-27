@@ -22,4 +22,4 @@ After taking the work, record it with `moontractor runner resolve TURN`. Keep wo
 
 ## Develop
 
-The director works on one branch in one directory, runs `./gate.sh` once and pushes the default branch on green. Release only at the owner's request with `packaging/release.sh` and the `sunfmin/homebrew-tap` workflow. See `tide-cli help all` for build conventions.
+The director works on one branch in one directory, runs `./gate.sh` once and pushes the default branch on green. Only when the owner asks for a release, run `sendoff plan moontractor`. Review the commits, versions, order and any refusals, then run `sendoff run <plan id>`. See `tide-cli help all` for build conventions.

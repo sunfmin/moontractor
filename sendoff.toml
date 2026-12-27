@@ -1,0 +1,2 @@
+needs = ["docfit", "slimfit", "truefit"]
+archs = "arm64"

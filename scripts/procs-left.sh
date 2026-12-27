@@ -1,5 +1,5 @@
 #!/bin/sh
-# tide-cli skeleton 58, 7afd1bc1e83658b4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 59, 7afd1bc1e83658b4: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The processes a gate run started that outlive it: gate.sh ends them all
 # before it returns, green, red or ended by a signal, so none writes into its
 # checkout after the gate returns.

@@ -1,4 +1,4 @@
-// tide-cli skeleton 58, 1c6902a330cb5df9: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+// tide-cli skeleton 59, 1c6902a330cb5df9: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 
 ///|
 /// The answer in words: what a command prints without `--json`, made to be
