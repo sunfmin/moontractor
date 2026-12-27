@@ -697,8 +697,8 @@ fn propose(
 }
 
 ///|
-/// Why the write `ask` for `checkout` is one mandate `id` asked for already
-/// and has not settled, or, a comment, has sent; None when it is another.
+/// An outstanding proposal bars a duplicate. A director taking it ends
+/// that hold. Only comments actually sent are barred after settlement.
 fn asked_before(
   tx : @db.Tx,
   id : String,
@@ -709,7 +709,7 @@ fn asked_before(
     { kind: "comment", issue: Some(n), text, .. } =>
       if tx
         .query(
-          "SELECT 1 FROM actions WHERE id=? AND checkout=? AND kind='comment' AND issue=? AND text=? AND status IN ('done','taken',\{unsettled})",
+          "SELECT 1 FROM actions WHERE id=? AND checkout=? AND kind='comment' AND issue=? AND text=? AND status IN ('done',\{unsettled})",
           [Text(id), Text(checkout), Int(n), Text(text)],
         )
         .is_empty() {
@@ -720,7 +720,7 @@ fn asked_before(
     { title: Some(title), .. } =>
       tx
       .query(
-        "SELECT title,status FROM actions WHERE id=? AND checkout=? AND kind='open' AND title IS NOT NULL AND status IN ('held','taken',\{unsettled})",
+        "SELECT title,status FROM actions WHERE id=? AND checkout=? AND kind='open' AND title IS NOT NULL AND status IN ('held',\{unsettled})",
         [Text(id), Text(checkout)],
       )
       .iter()

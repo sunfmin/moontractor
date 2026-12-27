@@ -198,6 +198,53 @@ test "a report's writes are the one beside it, then each of its list, nothing ne
 }
 
 ///|
+async test "taking a plan lets the same mandate retry both proposals, while a sent comment stays final" {
+  let store = migrated()
+  defer store.close()
+  let decisions = []
+  store.write(dry_run=false, tx => {
+    tx.execute(
+      "INSERT INTO actions(key,id,turn,checkout,kind,issue,title,text,marker,status,prepared) VALUES('a','m',7,'app','open',NULL,'Recover the sample','reason','mk1','planned',0),('b','m',7,'app','comment',2,NULL,'seen','mk2','planned',0)",
+      [],
+    )
+    let repair : Ask = {
+      kind: "open",
+      title: Some("recover the sample"),
+      issue: None,
+      text: "new reason",
+      distinct: [],
+    }
+    let comment : Ask = {
+      kind: "comment",
+      title: None,
+      issue: Some(2),
+      text: "seen",
+      distinct: [],
+    }
+    let barred = () => {
+      (
+        asked_before(tx, "m", "app", repair) is Some(_),
+        asked_before(tx, "m", "app", comment) is Some(_),
+      )
+    }
+    decisions.push(barred())
+    assert_eq(resolve_actions(tx, "7"), 2)
+    decisions.push(barred())
+    tx.execute("UPDATE actions SET status='done'", [])
+    decisions.push(barred())
+    tx.execute("UPDATE actions SET status='uncertain'", [])
+    decisions.push(barred())
+  })
+  |> ignore
+  assert_eq(decisions, [
+    (true, true),
+    (false, false),
+    (false, true),
+    (true, true),
+  ])
+}
+
+///|
 async test "known checkouts, follows, the turn's context and withdrawn writes come from SQLite" {
   let store = migrated()
   defer store.close()
