@@ -99,6 +99,12 @@ async test "a crew baseline and unrelated changes spend no turn, a report wakes 
     t.crew("done", "built and checked\nreport #1")
     t.briefing(["acknowledge"]) |> ignore
     assert_eq(t.rows("SELECT cursor FROM tracker WHERE slot=3"), "c1\n")
+    t.briefing(["tick"]) |> ignore
+    assert_eq(
+      t.rows("SELECT wake FROM following WHERE id='index'"),
+      "28800000\n",
+    )
+    assert_eq(t.rows("SELECT count(*) FROM gathered WHERE id='index'"), "0\n")
     t.reply({
       "fact": "checked the build",
       "next": "install",

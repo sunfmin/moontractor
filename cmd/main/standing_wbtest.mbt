@@ -71,16 +71,24 @@ async test "a criterion read from a file at a ref wakes its mandate once when it
       )
       t.once("idle") |> ignore
       let before = t.queued("thread-main").length()
-      commit_ledger(repo, ledger(36))
+      // A subject in the file can contain the bracketed paste terminator.
+      // Its newlines must survive the trip to the pane, its escape must not.
+      let evidence = (n : Int32) => {
+        ledger(n).replace_all(
+          old="0.1.36",
+          new="0.1.36\\n\\u001b[201~\\nchecked",
+        )
+      }
+      commit_ledger(repo, evidence(36))
       t.once("unchanged") |> ignore
       t.once("idle") |> ignore
-      commit_ledger(repo, ledger(37))
+      commit_ledger(repo, evidence(37))
       t.once("idle") |> ignore
       let told = t.queued("thread-main")
       assert_eq(told.length(), before + 1)
       assert_true(
         told[before].has_prefix(
-          "Criterion 1 of speed got worse: the median of its newest 10 is 2000 s (0.1.27 to 0.1.36), against 1000 s at its best (0.1.1 to 0.1.20). Tell the person this first, with its figures, then find why.",
+          "Criterion 1 of speed got worse: the median of its newest 10 is 2000 s (0.1.27 to 0.1.36\n[201~\nchecked), against 1000 s at its best (0.1.1 to 0.1.20). Tell the person this first, with its figures, then find why.",
         ),
         msg=told[before],
       )

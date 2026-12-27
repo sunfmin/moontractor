@@ -153,15 +153,17 @@ async test "the watcher proves a crew follow only when it can read that crew its
       fix="put ringmaster on the watcher's PATH",
     )
     // Even a complete observation from an older build proves no live read.
-    t.sql(
-      "UPDATE following SET source='app#42',retry=0,observed='{}' WHERE id='ship'",
-    )
-    lacks(
-      t.enabled(here, "ship"),
-      "source",
-      why="cannot read app#42",
-      fix="crew:TITLE or local",
-    )
+    for retry in [1, 0] {
+      t.sql(
+        "UPDATE following SET source='app#42',retry=\{retry},observed='{}' WHERE id='ship'",
+      )
+      let archived = t.enabled(here, "ship")
+      lacks(archived, "source", fix="crew:TITLE or local")
+      assert_true(
+        archived is { "why": "the watcher cannot read app#42", .. },
+        msg=archived.stringify(),
+      )
+    }
     @fs.write_text(
       t.db + ".bin/ringmaster",
       @fs.read_text("tests/standins/ringmaster"),

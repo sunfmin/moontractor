@@ -318,6 +318,16 @@ test "render_message formats a StoryFrame in-process without SQLite" {
   assert_true(rendered.contains("carries mandate m: Latency measured."))
   assert_true(rendered.contains("Start with: Run benchmark."))
   assert_true(rendered.has_suffix("\n\n↳ moontractor runner turn m --turn 1"))
+  let waiting = render_message({
+    ..first_frame(),
+    zh: true,
+    due_reason: exploration_why,
+    await_named: Some("linked"),
+  })
+  assert_true(
+    waiting.contains("等待中的检查（等新的关联证据）"),
+    msg=waiting,
+  )
 }
 
 ///|

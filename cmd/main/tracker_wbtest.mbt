@@ -63,7 +63,16 @@ async fn Trial::action(self : Trial) -> Json {
 async test "a turn proposes a repair in its own project without filing or following it" {
   crew_trial(t => {
     t.enroll("index")
-    t.in_project()
+    // The origin is below the checkout root. Only Git knows its project.
+    let repo = t.db + ".work/fixes"
+    @fs.mkdir(repo + "/src", recursive=true)
+    assert_eq(@process.run("git", ["init", "-q", repo]).exit_code, 0)
+    t.store.write(dry_run=false, tx => {
+      tx.execute("UPDATE origins SET dir=? WHERE id='index'", [
+        Text(repo + "/src"),
+      ])
+    })
+    |> ignore
     t.reply(opening())
     let answer = t.once("waiting")
     assert_true(
@@ -156,8 +165,8 @@ async test "an interrupted old write stays uncertain, bars only its own proposal
     )
     t.once("idle") |> ignore
     assert_eq(
-      t.rows("SELECT status,marker FROM actions WHERE key='lost'"),
-      "uncertain|m-lost\n",
+      t.rows("SELECT status,marker,detail FROM actions WHERE key='lost'"),
+      "uncertain|m-lost|its runner ended mid-call, never resent\n",
     )
     assert_eq(plan_names(t.export_tasks(["runner", "status"])).length(), 1)
     assert_false(@fs.exists(t.db + ".tracker"))
