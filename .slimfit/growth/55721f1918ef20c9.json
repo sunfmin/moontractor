@@ -1,0 +1,10 @@
+{
+  "tree": "26bf6379a79aa077fdbdc3abc9ec116eda7ea041+d1fba762150c532c",
+  "lines": 88,
+  "serves": "A mandate reported as waiting slept for good and its reporter was not told.",
+  "considered": "Plan's own JSON for the receipt, parse_report for the answer, an optional job in place of PlannedTurn, and one receipt for both returns of append.",
+  "reviewer": "ringmaster:82:claude-opus-5-6",
+  "author": "ringmaster:81:gpt-6.3-astra",
+  "cut": "Plan::wake re-encodes seven fields that Plan's ToJson has; preview_wait's held parameter; with_problems and reported(raw) in answer; the eight-step loop in the first wait test.",
+  "answer": "All four cut. The rest stays, as the reviewer says: jobs.Job cannot be built for a preview, and the savepoint has no helper to reuse."
+}
