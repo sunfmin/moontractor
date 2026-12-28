@@ -1,0 +1,47 @@
+{
+  "tree": "49aa48c307bf5be52b404deceb27be4568fce4ea+d1fba762150c532c",
+  "picker": "ringmaster:83:gpt-6.3-astra",
+  "author": "ringmaster:81:gpt-6.3-astra",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/pass.mbt:1077:35: replace && with || in Plan::takes_answer [m-90539912e2d90725]",
+        "why": "An active mandate could accept an answer from an older revision; the stale-report test only exercises manual submission.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/pass.mbt:1146:36: replace && with || in receive_answers [m-514d1471d8178331]",
+        "why": "A current answer under lease could bypass the origin serial check; the preview tests keep the same binding through application.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/origin.mbt:1264:20: replace && with || in answer [m-f30965ef8b08e59a]",
+        "why": "A current ready answer would gain a wake preview; only the manual ready receipt is checked for its absence.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/mandate.mbt:133:8: replace changed with true in append [m-852ec041a120f94f]",
+        "why": "The retry assertion checks changed and wake.fix but would accept undo and irreversible fields on a replay.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/schedule.mbt:300:19: replace waiting || open_check with true in plan_row [m-70320146c16a718d]",
+        "why": "A notify-only plan could claim it awaits the owner; the test excludes fix but allows a spurious awaits field.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/pass.mbt:1093:6: replace held with false in preview_wait [m-13f38dcb1f5251f8]",
+        "why": "The held-turn test checks the installation name but could miss a wrong due time or reason if the attempt stays held during preview.",
+        "outcome": null,
+        "first_outcome": "killed",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 125
+}
