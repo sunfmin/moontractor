@@ -2572,3 +2572,9 @@ name = "director-plan"
 says = "Export starts nothing and acknowledges nothing."
 source = "docs/adr/0090-follow-a-crew-and-offer-its-director-a-plan.md:11"
 check = ["test a director can take accepted writes as a repeatable plan, with no worker or acknowledgement on export", "test a consented alert and a morning digest are local handoffs until a briefing is acknowledged", "test a comment on a retained reference proposes an evidence review without contacting any tracker", "test a turn proposes a repair in its own project without filing or following it", "test forgetting or replacing one source keeps the other mandates in today's shared digest", "test taking a plan lets the same mandate retry both proposals, while a sent comment stays final"]
+
+[[promise]]
+name = "report-wake"
+says = "If only the owner can wake it, the answer names `--status ready`."
+source = "docs/adr/0091-tell-the-reporter-what-can-end-a-wait.md:7"
+check = ["test a proactive mandate's manual wait tells its reporter only the owner can wake it and how to go on", "test runner answer previews a deliberate wait for the owner and the option to go on", "test both reports name the crew that can end an owner wait", "test runner answer shows the effective timer beside an awaited owner", "test an installation still wakes a wait with no followed source after a manual report", "test runner answer accounts for a grounded question while the check waits for the owner", "test an unenrolled, notify-only, paused or stopped mandate gets no owner-only warning"]

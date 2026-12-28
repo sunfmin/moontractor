@@ -56,6 +56,8 @@ priv struct Plan {
   /// last saw of it: nothing calls the agent until it comes
   /// (docs/adr/0014).
   awaits : String?
+  /// How to go on when the owner alone can end this wait.
+  fix : String?
   remaining : Limit
   seconds : Limit
   stalls : Int32
@@ -80,6 +82,24 @@ priv struct Plan {
   /// selected, why it won and when it is eligible, and the backlog
   /// (docs/adr/0027).
   exploration : Json?
+}
+
+///|
+/// The part of the plan a wait's reporter needs, in the same terms and
+/// units as runner status. A preview shows what applying it now would do.
+fn Plan::wake(self : Plan, preview~ : Bool) -> Json {
+  let fields : Map[String, Json] = {
+    "preview": Json::boolean(preview),
+    "due_reason": Json::string(self.due_reason),
+    "due_ms": self.due_ms.map_or(Json::null(), ToJson::to_json),
+    "gathered_ms": self.gathered_ms.map_or(Json::null(), ToJson::to_json),
+    "hold": Json::boolean(self.hold),
+    "awaits": self.awaits.map_or(Json::null(), Json::string),
+    "wakes_on": self.wakes_on.map_or(Json::null(), Json::string),
+    "fix": self.fix.map_or(Json::null(), Json::string),
+  }
+  fields.retain((_, v) => !(v is Null))
+  Json::object(fields)
 }
 
 ///|
@@ -258,26 +278,34 @@ fn plan_row(
   } else {
     source.filter(s => crew_title(s) is Some(_))
   }
+  let named = opt_text(r, 17)
+  let installation = named.map_or(false, a => a.has_prefix(installed_prefix))
   let waits_for = match watched {
     Some(s) => "new evidence from \{s} or an owner update"
+    None if installation => "the installation or an owner update"
     None => "an owner update: no source is followed, so no evidence can wake it"
   }
-  let named = opt_text(r, 17)
   let explore = r.int(20) != 0 && b.mode == "ongoing" && b.order == "validate"
   // A check an exploring mandate keeps waiting for while it goes on.
   let open_check = explore && off is None && named is Some(_)
-  let awaits = if (off is None && due is None && b.status != "ready") ||
-    open_check {
+  let waiting = off is None && due is None && b.status != "ready"
+  let owner_only = waiting &&
+    watched is None &&
+    !installation &&
+    gathered is None &&
+    unread is None
+  let awaits = if waiting || open_check {
     Some(
       match (named, watched) {
-        (Some(a), _) if a.has_prefix(installed_prefix) =>
+        (Some(a), _) if installation =>
           "the installed \{a[installed_prefix.length():]}, which the runner checks itself each minute; last seen: " +
           (if r.is_null(18) { "not yet checked" } else { r.text(18) }) +
           opt_text(r, 25).map_or("", told => {
             "; told of \{told}, so only a later one wakes it"
           })
-        (Some("owner") | None, None) =>
+        (Some("owner") | None, None) if owner_only =>
           "the owner: nothing it follows can end this wait"
+        (Some("owner") | None, None) => "the owner"
         // What it follows still wakes it while the agent names the owner:
         // `wakes_on` and the pass say the same (docs/adr/0041).
         (_, Some(s)) if crew_title(s) is Some(_) =>
@@ -321,6 +349,13 @@ fn plan_row(
     due_reason,
     unread,
     awaits,
+    fix: if owner_only {
+      Some(
+        "Only an owner update can wake it. To resume work once this wait is recorded, use `mandate report` with `--status ready`, a new `--key` and `--revision \{b.revision}`.",
+      )
+    } else {
+      None
+    },
     wakes_on: if (off is None && due is None) || open_check {
       Some(
         match watched {
@@ -473,11 +508,16 @@ fn score(p : Plan, turn : Int32) -> Int32 {
 }
 
 ///|
-priv struct Turn {
+/// A report can be applied inside a savepoint to read its plan without
+/// a runner job. Only a turn with a job can deliver, review or claim work.
+priv struct PlannedTurn[Job] {
   plan : Plan
   number : Int32
-  job : @jobs.Job
+  job : Job
 }
+
+///|
+type Turn = PlannedTurn[@jobs.Job]
 
 ///|
 fn claim(job : @jobs.Job) -> Turn? raise {

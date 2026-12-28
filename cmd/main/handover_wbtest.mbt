@@ -88,6 +88,11 @@ async fn Trial::held_then_applied(
     next.contains("takes up this job on its own"),
     msg=said.stringify(),
   )
+  assert_true(
+    said is { "wake": { "preview": true, "awaits": String(what), .. }, .. } &&
+    what.contains("tool>1.0.0"),
+    msg=said.stringify(),
+  )
   // Received once.
   t.answer_with(id, turn, report, exit=20) |> ignore
   // No one restarts it: the installed build drives the same job, and

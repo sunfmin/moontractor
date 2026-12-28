@@ -288,13 +288,26 @@ async test "an await nothing could show is refused, and corrected once" {
     let here = t.in_rex("block:a", "thread-a")
     t.create_in(here, "lone") |> ignore
     t.once("delivered") |> ignore
-    t.reply_to(here, "lone", t.queued("thread-a")[0], {
+    let answer = t.reply_to(here, "lone", t.queued("thread-a")[0], {
       "fact": "f",
       "next": "n",
       "status": "waiting",
       "await": "linked",
     })
-    |> ignore
+    assert_true(
+      answer
+      is {
+        "wake": {
+          "preview": true,
+          "refused": String(why),
+          "due_ms": "1000000",
+          ..
+        },
+        ..
+      } &&
+      why.contains("needs a followed source"),
+      msg=answer.stringify(),
+    )
     assert_true(
       t.once("rejected") is { "refused": String(why), .. } &&
       why.contains("needs a followed source"),

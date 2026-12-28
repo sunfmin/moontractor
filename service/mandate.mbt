@@ -123,6 +123,28 @@ fn append(
 
   let at = now(tx)
   let before = latest(tx, id, at)
+  let manual_wait = manual && verb is Report(status="waiting" | "blocked", ..)
+  let receipt = fn(b : @core.Brief, changed : Bool, stale : Bool) raise {
+    let fields : Map[String, Json] = {
+      "mandate": b.show(),
+      "changed": Json::boolean(changed),
+      "stale": Json::boolean(stale),
+    }
+    if changed {
+      fields["undo"] = Json::null()
+      fields["irreversible"] = "History is append-only. Steer or stop to supersede this entry."
+    }
+    // A retry gives the current brief. Only describe this wait while it
+    // is still the current one, never a stale report or a later direction.
+    if manual_wait &&
+      !stale &&
+      verb is Report(revision~, dry_run~, ..) &&
+      b.revision == revision + 1 &&
+      plan_for(tx, id) is Some(plan) {
+      fields["wake"] = plan.wake(preview=dry_run)
+    }
+    handoff(Json::object(fields))
+  }
   let previous = tx.query(
     "SELECT request,brief IS NULL FROM history WHERE id=? AND key=?",
     [Text(id), Text(key)],
@@ -135,11 +157,7 @@ fn append(
         "retry the same request or choose a fresh key",
       )
     }
-    return handoff({
-      "mandate": b.show(),
-      "changed": false,
-      "stale": Json::boolean(row.int(1) == 1),
-    })
+    return receipt(b, false, row.int(1) == 1)
   }
   // A pass its criterion was observed after stands for no finish.
   let judged = if verb is Finish(..) && before is Some(b) {
@@ -210,7 +228,7 @@ fn append(
       // one, explores nothing and backs off nothing; what it awaits, its
       // followed source or an await the agent named, still ends it
       // (docs/adr/0014).
-      if manual && verb is Report(..) && b.status is ("waiting" | "blocked") {
+      if manual_wait {
         tx.execute(
           "UPDATE enrollment SET revision=?,phase='explore',due=NULL,hold=0,why=? WHERE id=?",
           [Int(b.revision), Text("the owner reported a wait"), Text(id)],
@@ -229,13 +247,7 @@ fn append(
       before.unwrap()
     }
   }
-  handoff({
-    "mandate": current.show(),
-    "changed": true,
-    "stale": Json::boolean(next is None),
-    "undo": null,
-    "irreversible": "History is append-only. Steer or stop to supersede this entry.",
-  })
+  receipt(current, true, next is None)
 }
 
 ///|

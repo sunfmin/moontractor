@@ -740,9 +740,9 @@ fn research_set(tx : @db.Tx, id : String, name : String) -> @core.Answer? raise 
 /// None when it holds none; Err with why it is refused. Only a research
 /// turn of an exploring mandate holds one, and one that does resolves no
 /// problem: a source, a ticket or a release verifies nothing.
-fn researched(
+fn[Job] researched(
   tx : @db.Tx,
-  t : Turn,
+  t : PlannedTurn[Job],
   json : Json,
   exploring~ : Bool,
 ) -> Result[(Asked, Json)?, String] raise {

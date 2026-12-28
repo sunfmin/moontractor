@@ -6,8 +6,8 @@ let report_fields : Array[String] = [
 ]
 
 ///|
-fn Turn::end(
-  self : Turn,
+fn[Job] PlannedTurn::end(
+  self : PlannedTurn[Job],
   tx : @db.Tx,
   outcome : String,
   reply? : Reply,
@@ -107,7 +107,11 @@ fn field(json : Json, name : String) -> String {
 ///|
 /// Only report fields cross from model output to a mandate write. The
 /// runner supplies the operation, revision, key and target.
-fn Turn::report(self : Turn, json : Json, key : String) -> @core.MandateVerb? {
+fn[Job] PlannedTurn::report(
+  self : PlannedTurn[Job],
+  json : Json,
+  key : String,
+) -> @core.MandateVerb? {
   guard json is Object(obj) else { return None }
   let b = self.plan.brief
   let request : Map[String, Json] = {
@@ -152,7 +156,11 @@ fn last_report(tx : @db.Tx, id : String) -> (Json?, String) raise {
 }
 
 ///|
-fn Turn::apply(self : Turn, tx : @db.Tx, reply : Reply) -> Json raise {
+fn[Job] PlannedTurn::apply(
+  self : PlannedTurn[Job],
+  tx : @db.Tx,
+  reply : Reply,
+) -> Json raise {
   let plan = self.plan
   let b = plan.brief
   let json = reply.report
@@ -590,8 +598,8 @@ fn refusal(answer : @core.Answer) -> String? {
 ///|
 /// Tell the origin, once on its next turn, why its report was
 /// refused and what it sent; with `now`, that turn is due immediately.
-fn Turn::correct(
-  self : Turn,
+fn[Job] PlannedTurn::correct(
+  self : PlannedTurn[Job],
   tx : @db.Tx,
   json : Json,
   why : String,
@@ -622,8 +630,8 @@ fn Turn::correct(
 /// precise correction (`Turn::correct`); a refused correction, or a
 /// refused review, which has no session to correct in, waits visibly
 /// until new evidence or an owner update.
-fn Turn::refuse(
-  self : Turn,
+fn[Job] PlannedTurn::refuse(
+  self : PlannedTurn[Job],
   tx : @db.Tx,
   json : Json,
   why : String,
@@ -1064,6 +1072,41 @@ fn quoted(s : String) -> String {
 }
 
 ///|
+/// An answer still applies while its brief is current and active.
+fn Plan::takes_answer(self : Plan, revision : Int32) -> Bool {
+  self.brief.revision == revision &&
+  self.brief.status is ("ready" | "waiting" | "blocked")
+}
+
+///|
+/// The runner applies an answer on a later pass. Read the plan it would
+/// leave now, including any question selected when the turn ends. Roll
+/// back only the preview, keeping the answer and its questions as received.
+fn preview_wait(
+  tx : @db.Tx,
+  plan : Plan,
+  number : Int32,
+  report : Json,
+  held~ : Bool,
+) -> Json raise {
+  tx.execute("SAVEPOINT preview_wait", [])
+  if held {
+    tx.execute("UPDATE attempts SET outcome='answered' WHERE turn=?", [
+      Int(number),
+    ])
+  }
+  let turn : PlannedTurn[Unit] = { plan, number, job: (), }
+  let result = turn.apply(tx, { report, usage: Json::null(), })
+  let wake = plan_for(tx, plan.brief.id).unwrap().wake(preview=true)
+  tx.execute("ROLLBACK TO preview_wait", [])
+  tx.execute("RELEASE preview_wait", [])
+  if result is { "refused": reason, .. } && wake is Object(fields) {
+    fields["refused"] = reason
+  }
+  wake
+}
+
+///|
 /// Apply each answer an origin sent back (`runner answer`), as a turn's
 /// reply: under the runner's lease, the mandate's revision and its origin
 /// bound still the same. One that no longer holds is superseded, and nothing of it kept.
@@ -1103,8 +1146,7 @@ fn receive_answers(job : @jobs.Job) -> Json? raise {
           job,
         }
         guard @jobs.owns(tx, job.id, @jobs.pid()) &&
-          p.brief.revision == revision &&
-          p.brief.status is ("ready" | "waiting" | "blocked") &&
+          p.takes_answer(revision) &&
           bound(tx, id) is Some(o) &&
           o.serial == serial else {
           return turn.end(tx, "superseded")

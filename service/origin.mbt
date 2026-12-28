@@ -1198,7 +1198,7 @@ fn answer(
   verified? : Caller,
 ) -> @core.Answer raise {
   let parsed = parse_json(report)
-  guard parsed is Object(_) else {
+  guard parsed is Object(raw) else {
     return @core.Answer::usage("give --report as one flat JSON object")
   }
   let who = match verified {
@@ -1208,7 +1208,7 @@ fn answer(
   store.write(dry_run=false, tx => {
     guard tx
       .query(
-        "SELECT outcome,token,origin FROM attempts WHERE turn=? AND id=?",
+        "SELECT outcome,token,origin,revision,phase,COALESCE(wake,'') FROM attempts WHERE turn=? AND id=?",
         [Int(turn), Text(id)],
       )
       .get(0)
@@ -1255,10 +1255,20 @@ fn answer(
     tx.change(kind="attempt", id~, from=None, to=Some(result))
     if result is Object(fields) {
       // What became of each question it gave, now (docs/adr/0085).
-      if plan_for(tx, id) is Some(p) {
+      let waiting = field(parsed, "status") is ("waiting" | "blocked")
+      if plan_for(tx, id, with_problems=waiting) is Some(p) {
         let given = intake(tx, p.brief, turn, parsed, explores=p.explore)
         if !given.is_empty() {
           fields["questions"] = Json::array(given)
+        }
+        if waiting && p.takes_answer(r.int(3)) {
+          fields["wake"] = preview_wait(
+            tx,
+            { ..p, phase: r.text(4), due_reason: r.text(5), },
+            turn,
+            reported(raw),
+            held=outcome == "held",
+          )
         }
       }
       fields["next"] = Json::string(

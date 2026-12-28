@@ -121,8 +121,8 @@ fn problems_of(tx : @db.Tx, id : String) -> Array[Json] raise {
 /// and the explorations in a row that found nothing. Answers the problem to
 /// review, when this was the second failed attempt in a row at it and no
 /// review of it waits for new evidence.
-fn Turn::pursue(
-  self : Turn,
+fn[Job] PlannedTurn::pursue(
+  self : PlannedTurn[Job],
   tx : @db.Tx,
   json : Json,
   current : @core.Brief,
