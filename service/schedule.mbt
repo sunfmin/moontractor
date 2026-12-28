@@ -88,18 +88,21 @@ priv struct Plan {
 /// The part of the plan a wait's reporter needs, in the same terms and
 /// units as runner status. A preview shows what applying it now would do.
 fn Plan::wake(self : Plan, preview~ : Bool) -> Json {
-  let fields : Map[String, Json] = {
-    "preview": Json::boolean(preview),
-    "due_reason": Json::string(self.due_reason),
-    "due_ms": self.due_ms.map_or(Json::null(), ToJson::to_json),
-    "gathered_ms": self.gathered_ms.map_or(Json::null(), ToJson::to_json),
-    "hold": Json::boolean(self.hold),
-    "awaits": self.awaits.map_or(Json::null(), Json::string),
-    "wakes_on": self.wakes_on.map_or(Json::null(), Json::string),
-    "fix": self.fix.map_or(Json::null(), Json::string),
+  let json = ToJson::to_json(self)
+  if json is Object(fields) {
+    fields.retain((k, _) => {
+      k
+      is ("due_reason"
+      | "due_ms"
+      | "gathered_ms"
+      | "hold"
+      | "awaits"
+      | "wakes_on"
+      | "fix")
+    })
+    fields["preview"] = Json::boolean(preview)
   }
-  fields.retain((_, v) => !(v is Null))
-  Json::object(fields)
+  json
 }
 
 ///|

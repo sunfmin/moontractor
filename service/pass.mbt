@@ -1087,14 +1087,11 @@ fn preview_wait(
   plan : Plan,
   number : Int32,
   report : Json,
-  held~ : Bool,
 ) -> Json raise {
   tx.execute("SAVEPOINT preview_wait", [])
-  if held {
-    tx.execute("UPDATE attempts SET outcome='answered' WHERE turn=?", [
-      Int(number),
-    ])
-  }
+  tx.execute("UPDATE attempts SET outcome='answered' WHERE turn=?", [
+    Int(number),
+  ])
   let turn : PlannedTurn[Unit] = { plan, number, job: (), }
   let result = turn.apply(tx, { report, usage: Json::null(), })
   let wake = plan_for(tx, plan.brief.id).unwrap().wake(preview=true)

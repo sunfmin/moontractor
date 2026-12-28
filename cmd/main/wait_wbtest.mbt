@@ -3,16 +3,8 @@ async test "a proactive mandate's manual wait tells its reporter only the owner 
   crew_trial(t => {
     t.enroll("index", options=["--mode", "ongoing", "--criterion", "Measure X"])
     let here = t.in_rex("block:main", "thread-main")
-    for i in 1..<=8 {
-      let step = action("report", i, "step-\{i}")
-      t.from(
-        here,
-        ["mandate", ..step, "--fact", "step \{i}", "--next", "observe"],
-      )
-      |> ignore
-    }
     let report = [
-      "mandate", "report", "index", "--key", "sample", "--revision", "9", "--check",
+      "mandate", "report", "index", "--key", "sample", "--revision", "1", "--check",
       "2", "--validation", "observation", "--reference", "https://example.org/result",
       "--status", "waiting", "--fact", "observed X", "--next", "the next direction: measure X",
       "--json",
@@ -21,12 +13,12 @@ async test "a proactive mandate's manual wait tells its reporter only the owner 
       t.from(here, [..report, "--dry-run"])
       is { "wake": { "preview": true, "fix": String(_), .. }, .. },
     )
-    assert_eq(t.revision("index"), "9")
+    assert_eq(t.revision("index"), "1")
     let answer = t.from(here, report)
     let plan = t.plan("index")
     guard plan
       is {
-        "brief": { "revision": 10, "status": "waiting", .. },
+        "brief": { "revision": 2, "status": "waiting", .. },
         "explore": true,
         "exploration": { "policy": "proactive", .. },
         "awaits": String(what),
@@ -57,27 +49,40 @@ async test "a proactive mandate's manual wait tells its reporter only the owner 
       reason == why &&
       wakes == how &&
       fix.contains("--status ready") &&
-      fix.contains("--revision 10"),
+      fix.contains("--revision 2"),
       msg=answer.stringify(),
     )
+    let again = t.from(here, report)
     assert_true(
-      t.from(here, report)
-      is { "changed": false, "wake": { "fix": String(_), .. }, .. },
+      again is { "changed": false, "wake": { "fix": String(_), .. }, .. } &&
+      !(again is { "undo": _, .. }) &&
+      !(again is { "irreversible": _, .. }),
+      msg=again.stringify(),
     )
     t.clock(1000000L + 3L * 3600000L)
     t.once("idle") |> ignore
     let ready = t.from(here, [
-      "mandate", "report", "index", "--key", "resume", "--revision", "10", "--status",
+      "mandate", "report", "index", "--key", "resume", "--revision", "2", "--status",
       "ready", "--fact", "sample available", "--next", "measure X",
     ])
     assert_false(ready is { "wake": _, .. })
     assert_false(t.from(here, report) is { "wake": _, .. })
     let stale = invoke(t.exe, t.db, [
-      "report", "index", "--revision", "10", "--key", "old", "--status", "waiting",
+      "report", "index", "--revision", "2", "--key", "old", "--status", "waiting",
       "--fact", "no sample", "--next", "observe",
     ])
     assert_true(stale is { "stale": true, .. } && !(stale is { "wake": _, .. }))
     t.once("delivered") |> ignore
+    // Ready work waits for nothing.
+    let going = t.reply_to(here, "index", t.queued("thread-main")[0], {
+      "fact": "measured X",
+      "next": "measure Y",
+      "status": "ready",
+    })
+    assert_true(
+      going is { "runner": "answered", .. } && !(going is { "wake": _, .. }),
+      msg=going.stringify(),
+    )
   })
 }
 
